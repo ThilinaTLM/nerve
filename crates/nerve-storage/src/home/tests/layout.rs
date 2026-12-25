@@ -101,3 +101,31 @@ fn only_the_released_manifest_shapes_are_accepted() {
         );
     }
 }
+
+#[test]
+fn a_manifest_that_cannot_be_read_is_invalid_and_untouched() {
+    let home = folder();
+    put(home.path(), "manifest.json", "{broken");
+    let invalid = |home: &std::path::Path| match inspect_home(home).unwrap() {
+        HomeInspection::Unsupported { kind, reason } => {
+            assert_eq!(kind, AdmissionKind::ManifestInvalid);
+            reason
+        }
+        other => panic!("{other:?}"),
+    };
+    invalid(home.path());
+    assert_eq!(
+        std::fs::read_to_string(home.path().join("manifest.json")).unwrap(),
+        "{broken"
+    );
+    std::fs::remove_file(home.path().join("manifest.json")).unwrap();
+    std::fs::create_dir(home.path().join("manifest.json")).unwrap();
+    invalid(home.path());
+    std::fs::remove_dir(home.path().join("manifest.json")).unwrap();
+    put(
+        home.path(),
+        "manifest.json",
+        r#"{"format":"nerve-home","version":3,"homeClass":"standard"}"#,
+    );
+    assert!(invalid(home.path()).contains("1 or 2"));
+}

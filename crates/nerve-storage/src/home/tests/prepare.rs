@@ -216,3 +216,122 @@ async fn cancelling_kills_the_child() {
     let (result, ()) = tokio::join!(run, stop);
     assert!(matches!(result, Err(StorageError::Cancelled)));
 }
+
+async fn credentials(home: &Path, unfinished: bool) -> Result<(), crate::secrets::SecretError> {
+    crate::secrets::SecretStore::new(home)
+        .initialize_or_validate(unfinished)
+        .await
+}
+
+#[tokio::test]
+async fn a_first_start_that_stopped_after_the_manifest_is_finished() {
+    let parent = tempfile::tempdir().unwrap();
+    let home = parent.path().join("home");
+    prepare(&home, &absent_migrator()).await.unwrap();
+    credentials(&home, true).await.unwrap();
+    fs::remove_file(home.join("secrets/credentials.enc")).unwrap();
+
+    let again = prepare(&home, &absent_migrator()).await.unwrap();
+    assert!(again.unfinished);
+    credentials(&home, again.unfinished).await.unwrap();
+    assert!(home.join("secrets/credentials.enc").is_file());
+}
+
+#[tokio::test]
+async fn missing_credentials_beside_a_database_stay_an_error() {
+    let parent = tempfile::tempdir().unwrap();
+    let home = parent.path().join("home");
+    prepare(&home, &absent_migrator()).await.unwrap();
+    credentials(&home, true).await.unwrap();
+    fs::remove_file(home.join("secrets/credentials.enc")).unwrap();
+    fs::write(home.join("data/nerve.sqlite"), "").unwrap();
+
+    let again = prepare(&home, &absent_migrator()).await.unwrap();
+    let error = credentials(&home, again.unfinished).await.unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "Nerve encrypted credential storage is incomplete."
+    );
+}
+
+#[tokio::test]
+async fn an_invalid_ledger_fails_before_the_cleanup() {
+    let step = &released_steps()[0];
+    let entry = |id: &str| {
+        format!(
+            r#"{{"id":"{id}","checksum":"{}","appliedAt":"2026-01-01T00:00:00.000Z"}}"#,
+            step.checksum
+        )
+    };
+    let all: Vec<String> = released_steps()
+        .iter()
+        .map(|step| {
+            format!(
+                r#"{{"id":"{}","checksum":"{}","appliedAt":"2026-01-01T00:00:00.000Z"}}"#,
+                step.step.id, step.checksum
+            )
+        })
+        .collect();
+    for ledger in [
+        entry("0001-unknown"),
+        format!("{},{}", all.join(","), entry(&step.step.id)),
+        entry("../outside"),
+    ] {
+        let parent = tempfile::tempdir().unwrap();
+        let home = parent.path().join("home");
+        fs::create_dir_all(home.join("migrations/work")).unwrap();
+        let marker = home.join("migrations/work/cleanup-needed.json");
+        fs::write(&marker, "{}").unwrap();
+        fs::write(
+            home.join("manifest.json"),
+            format!(
+                r#"{{"format":"nerve-home","version":2,"homeClass":"standard","migrations":[{ledger}]}}"#
+            ),
+        )
+        .unwrap();
+        let error = prepare(&home, &absent_migrator()).await.unwrap_err();
+        assert!(
+            error.to_string().contains("Unknown or out-of-order"),
+            "{error}"
+        );
+        assert_eq!(fs::read_to_string(&marker).unwrap(), "{}");
+    }
+}
+
+#[tokio::test]
+async fn malformed_and_unsupported_manifests_fail_closed() {
+    for manifest in [
+        r#"{"format":"other","version":2}"#,
+        r#"{"format":"nerve-home","version":999}"#,
+        "{",
+    ] {
+        let home = tempfile::tempdir().unwrap();
+        fs::write(home.path().join("manifest.json"), manifest).unwrap();
+        let error = prepare(home.path(), &absent_migrator()).await.unwrap_err();
+        assert!(
+            error.to_string().starts_with("[NERVE_HOME_ADMISSION:"),
+            "{error}"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_legacy_home_runs_the_migrator() {
+    let parent = tempfile::tempdir().unwrap();
+    let home = parent.path().join("home");
+    fs::create_dir(&home).unwrap();
+    fs::write(
+        home.join("manifest.json"),
+        r#"{"format":"nerve-home","version":1}"#,
+    )
+    .unwrap();
+    let migrator = fake_migrator(
+        parent.path(),
+        "v24.0.0",
+        r#"read request; echo '{"type":"done","result":{}}'"#,
+    );
+    let prepared = prepare(&home, &migrator).await.unwrap();
+    assert!(!prepared.fresh);
+    assert_eq!(prepared.ran_steps.len(), 8);
+}

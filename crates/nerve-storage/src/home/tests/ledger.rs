@@ -55,3 +55,29 @@ fn unknown_steps_and_changed_released_steps_refuse_the_home() {
         )
     );
 }
+
+#[test]
+fn an_entry_beyond_the_known_steps_refuses_the_home() {
+    let zero = "0".repeat(64);
+    let error = plan(&manifest(&[("unknown", &zero)]), &[]).unwrap_err();
+    assert!(error.to_string().contains("ledger_unexpected"), "{error}");
+}
+
+/// Drafts exist only between releases; the planner still follows their rules.
+#[test]
+fn only_drafts_that_opt_in_run_again_when_they_changed() {
+    let step = |rerun: bool| -> ReleasedStep {
+        serde_json::from_value(json!({
+            "step": {"id": "0001-draft"},
+            "checksum": "a".repeat(64),
+            "stage": "draft",
+            "rerunOnChange": rerun,
+        }))
+        .unwrap()
+    };
+    let changed = manifest(&[("0001-draft", &"f".repeat(64))]);
+    assert!(plan(&changed, &[step(false)]).unwrap().is_empty());
+    assert_eq!(plan(&changed, &[step(true)]).unwrap().len(), 1);
+    let same = manifest(&[("0001-draft", &"a".repeat(64))]);
+    assert!(plan(&same, &[step(true)]).unwrap().is_empty());
+}
