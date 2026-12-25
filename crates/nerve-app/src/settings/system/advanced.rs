@@ -114,28 +114,7 @@ const PROCESSES: Input = input(
     "Managed processes",
     "Global ceiling for active shell, Python, and task subprocesses.",
 );
-const TIMEOUT: Input = number(
-    input(
-        ("daemon", "startupTimeoutMs"),
-        "Startup timeout",
-        "How long Electron waits for an owned daemon.",
-    ),
-    "ms",
-    1,
-    ANY,
-);
-const HEAP: Input = number(
-    input(
-        ("daemon", "maxOldSpaceMb"),
-        "Maximum heap",
-        "Node.js old-space limit for a daemon the desktop app starts. Lower legacy or environment values are raised to the 512 MB supported minimum.",
-    ),
-    "MB",
-    512,
-    ANY,
-);
-
-const INPUTS: [Input; 6] = [HOST, PORT, RETENTION, BUFFER, TIMEOUT, HEAP];
+const INPUTS: [Input; 4] = [HOST, PORT, RETENTION, BUFFER];
 
 const LOG_LEVELS: [(&str, &str); 4] = [
     ("debug", "Debug"),
@@ -143,15 +122,6 @@ const LOG_LEVELS: [(&str, &str); 4] = [
     ("warn", "Warning"),
     ("error", "Error"),
 ];
-const OZONE: [(&str, &str); 3] = [("auto", "Auto"), ("x11", "X11"), ("wayland", "Wayland")];
-const HINTING: [(&str, &str); 5] = [
-    ("system", "System"),
-    ("none", "None"),
-    ("slight", "Slight"),
-    ("medium", "Medium"),
-    ("full", "Full"),
-];
-
 fn patch((group, key): Key, logging: bool, value: Value) -> Value {
     if logging {
         json!({ "logging": { key: value } })
@@ -527,52 +497,6 @@ impl SettingsPage for AdvancedPage {
                 .rows(rows)
                 .into_any_element(),
         ));
-
-        let daemon = section("advanced-daemon", "Daemon")
-            .description(
-                "For the Electron desktop app. This app takes both from its environment instead.",
-            )
-            .rows(
-                [TIMEOUT, HEAP]
-                    .into_iter()
-                    .filter_map(|f| self.input_row(f, cx))
-                    .collect::<Vec<_>>(),
-            );
-        blocks.push(("daemon", daemon.into_any_element()));
-
-        let rendering = if context["platform"] == "linux" {
-            let mut rows: Vec<AnyElement> = Vec::new();
-            rows.extend(self.select_row(
-                "advanced-ozone",
-                ("electron", "ozonePlatform"),
-                false,
-                "Ozone platform",
-                "Choose automatic, X11, or Wayland rendering.",
-                &OZONE,
-                cx,
-            ));
-            rows.extend(self.select_row(
-                "advanced-hinting",
-                ("electron", "fontRenderHinting"),
-                false,
-                "Font render hinting",
-                "Control Chromium font hinting on Linux.",
-                &HINTING,
-                cx,
-            ));
-            section("advanced-rendering", "Desktop rendering")
-                .description("Linux Electron startup options; they don't change this app. Restart the desktop app after changing them.")
-                .rows(rows)
-                .into_any_element()
-        } else {
-            Callout::new(
-                "advanced-rendering-elsewhere",
-                Tone::Info,
-                "Electron rendering controls apply only to the Linux desktop app.",
-            )
-            .into_any_element()
-        };
-        blocks.push(("desktop-rendering", rendering));
 
         let owned = self
             .config

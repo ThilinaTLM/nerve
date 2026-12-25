@@ -109,7 +109,12 @@ pub fn run(options: Options, daemon: Option<crate::OwnedDaemon>) {
         let window = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: Some(TitlebarOptions {
-                title: Some("Nerve".into()),
+                // A dev window must not pass for the real one.
+                title: Some(
+                    shell::title_bar::dev_slot(&options.home)
+                        .map_or_else(|| "Nerve".into(), |slot| format!("Nerve (dev {slot})"))
+                        .into(),
+                ),
                 appears_transparent: true,
                 traffic_light_position: Some(shell::title_bar::initial_traffic_light_position(px(
                     nerve_ui::style::DEFAULT_REM_SIZE,

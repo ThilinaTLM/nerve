@@ -1,6 +1,7 @@
 //! Settings › About (the web's `AboutSettingsPage`) and its Shortcuts
 //! sub-page.
 
+use crate::capabilities::capabilities;
 use gpui::{
     AnyElement, AppContext as _, Context, Entity, EventEmitter, IntoElement, ParentElement,
     SharedString, Styled, Subscription, Window, div,
@@ -194,6 +195,13 @@ impl SettingsPage for AboutPage {
             .divided()
             .row(row);
         if newer && let Some(latest) = latest {
+            // What this client was started with: the desktop app, or the
+            // package that serves the browser client.
+            let package = if capabilities().local_files {
+                "@nervekit/desktop"
+            } else {
+                "@nervekit/web"
+            };
             let commands = div()
                 .v_flex()
                 .w_full()
@@ -201,7 +209,7 @@ impl SettingsPage for AboutPage {
                 .child(command(
                     "about-copy-latest",
                     "Copy latest release command",
-                    "npx @nervekit/desktop@latest".into(),
+                    format!("npx {package}@latest"),
                     cx,
                 ))
                 .child(
@@ -212,7 +220,7 @@ impl SettingsPage for AboutPage {
                 .child(command(
                     "about-copy-pinned",
                     "Copy pinned release command",
-                    format!("npx @nervekit/desktop@{latest}"),
+                    format!("npx {package}@{latest}"),
                     cx,
                 ));
             section = section.row(

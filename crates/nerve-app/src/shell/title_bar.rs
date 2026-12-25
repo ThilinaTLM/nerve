@@ -74,7 +74,7 @@ fn typed_path(query: &str, home: Option<&str>) -> Option<String> {
 }
 
 /// `dev N` when the daemon home is a repo dev slot (`data/storage-N`).
-fn dev_slot(home: &std::path::Path) -> Option<u32> {
+pub(crate) fn dev_slot(home: &std::path::Path) -> Option<u32> {
     let name = home.file_name()?.to_str()?;
     let parent = home.parent()?.file_name()?.to_str()?;
     (parent == "data")

@@ -15,7 +15,7 @@ use nerve_client::contracts::operations::{
     AuthProvidersList, BackgroundJobsList, BackgroundJobsRunNow, ConfigurationDecide,
     ConfigurationReview, ConversationDefaultsGet, ConversationDefaultsSave, ConversationTitlesTest,
     ExtensionsGet, ExtensionsReload, ExtensionsReset, ExtensionsSave, ExtensionsTrustProject,
-    ExtensionsUiContributions, MaintenanceCancel, MaintenanceGet, McpServersDisconnect,
+    MaintenanceCancel, MaintenanceGet, McpServersDisconnect,
     McpServersList, McpServersRemove, McpServersSave, McpServersTest, ModelList, PacksCancel,
     PacksInstall, PacksList, PacksRemove, PermissionConfigurationGet, PermissionRuleDelete,
     PermissionRuleSave, PermissionRuleSetList, PromptSuggestionCreate,
@@ -116,8 +116,6 @@ pub enum Method {
     TranscriptionUnload,
     SpeechStatus,
     SpeechUnload,
-    /// The pages enabled extensions add to a project.
-    ExtensionPages,
     /// Asks the title model for a title of a built-in sample prompt.
     TitlesTest,
 }
@@ -224,7 +222,6 @@ impl SettingsApi for DaemonApi {
             Method::AccountsSignIn => send::<AccountsSignIn>(workbench, params),
             Method::AccountsTest => send::<AccountsTest>(workbench, params),
             Method::TitlesTest => send::<ConversationTitlesTest>(workbench, params),
-            Method::ExtensionPages => send::<ExtensionsUiContributions>(workbench, params),
             Method::AccountsHealth => send::<AccountsHealthList>(workbench, params),
             Method::AccountsMove => send::<AccountsMove>(workbench, params),
             Method::AccountsDuplicate => send::<AccountsDuplicate>(workbench, params),

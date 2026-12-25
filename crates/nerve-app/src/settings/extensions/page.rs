@@ -833,7 +833,6 @@ impl ExtensionsPage {
             Some(_) => Level::Project,
             None => Level::User,
         };
-        let pages = state.pages_of(id);
         let inherited = self.inherited(id, cx);
         let project = self.project_name(cx);
         let layered = at == Level::Project && project.is_some() && inherited.is_some();
@@ -959,24 +958,6 @@ impl ExtensionsPage {
         }
         if !detail.features.is_empty() {
             blocks.push(("features", self.features(&extension, &detail, &context, cx)));
-        }
-        if !pages.is_empty() {
-            let rows = pages.iter().map(|label| {
-                PageItem::new(format!("extension-page-{label}"), label.clone())
-                    .icon(IconName::Layers)
-                    .summary("Page · available in the web app")
-                    .muted(!extension.enabled.value)
-                    .no_chevron()
-            });
-            let list = PageList::new("extension-pages", "Pages").rows(rows);
-            blocks.push((
-                "pages",
-                SettingsSection::new("extension-pages-section", "Pages")
-                    .description("Pages this extension adds to the open project.")
-                    .bare()
-                    .row(list)
-                    .into_any_element(),
-            ));
         }
         for kind in &extension.account_kinds {
             if !detail

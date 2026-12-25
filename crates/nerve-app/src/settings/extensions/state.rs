@@ -29,8 +29,6 @@ pub struct Extensions {
     /// The user's view while a project is shown.
     inherited: Option<ExtensionsView>,
     accounts: Accounts,
-    /// `extensions.ui.contributions` pages of the project.
-    pages: Vec<Value>,
     error: Option<String>,
     saving: bool,
     generation: u64,
@@ -73,7 +71,6 @@ impl Extensions {
             view: None,
             inherited: None,
             accounts: Accounts::default(),
-            pages: Vec::new(),
             error: None,
             saving: false,
             generation: 0,
@@ -111,15 +108,6 @@ impl Extensions {
 
     pub fn accounts(&self) -> &Accounts {
         &self.accounts
-    }
-
-    /// The labels of the pages an extension adds to the project.
-    pub fn pages_of(&self, id: &str) -> Vec<String> {
-        self.pages
-            .iter()
-            .filter(|page| page["extensionId"] == id)
-            .filter_map(|page| page["label"].as_str().map(str::to_string))
-            .collect()
     }
 
     pub fn error(&self) -> Option<&str> {
@@ -161,15 +149,7 @@ impl Extensions {
             )
         });
         let accounts = self.api.call(Method::AccountsList, json!({}));
-        let pages = self.project_id.as_ref().map(|id| {
-            self.api
-                .call(Method::ExtensionPages, json!({ "projectId": id }))
-        });
         cx.spawn(async move |this, cx| {
-            let pages = match pages {
-                Some(reply) => reply.await.ok(),
-                None => None,
-            };
             let view = view.await.and_then(parse::<ExtensionsView>);
             let inherited = match inherited {
                 Some(reply) => Some(reply.await.and_then(parse::<ExtensionsView>)),
@@ -189,9 +169,6 @@ impl Extensions {
                     Some(Err(error)) => this.error = Some(error),
                     None => {}
                 }
-                this.pages = pages
-                    .and_then(|reply| reply["pages"].as_array().cloned())
-                    .unwrap_or_default();
                 match accounts {
                     Ok(accounts) => this.accounts = accounts,
                     Err(error) => this.error = Some(error),
