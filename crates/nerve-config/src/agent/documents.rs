@@ -68,6 +68,44 @@ impl Target {
     }
 }
 
+/// One configuration document of a scope.
+#[derive(Debug, Clone, PartialEq)]
+pub enum DocumentTarget {
+    Agent(Target),
+    ConversationDefaults(Target),
+    Profile(Target, String),
+}
+
+impl DocumentTarget {
+    pub fn scope(&self) -> &Target {
+        match self {
+            Self::Agent(scope) | Self::ConversationDefaults(scope) | Self::Profile(scope, _) => {
+                scope
+            }
+        }
+    }
+
+    /// The `ScopedConfigurationTarget` wire shape.
+    pub fn to_json(&self) -> Value {
+        let scope = match self.scope() {
+            Target::User => serde_json::json!({"scope": "user"}),
+            Target::Project(id) => serde_json::json!({"scope": "project", "projectId": id}),
+            Target::Conversation { id, .. } => {
+                serde_json::json!({"scope": "conversation", "conversationId": id})
+            }
+        };
+        match self {
+            Self::Agent(_) => serde_json::json!({"document": "agent", "scope": scope}),
+            Self::ConversationDefaults(_) => {
+                serde_json::json!({"document": "conversation-defaults", "scope": scope})
+            }
+            Self::Profile(_, name) => {
+                serde_json::json!({"document": "profile", "scope": scope, "name": name})
+            }
+        }
+    }
+}
+
 /// A `ConfigurationDiagnostic`.
 pub fn diagnostic(
     target: &Target,

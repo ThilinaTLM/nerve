@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 pub use agent::{AgentResources, explain};
 pub use findings::{Approval, Finding, needs_attention, resources_from_findings};
 pub use permissions::PermissionResources;
-pub use reload::{ReloadTarget, reload_blocked, reload_target};
+pub use reload::{reload_blocked, reload_target};
 pub use skills::SkillResources;
 
 use crate::error::{ConfigError, Result};

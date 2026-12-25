@@ -1049,6 +1049,73 @@ impl AgentService {
     }
 
     /// Checks and normalises the first document of a conversation.
+    /// What a repaired agent document would resolve to. Repair is no approval, so a project
+    /// file that would wait for review shows the view without it.
+    pub(super) async fn repair_resolution(
+        &self,
+        target: &Target,
+        path: &str,
+        digest: &str,
+        candidate: &Value,
+    ) -> Result<super::resolve::Resolved> {
+        let project = project_of(target);
+        self.prepare_resources(project).await?;
+        let child = is_child(target);
+        let snapshot = self.snapshot(project, child).await?;
+        let mut others = match target {
+            Target::Conversation { .. } => dependencies(target),
+            Target::Project(_) => vec![Target::User],
+            Target::User => Vec::new(),
+        };
+        others.retain(|other| other != target);
+        for other in &others {
+            self.ensure_loaded(other).await?;
+        }
+        let mut layers = self.applicable_layers(&others)?;
+        layers.push(Layer {
+            target: target.clone(),
+            path: path.to_owned(),
+            generation: 0,
+            revision: candidate["revision"].as_u64().unwrap_or(0),
+            digest: digest.to_owned(),
+            document: candidate.clone(),
+        });
+        let user = |layers: &[Layer]| {
+            snapshot.resolve(Layers {
+                user: overrides_of(layers, "user"),
+                ..Layers::default()
+            })
+        };
+        let resolution = if matches!(target, Target::Conversation { .. }) {
+            Self::resolve_stored(&snapshot, child, &layers, Some(candidate))?
+        } else {
+            let project = snapshot.project_settings(overrides_of(&layers, "project"))?;
+            snapshot.resolve(Layers {
+                user: overrides_of(&layers, "user"),
+                project: Some(&project),
+                ..Layers::default()
+            })?
+        };
+        if resolution
+            .diagnostics
+            .iter()
+            .any(|issue| issue.code == "unsupported-reasoning")
+        {
+            return Err(ConfigError::msg("Unsupported model/reasoning combination"));
+        }
+        if !snapshot.fence.is_current() {
+            return Err(ConfigError::msg(
+                "Configuration dependencies changed; retry repair preview",
+            ));
+        }
+        if matches!(target, Target::Project(_))
+            && self.trust_state(target, path, Some(digest)) != TrustState::Trusted
+        {
+            return user(&layers);
+        }
+        Ok(resolution)
+    }
+
     async fn prepare_document(&self, target: &Target, input: &Value) -> Result<Value> {
         use crate::store::Documents;
         let project = project_of(target);

@@ -5,6 +5,7 @@ pub mod documents;
 pub mod normalize;
 pub mod operations;
 pub mod profiles;
+pub mod repair;
 pub mod resolve;
 pub mod resources;
 pub mod service;

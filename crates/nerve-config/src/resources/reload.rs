@@ -5,31 +5,23 @@ use std::path::PathBuf;
 
 use serde_json::Value;
 
-use crate::agent::documents::Target;
+use crate::agent::documents::{DocumentTarget, Target};
 use crate::agent::service::AgentService;
 use crate::error::Result;
 use crate::permissions::{PermissionSource, rule_set_dir};
 
-/// One document of a scope.
-#[derive(Debug, Clone, PartialEq)]
-pub enum ReloadTarget {
-    Agent(Target),
-    ConversationDefaults(Target),
-    Profile(Target, String),
-}
-
 /// Reloads one document and returns the diagnostics of its scope.
-pub async fn reload_target(service: &AgentService, input: &ReloadTarget) -> Result<Vec<Value>> {
+pub async fn reload_target(service: &AgentService, input: &DocumentTarget) -> Result<Vec<Value>> {
     let scope = match input {
-        ReloadTarget::Agent(scope) => {
+        DocumentTarget::Agent(scope) => {
             service.reload(scope, false, None).await?;
             scope
         }
-        ReloadTarget::Profile(scope, name) => {
+        DocumentTarget::Profile(scope, name) => {
             service.profiles().reload(scope, name).await?;
             scope
         }
-        ReloadTarget::ConversationDefaults(scope) => {
+        DocumentTarget::ConversationDefaults(scope) => {
             service.reload_creation(scope, false).await?;
             scope
         }
@@ -52,7 +44,7 @@ pub async fn reload_blocked(
     conversation_id: &str,
     diagnostics: &[Value],
 ) -> Result<()> {
-    let mut targets: Vec<ReloadTarget> = Vec::new();
+    let mut targets: Vec<DocumentTarget> = Vec::new();
     let mut policies: BTreeSet<PathBuf> = BTreeSet::new();
     let owner = service.target(conversation_id).await?;
     let project = match &owner {
@@ -69,9 +61,9 @@ pub async fn reload_blocked(
         let shared = !matches!(scope, Target::Conversation { .. });
         let document = issue["document"].as_str().unwrap_or_default();
         let target = match document {
-            "agent" => Some(ReloadTarget::Agent(scope.clone())),
+            "agent" => Some(DocumentTarget::Agent(scope.clone())),
             "conversation-defaults" if shared => {
-                Some(ReloadTarget::ConversationDefaults(scope.clone()))
+                Some(DocumentTarget::ConversationDefaults(scope.clone()))
             }
             "permissions.json" => {
                 let path = service.agent_path(&scope)?;
@@ -79,7 +71,7 @@ pub async fn reload_blocked(
                 None
             }
             _ => match document.strip_prefix("profile:").filter(|_| shared) {
-                Some(name) => Some(ReloadTarget::Profile(scope.clone(), name.to_owned())),
+                Some(name) => Some(DocumentTarget::Profile(scope.clone(), name.to_owned())),
                 None => {
                     let rules = rule_set_dir(&service.files().paths.home);
                     let path = PathBuf::from(issue["path"].as_str().unwrap_or_default());
