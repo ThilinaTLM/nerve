@@ -676,8 +676,8 @@ fn the_trust_rebuild_prefixes_digests_drops_skills_and_frees_the_kinds() {
         .execute_batch("DELETE FROM trusted_resource; PRAGMA foreign_keys=OFF")
         .unwrap();
     // As released with 0.41.1: versions 1 to 3.
-    for index in 1..3 {
-        connection.execute_batch(MIGRATIONS[index].sql).unwrap();
+    for (index, step) in MIGRATIONS.iter().enumerate().take(3).skip(1) {
+        connection.execute_batch(step.sql).unwrap();
         record(&connection, index, "then");
     }
     connection.execute_batch("PRAGMA foreign_keys=ON").unwrap();
