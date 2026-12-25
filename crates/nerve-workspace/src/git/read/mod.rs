@@ -25,6 +25,8 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use self::batcher::Batcher;
+use super::paths::same as same_path;
+use super::status::status_code;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BranchState {
@@ -535,11 +537,6 @@ async fn identity(
     })
 }
 
-fn same_path(a: &Path, b: &Path) -> bool {
-    let key = |path: &Path| nerve_files::path_key::path_key(&path.to_string_lossy()).ok();
-    key(a).is_some_and(|a| Some(a) == key(b))
-}
-
 /// Native messages do not reach clients of a project read.
 fn project_error(error: ErrorDetail) -> ErrorDetail {
     if error.message == QUEUE_FULL {
@@ -592,10 +589,7 @@ fn repository_status(snapshot: ProjectSnapshot) -> RepositoryStatus {
 }
 
 fn file_change(file: FileStatus) -> GitFileChange {
-    let code = |value: &str| match value {
-        "M" | "A" | "D" | "R" | "C" | "U" | "?" | "!" => value.to_string(),
-        _ => " ".to_string(),
-    };
+    let code = |value: &str| status_code(value.chars().next());
     let staged = !matches!(file.index.as_str(), " " | "?" | "!");
     let mut path = file.path;
     if path.ends_with('/') {
