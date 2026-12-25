@@ -80,13 +80,24 @@ impl Rewrite<'_> {
     }
 }
 
-/// Copies a file or folder; existing files stay, a missing source is nothing.
+/// Copies a file or folder; existing files stay, a missing source is nothing. A link
+/// is copied as a link: following it would copy what it points at, or recurse forever.
 fn copy(source: &Path, target: &Path) -> std::io::Result<()> {
-    let info = match fs::metadata(source) {
+    let info = match fs::symlink_metadata(source) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         info => info?,
     };
-    if info.is_dir() {
+    if info.is_symlink() {
+        if fs::symlink_metadata(target).is_err() {
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            // Absolute, as Node's `cp` writes it.
+            let linked = fs::read_link(source)?;
+            let linked = source.parent().map_or(linked.clone(), |dir| dir.join(&linked));
+            link(&linked, target)?;
+        }
+    } else if info.is_dir() {
         fs::create_dir_all(target)?;
         for entry in fs::read_dir(source)? {
             let entry = entry?;
@@ -99,6 +110,20 @@ fn copy(source: &Path, target: &Path) -> std::io::Result<()> {
         fs::copy(source, target)?;
     }
     Ok(())
+}
+
+#[cfg(unix)]
+fn link(original: &Path, at: &Path) -> std::io::Result<()> {
+    std::os::unix::fs::symlink(original, at)
+}
+
+#[cfg(windows)]
+fn link(original: &Path, at: &Path) -> std::io::Result<()> {
+    if original.is_dir() {
+        std::os::windows::fs::symlink_dir(original, at)
+    } else {
+        std::os::windows::fs::symlink_file(original, at)
+    }
 }
 
 struct Plan {

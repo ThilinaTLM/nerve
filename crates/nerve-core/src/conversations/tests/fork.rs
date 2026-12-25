@@ -12,3 +12,15 @@ fn fork_titles_take_the_next_free_number_after_stripping_a_prefix() {
     let others = ["Plan", "F2: Plan", "F1: Other", "F1: Plan B"];
     assert_eq!(title("Plan", &others), "F1: Plan");
 }
+
+#[cfg(unix)]
+#[test]
+fn a_link_is_copied_without_being_followed() {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("source");
+    std::fs::create_dir(&source).unwrap();
+    std::os::unix::fs::symlink(".", source.join("loop")).unwrap();
+    let target = root.path().join("target");
+    super::copy(&source, &target).unwrap();
+    assert!(std::fs::symlink_metadata(target.join("loop")).unwrap().is_symlink());
+}
