@@ -725,7 +725,7 @@ These notes replace the skeleton's lists of stand-ins and missing wiring above.
 - Tunnel: applied after `settings.update` and `settings.reset`.
 - `pair` against a running daemon.
 
-## 9. Reference test checklist
+## 10. Reference test checklist
 
 Paths are under `packages/workbench-server`. Written in `crates/nerve-server`, not yet run. A file is ported case by case unless a line says otherwise.
 
