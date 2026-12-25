@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 
+use futures::future::BoxFuture;
 use indexmap::IndexMap;
 use nerve_contracts::TrustedResourceKind;
 use nerve_storage::files::{Durability, WriteOptions, atomic_write};
@@ -611,11 +612,11 @@ impl ProjectMigration {
     /// The only way a feature writes a project file; fallback values are never writable.
     /// Writes are made on the user's behalf: trusted bytes stay trusted and a new file is
     /// trusted, unless `carry_trust` is off. `mutate` returns its result and what to write.
-    pub async fn transact<R: Send>(
+    pub async fn transact<'a, R: Send + 'a>(
         &self,
         project: &Project,
         kind: &dyn ProjectType,
-        mutate: impl FnOnce(Value) -> Result<(R, Mutation)> + Send,
+        mutate: impl FnOnce(Value) -> BoxFuture<'a, Result<(R, Mutation)>> + Send,
         carry_trust: bool,
     ) -> Result<R> {
         let first = self.load(project, kind).await;
@@ -631,7 +632,7 @@ impl ProjectMigration {
                 "Configuration changed; reload before editing.",
             ));
         }
-        let (result, mutation) = mutate(current.value)?;
+        let (result, mutation) = mutate(current.value).await?;
         if matches!(mutation, Mutation::Keep) {
             return Ok(result);
         }
@@ -713,7 +714,7 @@ impl ProjectMigration {
                 self.transact(
                     project,
                     kind,
-                    move |_| Ok(((), Mutation::Write(value))),
+                    move |_| Box::pin(async move { Ok(((), Mutation::Write(value))) }),
                     false,
                 )
                 .await?;

@@ -125,7 +125,12 @@ async fn bad_files_are_left_untouched_and_never_written() {
     assert_eq!(loaded.classification, Classification::Incompatible);
     let error = f
         .service
-        .transact(&f.project, &Named, |_| Ok(((), Mutation::Remove)), true)
+        .transact(
+            &f.project,
+            &Named,
+            |_| Box::pin(async { Ok(((), Mutation::Remove)) }),
+            true,
+        )
         .await
         .unwrap_err();
     assert!(
