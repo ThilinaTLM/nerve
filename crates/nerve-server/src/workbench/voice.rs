@@ -433,3 +433,7 @@ pub(super) fn router(voice: &Voice) -> Router {
         .layer(DefaultBodyLimit::disable())
         .with_state(voice.clone())
 }
+
+#[cfg(test)]
+#[path = "tests/voice.rs"]
+mod tests;
