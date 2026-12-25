@@ -50,3 +50,51 @@ async fn a_lead_and_its_child_are_created_once_and_forked() {
     creation.copy_documents("c1", "c2").await.unwrap();
     assert!(creation.copy_documents("c1", "c2").await.is_err());
 }
+
+async fn launched(f: &crate::agent::testing::Fixture) -> (Creation, CreationRequest) {
+    let creation = Creation::new(f.service.clone(), None, Arc::new(AnyRules));
+    let mut lead = request(None);
+    lead.system_prompt = Some("Parent-only base".into());
+    creation.initialize("c1", &lead).await.unwrap();
+    let application = creation.resolve_profile("c1", "explore").await.unwrap();
+    let child = CreationRequest {
+        project_id: "p".into(),
+        parent_id: Some("c1".into()),
+        application: Some(application),
+        ..CreationRequest::default()
+    };
+    (creation, child)
+}
+
+#[tokio::test]
+async fn a_child_never_copies_the_parents_context_and_keeps_only_its_own() {
+    let f = fixture().await;
+    let (creation, mut child) = launched(&f).await;
+    child.instructions = Some("Child-local context".into());
+    child.system_prompt = Some("Child custom base".into());
+    creation.initialize("child1", &child).await.unwrap();
+    assert_eq!(
+        f.service.context("child1").await.unwrap().unwrap(),
+        json!({"instructions": "Child-local context", "systemPrompt": "Child custom base"})
+    );
+    let effective = f.service.effective("child1").await.unwrap();
+    let settings = effective.settings().unwrap();
+    assert!(settings.get("subagents").is_none_or(Value::is_null));
+    assert!(creation.usable_profiles("child1").await.is_err());
+}
+
+#[tokio::test]
+async fn a_launch_revalidates_enablement_after_the_selection() {
+    let f = fixture().await;
+    let (creation, child) = launched(&f).await;
+    let layer = f.service.effective("c1").await.unwrap();
+    let layer = layer.conversation_document().unwrap();
+    let mutation = json!({
+        "expectedRevision": layer.revision, "expectedDigest": layer.digest,
+        "changes": {"subagents": {"explore": {"enabled": false}}}, "resets": [],
+    });
+    let target = f.service.target("c1").await.unwrap();
+    f.service.save(&target, &mutation).await.unwrap();
+    let refused = creation.initialize("child1", &child).await.unwrap_err();
+    assert!(refused.to_string().contains("disabled"), "{refused}");
+}
