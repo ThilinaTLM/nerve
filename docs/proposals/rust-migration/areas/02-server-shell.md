@@ -712,7 +712,7 @@ These notes replace the skeleton's lists of stand-ins and missing wiring above.
 - **Argument previews.** `ws/previews.rs` holds the latest arguments per call inside the channel's delivery task and flushes the session before the event that settles a turn.
 - **Performance.** `diagnostics/performance.rs` has one collector per process. `eventLoopDelayMs` is the runtime's scheduling delay; heap, handle and request counts are omitted, and `counts` has no launches.
 - **Web launcher.** `web` finds `nerve-web-serve` from `NERVE_WEB_SERVE`, else `--web-serve`, else next to the binary.
-- **Open.** `client-config` reports no editor and no terminal until area 09 implements `http::routes::status::DesktopTools`. Performance samples are not told of area 10's launch counters unless its services get `diagnostics::performance::WorkspaceCounters`.
+- **Open.** Area 10's launch service still gets `NoCounters`; give it `diagnostics::performance::WorkspaceCounters` for the launch counters of performance samples.
 
 ### To verify
 
