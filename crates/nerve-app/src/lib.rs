@@ -10,12 +10,14 @@ mod actions;
 mod activity;
 mod agent_view;
 mod attention;
-#[cfg_attr(target_family = "wasm", path = "unavailable/audio.rs")]
+#[cfg_attr(target_family = "wasm", path = "browser/audio.rs")]
 mod audio;
 mod backend;
 mod background_commands;
 mod background_work;
 mod branches;
+#[cfg(target_family = "wasm")]
+mod browser;
 mod capabilities;
 mod code_syntax;
 mod command_output;
@@ -68,6 +70,9 @@ mod tabs;
 mod transcript;
 mod trust;
 mod views;
+#[cfg_attr(target_family = "wasm", path = "browser/viewer.rs")]
+#[cfg_attr(not(target_family = "wasm"), path = "unavailable/viewer.rs")]
+mod viewer;
 mod voice;
 
 #[cfg(not(target_family = "wasm"))]

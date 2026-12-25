@@ -9,7 +9,7 @@
 pub mod follow;
 mod pieces;
 pub mod player;
-#[cfg_attr(target_family = "wasm", path = "../unavailable/speak.rs")]
+#[cfg_attr(target_family = "wasm", path = "../browser/speak.rs")]
 mod speak;
 mod speakable;
 mod timeline;

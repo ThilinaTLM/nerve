@@ -320,7 +320,7 @@ impl FilePane {
         let can = capabilities();
         match self.view {
             FileView::Image => self.load_image(window, cx),
-            FileView::Pdf if !can.pdf => self.not_here("PDFs", cx),
+            FileView::Pdf if !can.pdf => self.not_here("PDF", cx),
             FileView::Audio | FileView::Video if !can.media => self.not_here("Audio and video", cx),
             FileView::Pdf if size > LARGE_PDF && !self.pdf_confirmed => {
                 self.media = Media::Confirm(size)
@@ -334,8 +334,8 @@ impl FilePane {
     /// This build has no view for the file.
     fn not_here(&mut self, what: &str, cx: &mut Context<Self>) {
         self.media = Media::Failed {
-            title: format!("{what} can't be shown here yet").into(),
-            detail: "Open this file in the desktop app.".into(),
+            title: what.to_string().into(),
+            detail: "Your browser shows this file.".into(),
         };
         cx.notify();
     }
@@ -545,6 +545,9 @@ impl FilePane {
             }
             actions.push(MoreAction::Reveal);
         }
+        if self.can_preview_html() {
+            actions.push(MoreAction::OpenInBrowser);
+        }
         actions.push(MoreAction::CopyPath);
         actions
     }
@@ -557,8 +560,9 @@ impl FilePane {
             MoreAction::Width(width) => width.label().into(),
             MoreAction::AutoSave(mode) => mode.label().to_string(),
             MoreAction::OpenExternally if local::daemon_is_local() => "Open in default app".into(),
-            MoreAction::OpenExternally => "Open a copy".into(),
-            MoreAction::OpenInBrowser => "Open in browser".into(),
+            MoreAction::OpenExternally => self.open_label().into(),
+            MoreAction::OpenInBrowser if capabilities().local_files => "Open in browser".into(),
+            MoreAction::OpenInBrowser => "Preview".into(),
             MoreAction::Reveal => "Show in file manager".into(),
             MoreAction::CopyPath => "Copy path".into(),
         }
@@ -590,6 +594,7 @@ impl FilePane {
                 self.refresh_more_items(cx);
                 self.sync_dirty(window, cx);
             }
+            MoreAction::OpenInBrowser if !capabilities().local_files => self.preview_html(cx),
             MoreAction::OpenExternally | MoreAction::OpenInBrowser => self.open_externally(cx),
             MoreAction::Reveal => {
                 local::show_in_file_manager(std::path::Path::new(&self.absolute_path()), cx)

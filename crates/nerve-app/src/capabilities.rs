@@ -1,5 +1,6 @@
 //! What this build of the client can do. Views ask before they show a control;
-//! the code behind an absent one is a stand-in from `unavailable/`.
+//! the code behind an absent one is a stand-in from `unavailable/`. What a
+//! browser does its own way is in `browser/`.
 
 pub struct Capabilities {
     /// Opening files and folders of this machine.
@@ -16,6 +17,6 @@ pub const fn capabilities() -> Capabilities {
         local_files: desktop,
         media: desktop,
         pdf: desktop,
-        read_aloud: desktop,
+        read_aloud: true,
     }
 }

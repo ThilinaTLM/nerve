@@ -10,10 +10,8 @@ use std::time::Duration;
 use anyhow::{Context as _, Result, bail};
 use nerve_contracts::{SpeechStreamError, SpeechStreamHeader};
 
-#[cfg(not(target_family = "wasm"))]
 use nerve_contracts::SpeechSynthesizeRequest;
 
-#[cfg(not(target_family = "wasm"))]
 use crate::DaemonTarget;
 use crate::http::HttpError;
 #[cfg(not(target_family = "wasm"))]
@@ -243,6 +241,38 @@ pub fn synthesize(
         }
     }
     if !chunks.ended {
+        bail!("The speech ended early.");
+    }
+    Ok(())
+}
+
+/// [`synthesize`] in a browser: the same, without blocking the page.
+#[cfg(target_family = "wasm")]
+pub async fn synthesize(
+    target: &DaemonTarget,
+    request: &SpeechSynthesizeRequest,
+    mut on_chunk: impl FnMut(SpeechChunk) -> ControlFlow<()>,
+) -> Result<()> {
+    let DaemonTarget::Server(origin) = target;
+    let mut chunks = ChunkReader::new(&request.text);
+    let mut stopped = false;
+    let body = serde_json::to_vec(request)?;
+    let reply = crate::http::web::post_stream(
+        origin,
+        "/speech/synthesize",
+        &body,
+        SYNTHESIZE_TIMEOUT,
+        |bytes| {
+            let flow = chunks.push(bytes, &mut on_chunk)?;
+            stopped = flow.is_break();
+            Ok(flow)
+        },
+    )
+    .await?;
+    if let Err((status, text)) = reply {
+        return Err(HttpError::from_response(status, &text, "read aloud failed").into());
+    }
+    if !stopped && !chunks.ended {
         bail!("The speech ended early.");
     }
     Ok(())

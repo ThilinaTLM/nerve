@@ -8,6 +8,8 @@ use std::rc::Rc;
 
 use gpui::{App, AppContext as _, Global};
 
+use crate::capabilities::capabilities;
+
 type Opener = Rc<dyn Fn(&str, Option<u32>, &mut App)>;
 
 /// Opens `(path, line)` in a file tab of the selected project.
@@ -43,6 +45,8 @@ pub fn install_opener(hub: &gpui::Entity<crate::hub::Hub>, cx: &mut App) {
     })));
 }
 
+/// In a browser the file is shown or offered by the browser itself.
+///
 /// Remote daemon: downloads the file through the daemon (text through the
 /// file route, media and PDFs through the media route) into this session's
 /// temporary directory and opens that copy. Edits to a copy do not reach
@@ -59,8 +63,12 @@ pub fn open_copy(
             .background_spawn(async move { download(&target, &project_id, &path).await })
             .await;
         cx.update(|cx| match bytes {
-            Ok(bytes) => {
-                if let Err(e) = crate::files::local::open_copy(&name, &bytes, cx) {
+            Ok((bytes, content_type)) => {
+                if !capabilities().local_files {
+                    if let Err(e) = crate::viewer::present(&name, &content_type, &bytes) {
+                        log::error!("showing {name}: {e}");
+                    }
+                } else if let Err(e) = crate::files::local::open_copy(&name, &bytes, cx) {
                     log::error!("opening a copy of {name}: {e}");
                 }
             }
@@ -74,13 +82,14 @@ async fn download(
     target: &nerve_client::DaemonTarget,
     project_id: &str,
     path: &str,
-) -> anyhow::Result<Vec<u8>> {
+) -> anyhow::Result<(Vec<u8>, String)> {
     if super::kind::media_kind(path).is_some() {
-        return Ok(
-            nerve_client::media(target, project_id, path, &Default::default(), |_, _| {})
-                .await?
-                .bytes,
-        );
+        let reply =
+            nerve_client::media(target, project_id, path, &Default::default(), |_, _| {}).await?;
+        let content_type = reply
+            .content_type
+            .unwrap_or_else(|| "application/octet-stream".into());
+        return Ok((reply.bytes, content_type));
     }
     let file = nerve_client::file_content(
         target,
@@ -92,7 +101,10 @@ async fn download(
     )
     .await?;
     match file.text {
-        Some(text) if !file.truncated => Ok(text.into_bytes()),
+        // Never a type the browser would run in the app's origin.
+        Some(text) if !file.truncated => {
+            Ok((text.into_bytes(), "application/octet-stream".into()))
+        }
         _ => anyhow::bail!("{path} can't be downloaded"),
     }
 }

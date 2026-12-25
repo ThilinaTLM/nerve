@@ -73,6 +73,16 @@ addEventListener(
   true,
 );
 
+// A browser only lets sound start from a gesture: the first one makes the
+// page's audio context (`nerve-app/src/browser/context.rs` uses it).
+function unlockAudio() {
+  window.nerveAudio ??= new AudioContext();
+  window.nerveAudio.resume();
+}
+for (const type of ["pointerdown", "keydown"]) {
+  addEventListener(type, unlockAudio, { capture: true, once: true });
+}
+
 new MutationObserver((_, observer) => {
   // GPUI's own message when no graphics backend starts, which `status` covers.
   const failed = document.querySelector("body > p");

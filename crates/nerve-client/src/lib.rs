@@ -36,7 +36,7 @@ pub use discovery::DaemonTarget;
 pub use discovery::default_home;
 #[cfg(not(target_family = "wasm"))]
 pub use http::media_range;
-pub use http::{
+pub use http::{create_html_preview, revoke_html_preview, 
     ATTACHMENT_MAX_BYTES, ByteRange, HttpError, MediaRequest, MediaResponse,
     PROJECT_UPLOAD_MAX_FILE_BYTES, PROJECT_UPLOAD_MAX_FILES, PROJECT_UPLOAD_MAX_TOTAL_BYTES,
     ProjectUploadFile, SaveError, TranscriptionError, access_request, cancel_sign_in_flow,
@@ -47,7 +47,6 @@ pub use http::{
     transcribe, upload_attachment, upload_project_files,
 };
 pub use nerve_contracts as contracts;
-#[cfg(not(target_family = "wasm"))]
 pub use speech::synthesize;
 pub use speech::{SPEECH_TEXT_MAX_CHARS, SpeechChunk};
 #[cfg(not(target_family = "wasm"))]

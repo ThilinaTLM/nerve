@@ -19,6 +19,7 @@
 //! Views draw their own controls in a `FloatingLayer` (docs/design-system.md);
 //! the pane adds no bars.
 
+use crate::capabilities::capabilities;
 use std::time::Duration;
 
 use futures::channel::oneshot;
@@ -48,6 +49,7 @@ use crate::hub::{Hub, HubEvent};
 use crate::markdown::highlight::language_for_path;
 use crate::model::assign;
 
+mod html_preview;
 mod preview;
 use crate::tabs::{FileTab, TabKey};
 use preview::{Media, PaneMenu, Preview};
@@ -153,6 +155,8 @@ pub struct FilePane {
     preview_subs: Vec<Subscription>,
     media: Media,
     media_task: Option<Task<()>>,
+    /// The server's sandboxed preview of this HTML file (browser only).
+    html_preview: Option<String>,
     /// The `ETag` of the image on screen.
     etag: Option<String>,
     pdf_confirmed: bool,
@@ -239,6 +243,7 @@ impl FilePane {
             preview_subs: Vec::new(),
             media: Media::Idle,
             media_task: None,
+            html_preview: None,
             etag: None,
             pdf_confirmed: false,
             menu: None,
@@ -260,7 +265,11 @@ impl FilePane {
             _subscriptions: subscriptions,
         };
         this.refresh_more_items(cx);
-        cx.on_release(|this, cx| this.release_previews(cx)).detach();
+        cx.on_release(|this, cx| {
+            this.release_previews(cx);
+            this.revoke_html_preview(cx);
+        })
+        .detach();
         this
     }
 
@@ -906,6 +915,12 @@ impl FilePane {
     fn open_label(&self) -> &'static str {
         if local::daemon_is_local() {
             "Open in default app"
+        } else if !capabilities().local_files {
+            match self.view {
+                FileView::Audio | FileView::Video => "Play",
+                FileView::Pdf => "Open",
+                _ => "Download",
+            }
         } else {
             "Open a copy"
         }

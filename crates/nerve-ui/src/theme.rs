@@ -1,6 +1,6 @@
 //! Theme tokens. A theme is only colour inputs (background, foreground, primary,
-//! the status colours); every other token is derived once here with the same
-//! steps and mixes as `packages/ui-kit/src/styles/theme.css`. Keep both in sync.
+//! the status colours); every other token is derived once here. These are the
+//! built-in themes; `tests/theme.rs` holds them to the readability rules.
 
 use gpui::{App, Global, Hsla};
 
@@ -47,7 +47,7 @@ impl ThemeId {
     }
 }
 
-/// The per-theme inputs, mirroring one `[data-theme=…]` block.
+/// The per-theme inputs.
 #[derive(Clone, Copy, Debug)]
 struct ThemeInputs {
     background: Oklch,
@@ -300,9 +300,7 @@ pub struct SolidColors {
     pub on_destructive: Hsla,
 }
 
-/// Code token colours, mirroring `--syntax-*` in `theme.css` (and
-/// `ui-kit/src/lib/highlighting/syntax-theme.ts`, which maps scopes onto these
-/// roles). Plain text sits a step below the prose foreground; diff and link
+/// Code token colours, by role. Plain text sits a step below the prose foreground; diff and link
 /// roles reuse the status palette.
 #[derive(Clone, Copy, Debug)]
 pub struct SyntaxColors {
@@ -322,11 +320,11 @@ pub struct SyntaxColors {
     pub link: Hsla,
 }
 
-/// Code token colours are toned down from the web's `--syntax-*` chroma, so
+/// Code token colours are toned down from their inputs' chroma, so
 /// tool output and code blocks read quieter than the prose around them.
 const SYNTAX_CHROMA: f32 = 0.7;
 
-/// The per-theme `--syntax-*` inputs: variable, punctuation, comment, keyword,
+/// The per-theme syntax inputs: variable, punctuation, comment, keyword,
 /// string, number, function, type, property.
 fn syntax_inputs(id: ThemeId) -> [Oklch; 9] {
     match id {
@@ -597,3 +595,7 @@ pub fn set_theme(id: ThemeId, cx: &mut App) {
     cx.set_global(Theme::new(id));
     cx.refresh_windows();
 }
+
+#[cfg(test)]
+#[path = "tests/theme.rs"]
+mod tests;

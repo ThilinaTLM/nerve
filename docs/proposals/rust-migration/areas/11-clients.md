@@ -293,3 +293,15 @@ The user's answers P1 to P7 are applied above. Decided while applying them:
 - `theme.rs` becomes the source of the built-in themes, because `ui-kit` is deleted.
 - Without the error dialog, a failed git, file or launch action must still show its error on the page or status bar. Package 12 checks this.
 - Package 13 writes the platform code and the checklist before removal; the manual passes wait for a stable release.
+
+Decided while writing the code:
+
+- Browser audio, video and PDF are shown by a native `<dialog>` (`nerve-app/src/browser/viewer.rs`), not an overlay positioned over the canvas, which floating GPUI layers could not stay clear of. A link, not `window.open`, so a popup blocker lets it through. The same path serves "Download" for any file a remote desktop would copy.
+- The browser's HTML preview asks for no external-resource approvals: the page is in its own tab and cannot ask the app.
+
+## To verify
+
+Written without a wasm build, test run or browser:
+
+- 11.1: `cargo test -p nerve-ui` (theme readability rules).
+- 11.4: `cargo xtask check web`; in Chrome, Firefox and Safari: play audio and video, open a PDF, download a text file, preview an HTML file (the server route must exist), read aloud (streamed, pause, seek), alert tones after the first tap.

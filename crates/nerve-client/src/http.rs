@@ -20,7 +20,7 @@ use crate::DaemonTarget;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod native;
 #[cfg(target_family = "wasm")]
-mod web;
+pub(crate) mod web;
 
 #[cfg(not(target_family = "wasm"))]
 use native as platform;
@@ -623,6 +623,34 @@ pub async fn file_content(
         .send(target)
         .await?
         .json("reading the file failed")
+}
+
+/// Puts an HTML file in the server's sandboxed preview
+/// (`POST /api/filesystem/html-preview`); the reply holds the page to open.
+pub async fn create_html_preview(
+    target: &DaemonTarget,
+    request: &nerve_contracts::HtmlPreviewCreateRequest,
+) -> Result<nerve_contracts::HtmlPreviewCreateResponse> {
+    let call = Request::new(
+        Method::Post,
+        "/filesystem/html-preview",
+        FILE_TIMEOUT,
+        "creating the HTML preview",
+    );
+    call.json(serde_json::to_vec(request)?)
+        .send(target)
+        .await?
+        .json("creating the HTML preview failed")
+}
+
+/// Ends a preview made by [`create_html_preview`].
+pub async fn revoke_html_preview(target: &DaemonTarget, id: &str) -> Result<()> {
+    let path = format!("/filesystem/html-preview/{}", encode_query(id));
+    Request::new(Method::Delete, path, FILE_TIMEOUT, "closing the HTML preview")
+        .send(target)
+        .await?
+        .success("closing the HTML preview failed")
+        .map(drop)
 }
 
 /// Why a save failed.
