@@ -49,3 +49,75 @@ fn reads_the_account_id_from_the_token() {
     assert_eq!(chatgpt_account_id("opaque"), None);
     assert_eq!(env_var_name("google"), "GEMINI_API_KEY");
 }
+
+/// Cases of `test/adapters/http/auth.test.ts`. Its stored-token and replaced-kind cases are
+/// in `store.rs`, Copilot's request routing in the sidecar's `auth.test.ts`.
+#[test]
+fn openai_warns_before_and_after_connecting_and_codex_does_not() {
+    let providers = [
+        builtin("openai", true, Some("ChatGPT")),
+        builtin("openai-codex", false, Some("ChatGPT")),
+    ];
+    let listed = |stored: &HashMap<String, CredentialType>| {
+        list(&providers, &BTreeMap::new(), &[], stored, &HashMap::new())
+    };
+    let before = listed(&HashMap::new());
+    let warning = before[0].warning.unwrap();
+    assert!(warning.contains("Voice input and image generation aren\u{2019}t supported"));
+    assert!(warning.contains("Use the OpenAI Codex option instead"));
+    assert!(before[0].supports_oauth && before[0].supports_api_key);
+    assert!(before[1].supports_oauth);
+    assert_eq!(before[1].warning, None);
+    let after = listed(&HashMap::from([("openai".to_owned(), CredentialType::Oauth)]));
+    assert!(after[0].configured);
+    assert_eq!(after[0].credential_type.as_deref(), Some("oauth"));
+    assert_eq!(after[0].warning, Some(warning));
+}
+
+struct Host;
+
+impl crate::sidecar::SidecarHost for Host {
+    fn request(
+        &self,
+        _: String,
+        _: serde_json::Value,
+        _: tokio_util::sync::CancellationToken,
+    ) -> crate::sidecar::HostFuture<'_> {
+        Box::pin(async { Ok(serde_json::json!(null)) })
+    }
+}
+
+#[tokio::test]
+async fn every_subscription_provider_of_the_catalog_is_offered() {
+    let (_bundle, config) = crate::test_support::real_sidecar();
+    let sidecar = crate::sidecar::Sidecar::start(config, Arc::new(Host));
+    let cancel = tokio_util::sync::CancellationToken::new();
+    let result = sidecar
+        .call("catalog.get", serde_json::json!({}), cancel)
+        .await
+        .unwrap();
+    sidecar.shutdown().await;
+    let snapshot = crate::catalog::Snapshot::parse(&result);
+    let custom = BTreeMap::new();
+    let items = list(snapshot.providers(), &custom, &[], &HashMap::new(), &HashMap::new());
+    let mut subscriptions: Vec<_> = items
+        .iter()
+        .filter(|item| item.supports_oauth)
+        .map(|item| item.provider.as_str())
+        .collect();
+    subscriptions.sort_unstable();
+    assert_eq!(
+        subscriptions,
+        [
+            "anthropic",
+            "github-copilot",
+            "kimi-coding",
+            "meta",
+            "openai",
+            "openai-codex",
+            "openrouter",
+            "radius",
+            "xai",
+        ]
+    );
+}

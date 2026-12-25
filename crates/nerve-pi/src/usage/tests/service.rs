@@ -69,3 +69,52 @@ async fn asks_once_keeps_the_files_and_backs_off_after_a_failure() {
     assert_eq!(requests.load(Ordering::SeqCst), 2);
     second.stop().await;
 }
+
+/// `subscription-usage-service.test.ts`.
+#[derive(Default)]
+struct Held {
+    asked: AtomicUsize,
+    release: tokio::sync::Notify,
+}
+
+impl UsageCredentials for Held {
+    fn signed_in<'a>(&'a self, provider: &'a str) -> PortFuture<'a, Option<bool>> {
+        Box::pin(async move { Some(provider == "anthropic") })
+    }
+    fn token<'a>(&'a self, _: &'a str) -> PortFuture<'a, Option<String>> {
+        Box::pin(async {
+            self.asked.fetch_add(1, Ordering::SeqCst);
+            self.release.notified().await;
+            None
+        })
+    }
+    fn copilot<'a>(&'a self) -> PortFuture<'a, Option<CopilotToken>> {
+        Box::pin(async { None })
+    }
+}
+
+#[tokio::test]
+async fn stop_waits_for_running_refreshes_and_refuses_later_ones() {
+    let directory = tempfile::tempdir().unwrap();
+    let held = Arc::new(Held::default());
+    let service = Arc::new(UsageService::new(
+        directory.path(),
+        held.clone(),
+        Arc::new(Count::default()),
+        Endpoints::default(),
+    ));
+    let refreshing = service.clone();
+    let refresh = tokio::spawn(async move { refreshing.snapshots(true).await });
+    while held.asked.load(Ordering::SeqCst) == 0 {
+        tokio::task::yield_now().await;
+    }
+    let stopping = service.clone();
+    let stop = tokio::spawn(async move { stopping.stop().await });
+    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    assert!(!stop.is_finished());
+    held.release.notify_one();
+    stop.await.unwrap();
+    refresh.await.unwrap();
+    service.snapshots(true).await;
+    assert_eq!(held.asked.load(Ordering::SeqCst), 1);
+}

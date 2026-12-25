@@ -139,3 +139,23 @@ test("with refresh off no token request is sent", async () => {
   assert.deepEqual(expired.log.writes, []);
   assert.equal(fake.tokens.count, before);
 });
+
+test("a subscription's token decides the request's endpoint", async () => {
+  const sidecar = await startSidecar({
+    credentials: {
+      "github-copilot": {
+        type: "oauth",
+        access:
+          "tid=test;proxy-ep=proxy.business.githubcopilot.com;exp=9999999999;",
+        refresh: "github-token",
+        expires: Date.now() + 60 * 60_000,
+        enterpriseUrl: "github.example.com",
+      },
+    },
+  });
+  const { models } = await sidecar.call("catalog.get");
+  const copilot = models.find((m: any) => m.provider === "github-copilot");
+  const resolved = await sidecar.call("auth.resolve", { model: copilot });
+  assert.ok(resolved.apiKey.startsWith("tid=test"));
+  assert.equal(resolved.baseUrl, "https://api.business.githubcopilot.com");
+});
