@@ -228,3 +228,13 @@ async fn a_user_profile_needs_trust_and_nerves_own_writes_keep_it() {
     let gone = catalog.get("writer", None, false).await.unwrap();
     assert_eq!(code(&gone), "missing-profile");
 }
+
+#[test]
+fn every_built_in_profile_is_valid_and_keyed_by_its_name() {
+    for (name, bytes) in BUILTIN_PROFILES {
+        let value: serde_json::Value = serde_json::from_str(bytes).unwrap();
+        let definition =
+            crate::schema::normalize::<nerve_contracts::ProfileDefinition>(&value).unwrap();
+        assert_eq!(definition["name"], name);
+    }
+}

@@ -637,3 +637,98 @@ async fn creation_saves_are_announced_but_loads_and_conflicts_are_not() {
     assert!(f.service.save_creation(&user, &stale).await.is_err());
     assert_eq!(*signals.lock().unwrap(), [Target::User]);
 }
+
+fn summary_entry(digit: char) -> Value {
+    json!({"observedDigest": digit.to_string().repeat(64)})
+}
+
+#[tokio::test]
+async fn a_lost_corrupt_or_newer_summary_cache_is_empty() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("summaries.json");
+    for bytes in [
+        None,
+        Some("{"),
+        Some("{\"schemaVersion\":2,\"entries\":{}}"),
+        Some("{\"schemaVersion\":1,\"entries\":{\"one\":{}}}"),
+    ] {
+        if let Some(bytes) = bytes {
+            std::fs::write(&path, bytes).unwrap();
+        }
+        let cache = SummaryCache::new(path.clone());
+        cache.load().await;
+        assert_eq!(cache.get("one"), None);
+    }
+}
+
+#[tokio::test]
+async fn the_summary_cache_survives_a_reload_and_a_failed_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("summaries.json");
+    let cache = SummaryCache::new(path.clone());
+    // A directory where the file belongs: the flush fails and keeps the entry.
+    std::fs::create_dir_all(&path).unwrap();
+    cache.set("one", summary_entry('a'));
+    assert!(!cache.flush().await);
+    assert_eq!(cache.get("one"), Some(summary_entry('a')));
+    std::fs::remove_dir(&path).unwrap();
+    cache.set("two", summary_entry('b'));
+    assert!(cache.flush().await);
+
+    let reloaded = SummaryCache::new(path.clone());
+    reloaded.load().await;
+    assert_eq!(reloaded.get("two"), Some(summary_entry('b')));
+    reloaded.remove("one");
+    assert!(reloaded.flush().await);
+    assert_eq!(stored(&path)["entries"].get("one"), None);
+    std::fs::remove_file(&path).unwrap();
+    let lost = SummaryCache::new(path);
+    lost.load().await;
+    assert_eq!(lost.get("two"), None);
+}
+
+#[tokio::test]
+async fn loading_does_not_bring_back_an_entry_removed_before_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("summaries.json");
+    let document = json!({"schemaVersion": 1, "entries": {"one": summary_entry('a')}});
+    std::fs::write(&path, document.to_string()).unwrap();
+    let cache = SummaryCache::new(path);
+    cache.remove("one");
+    cache.load().await;
+    assert_eq!(cache.get("one"), None);
+}
+
+#[tokio::test]
+async fn a_waiting_user_file_never_replaces_the_trusted_version() {
+    let f = fixture().await;
+    let layer = |digit: char| Layer {
+        target: Target::User,
+        path: "/u/agent.json".to_owned(),
+        generation: 1,
+        revision: 1,
+        digest: digit.to_string().repeat(64),
+        document: json!({"schemaVersion": 1, "revision": 1, "overrides": {}}),
+    };
+    let trust = |digit: char| {
+        crate::schema::decode(&json!({
+            "kind": "capabilities", "projectId": null, "resourceKey": "/u/agent.json",
+            "name": null, "status": "trusted",
+            "contentDigest": to_trusted_digest(&digit.to_string().repeat(64)),
+        }))
+        .unwrap()
+    };
+    // Nothing trusted yet: the file is skipped.
+    let (kept, pending) = f.service.user_layer(layer('a'));
+    assert!(kept.is_none() && pending);
+    let store = &f.service.files().trust;
+    store.decide(trust('a'), None).await.unwrap();
+    assert!(!f.service.user_layer(layer('a')).1);
+    // A hand edit waits; the trusted version stays in effect.
+    let (kept, pending) = f.service.user_layer(layer('b'));
+    assert!(pending);
+    assert_eq!(kept.unwrap().digest, layer('a').digest);
+    store.decide(trust('b'), None).await.unwrap();
+    let (kept, _) = f.service.user_layer(layer('b'));
+    assert_eq!(kept.unwrap().digest, layer('b').digest);
+}
