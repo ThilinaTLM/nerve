@@ -59,6 +59,7 @@ fn print(copied: &Copied, access_tokens: bool) {
 pub async fn status(args: &[String]) -> anyhow::Result<()> {
     let home = argument(args, "--home").context(STATUS)?;
     let sessions = oauth_sessions(Path::new(home)).await?;
-    println!("{}", serde_json::json!({ "oauth": sessions }));
+    let report = serde_json::json!({ "oauth": sessions });
+    println!("{}", nerve_compat::json::stringify_value(&report));
     Ok(())
 }

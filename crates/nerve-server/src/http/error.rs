@@ -43,7 +43,8 @@ impl IntoResponse for HttpError {
 
 /// A JSON reply written as `JSON.stringify` writes it.
 pub fn json_response(status: StatusCode, body: &Value) -> Response {
-    let mut response = (status, body.to_string()).into_response();
+    let body = nerve_compat::json::stringify_value(body);
+    let mut response = (status, body).into_response();
     response.headers_mut().insert(
         header::CONTENT_TYPE,
         HeaderValue::from_static("application/json"),
