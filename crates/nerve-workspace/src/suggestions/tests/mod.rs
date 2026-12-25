@@ -1,3 +1,6 @@
+mod builtins;
+mod enablement;
+
 use std::sync::Mutex;
 
 use nerve_contracts::{PromptSuggestionSourceKind, TrustState};
