@@ -541,3 +541,14 @@ Faults in home setup (question F4 in the [README](../README.md#answers-of-the-us
 | F4d | A trailing slash in `NERVE_HOME` put the lock inside the home      | The lock path strips trailing separators, except those of the root. The home string itself is unchanged (`storageLockPath` in `sb/home-lock.ts`)                                                                                                      |
 
 Removing OAuth sign-ins from copies is also done in TypeScript (`scripts/storage-migrations/remove-oauth-sign-ins.ts`): `pnpm storage:copy` and rehearsal copies are cleaned unless `--keep-oauth-sign-ins` is given to `storage:copy`. It follows [area 06, section 4.8](06-models-accounts.md#48-removing-oauth-sign-ins-from-a-copy).
+
+## To verify
+
+- Old homes, bundle against reference: 0-38-1, 0-39-0 and 0-40-0, 0-40-2 gave the same files and rows except the `account` table and `secrets/credentials.enc`, whose ciphertexts have random ivs; decrypt both sides and compare. 0-42-0 gave no difference. 0-37-0 is not compared: the run passed the disk limit of 12 GB. 0-34-1 (the version 1 path, 16 GB of database) is not run; a reduced copy is needed. These runs predate the `dryRun` field of the request.
+- `nerve-server migrate`, `storage copy`, `rehearse` and `validate-history`, and `cargo xtask storage …`: not run. `history.rs` has one test, not run.
+- `migrate` on a fresh home creates the token, the settings documents and the secrets, not the database or the directories of a start.
+- `migrate` uses `node` from `PATH` (or `NERVE_NODE`) and the bundle of `NERVE_ASSETS_DIR` or beside the binary.
+- `rehearse` takes `--data <dir>`; `xtask` passes the checkout's `data/`. It refuses a `data` or slot path that is not a real directory, but does not resolve links above it.
+- `validate-history` reports one reason per failing row (the first decoding error), where the released script lists every issue.
+- Scenarios 1, 2 (continuing a conversation), 5, 9 and the daemon halves of 6 and 7 (see section 7).
+- Windows and macOS compilation.
