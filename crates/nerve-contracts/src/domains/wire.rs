@@ -104,6 +104,7 @@ pub struct NerveMessage {
     #[contract(custom)]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub meta: ::std::option::Option<crate::Record<::std::option::Option<NerveMessageMetaValue>>>,
+    #[serde(serialize_with = "crate::num::js")]
     pub data: ::serde_json::Value,
 }
 
@@ -525,6 +526,7 @@ pub struct RequestData {
         deserialize_with = "crate::presence",
         skip_serializing_if = "::std::option::Option::is_none"
     )]
+    #[serde(serialize_with = "crate::num::js")]
     pub params: ::std::option::Option<::serde_json::Value>,
     #[contract(int, range(gt = 0))]
     #[serde(
@@ -800,6 +802,7 @@ pub struct EventBatchData {
 pub struct ResponseData {
     pub ok: crate::lit::True,
     pub method: ResponseDataMethod,
+    #[serde(serialize_with = "crate::num::js")]
     pub result: ::serde_json::Value,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub cursor: ::std::option::Option<ResponseDataCursor>,
@@ -888,6 +891,7 @@ pub struct ErrorData {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub close: ::std::option::Option<bool>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(serialize_with = "crate::num::js")]
     pub details:
         ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]

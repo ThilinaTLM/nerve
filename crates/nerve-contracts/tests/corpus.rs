@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use serde_json::Value;
+use serde_json::{Number, Value};
 
 /// Plain serde reads what zod accepted and writes back the same values. Key
 /// order may differ: serde writes the tag of a tagged or flattened union first.
@@ -23,12 +23,76 @@ fn round_trip<T: DeserializeOwned + Serialize>(out: &Value) -> Result<(), String
     }
 }
 
-type RoundTrip = fn(&Value) -> Result<(), String>;
+/// The integers of a sample, as JSON pointers.
+fn integers(value: &Value, pointer: String, found: &mut Vec<String>) {
+    match value {
+        Value::Number(number) if !number.is_f64() => found.push(pointer),
+        Value::Array(items) => {
+            for (index, item) in items.iter().enumerate() {
+                integers(item, format!("{pointer}/{index}"), found);
+            }
+        }
+        Value::Object(map) => {
+            for (key, item) in map {
+                let key = key.replace('~', "~0").replace('/', "~1");
+                integers(item, format!("{pointer}/{key}"), found);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn has_whole_float(value: &Value) -> bool {
+    match value {
+        Value::Number(number) => {
+            number.is_f64()
+                && number
+                    .as_f64()
+                    .is_some_and(|n| n.fract() == 0.0 && n.abs() <= 9e15)
+        }
+        Value::Array(items) => items.iter().any(has_whole_float),
+        Value::Object(map) => map.values().any(has_whole_float),
+        _ => false,
+    }
+}
+
+/// Feeds each number of a sample as `1.0` and checks that it is written as `1`.
+/// Integer types refuse that form, so those positions stay as they are.
+fn whole_numbers<T: DeserializeOwned + Serialize>(out: &Value) -> Result<(), String> {
+    let mut pointers = Vec::new();
+    integers(out, String::new(), &mut pointers);
+    let mut floated = out.clone();
+    for pointer in pointers {
+        let mut tried = floated.clone();
+        let slot = tried
+            .pointer_mut(&pointer)
+            .expect("a pointer of this value");
+        *slot = Value::Number(Number::from_f64(slot.as_f64().unwrap()).unwrap());
+        if serde_json::from_value::<T>(tried.clone()).is_ok() {
+            floated = tried;
+        }
+    }
+    let Ok(typed) = serde_json::from_value::<T>(floated) else {
+        return Ok(()); // The round trip test reports this.
+    };
+    let text = serde_json::to_string(&typed).map_err(|error| error.to_string())?;
+    let written: Value = serde_json::from_str(&text).map_err(|error| error.to_string())?;
+    if has_whole_float(&written) {
+        Err(format!("writes a whole number with a fraction: {text}"))
+    } else {
+        Ok(())
+    }
+}
+
+type Check = fn(&Value) -> Result<(), String>;
 
 macro_rules! corpus_types {
     ($($name:ident),* $(,)?) => {
-        const TYPES: &[(&str, RoundTrip)] =
-            &[$((stringify!($name), round_trip::<nerve_contracts::$name>)),*];
+        const TYPES: &[(&str, Check, Check)] = &[$((
+            stringify!($name),
+            round_trip::<nerve_contracts::$name>,
+            whole_numbers::<nerve_contracts::$name>,
+        )),*];
     };
 }
 
@@ -45,8 +109,8 @@ fn files(dir: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
-#[test]
-fn serde_round_trips_every_accepted_sample() {
+/// Runs a check over every accepted sample of every corpus file.
+fn each_accepted(pick: fn(&(&str, Check, Check)) -> Check) {
     let mut paths = Vec::new();
     files(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/corpus"),
@@ -56,16 +120,13 @@ fn serde_round_trips_every_accepted_sample() {
     let mut failures = Vec::new();
     for path in paths {
         let name = path.file_stem().unwrap().to_str().unwrap().to_owned();
-        let Some((_, check)) = TYPES.iter().find(|(known, _)| *known == name) else {
+        let Some(entry) = TYPES.iter().find(|(known, ..)| *known == name) else {
             failures.push(format!("{name}: not listed in corpus/types.rs"));
             continue;
         };
-        for line in fs::read_to_string(&path)
-            .unwrap()
-            .lines()
-            .skip(1)
-            .filter(|line| !line.is_empty())
-        {
+        let check = pick(entry);
+        let text = fs::read_to_string(&path).unwrap();
+        for line in text.lines().skip(1).filter(|line| !line.is_empty()) {
             let case: Value = serde_json::from_str(line).unwrap();
             if case["ok"] != Value::Bool(true) {
                 continue;
@@ -84,4 +145,14 @@ fn serde_round_trips_every_accepted_sample() {
         failures.len(),
         failures.join("\n")
     );
+}
+
+#[test]
+fn serde_round_trips_every_accepted_sample() {
+    each_accepted(|(_, round_trip, _)| *round_trip);
+}
+
+#[test]
+fn whole_numbers_are_written_without_a_fraction() {
+    each_accepted(|(.., whole_numbers)| *whole_numbers);
 }

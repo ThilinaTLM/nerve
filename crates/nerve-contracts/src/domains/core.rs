@@ -275,11 +275,14 @@ pub struct Supervision {
         deserialize_with = "crate::presence",
         skip_serializing_if = "::std::option::Option::is_none"
     )]
+    #[serde(serialize_with = "crate::num::js")]
     pub matched_rule: ::std::option::Option<::serde_json::Value>,
     #[serde(rename = "suggestedRules")]
+    #[serde(serialize_with = "crate::num::js")]
     pub suggested_rules: ::std::vec::Vec<::serde_json::Value>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub operations: ::std::option::Option<::std::vec::Vec<QuickScriptOperation>>,
+    #[serde(serialize_with = "crate::num::js")]
     pub authority: ::serde_json::Value,
 }
 
@@ -287,6 +290,7 @@ pub struct Supervision {
 pub struct ApprovalRequest {
     pub reason: ::std::string::String,
     #[serde(rename = "suggestedRules")]
+    #[serde(serialize_with = "crate::num::js")]
     pub suggested_rules: ::std::vec::Vec<::serde_json::Value>,
 }
 
@@ -522,6 +526,7 @@ pub struct ToolCall {
     pub origin: ToolCallOrigin,
     #[serde(rename = "toolName")]
     pub tool_name: ::std::string::String,
+    #[serde(serialize_with = "crate::num::js")]
     pub arguments: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
     pub state: ToolCallState,
     pub supervision: ::std::option::Option<Supervision>,
@@ -822,6 +827,7 @@ pub enum ConversationEventAssistantMessagePayloadContentItem {
     ToolCall {
         id: ::std::string::String,
         name: ::std::string::String,
+        #[serde(serialize_with = "crate::num::js")]
         arguments: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
         #[serde(
             rename = "argumentsError",
@@ -1227,6 +1233,7 @@ pub struct CompactionPayload {
     #[contract(int, range(min = 0))]
     #[serde(rename = "tokensBefore")]
     pub tokens_before: u64,
+    #[serde(serialize_with = "crate::num::js")]
     pub details: ::std::option::Option<::serde_json::Value>,
 }
 
@@ -1264,8 +1271,10 @@ pub struct ToolUserProjectionPreviewOverflow {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 pub struct ToolUserProjection {
     #[serde(rename = "argsPreview")]
+    #[serde(serialize_with = "crate::num::js")]
     pub args_preview: ::serde_json::Value,
     #[serde(rename = "resultPreview")]
+    #[serde(serialize_with = "crate::num::js")]
     pub result_preview: ::serde_json::Value,
     #[serde(
         rename = "previewOverflow",
@@ -1312,6 +1321,7 @@ pub struct ConversationEventToolCallResponsePayload {
     pub provider_call_id: ::std::option::Option<::std::string::String>,
     #[serde(rename = "toolName")]
     pub tool_name: ::std::string::String,
+    #[serde(serialize_with = "crate::num::js")]
     pub arguments: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
     pub origin: ToolCallOrigin,
     #[serde(rename = "assistantEventId")]
@@ -1587,6 +1597,7 @@ pub struct StoredToolResult {
         deserialize_with = "crate::presence",
         skip_serializing_if = "::std::option::Option::is_none"
     )]
+    #[serde(serialize_with = "crate::num::js")]
     pub details: ::std::option::Option<::serde_json::Value>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub path: ::std::option::Option<::std::string::String>,
@@ -1851,6 +1862,7 @@ impl ::std::convert::From<ConversationPreviewSystemPromptParamsVariant1>
 pub struct PreviewToolDefinition {
     pub name: ::std::string::String,
     pub description: ::std::string::String,
+    #[serde(serialize_with = "crate::num::js")]
     pub parameters: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
 
@@ -2136,6 +2148,7 @@ pub enum AssistantContent {
     ToolCall {
         id: ::std::string::String,
         name: ::std::string::String,
+        #[serde(serialize_with = "crate::num::js")]
         arguments: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
         #[serde(
             rename = "argumentsError",
@@ -2248,6 +2261,7 @@ pub struct ToolCallResponsePayload {
     pub provider_call_id: ::std::option::Option<::std::string::String>,
     #[serde(rename = "toolName")]
     pub tool_name: ::std::string::String,
+    #[serde(serialize_with = "crate::num::js")]
     pub arguments: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
     pub origin: ToolCallOrigin,
     #[serde(rename = "assistantEventId")]
@@ -2461,6 +2475,7 @@ pub struct ToolCallContent {
     pub type_: ToolCallContentType,
     pub id: ::std::string::String,
     pub name: ::std::string::String,
+    #[serde(serialize_with = "crate::num::js")]
     pub arguments: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
     #[serde(
         rename = "argumentsError",

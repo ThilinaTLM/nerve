@@ -30,6 +30,7 @@ pub struct ProviderCatalogCustomUpsertParams {
     #[serde(default)]
     pub headers: crate::Record<::std::string::String>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(serialize_with = "crate::num::js")]
     pub compat:
         ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
 }
@@ -108,6 +109,7 @@ pub struct ProviderCatalogModelUpsertParams {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub headers: ::std::option::Option<crate::Record<::std::string::String>>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(serialize_with = "crate::num::js")]
     pub compat:
         ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(default)]
@@ -136,6 +138,7 @@ pub struct ProviderCatalogModelUpsertParams {
         default,
         skip_serializing_if = "::std::option::Option::is_none"
     )]
+    #[serde(serialize_with = "crate::num::js")]
     pub sampling_params:
         ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
 }
@@ -185,11 +188,13 @@ pub struct PiModelConfig {
         default,
         skip_serializing_if = "::std::option::Option::is_none"
     )]
+    #[serde(serialize_with = "crate::num::js")]
     pub sampling_params:
         ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub headers: ::std::option::Option<crate::Record<::std::string::String>>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(serialize_with = "crate::num::js")]
     pub compat:
         ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
 }

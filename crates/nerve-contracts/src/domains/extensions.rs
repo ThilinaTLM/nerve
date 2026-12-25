@@ -20,6 +20,7 @@ pub struct ExtensionToolResultDetailsSectionsItem {
     pub type_: ExtensionViewSectionType,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub label: ::std::option::Option<::std::string::String>,
+    #[serde(serialize_with = "crate::num::js")]
     pub value: ::serde_json::Value,
 }
 
@@ -30,6 +31,7 @@ pub struct ExtensionToolResultDetails {
     pub tool: ::std::string::String,
     pub sections: ::std::vec::Vec<ExtensionToolResultDetailsSectionsItem>,
     #[serde(flatten)]
+    #[serde(serialize_with = "crate::num::js")]
     pub extra: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
 
@@ -41,6 +43,7 @@ pub struct ExtensionEntry {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub enabled: ::std::option::Option<bool>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(serialize_with = "crate::num::js")]
     pub settings:
         ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
 }
@@ -1072,6 +1075,7 @@ pub struct ExtensionViewFieldsValue {
         deserialize_with = "crate::presence",
         skip_serializing_if = "::std::option::Option::is_none"
     )]
+    #[serde(serialize_with = "crate::num::js")]
     pub value: ::std::option::Option<::serde_json::Value>,
     pub source: ExtensionViewFieldsValueSource,
     pub visible: bool,
@@ -1082,6 +1086,7 @@ pub struct ExtensionViewFieldsValue {
 pub struct ExtensionViewStored {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub enabled: ::std::option::Option<bool>,
+    #[serde(serialize_with = "crate::num::js")]
     pub settings: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
 
@@ -1383,6 +1388,7 @@ pub struct ExtensionsSaveParamsEntry {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub enabled: ::std::option::Option<bool>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(serialize_with = "crate::num::js")]
     pub settings:
         ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
 }
@@ -1886,6 +1892,7 @@ pub struct ExtensionsUiSettingsGetResult {
         deserialize_with = "crate::presence",
         skip_serializing_if = "::std::option::Option::is_none"
     )]
+    #[serde(serialize_with = "crate::num::js")]
     pub value: ::std::option::Option<::serde_json::Value>,
 }
 
@@ -1936,6 +1943,7 @@ pub struct ExtensionsUiBackendCallParamsParams {
         deserialize_with = "crate::presence",
         skip_serializing_if = "::std::option::Option::is_none"
     )]
+    #[serde(serialize_with = "crate::num::js")]
     pub args: ::std::option::Option<::serde_json::Value>,
 }
 
@@ -1970,6 +1978,7 @@ pub struct ExtensionsUiBackendCallResult {
         deserialize_with = "crate::presence",
         skip_serializing_if = "::std::option::Option::is_none"
     )]
+    #[serde(serialize_with = "crate::num::js")]
     pub value: ::std::option::Option<::serde_json::Value>,
 }
 
@@ -2067,6 +2076,7 @@ pub struct ExtensionsUiStoreGetParams {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct ExtensionsUiStoreGetResultEntry {
+    #[serde(serialize_with = "crate::num::js")]
     pub value: ::serde_json::Value,
     #[contract(int, range(gt = 0))]
     pub revision: u64,
@@ -2084,6 +2094,7 @@ pub struct ExtensionsUiStoreSetParamsParams {
     #[contract(regex = "^[A-Za-z0-9_-][A-Za-z0-9._-]*$", len(min = 1, max = 128))]
     pub key: ::std::string::String,
     #[contract(custom)]
+    #[serde(serialize_with = "crate::num::js")]
     pub value: ::serde_json::Value,
     #[contract(int, range(min = 0))]
     #[serde(
@@ -2510,6 +2521,7 @@ pub struct InstalledExtensionManifestToolsItemVariant0Parameters {
     #[serde(rename = "type")]
     pub type_: InstalledExtensionManifestToolsItemVariant0ParametersType,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(serialize_with = "crate::num::js")]
     pub properties:
         ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -2521,6 +2533,7 @@ pub struct InstalledExtensionManifestToolsItemVariant0Parameters {
     )]
     pub additional_properties: ::std::option::Option<bool>,
     #[serde(flatten)]
+    #[serde(serialize_with = "crate::num::js")]
     pub extra: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
 
@@ -2594,6 +2607,7 @@ pub struct InstalledExtensionManifestToolsItemVariant1Parameters {
     #[serde(rename = "type")]
     pub type_: InstalledExtensionManifestToolsItemVariant1ParametersType,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(serialize_with = "crate::num::js")]
     pub properties:
         ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -2605,6 +2619,7 @@ pub struct InstalledExtensionManifestToolsItemVariant1Parameters {
     )]
     pub additional_properties: ::std::option::Option<bool>,
     #[serde(flatten)]
+    #[serde(serialize_with = "crate::num::js")]
     pub extra: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
 
@@ -2918,6 +2933,7 @@ pub struct BridgeEvent {
         deserialize_with = "crate::presence",
         skip_serializing_if = "::std::option::Option::is_none"
     )]
+    #[serde(serialize_with = "crate::num::js")]
     pub data: ::std::option::Option<::serde_json::Value>,
 }
 
@@ -2958,6 +2974,7 @@ pub enum BridgeFrameMessage {
             deserialize_with = "crate::presence",
             skip_serializing_if = "::std::option::Option::is_none"
         )]
+        #[serde(serialize_with = "crate::num::js")]
         params: ::std::option::Option<::serde_json::Value>,
     },
     #[contract(strict)]
@@ -3013,6 +3030,7 @@ pub struct BridgeInit {
         deserialize_with = "crate::presence",
         skip_serializing_if = "::std::option::Option::is_none"
     )]
+    #[serde(serialize_with = "crate::num::js")]
     pub page_params: ::std::option::Option<::serde_json::Value>,
 }
 
@@ -3030,6 +3048,7 @@ pub struct BridgeResponseVariant0 {
     #[contract(len(min = 1, max = 64))]
     pub id: ::std::string::String,
     pub ok: crate::lit::True,
+    #[serde(serialize_with = "crate::num::js")]
     pub result: ::serde_json::Value,
 }
 
@@ -3123,6 +3142,7 @@ pub struct BridgeRequest {
         deserialize_with = "crate::presence",
         skip_serializing_if = "::std::option::Option::is_none"
     )]
+    #[serde(serialize_with = "crate::num::js")]
     pub params: ::std::option::Option<::serde_json::Value>,
 }
 

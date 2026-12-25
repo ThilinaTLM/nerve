@@ -296,6 +296,8 @@ The catalog also lists the operations of the conversations channel (`conversatio
 - **Where typify flattened shapes, the types do not:** an optional array is `Option<Vec<T>>`, an optional nullable field `Option<Option<T>>`, an untagged object union has one struct per variant. Code that only asks `.is_some()` must `flatten()` first.
 - **`ApiError` is hand-written** (`nerve-contracts/src/error.rs`; kinds Domain, Validation, MissingAsset, Unexpected). The REST envelope types are `ApiErrorBody` and `ApiErrorBodyError`. The conversations channel maps MissingAsset to `RESOURCE_NOT_FOUND`, Validation to `DOMAIN_VALIDATION_FAILED`, the rest to `INTERNAL_ERROR`.
 - **`nerve-protocol` features:** the default (`codec`, `envelope`, `ids`) builds for wasm; `server` adds the session, dispatcher, delivery, ports and fakes.
+- **Numbers are written as `JSON.stringify` writes them.** Integers of the schemas are integer types; every `f64` and every JSON value in a contract type serializes through `crate::num`, and the protocol codec encodes with `nerve_compat::json::stringify`. Other crates: hold numbers in contract types or integer types, and write JSON that reaches the wire, SQLite, a file or a digest with `nerve_compat::json::stringify` (or its canonical forms), never `serde_json::to_string` on a `Value` or an `f64` they built.
+- **Plain serde writes a tagged or flattened union tag first**, so its key order can differ from zod's. The corpus compares values.
 - **The `extensions.ui.*` operations stay in the catalog** until the client stops calling `extensions.ui.contributions` (P1; areas 08 and 11).
 
 ### `nerve-protocol`

@@ -27,6 +27,7 @@ pub struct PermissionException {
     #[contract(starts_with = "exception_", len(max = 128))]
     pub id: ::std::string::String,
     #[contract(custom)]
+    #[serde(serialize_with = "crate::num::js")]
     pub tool: ::serde_json::Value,
     pub effect: PermissionExceptionEffect,
     #[contract(trim, len(min = 1, max = 1024))]

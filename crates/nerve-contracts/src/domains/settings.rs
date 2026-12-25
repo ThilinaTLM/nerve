@@ -1243,6 +1243,7 @@ pub struct AccountView {
     pub id: ::std::string::String,
     #[contract(len(min = 1))]
     pub name: ::std::string::String,
+    #[serde(serialize_with = "crate::num::js")]
     pub fields: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
     pub level: Layer,
     #[contract(len(min = 1))]
@@ -1382,6 +1383,7 @@ pub struct CustomProviderConfig {
     pub base_url: ::std::string::String,
     pub headers: crate::Record<HeaderConfig>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(serialize_with = "crate::num::js")]
     pub compat:
         ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
 }
@@ -1546,6 +1548,7 @@ pub struct ModelDefinitionConfig {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub headers: ::std::option::Option<crate::Record<HeaderConfig>>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(serialize_with = "crate::num::js")]
     pub compat:
         ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     pub reasoning: bool,
@@ -1571,6 +1574,7 @@ pub struct ModelDefinitionConfig {
         default,
         skip_serializing_if = "::std::option::Option::is_none"
     )]
+    #[serde(serialize_with = "crate::num::js")]
     pub sampling_params:
         ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
 }

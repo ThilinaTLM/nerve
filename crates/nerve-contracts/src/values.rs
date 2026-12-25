@@ -73,9 +73,72 @@ pub mod lit {
     }
 }
 
-/// Numbers print as JavaScript prints them: `1`, not `1.0`.
+/// Numbers print as JavaScript prints them: `1`, not `1.0`. Every number of a
+/// contract type that is not an integer type serializes through here, held in a
+/// JSON value too. Magnitudes that JavaScript writes with another exponent form
+/// (below 1e-6, above 2^53) differ; `nerve_compat::json::stringify` is exact.
 pub(crate) mod num {
+    use indexmap::IndexMap;
     use serde::{Serialize, Serializer};
+    use serde_json::{Map, Value};
+
+    /// Serializes with JavaScript's numbers.
+    pub trait JsNumbers {
+        fn write<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error>;
+    }
+
+    struct Wrap<'a, T: ?Sized>(&'a T);
+
+    impl<T: JsNumbers + ?Sized> Serialize for Wrap<'_, T> {
+        fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+            self.0.write(s)
+        }
+    }
+
+    pub fn js<T: JsNumbers + ?Sized, S: Serializer>(value: &T, s: S) -> Result<S::Ok, S::Error> {
+        value.write(s)
+    }
+
+    impl JsNumbers for Value {
+        fn write<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+            match self {
+                Value::Number(number) if number.is_f64() => match number.as_f64() {
+                    Some(value) => f64(&value, s),
+                    None => number.serialize(s),
+                },
+                Value::Array(items) => items.write(s),
+                Value::Object(map) => map.write(s),
+                other => other.serialize(s),
+            }
+        }
+    }
+
+    impl JsNumbers for Map<String, Value> {
+        fn write<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+            s.collect_map(self.iter().map(|(key, value)| (key, Wrap(value))))
+        }
+    }
+
+    impl<T: JsNumbers> JsNumbers for IndexMap<String, T> {
+        fn write<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+            s.collect_map(self.iter().map(|(key, value)| (key, Wrap(value))))
+        }
+    }
+
+    impl<T: JsNumbers> JsNumbers for Vec<T> {
+        fn write<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+            s.collect_seq(self.iter().map(Wrap))
+        }
+    }
+
+    impl<T: JsNumbers> JsNumbers for Option<T> {
+        fn write<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+            match self {
+                Some(value) => s.serialize_some(&Wrap(value)),
+                None => s.serialize_none(),
+            }
+        }
+    }
 
     struct Js(f64);
 

@@ -2526,7 +2526,9 @@ pub struct ProfileDefinition {
 #[contract(strict)]
 pub struct ProfileTransitionPreviewChangedFieldsItem {
     pub pointer: ::std::string::String,
+    #[serde(serialize_with = "crate::num::js")]
     pub before: ::serde_json::Value,
+    #[serde(serialize_with = "crate::num::js")]
     pub after: ::serde_json::Value,
     #[contract(custom)]
     #[serde(
@@ -2548,6 +2550,7 @@ pub struct ProfileTransitionPreviewChangedFieldsItem {
 #[contract(strict)]
 pub struct ProfileTransitionPreviewUnchangedRequirementsItem {
     pub pointer: ::std::string::String,
+    #[serde(serialize_with = "crate::num::js")]
     pub value: ::serde_json::Value,
 }
 
@@ -2910,6 +2913,7 @@ pub struct AgentProfilesResetParams {
 #[contract(strict)]
 pub struct AgentConfigurationRepairPreviewParams {
     pub target: ScopedConfigurationTarget,
+    #[serde(serialize_with = "crate::num::js")]
     pub replacement: ::serde_json::Value,
     #[serde(
         rename = "targetProfile",
@@ -2934,6 +2938,7 @@ pub struct RepairPreview {
     #[contract(int)]
     #[serde(rename = "candidateVersion")]
     pub candidate_version: i64,
+    #[serde(serialize_with = "crate::num::js")]
     pub candidate: ::serde_json::Value,
     #[serde(rename = "changedPaths")]
     pub changed_paths: ::std::vec::Vec<::std::string::String>,
@@ -2984,6 +2989,7 @@ pub struct AgentConfigurationRepairApplyParams {
     #[contract(int)]
     #[serde(rename = "candidateVersion")]
     pub candidate_version: i64,
+    #[serde(serialize_with = "crate::num::js")]
     pub candidate: ::serde_json::Value,
     #[serde(
         rename = "targetProfile",

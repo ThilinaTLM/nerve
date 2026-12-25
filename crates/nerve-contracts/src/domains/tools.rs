@@ -318,6 +318,7 @@ pub struct TextLimitSnapshot {
     )]
     pub partial_line: ::std::option::Option<bool>,
     #[serde(flatten)]
+    #[serde(serialize_with = "crate::num::js")]
     pub extra: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
 
@@ -444,6 +445,7 @@ pub struct ToolOutputLimitsStorage {
     )]
     pub raw_result_path: ::std::option::Option<::std::string::String>,
     #[serde(flatten)]
+    #[serde(serialize_with = "crate::num::js")]
     pub extra: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
 
@@ -575,6 +577,7 @@ pub struct ToolOutputLimitsModel {
     )]
     pub content_kind: ::std::option::Option<ToolOutputLimitsModelContentKind>,
     #[serde(flatten)]
+    #[serde(serialize_with = "crate::num::js")]
     pub extra: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
 
@@ -642,6 +645,7 @@ pub struct LiveOutputLimit {
     )]
     pub omitted_lines: ::std::option::Option<f64>,
     #[serde(flatten)]
+    #[serde(serialize_with = "crate::num::js")]
     pub extra: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
 
@@ -759,6 +763,7 @@ pub struct ToolOutputArtifact {
     )]
     pub lines: ::std::option::Option<f64>,
     #[serde(flatten)]
+    #[serde(serialize_with = "crate::num::js")]
     pub extra: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
 
@@ -799,6 +804,7 @@ pub struct ToolOutputLimitsContinuation {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub hint: ::std::option::Option<::std::string::String>,
     #[serde(flatten)]
+    #[serde(serialize_with = "crate::num::js")]
     pub extra: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
 
@@ -818,6 +824,7 @@ pub struct ToolOutputLimits {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub continuation: ::std::option::Option<ToolOutputLimitsContinuation>,
     #[serde(flatten)]
+    #[serde(serialize_with = "crate::num::js")]
     pub extra: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
 
@@ -939,6 +946,7 @@ pub struct TruncationDetails {
     )]
     pub raw_result_path: ::std::option::Option<::std::string::String>,
     #[serde(flatten)]
+    #[serde(serialize_with = "crate::num::js")]
     pub extra: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
 
@@ -991,6 +999,7 @@ pub struct BashResultDetails {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub execution: ::std::option::Option<BashExecutionDisposition>,
     #[serde(flatten)]
+    #[serde(serialize_with = "crate::num::js")]
     pub extra: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
 
@@ -1081,6 +1090,7 @@ pub struct ProcessStreamResultDetails {
     )]
     pub saved_to: ::std::option::Option<::std::string::String>,
     #[serde(flatten)]
+    #[serde(serialize_with = "crate::num::js")]
     pub extra: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
 
@@ -1094,6 +1104,7 @@ pub struct ProcessStreamsResultDetails {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub combined: ::std::option::Option<ProcessStreamResultDetails>,
     #[serde(flatten)]
+    #[serde(serialize_with = "crate::num::js")]
     pub extra: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
 
@@ -1109,6 +1120,7 @@ pub struct PythonArtifactResultDetails {
     )]
     pub size: ::std::option::Option<f64>,
     #[serde(flatten)]
+    #[serde(serialize_with = "crate::num::js")]
     pub extra: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
 
@@ -1206,6 +1218,7 @@ pub struct PythonResultDetails {
     )]
     pub env_keys: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(flatten)]
+    #[serde(serialize_with = "crate::num::js")]
     pub extra: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
 
@@ -1303,6 +1316,7 @@ pub struct EditOperationResult {
     )]
     pub matched_by: ::std::option::Option<EditOperationResultMatchedBy>,
     #[serde(flatten)]
+    #[serde(serialize_with = "crate::num::js")]
     pub extra: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
 
@@ -1344,6 +1358,7 @@ pub struct EditOperationResultDetails {
     pub operation_count: u64,
     pub operations: ::std::vec::Vec<EditOperationResult>,
     #[serde(flatten)]
+    #[serde(serialize_with = "crate::num::js")]
     pub extra: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
 
@@ -1361,6 +1376,7 @@ pub struct WriteResultDetails {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub bytes: ::std::option::Option<u64>,
     #[serde(flatten)]
+    #[serde(serialize_with = "crate::num::js")]
     pub extra: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
 
@@ -1382,6 +1398,7 @@ pub struct GrepResultDetails {
     )]
     pub total_files: ::std::option::Option<u64>,
     #[serde(flatten)]
+    #[serde(serialize_with = "crate::num::js")]
     pub extra: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
 
@@ -1396,6 +1413,7 @@ pub struct FindResultDetails {
     )]
     pub total_entries: ::std::option::Option<u64>,
     #[serde(flatten)]
+    #[serde(serialize_with = "crate::num::js")]
     pub extra: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
 
@@ -1477,6 +1495,7 @@ pub struct QuickScriptHostCall {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub edit: ::std::option::Option<QuickScriptHostCallEdit>,
     #[serde(flatten)]
+    #[serde(serialize_with = "crate::num::js")]
     pub extra: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
 
@@ -1526,6 +1545,7 @@ pub struct QuickScriptResultDetails {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub created: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(flatten)]
+    #[serde(serialize_with = "crate::num::js")]
     pub extra: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
 
@@ -1567,6 +1587,7 @@ pub struct ToolDescriptorPermission {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 pub struct ToolDescriptor {
     #[contract(custom)]
+    #[serde(serialize_with = "crate::num::js")]
     pub name: ::serde_json::Value,
     pub kind: ToolKind,
     #[contract(items(min = 1), each(trim, len(min = 1, max = 128)))]
@@ -2033,6 +2054,7 @@ pub struct SubagentPromptResultDetails {
     pub assignments:
         ::std::option::Option<::std::vec::Vec<SubagentPromptResultDetailsAssignmentsItem>>,
     #[serde(flatten)]
+    #[serde(serialize_with = "crate::num::js")]
     pub extra: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
 
@@ -2080,6 +2102,7 @@ pub struct SubagentStatusResultDetails {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub agents: ::std::option::Option<::std::vec::Vec<SubagentStatusResultDetailsAgentsItem>>,
     #[serde(flatten)]
+    #[serde(serialize_with = "crate::num::js")]
     pub extra: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
 
@@ -2112,6 +2135,7 @@ pub struct SubagentStopResultDetails {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub results: ::std::option::Option<::std::vec::Vec<SubagentStopResultDetailsResultsItem>>,
     #[serde(flatten)]
+    #[serde(serialize_with = "crate::num::js")]
     pub extra: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
 
@@ -2143,6 +2167,7 @@ pub struct ToolExecutionResult {
         deserialize_with = "crate::presence",
         skip_serializing_if = "::std::option::Option::is_none"
     )]
+    #[serde(serialize_with = "crate::num::js")]
     pub details: ::std::option::Option<::serde_json::Value>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub path: ::std::option::Option<::std::string::String>,

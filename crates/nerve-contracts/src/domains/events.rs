@@ -15,6 +15,7 @@ pub struct EventEnvelope {
     #[contract(len(min = 1))]
     #[serde(rename = "type")]
     pub type_: ::std::string::String,
+    #[serde(serialize_with = "crate::num::js")]
     pub data: ::serde_json::Value,
 }
 
@@ -28,6 +29,7 @@ pub struct NotifyEvent {
     #[contract(len(min = 1))]
     #[serde(rename = "type")]
     pub type_: ::std::string::String,
+    #[serde(serialize_with = "crate::num::js")]
     pub data: ::serde_json::Value,
 }
 
@@ -285,6 +287,7 @@ pub enum ConversationEventNoticeAssistantMessagePayloadContentItem {
     ToolCall {
         id: ::std::string::String,
         name: ::std::string::String,
+        #[serde(serialize_with = "crate::num::js")]
         arguments: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
         #[serde(
             rename = "argumentsError",
@@ -371,6 +374,7 @@ pub struct ConversationEventNoticeToolCallResponsePayload {
     pub provider_call_id: ::std::option::Option<::std::string::String>,
     #[serde(rename = "toolName")]
     pub tool_name: ::std::string::String,
+    #[serde(serialize_with = "crate::num::js")]
     pub arguments: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
     pub origin: ToolCallOrigin,
     #[serde(rename = "assistantEventId")]

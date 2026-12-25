@@ -12,6 +12,7 @@ pub struct ApiErrorBodyError {
         deserialize_with = "crate::presence",
         skip_serializing_if = "::std::option::Option::is_none"
     )]
+    #[serde(serialize_with = "crate::num::js")]
     pub details: ::std::option::Option<::serde_json::Value>,
 }
 

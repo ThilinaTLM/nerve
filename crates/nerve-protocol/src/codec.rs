@@ -55,7 +55,7 @@ impl DecodeError {
 
 /// The frame of an outgoing message.
 pub fn encode(message: &NerveMessage, max_bytes: usize) -> Result<String, DecodeError> {
-    let frame = serde_json::to_string(message)
+    let frame = nerve_compat::json::stringify(message)
         .map_err(|error| DecodeError::new(NerveErrorCode::InvalidMessage, error.to_string()))?;
     if frame.len() > max_bytes {
         return Err(DecodeError::too_large());

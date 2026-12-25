@@ -170,6 +170,7 @@ pub struct ApplicationLogRecord {
     )]
     pub duration_ms: ::std::option::Option<f64>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(serialize_with = "crate::num::js")]
     pub context:
         ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -335,6 +336,7 @@ pub struct ClientApplicationLogRequestLogsItem {
     )]
     pub duration_ms: ::std::option::Option<f64>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(serialize_with = "crate::num::js")]
     pub context:
         ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -419,6 +421,7 @@ pub struct DaemonCrashReport {
     )]
     pub output_tail: ::std::option::Option<::std::string::String>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(serialize_with = "crate::num::js")]
     pub context:
         ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -456,6 +459,7 @@ pub struct ManagerLogTailRecord {
     pub level: ApplicationLogLevel,
     pub message: ::std::string::String,
     #[serde(flatten)]
+    #[serde(serialize_with = "crate::num::js")]
     pub extra: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
 

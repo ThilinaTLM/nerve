@@ -204,6 +204,7 @@ pub struct McpServersTestResultOkToolsItem {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub description: ::std::option::Option<::std::string::String>,
     #[serde(rename = "inputSchema")]
+    #[serde(serialize_with = "crate::num::js")]
     pub input_schema: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
 
