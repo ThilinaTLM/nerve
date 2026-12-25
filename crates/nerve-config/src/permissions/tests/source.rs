@@ -43,6 +43,7 @@ impl PolicyEngine for Engine {
         vec![
             rule_set("autonomous", "allow"),
             rule_set("supervised", "prompt"),
+            rule_set("read_only", "allow"),
         ]
     }
     fn compose(&self, layers: PolicyLayers<'_>) -> PortResult<Arc<dyn ComposedPolicy>> {
@@ -338,4 +339,14 @@ async fn a_hand_edit_applies_only_after_reload_and_an_invalid_file_keeps_the_loa
     // A file that is already invalid when first loaded has no version to keep.
     std::fs::write(&path, "broken").unwrap();
     assert!(outcome(&source_of(&f)).await.starts_with("blocked:"));
+}
+
+#[test]
+fn canonical_digests_ignore_key_order_only() {
+    let digest = |value: Value| canonical_digest(&value);
+    let target = json!({"account": {"id": "a"}, "shell": "/bin/sh"});
+    let reordered = json!({"shell": "/bin/sh", "account": {"id": "a"}});
+    assert_eq!(digest(target.clone()), digest(reordered));
+    let other = json!({"account": {"id": "b"}, "shell": "/bin/sh"});
+    assert_ne!(digest(target), digest(other));
 }

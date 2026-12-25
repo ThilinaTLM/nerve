@@ -98,3 +98,33 @@ async fn a_launch_revalidates_enablement_after_the_selection() {
     let refused = creation.initialize("child1", &child).await.unwrap_err();
     assert!(refused.to_string().contains("disabled"), "{refused}");
 }
+
+#[tokio::test]
+async fn children_cannot_execute_restricted_tools() {
+    let f = fixture().await;
+    let (creation, child) = launched(&f).await;
+    creation.initialize("child1", &child).await.unwrap();
+    let source = crate::permissions::tests::source_of(&f);
+    for tool in [
+        "ask_user",
+        "plan_present",
+        "subagent_prompt",
+        "subagent_stop",
+    ] {
+        let call = crate::permissions::AdmissionRequest {
+            tool_call_id: "call".into(),
+            conversation_id: "child1".into(),
+            tool_name: tool.into(),
+            args: json!({}),
+            cwd: "/".into(),
+            target: json!({}),
+            capture_id: None,
+        };
+        let admission = source.prepare(call).await.unwrap();
+        let crate::permissions::Decision::Policy { supervision, .. } = admission.check() else {
+            panic!("{tool}: {:?}", admission.check());
+        };
+        let decision = serde_json::to_value(supervision.decision).unwrap();
+        assert_eq!(decision, "deny", "{tool}");
+    }
+}
