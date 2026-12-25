@@ -16,6 +16,8 @@ use super::{
 
 const DETACH_QUIET: Duration = Duration::from_millis(250);
 const DETACH_MAX_WAIT: Duration = Duration::from_millis(2_000);
+/// More than the pipes and the reader can hold at the exit, besides the queue.
+const DETACH_BACKLOG_BYTES: u64 = 4 * 1024 * 1024;
 /// Model-visible: keep the bytes.
 const DETACH_NOTICE: &str = "[Nerve: command exited; background processes still hold its output, later output is discarded]";
 /// Chunks the consumer has not read yet, beyond the bounded queue behind them.
@@ -128,6 +130,7 @@ fn lost() -> ProcessExit {
 /// Starts a contained process. Call inside a Tokio runtime.
 pub fn spawn(spec: SpawnSpec) -> Result<ManagedProcess, SpawnError> {
     let policy = ResourcePolicy::normalize(spec.policy).map_err(SpawnError)?;
+    let flood_bytes = (policy.output.queue_bytes as u64).saturating_add(DETACH_BACKLOG_BYTES);
     let ready = Arc::new(Notify::new());
     let (exit_sender, exited) = watch::channel(None);
     let events = {
@@ -161,6 +164,7 @@ pub fn spawn(spec: SpawnSpec) -> Result<ManagedProcess, SpawnError> {
         output: Some(output_sender),
         closed: close_sender,
         detach: spec.detach_output_after_exit,
+        flood_bytes,
     }));
     Ok(ManagedProcess {
         output,
@@ -177,6 +181,8 @@ struct Delivery {
     output: Option<mpsc::Sender<OutputChunk>>,
     closed: watch::Sender<Option<ProcessClosed>>,
     detach: bool,
+    /// Delivered after the exit, this much is more than the root can have left behind.
+    flood_bytes: u64,
 }
 
 async fn send(output: &mut Option<mpsc::Sender<OutputChunk>>, chunk: OutputChunk) {
@@ -192,12 +198,18 @@ async fn send(output: &mut Option<mpsc::Sender<OutputChunk>>, chunk: OutputChunk
 async fn deliver(mut delivery: Delivery) {
     let mut last_output = Instant::now();
     let mut closed = false;
+    let mut after_exit = 0_u64;
     loop {
         let drained = delivery.child.drain_output(None);
         let delivered = !drained.events.is_empty();
         if delivered {
             last_output = Instant::now();
         }
+        let bytes: u64 = drained
+            .events
+            .iter()
+            .map(|event| event.data.len() as u64)
+            .sum();
         for event in drained.events {
             let chunk = OutputChunk {
                 stream: event.stream,
@@ -205,7 +217,27 @@ async fn deliver(mut delivery: Delivery) {
             };
             send(&mut delivery.output, chunk).await;
         }
+        if delivery.exited.borrow().is_some() {
+            after_exit = after_exit.saturating_add(bytes);
+        }
         if drained.has_more {
+            // A descendant that writes faster than the output is read never lets the
+            // queue run empty.
+            let flood = !closed
+                && delivery.detach
+                && after_exit > delivery.flood_bytes
+                && delivery
+                    .exited
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|(_, at)| at.elapsed() >= DETACH_MAX_WAIT);
+            if flood {
+                let exit = delivery.exited.borrow().clone();
+                if let Some((exit, _)) = exit {
+                    close(&mut delivery, exit, true, drained.stats).await;
+                    closed = true;
+                }
+            }
             continue;
         }
         let exit = delivery.exited.borrow().clone();

@@ -98,6 +98,36 @@ async fn detaches_from_a_descendant_that_holds_the_pipes() {
 }
 
 #[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn detaches_from_a_flood_that_keeps_the_queue_full() {
+    let mut spec = shell("yes & sleep 0.1");
+    spec.detach_output_after_exit = true;
+    spec.policy.output = Some(crate::process::RequestedOutputPolicy {
+        queue_bytes: Some(65536.0),
+        batch_bytes: Some(16384.0),
+        ..Default::default()
+    });
+    let mut process = spawn(spec).expect("spawn");
+    let read = async {
+        // Slower than the writer, so output is always queued.
+        while process.output.recv().await.is_some() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        process.closed().await
+    };
+    let closed = tokio::time::timeout(Duration::from_secs(10), read).await;
+    let group = format!("-{}", process.target().pid);
+    let _ = std::process::Command::new("kill")
+        .args(["-KILL", "--", &group])
+        .status();
+    assert!(
+        closed
+            .expect("closes while the flood goes on")
+            .output_detached
+    );
+}
+
+#[cfg(unix)]
 #[tokio::test]
 async fn terminate_and_wall_time_stop_the_tree() {
     let process = spawn(shell("sleep 30 & wait")).expect("spawn");
