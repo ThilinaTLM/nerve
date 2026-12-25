@@ -17,7 +17,10 @@ const OUTPUT: &str = "js/generated/extension-contracts.ts";
 const TYPES: [(&str, ShapeRef); 6] = [
     ("AccountKind", AccountKind::shape),
     ("ExtensionPermissions", ExtensionPermissions::shape),
-    ("InstalledExtensionManifest", InstalledExtensionManifest::shape),
+    (
+        "InstalledExtensionManifest",
+        InstalledExtensionManifest::shape,
+    ),
     ("PlatformUse", PlatformUse::shape),
     ("SettingField", SettingField::shape),
     ("SettingsSchema", SettingsSchema::shape),
@@ -107,11 +110,7 @@ impl Writer {
                 } else {
                     ""
                 };
-                format!(
-                    "{}{optional}: {}",
-                    key(field.name),
-                    self.shape(field.shape)
-                )
+                format!("{}{optional}: {}", key(field.name), self.shape(field.shape))
             })
             .collect();
         let mut parts = vec![if fields.is_empty() {
