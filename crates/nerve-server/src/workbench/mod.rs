@@ -27,6 +27,7 @@ use nerve_workspace::completions::{Cause, CompletionService};
 use nerve_workspace::files::search::PathIndexes;
 use nerve_workspace::git::GitService;
 use nerve_workspace::git::pr_sync::PrSyncService;
+use nerve_workspace::launches::Launches;
 use nerve_workspace::maintenance::Maintenance;
 use nerve_workspace::ports::{Notices, Projects};
 use serde::de::DeserializeOwned;
@@ -197,6 +198,10 @@ impl Workbench {
     pub async fn load(&self) {
         self.launches.launches().reconcile_logs().await;
         self.voice.scan().await;
+    }
+
+    pub fn launches(&self) -> Launches {
+        self.launches.launches().clone()
     }
 
     /// The path indexes `@` completions read; file search shares them.
