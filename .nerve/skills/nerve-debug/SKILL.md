@@ -15,7 +15,7 @@ Reconstruct what was durably recorded, compare it with what should have happened
 
 ## 1. Pick the home
 
-- Dev instances: `data/storage-<N>/` in the repo (`pnpm dev`/`desktop:dev` default slot 1; HTTP `43967 + 2*(N-1)`).
+- Dev instances: `data/storage-<N>/` in the repo (`cargo xtask dev`/`server` default slot 1; HTTP `43967 + 2*(N-1)`).
 - Production desktop: `~/.nerve` (port 3747), or whatever `NERVE_HOME` the affected daemon uses.
 - Release snapshots: `data/snapshot-<x>-<y>-<z>/` are frozen homes of older releases (0.34.1, 0.37.0 … 0.40.2) for migration testing. Inspect them read-only; never start a daemon on one (copy it to a slot first, see step 4).
 - Confirm with `<home>/daemon.json` (`pid`, `port`, `dataDir`, `version`). If the expected database is missing, stop and ask; do not fall back to another home.
@@ -68,7 +68,7 @@ When behavior and docs disagree, read the owning source listed at the end of dat
 
 ## 4. Reproduce (only if needed)
 
-Never reproduce against the affected home. Clone a **stopped** home into an unused disposable slot with `pnpm storage:copy --from <home> --slot <N>` (N ≠ 1), then run it through the `nerve-qa` skill (launch definition `desktop-dev-slot-N`). For upgrade bugs, copy the matching `data/snapshot-x-y-z` the same way; the daemon migrates the copy on start (`pnpm storage:migrate --home data/storage-<N> --dry-run` rehearses that offline). A `$D snapshot` DB alone is not a runnable home. Stop only the processes you started.
+Never reproduce against the affected home. Clone a **stopped** home into an unused disposable slot with `cargo xtask storage copy --from <home> --slot <N>` (N ≠ 1), then run it with `cargo xtask server --slot <N>` and the `gpui-qa` skill. For upgrade bugs, copy the matching `data/snapshot-x-y-z` the same way; the daemon migrates the copy on start (`cargo xtask storage rehearse --from <home> --slot <N>` rehearses that). A `$D snapshot` DB alone is not a runnable home. Stop only the processes you started.
 
 ## 5. Report
 

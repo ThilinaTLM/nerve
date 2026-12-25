@@ -64,7 +64,9 @@ pub fn run_web_build(args: &[String]) -> Result<(), String> {
                     .ok_or("--out takes a folder")?;
             }
             _ => {
-                return Err("usage: xtask web-build [--release] [--serve|--npm [--out DIR]]".into());
+                return Err(
+                    "usage: xtask web-build [--release] [--serve|--npm [--out DIR]]".into(),
+                );
             }
         }
     }

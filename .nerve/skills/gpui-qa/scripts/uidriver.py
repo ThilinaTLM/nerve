@@ -437,7 +437,7 @@ class Session:
               name: str = "default", binary: Path = DEFAULT_BINARY, extra_args=(),
               perf: bool = False, a11y: bool = True, lab: str | None = None) -> "Session":
         """`home` is the Nerve home of a running daemon (`data/storage-N` for
-        `pnpm dev --slot N`); the app connects to it over loopback. With `lab`
+        `cargo xtask server --slot N`); the app connects to it over loopback. With `lab`
         (a mock's name) the mock lab runs instead: it needs no daemon, `home`
         is unused, and `extra_args` choose its size and theme."""
         if sys.platform != "linux":
@@ -454,7 +454,7 @@ class Session:
         daemon_home = f"mock {lab}" if lab else Path(home).resolve()
         if not lab and not (daemon_home / "daemon.json").exists():
             raise DriverError(f"no daemon is running for {daemon_home} (no daemon.json); start one with "
-                              "`pnpm dev --slot N` and pass --slot N")
+                              "`cargo xtask server --slot N` and pass --slot N")
         p = cls.path(name)
         if p.exists():
             try:
@@ -1247,7 +1247,7 @@ def main(argv=None) -> int:
 
     p = sub.add_parser("start", help="start an isolated session of the app")
     target = p.add_mutually_exclusive_group(required=True)
-    target.add_argument("--slot", type=int, help="connect to the `pnpm dev --slot N` daemon (data/storage-N)")
+    target.add_argument("--slot", type=int, help="connect to the `cargo xtask server --slot N` daemon (data/storage-N)")
     target.add_argument("--home", type=Path, help="connect to the daemon of this Nerve home")
     target.add_argument("--lab", metavar="MOCK", help="build and run the mock lab with this mock; no daemon")
     p.add_argument("--lab-size", choices=("panel", "narrow", "phone", "laptop", "desktop"), default="laptop",

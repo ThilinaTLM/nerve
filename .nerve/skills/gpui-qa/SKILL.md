@@ -1,7 +1,7 @@
 ---
 name: gpui-qa
 description: >-
-  Use when you need to see or check the native GPUI client (`crates/nerve-app`, binary `nerve-gpui`): screenshots, clicking or typing in its UI, reading its accessibility tree, recording an interaction or animation, comparing screenshots, checking layout at desktop window sizes, or measuring performance (slow or laggy UI, frame times, needless re-renders, CPU profiles, a user's trace file). Runs the client in a private Xvfb display against a dev-slot daemon on Linux. To design something new use gpui-mock; for the Electron/web app use nerve-qa; for Rust logic use `cargo test`.
+  Use when you need to see or check the native GPUI client (`crates/nerve-app`, binary `nerve-gpui`): screenshots, clicking or typing in its UI, reading its accessibility tree, recording an interaction or animation, comparing screenshots, checking layout at desktop window sizes, or measuring performance (slow or laggy UI, frame times, needless re-renders, CPU profiles, a user's trace file). Runs the client in a private Xvfb display against a dev-slot daemon on Linux. To design something new use gpui-mock; for Rust logic use `cargo test`.
 ---
 
 # GPUI QA
@@ -24,7 +24,7 @@ The tree comes from GPUI's AccessKit output: only elements with an `.id(..)` **a
 
 1. **Build the client** after any Rust change, or the session runs stale code:
    `cargo build -p nerve-desktop`
-2. **Run a dev daemon** on a slot. If none is running, copy the user's data to a free slot and start it in the background: `pnpm storage:copy --slot N`, then `pnpm dev --slot N`. Stop it when you finish if you started it.
+2. **Run a dev daemon** on a slot. If none is running, copy the user's data to a free slot and start it in the background: `cargo xtask storage copy --slot N` (keeps no OAuth sign-in), then `cargo xtask server --slot N`. For API keys and accounts in an existing slot: `cargo xtask storage copy-secrets --slot N` while it is stopped. Stop it when you finish if you started it.
 3. **Read [learnings.md](learnings.md)**: confirmed quirks of the driver and of each view.
 4. **Start a session**: `$D start --slot N --profile laptop`, or `--home DIR` for another dev home.
    - Size: `--profile NAME` (table below) or `--size WxH`; default 1280×800.
@@ -106,7 +106,7 @@ Needs Linux. Ubuntu: `apt install xvfb xdotool imagemagick dbus at-spi2-core pyt
 
 - `the app process exited`: the error includes the end of the app's log. Fix the panic, rebuild, then `stop` and `start`.
 - `timed out … accessibility tree`: the window opened but published no tree. Check the log for a Vulkan or window error.
-- The sidebar header shows `Connecting` or `Offline` instead of `Connected`, or no projects: the slot's daemon is not running or not ready. Check `data/storage-N/daemon.json` and the `pnpm dev` output.
+- The sidebar header shows `Connecting` or `Offline` instead of `Connected`, or no projects: the slot's daemon is not running or not ready. Check `data/storage-N/daemon.json` and the server's output.
 
 ## Improve this skill
 

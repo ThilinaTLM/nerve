@@ -54,7 +54,7 @@ Look at every state side by side, then at each option in a dark and a light them
 
 ## Present
 
-1. **Open the lab on the user's screen** with your background shell tool, so they can click through the options while they decide: `pnpm gpui:lab <name> --option all --size panel` (`--size laptop` for a page). Read its output and confirm that the process is still running before you say it is open. Leave it running while you revise: it rebuilds and reopens on each save. If the user closed the window, start it again.
+1. **Open the lab on the user's screen** with your background shell tool, so they can click through the options while they decide: `cargo xtask lab <name> --option all --size panel` (`--size laptop` for a page). Read its output and confirm that the process is still running before you say it is open. Leave it running while you revise: it rebuilds and reopens on each save. If the user closed the window, start it again.
 2. **Describe the options** in your message: one line each, with what it is best for and what it costs, then your recommendation and its reason. Name any component `nerve-ui` lacks, because building it is part of that option's cost. Say which states show the differences best.
 3. **Ask which one to pick** with your question tool, as the last step: one choice per option, plus one for combining or changing them.
 
