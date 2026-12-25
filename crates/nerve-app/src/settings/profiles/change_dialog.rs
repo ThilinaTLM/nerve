@@ -25,6 +25,7 @@ use crate::composer::state::usable_models;
 use crate::settings::general;
 use crate::settings::tools::form::ToolForm;
 use crate::settings::tools::model::ROWS;
+use crate::views::composer::COMPACTION_PROFILES as PROFILES;
 use crate::views::model_picker::{model_name, model_of, model_sections, reasoning_footer};
 
 /// The built-in rule sets in the order they are offered.
@@ -35,30 +36,6 @@ const BUILTIN_RULE_SETS: [&str; 5] = [
     "supervised",
     "autonomous",
 ];
-/// (value, label, detail) of `compactionProfileItems`.
-const COMPACTION: [(&str, &str, &str); 4] = [
-    (
-        "aggressive",
-        "Aggressive",
-        "Compact at 70% and retain about 10,000 recent tokens",
-    ),
-    (
-        "balanced",
-        "Balanced",
-        "Compact at 80% and retain about 10,000 recent tokens",
-    ),
-    (
-        "conservative",
-        "Conservative",
-        "Compact at 90% and retain about 10,000 recent tokens",
-    ),
-    (
-        "custom",
-        "Custom",
-        "Choose the trigger; retains about 10,000 recent tokens",
-    ),
-];
-
 struct Permission {
     id: String,
     name: String,
@@ -625,7 +602,7 @@ impl ChangeDialog {
                     .on_click(cx.listener(move |this, _, _, cx| this.set(off.clone(), cx)))
                     .into_any_element(),
                 );
-                for (id, label, detail) in COMPACTION {
+                for (id, label, detail) in PROFILES {
                     let mut next = value.clone();
                     next["auto"] = true.into();
                     next["profile"] = id.into();

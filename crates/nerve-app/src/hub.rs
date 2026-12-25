@@ -21,7 +21,7 @@ use nerve_client::contracts::operations::{
 use nerve_client::contracts::operations::{ConversationFork, ConversationSelectHead};
 use nerve_client::contracts::{
     AgentConfigurationChangedNotice, AsyncBash, ConversationAsyncBashNotice,
-    ConversationCompactionNotice, ConversationDefaultsChangedNotice, ConversationQueueNotice,
+    ConversationCompactionNotice, ConversationConfigNotice, ConversationDefaultsChangedNotice, ConversationQueueNotice,
 };
 use nerve_client::contracts::{
     AsyncBashCancelParams, ConversationCreateParamsAgentProfile, ConversationUpdateParams,
@@ -663,6 +663,17 @@ impl Hub {
                     assign(&mut c.compaction, Some(notice.compaction))
                 });
             }
+            t if t == ConversationConfigNotice::TYPE => {
+                let Some(notice) = parse::<ConversationConfigNotice>(data) else {
+                    return;
+                };
+                let config = notice.config;
+                self.change_conversation(&notice.conversation_id, cx, |c| {
+                    let directory = assign(&mut c.working_directory, config.working_directory);
+                    let instructions = assign(&mut c.instructions, config.instructions.flatten());
+                    directory || instructions
+                });
+            }
             t if t == AgentConfigurationChangedNotice::TYPE => {
                 if let Some(notice) = parse::<AgentConfigurationChangedNotice>(data) {
                     cx.emit(HubEvent::AgentConfigurationChanged(notice));
@@ -698,6 +709,18 @@ impl Hub {
 
     /// Changes an open conversation; `change` returns whether it changed
     /// anything.
+    /// The instructions the daemon just stored for a conversation.
+    pub fn set_instructions(
+        &self,
+        conversation_id: &str,
+        instructions: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.change_conversation(conversation_id, cx, |c| {
+            assign(&mut c.instructions, instructions)
+        });
+    }
+
     fn change_conversation(
         &self,
         conversation_id: &str,

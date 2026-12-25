@@ -8,6 +8,7 @@
 mod branches;
 mod chips;
 mod context;
+mod conversation_settings;
 mod edit;
 mod island;
 mod pickers;
@@ -15,6 +16,7 @@ mod pickers;
 pub use self::edit::EditTarget;
 pub use self::pickers::CycleValue;
 
+pub(crate) use conversation_settings::PROFILES as COMPACTION_PROFILES;
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::path::PathBuf;

@@ -41,6 +41,8 @@ pub struct Conversation {
     /// The conversation's working directory; tool cards show paths relative
     /// to it.
     pub working_directory: String,
+    /// This conversation's addition to the system prompt.
+    pub instructions: Option<String>,
     pub compaction: Option<CompactionOperation>,
     /// A stop request is in flight.
     pub stopping: bool,
@@ -72,6 +74,7 @@ impl Conversation {
             async_bash: Vec::new(),
             children: Vec::new(),
             working_directory: String::new(),
+            instructions: None,
             compaction: None,
             stopping: false,
             context: None,
@@ -129,6 +132,7 @@ impl Conversation {
         self.async_bash = snapshot.async_bash;
         self.children = snapshot.children;
         self.working_directory = snapshot.config.working_directory;
+        self.instructions = snapshot.config.instructions.flatten();
         self.compaction = snapshot.compaction.flatten();
         self.loaded = true;
         self.error = None;

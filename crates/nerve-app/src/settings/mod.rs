@@ -9,7 +9,7 @@ mod appearance;
 mod badges;
 mod documents;
 mod extensions;
-mod general;
+pub(crate) mod general;
 mod general_view;
 mod item_review;
 mod layered;

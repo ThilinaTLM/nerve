@@ -429,7 +429,7 @@ impl Composer {
 
         // Header actions: copy the session details, open the system prompt,
         // open the tool definitions (the web's `ConversationContextActions`
-        // and request preview buttons; conversation settings stay on the web).
+        // and request preview buttons; conversation settings come first).
         let weak = self.weak(cx);
         let session_button = {
             let this = weak.clone();
@@ -521,6 +521,7 @@ impl Composer {
             .flex_none()
             .items_center()
             .gap_0p5()
+            .children(self.conversation_setting_buttons(cx))
             .child(session_button)
             .child(preview_button(
                 PreviewSection::SystemPrompt,
