@@ -323,6 +323,9 @@ Decided while writing the code:
 - A `?open=` link waits for the daemon to list the conversation, then opens it; the same path (`open_conversation` of `nerve-web`) serves the service worker.
 - Push: a daemon's page registers `/sw.js` for the whole site at load, taking the old worker's place; a page with several servers registers it per server with the server in the script's address. The permission is asked for by the phone's push row, and by "System notifications" or "Send test notification" in Settings; there is no prompt banner.
 - Browser notifications are the `Notification` API. A phone browser refuses to construct one; push covers it.
+- Phone status is a screen (from the Inbox and Projects headers, or the banner), not a bottom sheet; it shows the daemon and each provider's usage, without the maintenance operation.
+- The phone's settings pages are the desktop's, opened as screens without the settings nav; Remote access shows the devices only, and another page says "Available on desktop".
+- "Ask agent to commit" was already there: the commit bar of the phone's Changes writes the request into a new conversation.
 
 ## To verify
 
@@ -341,3 +344,4 @@ Written without a wasm build, test run or browser:
 - 11.10: pair with `--pair-code`, restart without it, reconnect, rotation is stored, revoke from the server (the next start asks for a code). Repeat over HTTPS with the local CA installed and through a proxy. `cargo test -p nerve-client -p nerve-desktop`.
 - 11.2 (wasm, never compiled): from a Rust server, open a `#pair=` link on a fresh browser and on a phone that held the Svelte app's cookie (its device disappears from Devices); `?open=` opens the conversation and leaves the address; 'Add server' is hidden.
 - 11.3 (wasm, never compiled): `node --test crates/nerve-web/tests/sw.test.mjs`; `cargo test -p nerve-app push_status`; on Android and an installed iOS app turn push on, send the test, tap it with the app open and closed; an old installed PWA gets the new worker and keeps its subscription; desktop Chrome and Firefox notifications and clicks; two servers on `nerve-web-serve`.
+- 11.16: at phone width each of the four pages is reachable and Back returns to Settings; 'Private access' says what the desktop says; in a browser 'Sign out' removes the device from Devices and asks to pair; the usage banner over 90% and the disconnect banner open Status. `cargo test -p nerve-app status_bar` (phone banner).

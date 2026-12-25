@@ -11,6 +11,7 @@ use gpui::{
     Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Window,
     div, px, rems,
 };
+use nerve_ui::components::EmptyState;
 use nerve_ui::components::{PageItem, PageList, SettingsSection};
 use nerve_ui::prelude::*;
 
@@ -576,6 +577,15 @@ impl SettingsView {
         let layout = PageLayout {
             narrow: self.stack_halves(window),
         };
+        // A link from elsewhere may name a page the phone does not offer.
+        if nerve_ui::phone::touch_sizes() && !pages::PHONE_PAGES.contains(&self.page) {
+            let title = self.header(page, sub, PageHeader::default(), None, cx);
+            let empty = EmptyState::new(
+                "Available on desktop",
+                format!("Open {} in Nerve on a computer to change it.", page.label),
+            );
+            return vec![("", title), ("", empty.into_any_element())];
+        }
         // A page draws its sub-pages and items itself.
         let (header, body) = match &self.open_page {
             Some(open) => (
@@ -703,7 +713,10 @@ impl Render for SettingsView {
             .text_role(TextRole::Ui)
             .text_color(c.text.default)
             .child(record_width(view.clone(), |v| &mut v.width))
-            .child(self.nav(compact, cx))
+            // A phone lists its pages on its own settings screen.
+            .when(!nerve_ui::phone::touch_sizes(), |el| {
+                el.child(self.nav(compact, cx))
+            })
             .child(scroll)
     }
 }

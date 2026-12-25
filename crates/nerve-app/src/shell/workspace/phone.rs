@@ -16,7 +16,7 @@ use gpui::{
 };
 use nerve_client::contracts::ConversationUpdateParamsPatch;
 use nerve_ui::components::{ModalLayer, ModalOptions, SegmentOption, SegmentedControl};
-use nerve_ui::phone::{self, is_phone, keyboard_open, visible};
+use nerve_ui::phone::{self, TOUCH_TARGET, is_phone, keyboard_open, visible};
 use nerve_ui::prelude::*;
 use nerve_ui::style::{DEFAULT_REM_SIZE, radius};
 
@@ -335,9 +335,24 @@ impl Workspace {
                         cx.new(|_| PhoneSettings::new(this))
                     })
                     .clone();
+                let version = self.hub.read(cx).connection.read(cx).status();
+                let version = version.map(|s| format!("Nerve v{}", s.version).into());
                 (
-                    self.phone_header("Settings".into(), None, Vec::new(), cx),
+                    self.phone_header("Settings".into(), version, Vec::new(), cx),
                     cached_fill(settings, window).into_any_element(),
+                    None,
+                )
+            }
+            Some(Page::Status) => {
+                let blocks = self.status_bar.read(cx).phone_status(cx);
+                let body = div()
+                    .id("phone-status")
+                    .size_full()
+                    .overflow_y_scroll()
+                    .children(blocks);
+                (
+                    self.phone_header("Status".into(), None, Vec::new(), cx),
+                    body.into_any_element(),
                     None,
                 )
             }
@@ -438,33 +453,41 @@ impl Workspace {
         let server = crate::servers::known()
             .into_iter()
             .find(|server| server.current);
-        let header = h_flex()
-            .h(HEADER_HEIGHT)
-            .w_full()
-            .pl_4()
-            .pr_1()
-            .gap_1()
-            .child(
-                v_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .child(
-                        Label::new(match root {
-                            Root::Inbox => "Inbox",
-                            Root::Projects => "Projects",
-                        })
-                        .role(TextRole::Heading),
-                    )
-                    .children(server.map(|server| self.phone_server(server.name(), cx))),
-            )
-            .child(
-                IconButton::new("phone-settings", IconName::Settings, "Settings")
-                    .size(ControlSize::Large)
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.phone_open(Page::Settings, window, cx)
-                    })),
-            )
-            .into_any_element();
+        let header =
+            h_flex()
+                .h(HEADER_HEIGHT)
+                .w_full()
+                .pl_4()
+                .pr_1()
+                .gap_1()
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .child(
+                            Label::new(match root {
+                                Root::Inbox => "Inbox",
+                                Root::Projects => "Projects",
+                            })
+                            .role(TextRole::Heading),
+                        )
+                        .children(server.map(|server| self.phone_server(server.name(), cx))),
+                )
+                .child(
+                    IconButton::new("phone-status-button", IconName::Activity, "Status")
+                        .size(ControlSize::Large)
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.phone_open(Page::Status, window, cx)
+                        })),
+                )
+                .child(
+                    IconButton::new("phone-settings", IconName::Settings, "Settings")
+                        .size(ControlSize::Large)
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.phone_open(Page::Settings, window, cx)
+                        })),
+                )
+                .into_any_element();
         let body = match root {
             Root::Inbox => {
                 let view = self
@@ -483,14 +506,60 @@ impl Workspace {
                 cached_fill(view, window).into_any_element()
             }
         };
-        let body = div()
-            .relative()
+        let body = v_flex()
             .size_full()
-            .child(body)
-            .child(self.phone_new_button(None, cx))
+            .children(self.phone_banner(cx))
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .child(body)
+                    .child(self.phone_new_button(None, cx)),
+            )
             .into_any_element();
         let bar = (!keyboard_open(window)).then(|| self.phone_tab_bar(root, cx));
         (header, body, bar)
+    }
+
+    /// A provider near its limit, or the daemon gone: taps open the details.
+    fn phone_banner(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (tone, message) = self.status_bar.read(cx).phone_banner(cx)?;
+        let status = cx.theme().status(tone);
+        let banner = h_flex()
+            .id("phone-banner")
+            .role(gpui::Role::Button)
+            .flex_none()
+            .w_full()
+            .min_h(TOUCH_TARGET)
+            .px_3()
+            .gap_2()
+            .bg(status.background)
+            .child(
+                Icon::new(IconName::TriangleAlert)
+                    .size(IconSize::Small)
+                    .color(TextColor::Status(tone)),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(Label::new(message).truncate()),
+            )
+            .child(
+                Label::new("Details")
+                    .role(TextRole::Caption)
+                    .color(TextColor::Muted),
+            )
+            .on_click(cx.listener(|this, _, window, cx| this.phone_open(Page::Status, window, cx)));
+        Some(banner.into_any_element())
+    }
+
+    /// Opens a settings page as a screen over the phone's settings.
+    pub fn phone_open_settings(&mut self, page: &'static str, cx: &mut Context<Self>) {
+        self.hub.update(cx, |hub, cx| {
+            hub.open_settings(crate::settings_target::SettingsTarget::page(page), cx)
+        });
     }
 
     /// The server in use, under the title where a long address has room.

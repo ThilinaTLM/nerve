@@ -131,6 +131,17 @@ pub fn servers() -> (Vec<String>, Option<String>) {
     (servers, storage.get_item(SERVER_KEY).ok().flatten())
 }
 
+/// Drops the credential of the server in use, after signing out, and loads
+/// the page again: it asks to pair.
+pub fn forget_server(cx: &mut App) {
+    let storage = web_sys::window().and_then(|w| w.local_storage().ok().flatten());
+    if let (Some(storage), (_, Some(origin))) = (storage, servers()) {
+        let _ = storage.remove_item(&format!("{CREDENTIAL_PREFIX}{origin}"));
+        let _ = storage.remove_item(SERVER_KEY);
+    }
+    reload(cx);
+}
+
 /// Loads the page again, connected to `origin`.
 pub fn switch_server(origin: &str, cx: &mut App) {
     if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {

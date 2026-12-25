@@ -776,9 +776,14 @@ impl RemoteAccessPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<(&'static str, AnyElement)> {
-        let mut blocks = self.config.read(cx).notices(&["network"], cx);
-        blocks.extend(self.tailscale(window, cx).map(|s| ("tailscale", s)));
-        blocks.extend(self.local_network(window, cx).map(|s| ("local-network", s)));
+        // A phone manages the paired devices only: changing how it connects
+        // could cut it off.
+        let mut blocks = Vec::new();
+        if !nerve_ui::phone::touch_sizes() {
+            blocks = self.config.read(cx).notices(&["network"], cx);
+            blocks.extend(self.tailscale(window, cx).map(|s| ("tailscale", s)));
+            blocks.extend(self.local_network(window, cx).map(|s| ("local-network", s)));
+        }
         if let Some(error) = &self.error {
             blocks.push((
                 "",

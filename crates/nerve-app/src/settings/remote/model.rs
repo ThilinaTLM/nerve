@@ -8,6 +8,22 @@ use serde_json::Value;
 pub const DOWNLOAD_URL: &str = "https://tailscale.com/download";
 pub const ADMIN_DNS_URL: &str = "https://login.tailscale.com/admin/dns";
 
+/// The private access line of the phone's settings, which cannot change it.
+pub fn phone_tunnel_summary(status: &Value) -> String {
+    match status["state"].as_str() {
+        None | Some("off") => "Off. Turn on in Nerve on a computer.".into(),
+        Some("starting") => "Starting\u{2026}".into(),
+        Some("certificate") => "Getting a certificate\u{2026}".into(),
+        Some("ready") => {
+            let url = status["url"].as_str().unwrap_or_default();
+            let address = url.split_once("://").map_or(url, |(_, rest)| rest);
+            let host = address.split('/').next().unwrap_or_default();
+            format!("Private access on \u{b7} {host}")
+        }
+        Some(_) => format!("Problem: {}", describe_tunnel(status).summary),
+    }
+}
+
 #[derive(Debug, Default, PartialEq)]
 pub struct TunnelView {
     pub warning: bool,

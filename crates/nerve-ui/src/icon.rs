@@ -169,6 +169,7 @@ icons! {
     Palette => "palette",
     PanelLeft => "panel-left",
     PanelLeftClose => "panel-left-close",
+    Activity => "activity",
     PanelBottom => "panel-bottom",
     PanelBottomClose => "panel-bottom-close",
     PanelRight => "panel-right",

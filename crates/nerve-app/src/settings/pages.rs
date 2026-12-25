@@ -66,6 +66,11 @@ pub const NAV: [(&str, &[&str]); 4] = [
     ),
 ];
 
+/// The pages a phone offers, in nav order: its devices, how Nerve gets its
+/// attention, and dictation and read aloud, which run on the phone itself.
+/// The rest is set up on a computer.
+pub const PHONE_PAGES: [&str; 4] = ["notifications", "dictation", "read-aloud", "remote-access"];
+
 const fn page(
     id: &'static str,
     label: &'static str,

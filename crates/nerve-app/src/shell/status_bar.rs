@@ -14,6 +14,7 @@
 //! are the hub's shared models (`hub.git`, `hub.launches`).
 
 mod maintenance;
+mod phone;
 mod usage;
 
 use std::path::{Path, PathBuf};

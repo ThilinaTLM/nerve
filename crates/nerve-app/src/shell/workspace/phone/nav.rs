@@ -29,13 +29,15 @@ pub enum Page {
     /// An open tab of a project.
     Tab(String, TabKey),
     Settings,
+    /// The daemon and provider usage.
+    Status,
 }
 
 impl Page {
     pub fn project(&self) -> Option<&str> {
         match self {
             Page::Project(id) | Page::Work(id, _) | Page::Tab(id, _) => Some(id),
-            Page::Settings => None,
+            Page::Settings | Page::Status => None,
         }
     }
 }

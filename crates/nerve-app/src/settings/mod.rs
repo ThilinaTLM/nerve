@@ -24,6 +24,7 @@ mod project_columns;
 mod project_page_diffs;
 mod providers;
 mod remote;
+pub(crate) use remote::model::phone_tunnel_summary;
 mod sign_in;
 mod skills;
 mod speech;

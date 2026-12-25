@@ -20,7 +20,11 @@ const TEXT_SIZES: [(&str, &str, f32); 3] = [
 ];
 
 pub struct PhoneSettings {
-    workspace: WeakEntity<Workspace>,
+    pub(super) workspace: WeakEntity<Workspace>,
+    /// The daemon's tunnel status; the inner `None` until it is read.
+    pub(super) tunnel: Option<Option<serde_json::Value>>,
+    #[cfg(target_family = "wasm")]
+    pub(super) device: super::device::DeviceRow,
     #[cfg(target_family = "wasm")]
     push: super::push::PushRow,
 }
@@ -29,6 +33,9 @@ impl PhoneSettings {
     pub fn new(workspace: WeakEntity<Workspace>) -> Self {
         Self {
             workspace,
+            tunnel: None,
+            #[cfg(target_family = "wasm")]
+            device: Default::default(),
             #[cfg(target_family = "wasm")]
             push: Default::default(),
         }
@@ -89,9 +96,13 @@ impl Render for PhoneSettings {
         }
         #[cfg(target_family = "wasm")]
         {
+            self.load_device(cx);
+            rows.extend(self.device_rows(cx));
             self.load_push(cx);
             rows.extend(self.push_rows(cx));
         }
+        self.load_access(cx);
+        rows.extend(self.access_rows(cx));
         rows.push(section("Theme", None));
         rows.push(
             theme_choice(cx)
@@ -132,9 +143,12 @@ impl Render for PhoneSettings {
         rows.push(
             div()
                 .child(
-                    Label::new("Models, profiles and tools are set up on a computer.")
-                        .role(TextRole::Caption)
-                        .color(TextColor::Muted),
+                    Label::new(
+                        "Providers, agents, tools and project settings are available in Nerve on \
+                         a computer.",
+                    )
+                    .role(TextRole::Caption)
+                    .color(TextColor::Muted),
                 )
                 .into_any_element(),
         );
