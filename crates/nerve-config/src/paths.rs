@@ -105,3 +105,7 @@ pub fn scope_name(scope: &AgentScope) -> ConversationScope {
         AgentScope::Conversation { .. } => ConversationScope::Conversation,
     }
 }
+
+#[cfg(test)]
+#[path = "tests/paths.rs"]
+mod tests;

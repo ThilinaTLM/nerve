@@ -98,3 +98,18 @@ async fn an_invalid_file_never_replaces_a_loaded_one_and_is_never_overwritten() 
     let health = store.reload(&()).await.unwrap();
     assert_eq!(health.issues()[0].code, "future-version");
 }
+
+#[tokio::test]
+async fn creation_starts_at_revision_one_and_never_overwrites() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("agent.json");
+    let store = ScopedStore::new(Test { path: path.clone() });
+    let document = |revision: u64| json!({"schemaVersion": 1, "revision": revision, "name": "a"});
+    let error = store.create(&(), document(0)).await.unwrap_err();
+    assert!(error.to_string().contains("revision one"), "{error}");
+    assert!(!path.exists());
+    let first = store.create(&(), document(1)).await.unwrap();
+    assert_eq!(first.value.revision, 1);
+    let again = store.create(&(), document(1)).await.unwrap_err();
+    assert_eq!(again, ConfigError::Conflict);
+}

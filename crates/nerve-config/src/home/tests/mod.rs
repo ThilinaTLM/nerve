@@ -78,3 +78,31 @@ async fn reset_quarantines_the_original() {
     );
     assert!(settings.health().await.is_empty());
 }
+
+#[tokio::test]
+async fn retired_harness_documents_are_neither_read_nor_recreated() {
+    let dir = tempfile::tempdir().unwrap();
+    let settings = home(dir.path());
+    let documents = settings.load(true).await.unwrap();
+    let harness = settings
+        .path(HomeDocument::Ui)
+        .with_file_name("harness.json");
+    assert!(!harness.exists());
+    std::fs::write(&harness, "invalid retired bytes").unwrap();
+    assert_eq!(settings.read_all().await, documents);
+    assert!(settings.health().await.is_empty());
+    let mut value = serde_json::to_value(documents.settings().unwrap()).unwrap();
+    value["ui"]["zoomLevel"] = 2.into();
+    let written = settings
+        .save_settings(schema::decode(&value).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(written.get(HomeDocument::Ui)["appearance"]["zoomLevel"], 2);
+    assert_eq!(
+        std::fs::read_to_string(&harness).unwrap(),
+        "invalid retired bytes"
+    );
+    std::fs::remove_file(&harness).unwrap();
+    settings.load(true).await.unwrap();
+    assert!(!harness.exists());
+}
