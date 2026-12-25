@@ -19,6 +19,7 @@ use nerve_tools::exec::FileQueue;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
+use crate::access::service::AccessService;
 use crate::adapters::accounts::{self, AccountsContext, ProviderSettings};
 use crate::adapters::configuration::SkeletonConfiguration;
 use crate::adapters::models::{Catalogue, PiModels, Secrets};
@@ -59,6 +60,7 @@ impl Services {
         gate: ApiGate,
         running: TaskTracker,
         cancel: CancellationToken,
+        access: Option<Arc<AccessService>>,
     ) -> anyhow::Result<(Services, Channels)> {
         let home = &environment.home;
         let effects = Arc::new(Effects::default());
@@ -134,11 +136,26 @@ impl Services {
             titles: stubs,
             changes: Arc::new(Changes(hub.clone())),
         });
-        effects.bind(engine.clone());
+        effects.bind(engine.clone(), hub.clone());
+        // Before recovery, so that what recovery finishes still notifies.
+        let mut known = Vec::new();
+        for project in engine
+            .list_projects()
+            .await
+            .context("cannot list projects")?
+        {
+            hub.project_named(&project.id, &project.name);
+            let summaries = engine.list_conversations(&project.id, None).await;
+            known.extend(summaries.context("cannot list conversations")?);
+        }
+        if let Some(access) = access {
+            hub.attach_push(access, known);
+        }
         engine.start().await.context("recovery failed")?;
 
         let mut registry = Registry::new(running);
         rpc::conversations::register(&mut registry, &engine, &hub)?;
+        rpc::platform::register(&mut registry, &hub, Arc::default())?;
         let accounts = Arc::new(
             accounts::operations(AccountsContext {
                 home,

@@ -65,16 +65,18 @@ pub fn register(
     engine: &Engine,
     hub: &Arc<Hub>,
 ) -> Result<(), RegisterError> {
-    let e = engine.clone();
+    let (e, h) = (engine.clone(), hub.clone());
     on::<ProjectCreate, _, _, _>(registry, move |_, params| {
-        let engine = e.clone();
+        let (engine, names) = (e.clone(), h.clone());
         async move {
             let project = NewProject {
                 id: Some(params.id),
                 name: params.name,
                 directory: params.directory,
             };
-            engine.create_project(project).await.map_err(failed)
+            let created = engine.create_project(project).await.map_err(failed)?;
+            names.project_named(&created.id, &created.name);
+            Ok(created)
         }
     })?;
     let e = engine.clone();
@@ -154,7 +156,15 @@ pub fn register(
         let engine = e.clone();
         async move { engine.resolve_interaction(params).await.map_err(failed) }
     })?;
-    command!(registry, engine, ConversationStop, stop);
+    let (e, h) = (engine.clone(), hub.clone());
+    on::<ConversationStop, _, _, _>(registry, move |_, params| {
+        let engine = e.clone();
+        h.user_stopped(&params.conversation_id);
+        async move {
+            engine.stop(&params.conversation_id).await.map_err(failed)?;
+            Ok(Value::Null)
+        }
+    })?;
     command!(registry, engine, ConversationPause, pause);
     command!(registry, engine, ConversationResume, resume);
     command!(registry, engine, ConversationContinue, continue_run);
@@ -169,7 +179,7 @@ pub fn register(
             Ok(Value::Null)
         }
     })?;
-    register_history(registry, engine)?;
+    register_history(registry, engine, hub)?;
     Ok(())
 }
 
@@ -177,6 +187,7 @@ pub fn register(
 fn register_history(
     registry: &mut dyn OperationRegistry,
     engine: &Engine,
+    hub: &Arc<Hub>,
 ) -> Result<(), RegisterError> {
     macro_rules! call {
         ($op:ty, $engine:ident, $params:ident, $body:expr) => {{
@@ -254,16 +265,19 @@ fn register_history(
             .find(|project| project.id == params.project_id)
             .ok_or_else(|| ApiError::new(404, "NOT_FOUND", "Project not found"))
     });
-    call!(ProjectUpdate, engine, params, {
-        engine
-            .update_project(
-                &params.project_id,
-                params.patch.name,
-                params.patch.directory,
-            )
-            .await
-            .map_err(failed)
-    });
+    let (e, h) = (engine.clone(), hub.clone());
+    on::<ProjectUpdate, _, _, _>(registry, move |_, params| {
+        let (engine, names) = (e.clone(), h.clone());
+        async move {
+            let patch = params.patch;
+            let project = engine
+                .update_project(&params.project_id, patch.name, patch.directory)
+                .await
+                .map_err(failed)?;
+            names.project_named(&project.id, &project.name);
+            Ok(project)
+        }
+    })?;
     call!(ProjectDelete, engine, params, {
         engine
             .delete_project(&params.project_id)

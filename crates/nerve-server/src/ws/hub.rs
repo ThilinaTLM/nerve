@@ -1,8 +1,12 @@
 //! The open sessions. Notices reach the workbench sessions; what the engine
 //! changes reaches the conversation sessions.
 
+use crate::access::push::ProjectNames;
+use crate::access::service::AccessService;
+use nerve_contracts::{AccessPresenceReportParams, ConversationSummary};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{OnceLock, RwLock};
 
 use nerve_contracts::NotifyEvent;
 use nerve_core::{Change, ChangeSink};
@@ -23,6 +27,26 @@ struct Session {
 #[derive(Default)]
 pub struct Hub {
     sessions: Mutex<HashMap<String, Session>>,
+    /// Told about attention and presence; absent without device access.
+    access: OnceLock<Arc<AccessService>>,
+    project_names: Arc<ProjectNameCache>,
+}
+
+#[derive(Default)]
+struct ProjectNameCache(RwLock<HashMap<String, String>>);
+
+impl ProjectNameCache {
+    fn set(&self, id: &str, name: &str) {
+        let mut names = self.0.write().unwrap_or_else(|e| e.into_inner());
+        names.insert(id.to_owned(), name.to_owned());
+    }
+}
+
+impl ProjectNames for ProjectNameCache {
+    fn project_name(&self, project_id: &str) -> Option<String> {
+        let names = self.0.read().unwrap_or_else(|e| e.into_inner());
+        names.get(project_id).cloned()
+    }
 }
 
 /// A notice as it goes to one session.
@@ -52,6 +76,37 @@ impl Hub {
 
     pub fn remove(&self, owner: &str) {
         self.sessions().remove(owner);
+        if let Some(access) = self.access.get() {
+            access.push.release(owner);
+        }
+    }
+
+    /// Connects Web Push: the summaries known now are its quiet baseline.
+    pub fn attach_push(&self, access: Arc<AccessService>, known: Vec<ConversationSummary>) {
+        access.push.seed(known, self.project_names.clone());
+        let _ = self.access.set(access);
+    }
+
+    pub fn project_named(&self, id: &str, name: &str) {
+        self.project_names.set(id, name);
+    }
+
+    pub fn report_presence(&self, owner: &str, presence: AccessPresenceReportParams) {
+        if let Some(access) = self.access.get() {
+            access.push.report_presence(owner, presence);
+        }
+    }
+
+    pub fn user_stopped(&self, conversation: &str) {
+        if let Some(access) = self.access.get() {
+            access.push.note_user_stop(conversation);
+        }
+    }
+
+    pub fn conversation_deleted(&self, conversation: &str) {
+        if let Some(access) = self.access.get() {
+            access.push.forget(conversation);
+        }
     }
 
     /// The connection asked about a project: its summaries now go there.
@@ -104,6 +159,11 @@ pub struct Changes(pub Arc<Hub>);
 
 impl ChangeSink for Changes {
     fn send(&self, change: Change) {
+        if let Change::ConversationChanged { summary } = &change
+            && let Some(access) = self.0.access.get()
+        {
+            access.push.observe(summary);
+        }
         let change = Arc::new(change);
         for session in self.0.sessions().values() {
             if let Some(delivery) = &session.delivery {

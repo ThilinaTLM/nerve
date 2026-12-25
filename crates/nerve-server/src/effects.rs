@@ -2,8 +2,8 @@
 //! `docs/proposals/rust-migration/couplings.md`. Clients learn of changes from
 //! the notice sink; services are told here, before that notice.
 
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use async_trait::async_trait;
 use nerve_core::Engine;
@@ -11,6 +11,8 @@ use nerve_core::ports::{CoreEffects, ProjectCleanup};
 use nerve_pi::effects::{AccountEffects, CredentialOwner};
 use nerve_pi::ports::PortFuture;
 use tokio::sync::mpsc;
+
+use crate::ws::hub::Hub;
 
 /// The effects that run after their cause returned, in the order of the causes.
 #[derive(Debug, PartialEq, Eq)]
@@ -24,6 +26,7 @@ pub struct Effects {
     /// agent resources are current only while it has not moved.
     credential_epoch: AtomicU64,
     later: OnceLock<mpsc::UnboundedSender<Later>>,
+    hub: OnceLock<Arc<Hub>>,
 }
 
 impl Effects {
@@ -32,7 +35,8 @@ impl Effects {
     }
 
     /// Starts the queue of later effects. It ends with the last `Effects`.
-    pub fn bind(&self, engine: Engine) {
+    pub fn bind(&self, engine: Engine, hub: Arc<Hub>) {
+        let _ = self.hub.set(hub);
         let (sender, mut queued) = mpsc::unbounded_channel();
         if self.later.set(sender).is_err() {
             return;
@@ -89,7 +93,11 @@ impl AccountEffects for Effects {
 
 #[async_trait]
 impl CoreEffects for Effects {
-    async fn conversations_deleted(&self, _ids: &[String]) {}
+    async fn conversations_deleted(&self, ids: &[String]) {
+        if let Some(hub) = self.hub.get() {
+            ids.iter().for_each(|id| hub.conversation_deleted(id));
+        }
+    }
 
     fn conversation_unreadable(&self, conversation_id: &str, operation: &str, message: &str) {
         tracing::warn!(

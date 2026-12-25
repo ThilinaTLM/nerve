@@ -16,6 +16,7 @@ pub mod lifecycle;
 pub mod network;
 pub mod rpc;
 pub mod services;
+pub mod status;
 pub mod tls;
 mod wiring;
 pub mod ws;

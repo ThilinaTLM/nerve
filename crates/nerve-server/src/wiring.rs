@@ -101,6 +101,7 @@ impl Shell {
             self.gate.clone(),
             self.changes.clone(),
             stop.token(),
+            self.access.clone(),
         )
         .await?;
         let accounts = services.accounts.clone();
