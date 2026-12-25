@@ -9,7 +9,9 @@ use nerve_config::agent::documents::Files;
 use nerve_config::agent::resources::ResourceSource;
 use nerve_config::agent::service::AgentService;
 use nerve_config::paths::ConfigPaths;
-use nerve_config::permissions::{PermissionDependencies, PermissionSource};
+use nerve_config::permissions::{
+    PermissionDependencies, PermissionSource, trust_shipped_user_overlay,
+};
 use nerve_config::project::ProjectMigration;
 use nerve_config::trust::TrustStore;
 use nerve_core::ports::{Permissions, Processes, ToolHost};
@@ -37,6 +39,9 @@ pub struct ToolPorts {
     pub processes: Arc<dyn Processes>,
 }
 
+/// The user overlay as Nerve first writes it.
+const SHIPPED_OVERLAY: &[u8] = b"{\n  \"schemaVersion\": 2,\n  \"overlays\": []\n}\n";
+
 pub async fn tool_ports(
     assets: &Assets,
     home: &Path,
@@ -53,6 +58,14 @@ pub async fn tool_ports(
     let trust = TrustStore::load(db)
         .await
         .context("cannot read the trusted resources")?;
+    // The overlay Nerve creates on first start holds no rules; it is trusted from the start.
+    trust_shipped_user_overlay(
+        &trust,
+        &home.join("config").join("permissions.json"),
+        SHIPPED_OVERLAY,
+    )
+    .await
+    .context("cannot trust the shipped permission overlay")?;
     let files = Files {
         paths: ConfigPaths::new(home),
         projects: facts.clone(),
