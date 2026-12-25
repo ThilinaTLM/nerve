@@ -294,3 +294,7 @@ impl ExtensionAgent for ExtensionStatus {
         self.of(id).await
     }
 }
+
+#[cfg(test)]
+#[path = "tests/broker.rs"]
+mod tests;
