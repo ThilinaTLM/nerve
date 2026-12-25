@@ -453,7 +453,7 @@ impl Filter {
             && self
                 .contains
                 .as_ref()
-                .is_none_or(|text| json.to_string().to_lowercase().contains(text))
+                .is_none_or(|text| nerve_compat::json::stringify_value(&json).to_lowercase().contains(text))
     }
 }
 

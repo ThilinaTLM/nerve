@@ -176,7 +176,7 @@ async fn accept(http: &Http, headers: &HeaderMap, request: Body) -> Result<Respo
 fn message_id(raw: &Value) -> Option<String> {
     raw.get("id").map(|id| match id {
         Value::String(id) => id.clone(),
-        other => other.to_string(),
+        other => nerve_compat::json::stringify_value(other),
     })
 }
 

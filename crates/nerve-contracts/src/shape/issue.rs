@@ -56,7 +56,7 @@ impl Issue {
 fn plain(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),
-        other => other.to_string(),
+        other => nerve_compat::json::stringify_value(other),
     }
 }
 
