@@ -7,6 +7,7 @@
 pub mod catalog;
 pub mod engine;
 pub mod host;
+pub mod imagegen;
 pub mod mcp;
 pub mod quick;
 pub mod runtime;
