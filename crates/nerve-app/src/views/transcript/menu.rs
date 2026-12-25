@@ -79,6 +79,8 @@ pub enum Target {
 pub enum MenuAction {
     CopyContent(String),
     Quote(String),
+    /// Quote, then record the reply.
+    QuoteAndDictate(String),
     /// Reads the message from a point on.
     ReadAloud(String, Start),
     /// Reads the selected Markdown.
@@ -315,6 +317,11 @@ pub fn with_selection(
             "Quote selection",
             IconName::TextQuote,
             MenuAction::Quote(quote_markdown(&text)),
+        )),
+        MenuLine::Item(item(
+            "Quote and dictate",
+            IconName::Mic,
+            MenuAction::QuoteAndDictate(quote_markdown(&text)),
         )),
     ];
     if read {
@@ -851,6 +858,9 @@ fn perform(action: &MenuAction, conversation_id: &str, window: &mut Window, cx: 
             cx.write_to_clipboard(ClipboardItem::new_string(text.clone()))
         }
         MenuAction::Quote(quoted) => send(MessageIntent::Quote(quoted.clone()), window, cx),
+        MenuAction::QuoteAndDictate(quoted) => {
+            send(MessageIntent::QuoteAndDictate(quoted.clone()), window, cx)
+        }
         // Handled by the view, which owns the fold state and the reading.
         MenuAction::ToggleGroup
         | MenuAction::ReadAloud(..)

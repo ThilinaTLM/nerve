@@ -317,7 +317,13 @@ fn a_selection_adds_copy_and_quote_in_front() {
     );
     assert_eq!(
         &labels(&lines)[..4],
-        ["Copy selection", "Quote selection", "---", "Copy content"]
+        [
+            "Copy selection",
+            "Quote selection",
+            "Quote and dictate",
+            "---",
+            "Copy content"
+        ]
     );
     assert_eq!(
         find(&lines, "Quote selection").unwrap().action,

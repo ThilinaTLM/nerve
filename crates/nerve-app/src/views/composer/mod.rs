@@ -649,6 +649,11 @@ impl Composer {
         self.set_text(format!("{prefix}{quoted}\n\n"), window, cx);
     }
 
+    /// Starts dictation at the caret, unless it is already running.
+    pub fn dictate(&mut self, cx: &mut Context<Self>) {
+        self.editor.update(cx, |editor, cx| editor.start_dictation(cx));
+    }
+
     // --- attachments ---------------------------------------------------------
 
     fn attach(&mut self, cx: &mut Context<Self>) {

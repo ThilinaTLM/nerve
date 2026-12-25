@@ -136,6 +136,14 @@ impl PromptEditor {
         cx.notify();
     }
 
+    /// [`Self::toggle_recording`] that never stops one.
+    pub fn start_dictation(&mut self, cx: &mut Context<Self>) {
+        if matches!(self.voice, Voice::Idle) {
+            self.begin_dictation(cx);
+            cx.notify();
+        }
+    }
+
     fn setup_title(&self, cx: &App) -> Option<&'static str> {
         self.dictation.read(cx).dictation().and_then(setup_title)
     }

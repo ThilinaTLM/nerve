@@ -27,6 +27,8 @@ use crate::transcript::rows::{QueuedState, RowKey};
 pub enum MessageIntent {
     /// Quote a message in the composer (Markdown blockquote).
     Quote(String),
+    /// The same, then start dictating after it.
+    QuoteAndDictate(String),
     /// Interrupt the turn and deliver every queued prompt now.
     ForcePushQueued,
     /// Withdraw a queued prompt and put its text in the composer.
@@ -84,6 +86,14 @@ pub fn install_message_host(
         MessageIntent::Quote(text) => {
             composer
                 .update(cx, |composer, cx| composer.quote(&text, window, cx))
+                .ok();
+        }
+        MessageIntent::QuoteAndDictate(text) => {
+            composer
+                .update(cx, |composer, cx| {
+                    composer.quote(&text, window, cx);
+                    composer.dictate(cx);
+                })
                 .ok();
         }
         MessageIntent::ForcePushQueued => active(&hub, cx, Hub::force_push),
