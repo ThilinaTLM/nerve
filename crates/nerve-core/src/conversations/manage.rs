@@ -24,6 +24,7 @@ pub struct Configure {
 
 /// What a system prompt preview is for.
 #[derive(Debug, Clone)]
+#[allow(clippy::large_enum_variant)] // Built once per request and matched at once.
 pub enum PreviewTarget {
     Saved(String),
     /// A conversation that does not exist yet.

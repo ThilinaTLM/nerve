@@ -299,12 +299,11 @@ pub fn summary(db: &Connection, id: &str) -> Result<Option<ConversationSummary>>
     Ok(complete(db, found)?.pop())
 }
 
-/// Pinned first, then newest. Rows that do not parse are skipped and returned as failures.
-pub fn list(
-    db: &Connection,
-    project_id: &str,
-    parent: Option<&str>,
-) -> Result<(Vec<ConversationSummary>, Vec<(String, String)>)> {
+/// The summaries, and the id and error of every row that does not parse.
+pub type Listing = (Vec<ConversationSummary>, Vec<(String, String)>);
+
+/// Pinned first, then newest.
+pub fn list(db: &Connection, project_id: &str, parent: Option<&str>) -> Result<Listing> {
     let sql = format!(
         "{} ORDER BY c.pinned_at DESC, c.updated_at DESC, c.id",
         summary_query("project_id = ? AND parent_conversation_id IS ?")
