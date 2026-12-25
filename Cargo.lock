@@ -7262,6 +7262,7 @@ dependencies = [
  "nerve-net",
  "nerve-pi",
  "nerve-process",
+ "nerve-protocol",
  "nerve-sandbox",
  "nerve-storage",
  "regex",
