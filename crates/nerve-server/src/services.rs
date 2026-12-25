@@ -6,10 +6,13 @@ use std::sync::Arc;
 
 use anyhow::Context;
 use nerve_config::home::HomeSettings;
+use nerve_config::permissions::PermissionSource;
 use nerve_core::IdSource;
 use nerve_core::{Engine, Options, Ports, RandomIds, SystemClock};
 use nerve_pi::credentials::{BridgeHost, CredentialStore};
-use nerve_pi::sidecar::{Sidecar, SidecarConfig, Timeouts, spawn_environment};
+use nerve_pi::sidecar::{
+    Sidecar, SidecarConfig, Timeouts, dev_bench_enabled, spawn_environment,
+};
 use nerve_storage::db::Db;
 use nerve_storage::paths::HomePaths;
 use nerve_storage::secrets::SecretStore;
@@ -24,17 +27,23 @@ use tokio_util::task::TaskTracker;
 use crate::access::service::AccessService;
 use crate::adapters::accounts::{self, AccountsContext, ProviderSettings};
 use crate::adapters::agent::agent_configuration;
+use crate::adapters::configuration::AgentConfiguration;
+use crate::adapters::extensions::{CodexSignIn, ModelSources};
 use crate::adapters::models::{Catalogue, PiModels, Secrets};
 use crate::adapters::resources::AgentResources;
-use crate::adapters::stubs::Stubs;
+use crate::adapters::titles::Titles;
 use crate::adapters::tool_ports::tool_ports;
 use crate::assets::Assets;
+use crate::diagnostics::layer::LogSink;
 use crate::effects::Effects;
+use crate::files_git::{self, FilesGit};
 use crate::http::auth::ApiGate;
+use crate::http::routes::settings_health::SettingsHealthRoutes;
 use crate::lifecycle::VERSION;
 use crate::rpc;
 use crate::rpc::registry::Registry;
 use crate::rpc::workspace::{Conversations, WorkspaceNotices};
+use crate::workbench::{self, Workbench};
 use crate::ws::hub::{Changes, Hub};
 use crate::ws::upgrade::Channels;
 
@@ -47,25 +56,41 @@ pub struct Environment {
     pub daemon_id: String,
     /// `NERVE_OAUTH_REFRESH`, also for the accounts service.
     pub oauth_refresh: bool,
+    /// The application log, when it is on.
+    pub logs: Option<LogSink>,
+    pub started_at: String,
+    /// The bound `host:port`.
+    pub address: String,
+    /// How processes are contained, as the status reports it.
+    pub containment: serde_json::Value,
+    /// Performance diagnostics are on.
+    pub performance: bool,
 }
 
 /// Set with the last handler; a gap then stops the start.
 const EVERY_OPERATION_HANDLED: bool = false;
 
 pub struct Services {
+    pub effects: Arc<Effects>,
     maintenance: nerve_workspace::maintenance::Maintenance,
     pub engine: Engine,
     pub hub: Arc<Hub>,
     pub sidecar: Arc<Sidecar>,
     pub accounts: Arc<nerve_pi::operations::Operations>,
     pub settings: HomeSettings,
+    configuration: Arc<AgentConfiguration>,
+    permissions: PermissionSource,
     jobs: nerve_workspace::jobs::BackgroundJobs,
+    files_git: Arc<FilesGit>,
+    surface: files_git::Surface,
+    workbench: Workbench,
 }
 
 impl Services {
     pub async fn start(
         environment: &Environment,
         db: Db,
+        fresh_home: bool,
         gate: ApiGate,
         running: TaskTracker,
         cancel: CancellationToken,
@@ -90,7 +115,7 @@ impl Services {
                 script: environment.assets.pi_sidecar().join("main.js"),
                 env: spawn_environment(|name| std::env::var(name).ok()),
                 version: VERSION.to_owned(),
-                dev_bench: false,
+                dev_bench: dev_bench_enabled(|name| std::env::var(name).ok()),
                 test_providers: false,
                 oauth_refresh: environment.oauth_refresh,
                 timeouts: Timeouts::default(),
@@ -108,12 +133,13 @@ impl Services {
         let catalogue = Catalogue::new(models, model_catalog.clone());
         let home_settings = HomeSettings::new(HomePaths::new(home));
         home_settings
-            .load(false)
+            .load(fresh_home)
             .await
             .context("cannot read the home configuration")?;
         let providers = Arc::new(ProviderSettings::new(home_settings.clone()));
 
         let account_db = db.clone();
+        let git = files_git::git_service(account_db.clone())?;
         let engine = Engine::new(Options {
             db,
             clock: Arc::new(SystemClock),
@@ -121,16 +147,26 @@ impl Services {
             data_dir: home.join("data"),
             inline_files: false,
         });
-        let stubs = Arc::new(Stubs);
         let tools = tool_ports(
             &environment.assets,
             home,
             account_db.clone(),
             catalog.clone(),
             libraries.clone(),
-            Arc::new(AgentResources(catalogue.clone())),
+            Arc::new(AgentResources(catalogue.clone(), providers.clone())),
+            {
+                let effects = effects.clone();
+                Arc::new(move || effects.credential_epoch())
+            },
         )
         .await?;
+        // Extension settings, account kinds and direct tools are known from the start.
+        tools.extensions.warm().await;
+        tools.extensions.bind_models(ModelSources::new(
+            catalogue.clone(),
+            providers.clone(),
+            tools.agents.clone(),
+        ));
         // Settings are resolved against the model list, also where nothing prepares it first.
         if let Err(error) = catalogue.ready().await {
             tracing::warn!(%error, "the model catalog cannot be loaded");
@@ -145,18 +181,32 @@ impl Services {
             )
             .await?,
         );
+        let tool_names = catalog
+            .descriptors()
+            .into_iter()
+            .map(|tool| {
+                let name = serde_json::to_value(&tool.name).unwrap_or_default();
+                let name = name.as_str().unwrap_or_default().to_owned();
+                (name, tool.description)
+            })
+            .collect();
+        let model_port = Arc::new(PiModels::new(catalogue.clone(), providers.clone()));
+        let titles = Titles::new(home_settings.clone(), model_port.clone());
+        effects.bind_titles(titles.clone());
+        let permissions = tools.source.clone();
+        let tool_catalog = catalog.clone();
         engine.bind(Ports {
             configuration: configuration.clone(),
             permissions: tools.permissions,
-            delegation: configuration,
-            models: Arc::new(PiModels::new(catalogue.clone(), providers.clone())),
-            catalog: Arc::new(EngineCatalog::new(catalog, libraries.clone())),
+            delegation: configuration.clone(),
+            models: model_port,
+            catalog: Arc::new(EngineCatalog::new(catalog.clone(), libraries.clone())),
             host: tools.host,
             processes: tools.processes,
-            git_remotes: stubs.clone(),
+            git_remotes: Arc::new(files_git::Remotes(git.clone())),
             project_cleanup: effects.clone(),
             effects: effects.clone(),
-            titles: stubs,
+            titles: Arc::new(titles.clone()),
             changes: Arc::new(Changes(hub.clone())),
         });
         effects.bind(engine.clone(), hub.clone());
@@ -177,8 +227,27 @@ impl Services {
         engine.start().await.context("recovery failed")?;
 
         let mut registry = Registry::new(running);
-        rpc::conversations::register(&mut registry, &engine, &hub)?;
-        let workspace_notices = Arc::new(WorkspaceNotices(hub.clone()));
+        rpc::conversations::register(&mut registry, &engine, &hub, &effects)?;
+        rpc::conversations::register_previews(&mut registry, &engine, &titles)?;
+        rpc::configuration::start(
+            &mut registry,
+            rpc::configuration::Dependencies {
+                home: home.to_owned(),
+                configuration: configuration.clone(),
+                permissions: tools.source.clone(),
+                settings: home_settings.clone(),
+                engine: engine.clone(),
+                hub: hub.clone(),
+                effects: effects.clone(),
+                extensions: &tools.extensions,
+                tools: tool_catalog,
+                models: catalogue.clone(),
+                providers: providers.clone(),
+            },
+        )?;
+        // What completions depend on hears of a change before clients do.
+        let causes = workbench::Causes::default();
+        let workspace_notices = causes.notices(hub.clone());
         let activities = Activities::new(workspace_notices.clone());
         let unreadable = Arc::new(UnreadableConversations::new(
             activities.clone(),
@@ -196,15 +265,18 @@ impl Services {
         let storage_db = account_db.clone();
         rpc::workspace::register(&mut registry, &activities, &unreadable, &notes)?;
         rpc::platform::register(&mut registry, &hub, Arc::default())?;
+        rpc::platform::register_logs(&mut registry, home, environment.logs.clone())?;
+        rpc::platform::register_tools(&mut registry, catalog.clone())?;
         let accounts = Arc::new(
             accounts::operations(AccountsContext {
                 home,
                 db: account_db,
-                engine: engine.clone(),
+                facts: tools.facts.clone(),
+                extensions: &tools.extensions,
                 hub: hub.clone(),
                 sidecar: sidecar.clone(),
                 catalog: model_catalog,
-                credentials,
+                credentials: credentials.clone(),
                 providers,
                 header_secrets: secrets,
                 effects: effects.clone(),
@@ -213,9 +285,20 @@ impl Services {
             .await?,
         );
         rpc::accounts::register(&mut registry, &accounts, &catalogue)?;
+        tools.extensions.bind_images(CodexSignIn {
+            store: credentials.clone(),
+            credentials: accounts.credentials.clone(),
+        });
+        let files_git = Arc::new(FilesGit::start(
+            &mut registry,
+            git.clone(),
+            workspace_notices.clone(),
+            &activities,
+        )?);
+        files_git.couple(&hub, &effects);
         let jobs = rpc::jobs::start(
             &mut registry,
-            workspace_notices,
+            workspace_notices.clone(),
             &activities,
             &accounts,
             &effects,
@@ -223,11 +306,46 @@ impl Services {
         let maintenance = rpc::storage::register(
             &mut registry,
             home,
-            storage_db,
+            storage_db.clone(),
             &engine,
             Arc::new(WorkspaceNotices(hub.clone())),
             &activities,
         )?;
+        let projects: Arc<dyn nerve_workspace::ports::Projects> =
+            Arc::new(files_git::StoredProjects(storage_db.clone()));
+        let workbench = Workbench::start(
+            &mut registry,
+            workbench::Dependencies {
+                home: home.to_owned(),
+                projects: projects.clone(),
+                db: storage_db,
+                engine: engine.clone(),
+                hub: hub.clone(),
+                effects: effects.clone(),
+                causes,
+                notices: workspace_notices,
+                activities: activities.clone(),
+                settings: home_settings.clone(),
+                git,
+                pr_sync: files_git.pr_sync(),
+                agents: tools.agents.clone(),
+                trust: tools.files.trust.clone(),
+                projects_migration: tools.files.migrations.clone(),
+                skills: configuration.skills.clone(),
+                tools: tool_names,
+                extensions: &tools.extensions,
+                credential_store: credentials,
+                credentials: accounts.credentials.clone(),
+                maintenance: maintenance.clone(),
+            },
+        )?;
+        let surface = files_git::Surface::start(
+            &mut registry,
+            home,
+            projects,
+            workbench.path_indexes(),
+        )?;
+        rpc::extensions::register(&mut registry, &tools.extensions)?;
         let missing = registry.missing();
         if !missing.is_empty() {
             anyhow::ensure!(
@@ -240,6 +358,7 @@ impl Services {
                 "operations without a handler"
             );
         }
+        workbench.load().await;
         let channels = Channels {
             gate,
             hub: hub.clone(),
@@ -254,20 +373,57 @@ impl Services {
             sidecar,
             accounts,
             jobs,
+            files_git,
+            surface,
+            workbench,
+            effects,
             maintenance,
             settings: home_settings,
+            configuration,
+            permissions,
         };
         Ok((services, channels))
+    }
+
+    /// `/api/settings/health`.
+    pub fn settings_health(&self, home: &Path) -> Arc<SettingsHealthRoutes> {
+        Arc::new(SettingsHealthRoutes {
+            home: home.to_owned(),
+            settings: self.settings.clone(),
+            permissions: self.permissions.clone(),
+            effects: self.effects.clone(),
+            hub: self.hub.clone(),
+        })
+    }
+
+    /// What the status route says about editors and terminals.
+    pub fn desktop_tools(&self) -> Arc<dyn crate::http::routes::status::DesktopTools> {
+        self.surface.desktop_tools()
+    }
+
+    /// The HTTP routes of the workbench services.
+    pub fn workbench_routes(&self) -> axum::Router {
+        self.workbench.routes().merge(self.surface.routes())
+    }
+
+    pub fn launches(&self) -> nerve_workspace::launches::Launches {
+        self.workbench.launches()
     }
 
     /// Clients hear first; then what produces changes stops, before storage.
     pub async fn shutdown(&self) {
         self.hub.shutdown().await;
+        self.workbench.shutdown().await;
+        self.files_git.shutdown().await;
         self.jobs.stop().await;
+        self.effects.close_extensions().await;
         self.maintenance.shutdown().await;
         if let Err(error) = self.engine.close().await {
             tracing::warn!(%error, "the engine did not close cleanly");
         }
+        self.configuration.skills.agent_browser.close();
+        self.configuration.skills.browser_valet.close();
+        self.accounts.usage.stop().await;
         self.sidecar.shutdown().await;
     }
 }

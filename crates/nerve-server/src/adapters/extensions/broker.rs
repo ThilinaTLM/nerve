@@ -28,7 +28,11 @@ fn denied(message: String) -> SdkError {
 
 /// The effective risk of one direct tool call on the script scale.
 fn script_risk_of(risk: ToolRisk) -> ScriptRisk {
-    match serde_json::to_value(risk).ok().as_ref().and_then(Value::as_str) {
+    match serde_json::to_value(risk)
+        .ok()
+        .as_ref()
+        .and_then(Value::as_str)
+    {
         Some("read" | "interaction") => ScriptRisk::Read,
         Some("external_read") => ScriptRisk::ExternalRead,
         Some("workspace_write") => ScriptRisk::WorkspaceWrite,
@@ -125,16 +129,19 @@ impl NestedAuthorizer for Broker {
                     .filter(|part| !part.is_empty())
                     .collect::<Vec<_>>()
                     .join(" \u{b7} ");
-                ("quick_script".to_owned(), args, label, ScriptRisk::from(risk))
+                (
+                    "quick_script".to_owned(),
+                    args,
+                    label,
+                    ScriptRisk::from(risk),
+                )
             }
             NestedRequest::Tool { tool_name, args } => {
                 let definition = BROKERABLE
                     .contains(&tool_name.as_str())
                     .then(|| self.tools.definition(&tool_name, Some(&self.project_dir)))
                     .flatten()
-                    .ok_or_else(|| {
-                        denied(format!("{tool_name}: not available to quick_script"))
-                    })?;
+                    .ok_or_else(|| denied(format!("{tool_name}: not available to quick_script")))?;
                 let risk =
                     script_risk_of(self.tools.classify_risk(&self.policy, &definition, &args));
                 (tool_name.clone(), args, tool_name, risk)
@@ -173,7 +180,10 @@ impl NestedAuthorizer for Broker {
                 }
                 AdmissionDecision::Policy { supervision, .. } => supervision,
             };
-            let reason = supervision.reason.as_ref().filter(|reason| !reason.is_empty());
+            let reason = supervision
+                .reason
+                .as_ref()
+                .filter(|reason| !reason.is_empty());
             let suffix = reason.map_or_else(String::new, |reason| format!(" ({reason})"));
             return match supervision.decision {
                 SupervisionDecision::Deny => Err(denied(format!("{label}: denied{suffix}"))),

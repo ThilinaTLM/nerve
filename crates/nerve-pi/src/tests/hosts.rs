@@ -158,3 +158,110 @@ async fn an_explanation_streams_thinking_and_text_apart_and_returns_the_text() {
     assert!(sent.contains("data:image/png;base64,"), "{sent}");
     sidecar.shutdown().await;
 }
+
+/// Records what the fake sidecar was asked to stream.
+#[derive(Default)]
+struct Asked(Arc<Mutex<Vec<Value>>>);
+
+impl SidecarHost for Asked {
+    fn request(&self, method: String, params: Value, _: CancellationToken) -> HostFuture<'_> {
+        if method == "seen.stream" {
+            self.0.lock().unwrap().push(params);
+        }
+        Box::pin(async { Ok(json!({})) })
+    }
+}
+
+fn text_hosts(reasoning: bool) -> (Arc<Sidecar>, ModelHosts, Arc<Mutex<Vec<Value>>>) {
+    let asked = Asked::default();
+    let seen = asked.0.clone();
+    let sidecar = Arc::new(Sidecar::start(
+        crate::test_support::fake_sidecar(),
+        Arc::new(asked),
+    ));
+    let models = Models::new(
+        sidecar.clone(),
+        Arc::default(),
+        Arc::new(Nothing),
+        Arc::new(Key),
+    );
+    let providers = json!({
+        "providers": [{ "id": "q", "api": "openai-completions", "baseUrl": "http://q" }],
+        "models": [{ "provider": "q", "modelId": "chosen", "name": "Chosen",
+            "reasoning": reasoning, "supportedThinkingLevels": ["off", "low", "high"] }],
+    });
+    let hosts = ModelHosts::new(models, Arc::new(Fixed(providers)), Arc::default());
+    (sidecar, hosts, seen)
+}
+
+fn chosen(model_id: &str, level: Option<&str>) -> HostModel {
+    HostModel {
+        provider: "q".into(),
+        model_id: model_id.into(),
+        reasoning_level: level.map(str::to_owned),
+    }
+}
+
+fn text_request<'a>(model: HostModel) -> TextRequest<'a> {
+    TextRequest {
+        model,
+        system: None,
+        prompt: "hi".into(),
+        max_tokens: None,
+        on_delta: None,
+        cancel: CancellationToken::new(),
+    }
+}
+
+/// Cases of `core-host/text-models.test.ts`. `defaultModel` is the adapter of
+/// `nerve-server`.
+#[tokio::test]
+async fn the_requests_model_and_reasoning_level_run() {
+    let (sidecar, hosts, asked) = text_hosts(true);
+    let deltas = Mutex::new(Vec::new());
+    let on_delta = |kind: &str, delta: &str| {
+        deltas.lock().unwrap().push(format!("{kind}:{delta}"));
+    };
+    let answer = hosts
+        .complete(TextRequest {
+            system: Some("be brief".into()),
+            max_tokens: Some(50),
+            on_delta: Some(&on_delta),
+            ..text_request(chosen("chosen", Some("low")))
+        })
+        .await
+        .unwrap();
+    assert_eq!(answer.text, "ok");
+    assert_eq!(answer.model, "q/chosen");
+    assert_eq!(*deltas.lock().unwrap(), ["thinking:hm", "text:ok"]);
+    let sent = asked.lock().unwrap().remove(0);
+    assert_eq!(sent["options"]["reasoning"], "low");
+    assert_eq!(sent["options"]["maxTokens"], 50);
+    assert_eq!(sent["context"]["systemPrompt"], "be brief");
+    assert!(hosts.text_ready(&chosen("chosen", Some("low"))).await);
+    sidecar.shutdown().await;
+}
+
+#[tokio::test]
+async fn reasoning_is_left_off_for_a_model_without_it() {
+    let (sidecar, hosts, asked) = text_hosts(false);
+    hosts
+        .complete(text_request(chosen("chosen", Some("high"))))
+        .await
+        .unwrap();
+    let sent = asked.lock().unwrap().remove(0);
+    assert!(sent["options"].get("reasoning").is_none(), "{sent}");
+    sidecar.shutdown().await;
+}
+
+#[tokio::test]
+async fn an_unusable_model_is_not_ready_and_denies_the_call() {
+    let (sidecar, hosts, _) = text_hosts(true);
+    assert!(!hosts.text_ready(&chosen("missing", None)).await);
+    let refused = hosts
+        .complete(text_request(chosen("missing", None)))
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, "DENIED");
+    sidecar.shutdown().await;
+}

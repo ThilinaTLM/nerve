@@ -15,5 +15,5 @@ async fn a_credential_change_moves_the_epoch_and_a_token_refresh_does_not() {
     effects.account_changed("kind", "id").await;
     effects.provider_credentials_changed("p").await;
     assert_eq!(effects.credential_epoch(), 2);
-    assert_eq!(queued.try_recv(), Ok(Later::RetryBlockedWork));
+    assert_eq!(queued.try_recv(), Ok(Later::RetryBlockedWork(None)));
 }

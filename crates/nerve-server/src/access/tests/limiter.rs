@@ -27,3 +27,17 @@ fn the_global_limit_blocks_every_key() {
     limiter.record_failure("b", now);
     assert_eq!(limiter.check("c", now), Some(30));
 }
+
+#[test]
+fn the_block_doubles_from_the_base() {
+    let limiter = FailureLimiter::new(2, 100, Duration::from_secs(1));
+    let start = Instant::now();
+    limiter.record_failure("a", start);
+    limiter.record_failure("a", start);
+    let first = limiter.check("a", start).unwrap();
+    let later = start + Duration::from_secs(first + 1);
+    assert_eq!(limiter.check("a", later), None);
+    limiter.record_failure("a", later);
+    limiter.record_failure("a", later);
+    assert_eq!(limiter.check("a", later), Some(first * 2));
+}

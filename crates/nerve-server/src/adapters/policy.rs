@@ -1,13 +1,12 @@
 //! `nerve-config`'s `PolicyEngine` over the policy of `nerve-tools` (area 07).
 //! Port of the `evaluate` closure of `scoped-permission-source.ts`.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use async_trait::async_trait;
 use nerve_config::ports::{
     ComposedPolicy, PolicyCall, PolicyEngine, PolicyLayers, PortError, PortResult, ScriptCall,
-    ScriptScan, ScriptScanner,
+    ScriptScan,
 };
 use nerve_contracts::{PermissionEvaluationResult, PermissionRuleSet, Supervision, ToolRisk};
 use nerve_tools::catalog::Catalog;
@@ -18,20 +17,6 @@ use nerve_tools::policy::{
     prepare,
 };
 use serde_json::{Value, json};
-
-/// Until area 08 is connected no `quick_script` is offered, so none is scanned.
-pub struct NoScripts;
-
-#[async_trait]
-impl ScriptScanner for NoScripts {
-    async fn scan(&self, _args: &Value, _project_dir: &Path) -> PortResult<ScriptScan> {
-        Err(PortError("quick_script is unavailable".into()))
-    }
-
-    async fn extension_of(&self, _namespace: &str, _project_dir: &Path) -> Option<String> {
-        None
-    }
-}
 
 pub struct ToolsPolicy {
     pub catalog: Arc<Catalog>,

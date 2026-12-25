@@ -695,6 +695,10 @@ pub(super) async fn load(
             docs.insert(file.to_owned(), read_asset(&dist, file, DOC_BYTES)?);
         }
     }
-    let extension = Extension::from_data(&declared.to_string(), source, bundle.into(), docs)?;
+    let mut extension = Extension::from_data(&declared.to_string(), source, bundle.into(), docs)?;
+    if extension.icon.ends_with(".svg") {
+        let svg = read_asset(&dist, &extension.icon, DOC_BYTES)?;
+        extension.set_icon_file(&svg);
+    }
     Ok((extension, credentials))
 }

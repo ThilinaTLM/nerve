@@ -6,27 +6,32 @@ use nerve_config::home::HomeSettings;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
+use async_trait::async_trait;
 use axum::Router;
 use axum::http::StatusCode;
 use axum::middleware::from_fn_with_state;
 use axum::routing::any;
+use nerve_core::store::conversations;
+use nerve_storage::db::DbError;
+use nerve_storage::paths::{HomePaths, user_home};
+use serde_json::{Value, json};
 use tokio_util::task::TaskTracker;
 
 use crate::access::service::AccessService;
 use crate::daemon::{Stop, Storage};
 use crate::diagnostics::crash;
+use crate::diagnostics::performance::{self, Counts};
 use crate::diagnostics::layer::LogSink;
 use crate::diagnostics::log_store::LogStore;
 use crate::http::auth::{self, ApiGate};
 use crate::http::static_files::StaticFiles;
+use crate::http::routes::status::{ClientConfig, NoDesktopTools};
 use crate::http::{boot, detach, routes};
 use crate::lifecycle::startup::Controls;
 use crate::network::Network;
 use crate::services::{Environment, Services};
+use crate::tunnel::TunnelService;
 use crate::ws::upgrade;
-
-/// `logging.retentionDays`, until area 04 reads the saved setting.
-const RETENTION_DAYS: u64 = 14;
 
 pub struct Shell {
     home: PathBuf,
@@ -41,6 +46,7 @@ pub struct Shell {
     environment: Environment,
     controls: OnceLock<Arc<dyn Controls>>,
     storage: OnceLock<nerve_storage::db::Db>,
+    tunnel: Arc<OnceLock<TunnelService>>,
     services: OnceLock<Services>,
 }
 
@@ -65,6 +71,7 @@ impl Shell {
             environment,
             controls: OnceLock::new(),
             storage: OnceLock::new(),
+            tunnel: Arc::default(),
             services: OnceLock::new(),
         }
     }
@@ -78,18 +85,25 @@ impl Shell {
             .controls
             .get()
             .ok_or_else(|| anyhow::anyhow!("the lifecycle controls are missing"))?;
-        let _ = self.storage.set(storage.db.clone());
+        let db = storage.db.clone();
+        let _ = self.storage.set(db.clone());
         tracing::info!(home = %self.home.display(), "storage is ready");
         let mut router = boot::lifecycle_routes(controls.clone());
         if let Some(access) = &self.access {
             router = router.merge(routes::access::router(access.clone()));
         }
-        if let Err(error) = crash::prune(&self.home, RETENTION_DAYS) {
+        // The documents as the migration left them.
+        let retention = crate::config::saved_settings(&self.home)
+            .await?
+            .logging
+            .retention_days;
+        let retention = retention as u64;
+        if let Err(error) = crash::prune(&self.home, retention) {
             tracing::warn!(%error, "crash report retention failed");
         }
         router = match &self.logs {
             Some(sink) => {
-                let store = LogStore::open(self.home.join("logs")).await?;
+                let store = LogStore::open(self.home.join("logs"), retention).await?;
                 let _ = sink.set(store.clone());
                 router.merge(routes::logs::router(store))
             }
@@ -100,16 +114,35 @@ impl Shell {
         let (services, channels) = Services::start(
             &self.environment,
             storage.db,
+            storage.unfinished,
             self.gate.clone(),
             self.changes.clone(),
             stop.token(),
             self.access.clone(),
         )
         .await?;
+        let settings_health = services.settings_health(&self.home);
         let accounts = services.accounts.clone();
+        let records = routes::records::router(db.clone(), services.engine.clone());
+        let client_config = routes::status::router(ClientConfig {
+            desktop: services.desktop_tools(),
+            ..self.client_config()
+        });
+        if self.environment.performance {
+            let counts = Arc::new(StateCounts {
+                db,
+                engine: services.engine.clone(),
+                launches: services.launches(),
+            });
+            performance::start(&self.home, counts, stop.token());
+        }
+        router = router.merge(services.workbench_routes());
         let _ = self.services.set(services);
         Ok(router
+            .merge(records)
+            .merge(client_config)
             .merge(routes::auth::router(accounts))
+            .merge(routes::settings_health::router(settings_health))
             .merge(upgrade::router(channels))
             .merge(routes::mobile::router(self.network.mobile_https()))
             .fallback_service(boot::static_router(self.files.clone(), self.access.clone()))
@@ -117,10 +150,36 @@ impl Shell {
             .layer(from_fn_with_state(self.gate.clone(), auth::require)))
     }
 
+    fn client_config(&self) -> ClientConfig {
+        let environment = &self.environment;
+        let paths = HomePaths::new(&self.home);
+        ClientConfig {
+            daemon_id: environment.daemon_id.clone(),
+            started_at: environment.started_at.clone(),
+            address: environment.address.clone(),
+            home: paths.home.display().to_string(),
+            user_home: user_home().display().to_string(),
+            sqlite: paths.sqlite.display().to_string(),
+            application_logs: self.logs.is_some(),
+            containment: environment.containment.clone(),
+            network: self.network.clone(),
+            tunnel: self.tunnel.clone(),
+            desktop: Arc::new(NoDesktopTools),
+        }
+    }
+
     /// Who hears of the tunnel and where its settings are, once storage is ready.
     pub fn tunnel_context(&self) -> Option<(HomeSettings, Arc<Hub>)> {
         let services = self.services.get()?;
         Some((services.settings.clone(), services.hub.clone()))
+    }
+
+    /// Settings saves apply the tunnel.
+    pub fn bind_tunnel(&self, tunnel: TunnelService) {
+        let _ = self.tunnel.set(tunnel.clone());
+        if let Some(services) = self.services.get() {
+            services.effects.bind_tunnel(tunnel);
+        }
     }
 
     pub async fn shutdown(&self) {
@@ -135,5 +194,28 @@ impl Shell {
         if let Some(db) = self.storage.get() {
             db.close();
         }
+    }
+}
+
+/// What performance samples count.
+struct StateCounts {
+    db: nerve_storage::db::Db,
+    engine: nerve_core::Engine,
+    launches: nerve_workspace::launches::Launches,
+}
+
+#[async_trait]
+impl Counts for StateCounts {
+    async fn counts(&self) -> Value {
+        let projects = self.engine.list_projects().await.map(|p| p.len());
+        let conversations = self.db.call(|session| {
+            let found = conversations::identities(session.conn());
+            Ok::<_, DbError>(found.map(|found| found.len()).unwrap_or_default())
+        });
+        json!({
+            "projects": projects.unwrap_or_default(),
+            "conversations": conversations.await.unwrap_or_default(),
+            "launches": self.launches.list(None, None).len(),
+        })
     }
 }

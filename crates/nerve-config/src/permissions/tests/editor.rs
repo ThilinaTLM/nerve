@@ -168,11 +168,17 @@ async fn invalid_project_overlays_cannot_be_edited_into_a_trusted_policy() {
     let configuration = source.configuration(Some("p")).await.unwrap();
     assert_eq!(configuration["projectTrust"]["status"], "invalid");
     let new = rule("new", 1, "overridable");
-    let refused = source.save_rule(&target("project", "autonomous"), None, &new).await;
+    let refused = source
+        .save_rule(&target("project", "autonomous"), None, &new)
+        .await;
     assert!(refused.unwrap_err().to_string().contains("not trusted"));
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "broken");
     let key = path.to_string_lossy().into_owned();
-    let record = f.service.files().trust.find(TrustedResourceKind::Permissions, Some("p"), &key);
+    let record = f
+        .service
+        .files()
+        .trust
+        .find(TrustedResourceKind::Permissions, Some("p"), &key);
     assert!(record.unwrap().is_none());
 }
 
@@ -185,7 +191,10 @@ async fn duplicate_priorities_are_refused_and_unknown_sets_and_rules_are_named()
     source.save_rule(&user, None, &a).await.unwrap();
     let same = rule("c", 10, "overridable");
     let refused = source.save_rule(&user, None, &same).await.unwrap_err();
-    assert!(refused.to_string().to_lowercase().contains("unique"), "{refused}");
+    assert!(
+        refused.to_string().to_lowercase().contains("unique"),
+        "{refused}"
+    );
     let again = rule("a", 30, "overridable");
     let refused = source.save_rule(&user, None, &again).await.unwrap_err();
     assert!(refused.to_string().contains("already exists"));

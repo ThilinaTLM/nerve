@@ -19,7 +19,6 @@ use crate::access::clock;
 const DEFAULT_LIMIT: usize = 100;
 /// How far back the next sequence number is looked for.
 const HYDRATE_TAIL: usize = 2000;
-const RETENTION_DAYS: i64 = 14;
 const MODE: Option<u32> = Some(0o600);
 
 /// A record before it has a number, an id and a time.
@@ -86,10 +85,10 @@ pub struct LogStore {
 
 impl LogStore {
     /// Removes files past retention, continues the numbering and starts the writer.
-    pub async fn open(directory: PathBuf) -> std::io::Result<Self> {
+    pub async fn open(directory: PathBuf, retention_days: u64) -> std::io::Result<Self> {
         files::ensure_private_dir(&directory)?;
         let cutoff = nerve_compat::date::to_iso_string(
-            clock::system()() - RETENTION_DAYS * 24 * 60 * 60 * 1000,
+            clock::system()() - retention_days as i64 * 24 * 60 * 60 * 1000,
         )
         .unwrap_or_default();
         for name in dated_files(&directory, &["application-", "desktop-"])? {

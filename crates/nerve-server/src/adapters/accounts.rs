@@ -2,19 +2,16 @@
 //! the rest of the server, and the assembly of its operations.
 
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use anyhow::Context;
 use nerve_config::home::{HomeDocument, HomeSettings};
-use nerve_core::Engine;
 use nerve_net::UrlGuard;
-use nerve_pi::accounts::health::{AccountTests, IntegrationHealth, TestResult};
-use nerve_pi::accounts::levels::AccountDefinition;
+use nerve_pi::accounts::extension::ExtensionProvider;
+use nerve_pi::accounts::health::IntegrationHealth;
 use nerve_pi::accounts::oauth2::OAuth2Provider;
-use nerve_pi::accounts::provider::StaticProvider;
-use nerve_pi::accounts::service::{
-    AccountError, AccountHost, AccountsDeps, AccountsService, Providers,
-};
+use nerve_pi::accounts::service::{AccountsDeps, AccountsService, Providers};
+use nerve_pi::accounts::uses::PlatformUses;
 use nerve_pi::accounts::vault::Clock;
 use nerve_pi::catalog::Catalog;
 use nerve_pi::credentials::{CredentialKey, CredentialStore, ProviderCredentials};
@@ -31,7 +28,10 @@ use nerve_storage::secrets::{MasterKey, SecretStore};
 use serde_json::Value;
 use tokio::sync::Mutex;
 
+use crate::adapters::extensions::{Extensions, Kinds, Tests};
+use crate::adapters::facts::Facts;
 use crate::ws::hub::Hub;
+use nerve_extensions::host::SandboxCredentials;
 
 struct ClientNotices(Arc<Hub>);
 
@@ -79,54 +79,10 @@ impl ProviderConfig for ProviderSettings {
     }
 }
 
-/// Extensions define the account kinds; area 08 does not offer them yet.
-struct NoAccountKinds(Engine);
-
-impl AccountHost for NoAccountKinds {
-    fn definitions(&self) -> Vec<AccountDefinition> {
-        Vec::new()
-    }
-
-    fn project_exists<'a>(&'a self, project_id: &'a str) -> PortFuture<'a, bool> {
-        Box::pin(async move {
-            let projects = self.0.list_projects().await.unwrap_or_default();
-            projects.iter().any(|project| project.id == project_id)
-        })
-    }
-
-    fn validate_field(&self, _field: &Value, value: &Value) -> Result<Value, String> {
-        Ok(value.clone())
-    }
-}
-
-/// Connection tests come with the account kinds.
-struct NoAccountTests(Arc<Hub>);
-
-impl AccountTests for NoAccountTests {
-    fn test<'a>(
-        &'a self,
-        _account: &'a nerve_pi::accounts::service::AccountRecord,
-    ) -> PortFuture<'a, Result<TestResult, AccountError>> {
-        Box::pin(async {
-            Ok(TestResult {
-                status: "unknown".to_owned(),
-                message: Some("Connection tests are not available yet.".to_owned()),
-            })
-        })
-    }
-
-    fn publish<'a>(&'a self, kind: &'a str, account_id: &'a str) -> PortFuture<'a, ()> {
-        Box::pin(async move {
-            let data = serde_json::json!({ "kind": kind, "accountId": account_id });
-            self.0.publish("accounts.changed", data);
-        })
-    }
-}
-
 pub struct AccountsContext<'a> {
+    pub facts: Arc<Facts>,
     pub home: &'a Path,
     pub db: Db,
-    pub engine: Engine,
     pub hub: Arc<Hub>,
     pub sidecar: Arc<Sidecar>,
     pub catalog: Arc<Catalog>,
@@ -135,6 +91,7 @@ pub struct AccountsContext<'a> {
     pub header_secrets: Arc<dyn HeaderSecrets>,
     pub effects: Arc<dyn AccountEffects>,
     pub oauth_refresh: bool,
+    pub extensions: &'a Extensions,
 }
 
 pub async fn operations(context: AccountsContext<'_>) -> anyhow::Result<Operations> {
@@ -146,21 +103,38 @@ pub async fn operations(context: AccountsContext<'_>) -> anyhow::Result<Operatio
     let key = MasterKey::load_or_create(context.home)
         .await
         .context("cannot read the master key")?;
+    let db = context.db.clone();
+    let kinds = Arc::new(Kinds {
+        catalog: context.extensions.catalog.clone(),
+        settings: context.extensions.settings.clone(),
+        facts: context.facts.clone(),
+        db,
+    });
     let accounts = AccountsService::new(AccountsDeps {
         db: context.db,
         key,
-        host: Arc::new(NoAccountKinds(context.engine)),
+        host: kinds.clone(),
         providers: Providers {
             oauth2: Arc::new(OAuth2Provider::new(UrlGuard::default(), false)),
-            extension: Arc::new(StaticProvider),
+            extension: Arc::new(ExtensionProvider::new(
+                Arc::new(SandboxCredentials),
+                UrlGuard::default(),
+                false,
+            )),
         },
-        uses: None,
+        uses: Some(Arc::new(PlatformUses::new(kinds, clock.clone()))),
         clock: clock.clone(),
         oauth_refresh: context.oauth_refresh,
         effects: context.effects.clone(),
     })
     .map_err(anyhow::Error::msg)?;
     let accounts = Arc::new(accounts);
+    context.extensions.bind_accounts(accounts.clone());
+    let tests = Arc::new(Tests {
+        engine: context.extensions.engine.clone(),
+        service: OnceLock::from(accounts.clone()),
+        hub: context.hub.clone(),
+    });
     let credentials = Arc::new(ProviderCredentials::new(
         context.credentials,
         SecretStore::new(context.home),
@@ -172,11 +146,7 @@ pub async fn operations(context: AccountsContext<'_>) -> anyhow::Result<Operatio
         .await?
         .map_err(anyhow::Error::msg)?;
     Ok(Operations {
-        health: Arc::new(IntegrationHealth::new(
-            accounts.clone(),
-            Arc::new(NoAccountTests(context.hub)),
-            clock,
-        )),
+        health: Arc::new(IntegrationHealth::new(accounts.clone(), tests, clock)),
         accounts,
         sign_in: SignInService::new(notices.clone()),
         key: Arc::new(credential_key),

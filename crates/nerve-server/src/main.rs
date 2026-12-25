@@ -100,7 +100,9 @@ fn run(
         .collect();
     let saved = runtime.block_on(config::saved_settings(&home))?;
     let bootstrap = config::resolve(&args, &env, &home, &saved)?;
+    let containment = contain_processes()?;
     let options = Options {
+        containment,
         home,
         bootstrap,
         assets: assets::Assets::locate(std::env::var_os("NERVE_ASSETS_DIR")),
@@ -110,4 +112,27 @@ fn run(
     };
     let _ = report::RUNTIME.set(runtime.handle().clone());
     runtime.block_on(daemon::run(options))
+}
+
+/// Sets up process containment, before anything can spawn. Without a delegated
+/// scope or a given cgroup root, and on macOS, processes may run uncontained.
+fn contain_processes() -> anyhow::Result<serde_json::Value> {
+    let is = |name: &str| std::env::var_os(name).is_some_and(|value| value == "1");
+    let delegated = is("NERVE_LINUX_DELEGATED_CGROUP");
+    let promised = delegated
+        || std::env::var_os("NERVE_CGROUP_ROOT").is_some_and(|value| !value.is_empty());
+    let allow = is("NERVE_ALLOW_UNCONTAINED_PROCESSES")
+        || cfg!(target_os = "macos")
+        || (cfg!(target_os = "linux") && !promised);
+    let status = nerve_process::capabilities::initialize_managed_process_host(delegated, allow)
+        .map_err(anyhow::Error::msg)?;
+    let mut value = serde_json::json!({
+        "backend": status.backend,
+        "hardLimitsAvailable": status.hard_limits_available,
+        "enforcement": status.enforcement,
+    });
+    if let Some(detail) = status.detail {
+        value["detail"] = detail.into();
+    }
+    Ok(value)
 }

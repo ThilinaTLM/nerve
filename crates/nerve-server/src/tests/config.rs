@@ -2,12 +2,12 @@ use super::*;
 
 fn run(args: &[&str], env: &[(&str, &str)]) -> Result<Bootstrap, String> {
     let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
-    resolve(&args, |name| {
-        env.iter()
-            .find(|(key, _)| *key == name)
-            .map(|(_, value)| value.to_string())
-    })
-    .map_err(|error| error.to_string())
+    let env = env
+        .iter()
+        .map(|(key, value)| (key.to_string(), value.to_string()))
+        .collect();
+    let settings = serde_json::from_value(defaults::SETTINGS.clone()).unwrap();
+    resolve(&args, &env, Path::new("/nerve"), &settings).map_err(|error| error.to_string())
 }
 
 #[test]
@@ -18,7 +18,7 @@ fn the_command_line_wins_over_the_environment() {
     )
     .unwrap();
     assert_eq!((config.host.as_str(), config.port), ("::1", 9));
-    assert_eq!(run(&[], &[]).unwrap().port, DEFAULT_PORT);
+    assert_eq!(run(&[], &[]).unwrap().port, 3747);
 }
 
 #[test]

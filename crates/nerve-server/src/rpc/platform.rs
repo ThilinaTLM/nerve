@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use nerve_contracts::ApiError;
 use nerve_contracts::operations::*;
+use nerve_tools::catalog::Catalog;
 use nerve_protocol::ports::{OperationRegistry, Register, RegisterError};
 
 use crate::diagnostics::layer::LogSink;
@@ -57,6 +58,21 @@ pub fn register_logs(
                 None => log_store::prune(&directory, &request).await,
             };
             pruned.map_err(|error| ApiError::internal(error.to_string()))
+        }
+    })
+}
+
+/// `tool.list`: every tool this server knows, whatever a conversation offers.
+pub fn register_tools(
+    registry: &mut dyn OperationRegistry,
+    catalog: Arc<Catalog>,
+) -> Result<(), RegisterError> {
+    registry.handle::<ToolList, _, _>(move |_, _| {
+        let catalog = catalog.clone();
+        async move {
+            Ok(nerve_contracts::ToolListResult {
+                tools: catalog.descriptors(),
+            })
         }
     })
 }

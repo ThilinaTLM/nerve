@@ -63,9 +63,11 @@ impl Catalogue {
         }
     }
 
-    /// The models a user can pick, without the custom entries' secrets. Memory only.
-    pub fn listed(&self) -> Vec<nerve_pi::catalog::ListedModel> {
-        self.catalog.snapshot().list(&[])
+    /// The models a user can pick, with the custom ones of `providers.json` but
+    /// without their secrets. Memory only.
+    pub fn listed(&self, providers: &Value) -> Vec<nerve_pi::catalog::ListedModel> {
+        let custom = nerve_pi::catalog::literal_entries(providers);
+        self.catalog.snapshot().list(&custom)
     }
 
     pub async fn ready(&self) -> Result<(), String> {

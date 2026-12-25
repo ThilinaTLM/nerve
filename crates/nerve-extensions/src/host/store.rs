@@ -124,6 +124,27 @@ impl ExtensionStore {
         Ok(self.root.join(id).join(project))
     }
 
+    /// Removes what every extension stored for a deleted project.
+    pub async fn delete_project(&self, project_id: &str) -> std::io::Result<()> {
+        let safe = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
+        if project_id.is_empty() || !project_id.chars().all(safe) {
+            return Ok(());
+        }
+        let _one = self.writes.lock().await;
+        let mut extensions = match tokio::fs::read_dir(&self.root).await {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(error),
+        };
+        while let Some(extension) = extensions.next_entry().await? {
+            match tokio::fs::remove_dir_all(extension.path().join(project_id)).await {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
     /// `{ value, revision }`, `None` without the key.
     pub async fn get(&self, scope: Scope<'_>, key: &str) -> Result<Option<Value>, ExtensionError> {
         let dir = self.dir(scope)?;

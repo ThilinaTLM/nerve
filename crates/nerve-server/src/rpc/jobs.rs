@@ -64,8 +64,8 @@ pub fn start(
         let jobs = held.clone();
         async move {
             let job = jobs.run_now(&params.job_id);
-            let job = job
-                .map_err(|error| ApiError::new(error.status, error.code, error.message))?;
+            let job =
+                job.map_err(|error| ApiError::new(error.status, error.code, error.message))?;
             shaped(json!({ "job": job }))
         }
     })?;

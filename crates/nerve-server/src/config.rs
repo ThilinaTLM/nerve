@@ -1,13 +1,17 @@
-//! What decides where the daemon listens, before any service exists.
-//!
-//! Area 04 resolves the whole application configuration from the saved settings;
-//! until it offers that, only the defaults, environment and command line count.
+//! What decides where the daemon listens, before any service exists: the saved
+//! settings under the environment and command line, resolved by `nerve-config`.
+
+use std::collections::HashMap;
+use std::path::Path;
 
 use anyhow::{Context, bail};
+use nerve_config::home::application::{ResolveOptions, resolve_application_configuration};
+use nerve_config::home::resources::HostFacts;
+use nerve_config::home::{HomeSettings, defaults};
+use nerve_contracts::Settings;
+use nerve_storage::paths::HomePaths;
 
-const DEFAULT_HOST: &str = "127.0.0.1";
-const DEFAULT_PORT: u16 = 3747;
-const DEFAULT_HTTPS_PORT: u16 = 3748;
+use crate::http::client::PeerMatcher;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Bootstrap {
@@ -19,10 +23,16 @@ pub struct Bootstrap {
     pub allowed_hosts: String,
     /// `NERVE_LOGGING_ENABLED`: the application log and its routes.
     pub logging: bool,
+    /// Performance diagnostics.
+    pub performance: bool,
     /// `NERVE_OAUTH_REFRESH`; off leaves copied OAuth sign-ins untouched.
     pub oauth_refresh: bool,
-    /// The port of mobile HTTPS, when `--mobile-https` or `NERVE_MOBILE_HTTPS`.
+    /// The port of mobile HTTPS, when it is on.
     pub mobile_https: Option<u16>,
+    /// The origin behind a reverse proxy.
+    pub public_url: Option<url::Url>,
+    /// Checked addresses and ranges of that proxy.
+    pub trust_proxy_peers: Vec<String>,
 }
 
 /// `name=value` or `name value`, as the old server reads its arguments.
@@ -61,67 +71,82 @@ fn oauth_refresh(env: &impl Fn(&str) -> Option<String>) -> anyhow::Result<bool> 
     }
 }
 
-fn port(raw: &str, source: &str) -> anyhow::Result<u16> {
-    raw.trim()
-        .parse()
-        .ok()
-        .filter(|port| *port > 0)
-        .with_context(|| {
-            format!(
-                "Invalid {source}={}. Expected 1-65535.",
-                serde_json::Value::from(raw)
-            )
-        })
+/// `process.platform` as the reference names it.
+pub fn platform() -> &'static str {
+    match std::env::consts::OS {
+        "macos" => "darwin",
+        "windows" => "win32",
+        other => other,
+    }
 }
 
-pub fn resolve(args: &[String], env: impl Fn(&str) -> Option<String>) -> anyhow::Result<Bootstrap> {
-    let set = |name: &str| {
-        env(name)
-            .map(|value| value.trim().to_owned())
-            .filter(|value| !value.is_empty())
-    };
-    let allow_remote = args.iter().any(|arg| arg == "--allow-remote")
-        || boolean(&env, "NERVE_ALLOW_REMOTE")?.unwrap_or(false);
-    let host = argument(args, "--host")
-        .map(str::to_owned)
-        .or_else(|| set("NERVE_HOST"))
-        .unwrap_or_else(|| {
-            if allow_remote {
-                "0.0.0.0"
-            } else {
-                DEFAULT_HOST
-            }
-            .to_owned()
-        });
-    let port = match (argument(args, "--port"), set("NERVE_PORT")) {
-        (Some(raw), _) => port(raw, "--port")?,
-        (None, Some(raw)) => port(&raw, "NERVE_PORT")?,
-        (None, None) => DEFAULT_PORT,
-    };
-    let mobile_https = args.iter().any(|arg| arg == "--mobile-https")
-        || boolean(&env, "NERVE_MOBILE_HTTPS")?.unwrap_or(false);
-    let https_port = match (argument(args, "--https-port"), set("NERVE_HTTPS_PORT")) {
-        (Some(raw), _) => self::port(raw, "--https-port")?,
-        (None, Some(raw)) => self::port(&raw, "NERVE_HTTPS_PORT")?,
-        (None, None) => DEFAULT_HTTPS_PORT,
-    };
+pub fn check_peers(peers: &[String]) -> Result<(), String> {
+    PeerMatcher::new(peers)
+        .map(drop)
+        .map_err(|error| error.to_string())
+}
+
+/// The saved settings of a current home; any other home, or unreadable settings,
+/// gives the defaults. Creates and writes nothing.
+pub async fn saved_settings(home: &Path) -> anyhow::Result<Settings> {
+    let current = matches!(
+        nerve_storage::home::inspect_home(home),
+        Ok(nerve_storage::home::HomeInspection::Current(_))
+    );
+    let settings = HomeSettings::new(HomePaths::new(home));
+    match settings.initialize_settings(current).await {
+        Ok(saved) => Ok(saved),
+        Err(_) => {
+            serde_json::from_value(defaults::SETTINGS.clone()).context("the default settings")
+        }
+    }
+}
+
+pub fn resolve(
+    args: &[String],
+    env: &HashMap<String, String>,
+    home: &Path,
+    settings: &Settings,
+) -> anyhow::Result<Bootstrap> {
+    let get = |name: &str| env.get(name).cloned();
+    let values = resolve_application_configuration(ResolveOptions {
+        settings,
+        env,
+        argv: args,
+        data_dir: &home.to_string_lossy(),
+        platform: platform(),
+        development: false,
+        packaged: None,
+        active: None,
+        host: HostFacts::detect(),
+        peers: &check_peers,
+    })?
+    .values;
+    let host = values.host;
     let loopback = host == "localhost"
         || host
             .parse::<std::net::IpAddr>()
             .is_ok_and(|ip| ip.to_canonical().is_loopback());
-    if !allow_remote && !loopback {
+    if !values.allow_remote && !loopback {
         bail!(
             "Refusing to bind Nerve daemon to {host}. Enable remote connections in Settings or set NERVE_ALLOW_REMOTE=1."
         );
     }
+    let public_url = Some(values.public_url)
+        .filter(|url| !url.is_empty())
+        .map(|url| url::Url::parse(&url))
+        .transpose()?;
     Ok(Bootstrap {
         host,
-        port,
-        allow_remote,
-        allowed_hosts: env("NERVE_ALLOWED_HOSTS").unwrap_or_default(),
-        oauth_refresh: oauth_refresh(&env)?,
-        logging: boolean(&env, "NERVE_LOGGING_ENABLED")?.unwrap_or(false),
-        mobile_https: mobile_https.then_some(https_port),
+        port: values.port,
+        allow_remote: values.allow_remote,
+        allowed_hosts: get("NERVE_ALLOWED_HOSTS").unwrap_or_default(),
+        oauth_refresh: oauth_refresh(&get)?,
+        logging: values.logging_enabled,
+        performance: values.performance_enabled,
+        mobile_https: values.mobile_https.then_some(values.https_port),
+        public_url,
+        trust_proxy_peers: values.trust_proxy_peers,
     })
 }
 

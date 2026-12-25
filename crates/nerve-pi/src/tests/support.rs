@@ -31,6 +31,24 @@ pub(crate) fn real_sidecar() -> (tempfile::TempDir, SidecarConfig) {
     (out, config)
 }
 
+/// A configuration running `fake-sidecar.mjs`.
+pub(crate) fn fake_sidecar() -> SidecarConfig {
+    SidecarConfig {
+        node: "node".into(),
+        script: concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/src/sidecar/tests/fake-sidecar.mjs"
+        )
+        .into(),
+        env: Vec::new(),
+        version: "1.2.3".into(),
+        dev_bench: false,
+        test_providers: false,
+        oauth_refresh: true,
+        timeouts: Timeouts::default(),
+    }
+}
+
 /// One request a fake service received.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Hit {

@@ -54,8 +54,8 @@ impl Accounts {
 impl ExtensionAccounts for Accounts {
     async fn get(&self, kind: &str, id: &str, selection: AccountSelection<'_>) -> Option<Value> {
         // A value saved at user scope can select user-level accounts only.
-        let field = &self.resolution["extensions"][selection.extension_id]["fields"]
-            [selection.field];
+        let field =
+            &self.resolution["extensions"][selection.extension_id]["fields"][selection.field];
         let user_level_only = field["source"]["layer"] == "user";
         match self.reader().get(kind, id, user_level_only).await {
             Ok(record) => serde_json::to_value(record?).ok(),
@@ -286,8 +286,7 @@ impl Tests {
             models: None,
             store: None,
         };
-        let shaped = serde_json::to_value(account)
-            .map_err(|error| internal(error.to_string()))?;
+        let shaped = serde_json::to_value(account).map_err(|error| internal(error.to_string()))?;
         match self
             .engine
             .test_account(&extensions, &account.kind, shaped, ports)

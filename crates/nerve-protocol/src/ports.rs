@@ -54,7 +54,7 @@ pub enum RegisterError {
 }
 
 /// Where each owner registers its handlers, one per operation.
-pub trait OperationRegistry {
+pub trait OperationRegistry: Send {
     fn add(&mut self, method: &'static str, handler: Handler) -> Result<(), RegisterError>;
 }
 

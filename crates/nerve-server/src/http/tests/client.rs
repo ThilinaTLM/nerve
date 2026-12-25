@@ -90,3 +90,49 @@ fn refuses_a_malformed_peer_range() {
         assert!(PeerMatcher::new(&[spec]).is_err(), "{spec}");
     }
 }
+
+#[test]
+fn peer_ranges_match_ipv4_ipv6_and_mapped_addresses() {
+    let peers = PeerMatcher::new(&["127.0.0.1", "::1", "172.17.0.0/16", "fd00::/8"]).unwrap();
+    for address in ["127.0.0.1", "::ffff:127.0.0.1", "172.17.4.9", "fd12::5"] {
+        assert!(peers.matches(address), "{address}");
+    }
+    for address in ["172.18.0.1", "fe80::1"] {
+        assert!(!peers.matches(address), "{address}");
+    }
+}
+
+#[test]
+fn forwarded_headers_count_only_from_trusted_peers_with_a_public_url() {
+    let pairs = [
+        ("x-forwarded-for", "203.0.113.7"),
+        ("x-forwarded-proto", "https"),
+        ("host", "nerve.example"),
+    ];
+    let proxy = resolve(&headers(&pairs), from("10.0.0.2"), &proxied());
+    assert_eq!(proxy.ip, "203.0.113.7");
+    assert!(proxy.secure && proxy.transport_ok && !proxy.local_eligible);
+    assert_eq!(proxy.origin, "https://nerve.example");
+
+    let stranger = resolve(&headers(&pairs), from("198.51.100.4"), &proxied());
+    assert_eq!(stranger.ip, "198.51.100.4");
+    assert!(!stranger.secure && !stranger.transport_ok);
+
+    let no_public_url = ClientResolution {
+        public_url: None,
+        ..proxied()
+    };
+    let ignored = resolve(&headers(&pairs), from("10.0.0.2"), &no_public_url);
+    assert_eq!(ignored.ip, "10.0.0.2");
+    assert!(!ignored.secure);
+}
+
+#[test]
+fn a_rebound_host_name_is_not_local() {
+    let client = resolve(
+        &headers(&[("host", "evil.example")]),
+        from("127.0.0.1"),
+        &ClientResolution::default(),
+    );
+    assert!(!client.local_eligible);
+}

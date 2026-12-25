@@ -50,5 +50,34 @@ function handle({ k, id, m, p }) {
     return ok(id, {});
   }
   if (m === "pid") return ok(id, process.pid);
+  // The request auth a sign-in gives, chosen by the model id.
+  if (m === "auth.resolve") {
+    const answers = {
+      enterprise: {
+        baseUrl: "https://api.enterprise.githubcopilot.com",
+        apiKey: "test-key",
+        headers: { "X-Test-Auth": "test-header" },
+      },
+      key: { apiKey: "test-key" },
+      empty: { baseUrl: "" },
+    };
+    return ok(id, answers[p.model.id] ?? null);
+  }
+  // A short answer; the host is told what was asked.
+  if (m === "stream") {
+    send({ k: "req", id: 1, m: "seen.stream", p });
+    for (const [type, delta] of [
+      ["thinking_delta", "hm"],
+      ["text_delta", "ok"],
+    ])
+      send({ k: "ev", id, e: { type, contentIndex: 0, delta } });
+    return ok(id, {
+      message: {
+        stopReason: "stop",
+        content: [{ type: "text", text: " ok " }],
+      },
+      classification: { retryable: false, contextOverflow: false },
+    });
+  }
   ok(id, {});
 }

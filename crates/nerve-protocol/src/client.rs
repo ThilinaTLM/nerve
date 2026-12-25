@@ -251,15 +251,14 @@ impl<T> ClientSession<T> {
                 expired: Vec::new(),
             };
         }
-        let heartbeat = (now.duration_since(self.last_heartbeat) >= self.heartbeat_interval).then(
-            || {
+        let heartbeat =
+            (now.duration_since(self.last_heartbeat) >= self.heartbeat_interval).then(|| {
                 self.last_heartbeat = now;
                 self.send(
                     "heartbeat",
                     &json!({ "sessionId": self.session_id, "sentAt": iso_now() }),
                 )
-            },
-        );
+            });
         let expired: Vec<String> = self
             .pending
             .iter()
@@ -281,3 +280,7 @@ impl<T> ClientSession<T> {
         self.pending.drain().map(|(_, (_, tag))| tag).collect()
     }
 }
+
+#[cfg(test)]
+#[path = "tests/client.rs"]
+mod tests;

@@ -102,6 +102,7 @@ pub struct Catalog {
     composing: tokio::sync::Mutex<()>,
     generation: AtomicU64,
     pub errors: Arc<ErrorLog>,
+    listeners: RwLock<Vec<Arc<dyn Fn() + Send + Sync>>>,
 }
 
 fn key_of(project_dir: Option<&Path>) -> String {
@@ -119,6 +120,7 @@ impl Catalog {
             composing: tokio::sync::Mutex::default(),
             generation: AtomicU64::new(0),
             errors: Arc::default(),
+            listeners: RwLock::default(),
         })
     }
 
@@ -179,6 +181,29 @@ impl Catalog {
             }
         }
         all
+    }
+
+    /// What the review of an installed folder shows: its manifest, content hash and what the
+    /// consent asks. `pending` compares with what the user allowed before.
+    pub fn consent_of(
+        &self,
+        folder: &Path,
+        project_id: Option<&str>,
+        pending: bool,
+    ) -> Option<(Value, String, Value)> {
+        let sources = self.installed.as_ref()?;
+        let name = folder.file_name()?.to_string_lossy();
+        let manifest = installed::read_folder(&name, folder, &sources.version).manifest?;
+        let hash = hash_content(folder);
+        let previous = pending
+            .then(|| {
+                let digest = format!("sha256:{hash}");
+                let folder = folder.to_string_lossy();
+                sources.trust.review(project_id, &folder, &digest)
+            })
+            .and_then(|review| review.approved_grants);
+        let consent = consent::consent(&manifest, &hash, previous.as_ref());
+        Some((manifest, hash, consent))
     }
 
     /// Every extension of every composition so far, built-in ones first.
@@ -386,6 +411,15 @@ impl Catalog {
     pub fn reload_all(&self) {
         self.composed.write().expect("composed").clear();
         self.changed();
+        let listeners = self.listeners.read().expect("listeners").clone();
+        for listener in listeners {
+            listener();
+        }
+    }
+
+    /// Called after every reload and consent.
+    pub fn subscribe(&self, listener: Arc<dyn Fn() + Send + Sync>) {
+        self.listeners.write().expect("listeners").push(listener);
     }
 }
 

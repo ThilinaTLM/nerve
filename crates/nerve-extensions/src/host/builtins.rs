@@ -68,6 +68,21 @@ pub fn builtins() -> Result<Vec<Arc<Extension>>, String> {
         builtin!("imagegen", ["imagegen.md"])?,
         builtin!("image-explanation", [])?,
     ];
+    let icons = [
+        (
+            "web-search",
+            include_str!("../../assets/extensions/web-search/icon.svg"),
+        ),
+        (
+            "atlassian",
+            include_str!("../../assets/extensions/atlassian/icon.svg"),
+        ),
+    ];
+    for (id, svg) in icons {
+        if let Some(extension) = all.iter_mut().find(|e| e.id == id) {
+            extension.set_icon_file(svg);
+        }
+    }
     let folds: [(&str, Migration); 2] = [
         ("imagegen", Arc::new(fold_image_model)),
         ("image-explanation", Arc::new(fold_thinking_level)),

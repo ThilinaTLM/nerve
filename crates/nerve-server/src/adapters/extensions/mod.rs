@@ -3,10 +3,14 @@
 
 mod accounts;
 mod broker;
+mod couple;
+mod mcp;
+mod reviews;
 mod models;
 mod runtimes;
 mod target;
 mod trust;
+mod views;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -14,36 +18,50 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use anyhow::Context;
 use async_trait::async_trait;
 use nerve_config::agent::documents::Files;
+use nerve_config::agent::service::{AgentService, Effective};
 use nerve_config::capture::Captures;
+use nerve_config::trust::TrustStore;
 use nerve_config::extensions::{Context as SettingsContext, ExtensionSettings, UpTo};
 use nerve_config::ports::ProjectLookup;
 use nerve_core::ports::{HostCall, Permissions};
+use nerve_contracts::ExtensionsGetResultImageModelsItem;
+use nerve_extensions::imagegen::ImageGeneration;
 use nerve_extensions::catalog::{Catalog, InstalledSources};
 use nerve_extensions::engine::{CallServices, Engine, ForeignHost, ScopeServices, TurnScope};
 use nerve_extensions::host::store::ExtensionStore;
 use nerve_extensions::host::{ExtensionModels, ExtensionState, HostPorts, tool_definition};
 use nerve_extensions::quick::{LibrarySources, Registry};
+use nerve_extensions::mcp::catalog::{Catalog as McpCatalog, Project};
+use nerve_extensions::mcp::hub::{Hub, McpRun};
+use nerve_extensions::mcp::names::ServerNames;
+use nerve_extensions::mcp::secrets::McpSecrets;
+use nerve_extensions::mcp::service::Service;
 use nerve_extensions::runtime::ports::RunPorts;
 use nerve_extensions::runtime::{RuntimeServices, WebServices};
 use nerve_extensions::{RegistrySource, Scanner};
 use nerve_net::{NetworkSettings, UrlGuard};
 use nerve_pi::accounts::service::AccountsService;
+use nerve_storage::secrets::SecretStore;
 use nerve_tools::catalog::Catalog as ToolCatalog;
 use nerve_tools::compat_js::{CompatBundle, HtmlHost, PolicyHost};
 use nerve_tools::exec::FileQueue;
 use serde_json::{Map, Value};
 
+use crate::effects::Effects;
 use self::accounts::Accounts;
 use self::broker::{Broker, ExtensionStatus};
 use self::trust::Trust;
 use super::facts::Facts;
 
 pub use self::accounts::{Kinds, Tests};
-pub use self::models::ModelSources;
+pub use self::models::{CodexSignIn, ModelSources};
 use self::models::ProjectModels;
+pub use self::mcp::McpResources;
+pub use self::reviews::{ExtensionReview, McpServerReview};
 pub use self::runtimes::Runtimes;
 
-/// Adds what other areas give a script: the configuration and launch namespaces.
+/// Adds what other areas give a script: the configuration and launch namespaces. The value is
+/// the agent settings the call runs with.
 pub type RunPortsSource = Arc<dyn Fn(&HostCall, &Value, &mut RunPorts) + Send + Sync>;
 
 /// What the pieces of this area are built from.
@@ -60,11 +78,19 @@ pub struct Parts<'a> {
     pub captures: Arc<OnceLock<Captures>>,
 }
 
+#[derive(Clone)]
 pub struct Extensions {
     pub catalog: Arc<Catalog>,
     pub engine: Arc<Engine>,
     pub settings: ExtensionSettings,
     pub host: Arc<Host>,
+    pub mcp: Arc<Hub>,
+    pub mcp_names: Arc<ServerNames>,
+    mcp_service: OnceLock<Arc<Service>>,
+    mcp_catalog: McpCatalog,
+    pub(crate) trust: TrustStore,
+    home: PathBuf,
+    pub(crate) effects: OnceLock<std::sync::Weak<Effects>>,
 }
 
 /// What a project's extensions act through.
@@ -79,6 +105,8 @@ pub struct Host {
     accounts: OnceLock<Arc<AccountsService>>,
     engine: OnceLock<std::sync::Weak<Engine>>,
     run_ports: Mutex<Vec<RunPortsSource>>,
+    agents: OnceLock<AgentService>,
+    mcp: Arc<Hub>,
     models: OnceLock<Arc<ModelSources>>,
 }
 
@@ -127,6 +155,17 @@ impl Extensions {
             parts.home.join("data").join("extension-store"),
             move |id| facts.project(id).is_some(),
         ));
+        let mcp_catalog = McpCatalog {
+            home: parts.home.to_owned(),
+            trust: Arc::new(mcp::McpTrust(parts.files.trust.clone())),
+        };
+        let mcp_names = Arc::new(ServerNames::new(mcp_catalog.clone(), parts.facts.clone()));
+        let hub = Hub::new(
+            crate::lifecycle::VERSION.to_owned(),
+            mcp_catalog.clone(),
+            McpSecrets(Arc::new(SecretStore::new(parts.home))),
+            parts.home.join("cache").join("mcp"),
+        );
         let host = Arc::new(Host {
             catalog: catalog.clone(),
             tools: parts.tools.clone(),
@@ -138,6 +177,8 @@ impl Extensions {
             accounts: OnceLock::new(),
             engine: OnceLock::new(),
             run_ports: Mutex::default(),
+            agents: OnceLock::new(),
+            mcp: hub.clone(),
             models: OnceLock::new(),
         });
         let runtime = RuntimeServices {
@@ -172,6 +213,13 @@ impl Extensions {
             engine,
             settings,
             host,
+            mcp: hub,
+            mcp_names,
+            mcp_service: OnceLock::new(),
+            mcp_catalog,
+            trust: parts.files.trust.clone(),
+            home: parts.home.to_owned(),
+            effects: OnceLock::new(),
         })
     }
 
@@ -188,8 +236,41 @@ impl Extensions {
         let _ = self.host.accounts.set(accounts);
     }
 
+    pub fn bind_agents(&self, agents: AgentService) {
+        let _ = self.host.agents.set(agents);
+    }
+
+    pub fn mcp_service(&self) -> Option<Arc<Service>> {
+        self.mcp_service.get().cloned()
+    }
+
+    /// Removes what belongs to a deleted project.
+    pub async fn project_deleted(&self, project_id: &str) {
+        if let Err(error) = self.host.store.delete_project(project_id).await {
+            tracing::warn!(%error, "a project's extension data was not removed");
+        }
+        if let Err(error) = self.mcp.secrets().delete_project(project_id).await {
+            tracing::warn!(%error, "a project's MCP secrets were not removed");
+        }
+    }
+
     pub fn bind_models(&self, models: ModelSources) {
         let _ = self.host.models.set(Arc::new(models));
+    }
+
+    pub fn bind_images(&self, auth: CodexSignIn) {
+        if let Some(models) = self.host.models.get() {
+            let images = ImageGeneration::new(Arc::new(auth), NetworkSettings::process());
+            let _ = models.images.set(images);
+        }
+    }
+
+    /// The image models the settings page of the extensions offers.
+    pub async fn image_models(&self) -> Vec<ExtensionsGetResultImageModelsItem> {
+        match self.host.models.get().and_then(|models| models.images.get()) {
+            Some(images) => images.list_models().await,
+            None => Vec::new(),
+        }
     }
 
     /// Every owner of a namespace adds its own source.
@@ -278,6 +359,24 @@ impl Host {
         })
     }
 
+    /// The agent settings of a call: those of its request, else the current ones.
+    async fn agent_settings(&self, call: &HostCall) -> Result<Value, String> {
+        if let Some(id) = &call.capture_id {
+            let captured = self.captures.get().and_then(|captures| captures.get(id));
+            return captured
+                .map(|capture| capture.settings.clone())
+                .ok_or_else(|| "missing-request-capture".to_owned());
+        }
+        let Some(agents) = self.agents.get() else {
+            return Ok(Value::Null);
+        };
+        let captured = agents.capture_effective(&call.conversation_id).await;
+        Ok(match captured.map_err(|error| error.to_string())?.view {
+            Effective::Available { resolution, .. } => resolution.settings,
+            _ => Value::Null,
+        })
+    }
+
     /// The extension resolution of a call: the one its request was built with, else now.
     async fn resolution(&self, call: &HostCall, project_id: &str) -> Result<Value, String> {
         let captures = self.captures.get();
@@ -322,7 +421,18 @@ impl Host {
 impl ForeignHost for Host {
     async fn turn(&self, scope: TurnScope<'_>) -> Result<ScopeServices, String> {
         self.publish(Some(scope.project_dir)).await;
-        self.scope(scope.project_id, scope.extensions.clone())
+        let run = McpRun {
+            project: Some(Project {
+                id: scope.project_id.to_owned(),
+                directory: scope.project_dir.to_owned(),
+            }),
+            project_directory: scope.project_dir.to_owned(),
+            enablement: mcp::enablement_of(&scope.settings),
+        };
+        let mcp = self.mcp.has_enabled_servers(&run).await;
+        let mut services = self.scope(scope.project_id, scope.extensions.clone())?;
+        services.mcp = mcp;
+        Ok(services)
     }
 
     async fn call(&self, call: &HostCall, approved_by_user: bool) -> Result<CallServices, String> {
@@ -355,21 +465,41 @@ impl ForeignHost for Host {
         )
         .await?;
         let states = resolution.clone();
-        let mut run_ports = RunPorts {
-            extensions: Some(Arc::new(ExtensionStatus {
-                catalog: self.catalog.clone(),
-                project_dir,
-                resolution: states,
-            })),
-            ..RunPorts::default()
+        let enablement = match (self.captures.get(), self.agents.get()) {
+            (Some(captures), _) if call.capture_id.is_some() => call
+                .capture_id
+                .as_deref()
+                .and_then(|id| captures.get(id))
+                .map(|capture| mcp::enablement_of(&capture.settings))
+                .unwrap_or_default(),
+            (_, Some(agents)) => {
+                mcp::conversation_enablement(agents, &call.conversation_id).await
+            }
+            _ => Default::default(),
         };
+        let agent = self.mcp.agent(McpRun {
+            project: Some(Project {
+                id: project_id.clone(),
+                directory: project_dir.clone(),
+            }),
+            project_directory: project_dir.clone(),
+            enablement,
+        });
+        let mut run_ports = RunPorts::default();
+        run_ports.mcp = Some(agent);
+        run_ports.extensions = Some(Arc::new(ExtensionStatus {
+            catalog: self.catalog.clone(),
+            project_dir,
+            resolution: states,
+        }));
         let sources = self
             .run_ports
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
+        let agent_settings = self.agent_settings(call).await?;
         for source in &sources {
-            source(call, &resolution, &mut run_ports);
+            source(call, &agent_settings, &mut run_ports);
         }
         Ok(CallServices {
             scope: self.scope(&project_id, resolution)?,

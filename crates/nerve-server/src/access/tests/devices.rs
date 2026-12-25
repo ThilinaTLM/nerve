@@ -118,3 +118,94 @@ async fn a_damaged_file_revokes_everything() {
     std::fs::write(fixture.dir.path().join("devices.json"), "{not json").unwrap();
     assert!(fixture.store().await.list(None).is_empty());
 }
+
+#[tokio::test]
+async fn ends_a_device_180_days_after_pairing_however_active() {
+    let fixture = Fixture::new();
+    let store = fixture.store().await;
+    let (device, mut credential) = store.create(phone()).await.unwrap();
+    assert_eq!(
+        device.expires_at - device.created_at,
+        ABSOLUTE_LIFETIME_MS as f64
+    );
+    for day in (20..180).step_by(20) {
+        fixture.advance(20 * DAY_MS);
+        match check(&store, &credential).await {
+            Verdict::Ok {
+                rotated: Some(new), ..
+            } => credential = new,
+            Verdict::Ok { .. } => {}
+            other => panic!("day {day}: {other:?}"),
+        }
+    }
+    fixture.advance(20 * DAY_MS);
+    assert_eq!(check(&store, &credential).await, Verdict::Expired);
+    assert_eq!(store.list(None)[0].status, DeviceViewStatus::Expired);
+}
+
+#[tokio::test]
+async fn the_idle_limit_counts_from_the_last_use() {
+    let fixture = Fixture::new();
+    let store = fixture.store().await;
+    let (_, credential) = store.create(phone()).await.unwrap();
+    fixture.advance(IDLE_LIFETIME_MS - 1);
+    let Verdict::Ok { rotated, .. } = check(&store, &credential).await else {
+        panic!("expected the device to be active");
+    };
+    fixture.advance(IDLE_LIFETIME_MS);
+    let current = rotated.unwrap_or(credential);
+    assert_eq!(check(&store, &current).await, Verdict::Expired);
+}
+
+#[tokio::test]
+async fn revokes_one_device() {
+    let fixture = Fixture::new();
+    let store = fixture.store().await;
+    let (device, credential) = store.create(phone()).await.unwrap();
+    assert!(store.revoke(&device.id).await.unwrap().is_some());
+    assert_eq!(check(&store, &credential).await, Verdict::Unknown);
+    assert_eq!(store.active_count(), 0);
+}
+
+#[tokio::test]
+async fn push_subscriptions_stay_off_views_and_leave_with_the_device() {
+    let fixture = Fixture::new();
+    let store = fixture.store().await;
+    let (a, _) = store.create(phone()).await.unwrap();
+    let (b, _) = store.create(phone()).await.unwrap();
+    let subscription: PushSubscription = serde_json::from_value(serde_json::json!({
+        "endpoint": "https://push.example/abc",
+        "keys": { "p256dh": "p", "auth": "a" },
+    }))
+    .unwrap();
+    let set = store.set_push_subscription(&a.id, Some(subscription.clone()));
+    assert!(set.await.unwrap());
+    let missing = store.set_push_subscription("dev_missing", Some(subscription.clone()));
+    assert!(!missing.await.unwrap());
+    let views = serde_json::to_string(&store.list(None)).unwrap();
+    assert!(!views.contains("push.example"));
+    let reopened = fixture.store().await;
+    assert_eq!(reopened.push_subscription(&a.id), Some(subscription.clone()));
+    assert_eq!(reopened.subscribed().len(), 1);
+    let path = fixture.dir.path().join("devices.json");
+    let text = || std::fs::read_to_string(&path).unwrap();
+    assert!(text().contains("push.example"));
+
+    store.set_push_subscription(&a.id, None).await.unwrap();
+    assert_eq!(store.push_subscription(&a.id), None);
+    let again = store.set_push_subscription(&b.id, Some(subscription));
+    again.await.unwrap();
+    store.revoke(&b.id).await.unwrap();
+    assert!(store.subscribed().is_empty());
+    assert!(!text().contains("push.example"));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn the_file_is_private() {
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = Fixture::new();
+    fixture.store().await.create(phone()).await.unwrap();
+    let metadata = std::fs::metadata(fixture.dir.path().join("devices.json")).unwrap();
+    assert_eq!(metadata.permissions().mode() & 0o777, 0o600);
+}

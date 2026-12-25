@@ -44,6 +44,8 @@ pub struct TurnScope<'a> {
     pub conversation_id: Option<&'a str>,
     /// The extension resolution of the conversation.
     pub extensions: &'a Value,
+    /// Its `mcpServers` switches, among the other settings.
+    pub settings: Value,
 }
 
 pub struct CallServices {
@@ -255,6 +257,7 @@ impl Engine {
                 project_id: input.project_id,
                 conversation_id: input.conversation_id,
                 extensions: input.extensions,
+                settings: serde_json::to_value(input.settings).map_err(|e| e.to_string())?,
             })
             .await?;
         let silent: crate::host::Progress = Arc::new(|_, _| false);

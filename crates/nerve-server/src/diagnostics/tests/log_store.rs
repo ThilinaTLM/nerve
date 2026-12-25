@@ -17,7 +17,7 @@ async fn messages(store: &LogStore, query: ApplicationLogQuery) -> (Vec<String>,
 #[tokio::test]
 async fn pages_backwards_and_forwards_and_continues_numbering() {
     let home = tempfile::tempdir().unwrap();
-    let store = LogStore::open(home.path().join("logs")).await.unwrap();
+    let store = LogStore::open(home.path().join("logs"), 14).await.unwrap();
     for message in ["one", "two", "three"] {
         store.write(entry(message), false);
     }
@@ -41,7 +41,7 @@ async fn pages_backwards_and_forwards_and_continues_numbering() {
     };
     assert_eq!(messages(&store, since).await.0, vec!["three"]);
 
-    let reopened = LogStore::open(home.path().join("logs")).await.unwrap();
+    let reopened = LogStore::open(home.path().join("logs"), 14).await.unwrap();
     reopened.write(entry("four"), false);
     let page = reopened.query(Default::default()).await.unwrap();
     assert_eq!(page.next_cursor, 4);
@@ -50,7 +50,7 @@ async fn pages_backwards_and_forwards_and_continues_numbering() {
 #[tokio::test]
 async fn redacts_secrets_and_removes_records() {
     let home = tempfile::tempdir().unwrap();
-    let store = LogStore::open(home.path().join("logs")).await.unwrap();
+    let store = LogStore::open(home.path().join("logs"), 14).await.unwrap();
     let mut secret = entry("secret");
     secret.conversation_id = Some("conv_a".into());
     secret.context = json!({"apiKey": "k", "nested": {"private-key": "p", "ok": 1}})

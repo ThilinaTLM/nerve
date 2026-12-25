@@ -316,3 +316,32 @@ async fn says_goodbye_on_shutdown_and_closes_on_bad_frames() {
         .await
         .unwrap();
 }
+
+/// `server-shutdown.test.ts`: one goodbye, then the close; a second shutdown
+/// sends nothing.
+#[tokio::test]
+async fn shutdown_says_goodbye_once() {
+    let mut client = open(|config| config, Operations::new());
+    client.handshake().await;
+    client.session.shutdown("Server is shutting down");
+    client.session.shutdown("Server is shutting down");
+    assert_eq!(
+        client.expect("goodbye").await.data["reason"],
+        "server_shutdown"
+    );
+    assert!(matches!(
+        client.frame().await,
+        Outbound::Close { code: 1001, .. }
+    ));
+}
+
+#[tokio::test]
+async fn a_notice_with_a_secret_is_not_sent() {
+    let mut client = open(|config| config, Operations::new());
+    client.handshake().await;
+    client.notice("project.deleted", json!({ "projectId": "p", "token": "t" }));
+    client.notice("project.deleted", json!({ "projectId": "p2" }));
+    let sent = client.expect("event.notify").await.data;
+    assert_eq!(sent["events"].as_array().map(Vec::len), Some(1));
+    assert_eq!(sent["events"][0]["data"]["projectId"], "p2");
+}

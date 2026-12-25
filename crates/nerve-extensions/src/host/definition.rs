@@ -47,6 +47,9 @@ pub struct NamespaceData {
     pub requires: Requires,
     pub availability: bool,
     pub configuration: bool,
+    /// A namespace only other namespaces' scripts use.
+    #[serde(default)]
+    pub helper: bool,
     pub summary: String,
     pub rules: Vec<String>,
     pub types: String,
@@ -159,6 +162,14 @@ impl std::fmt::Debug for Extension {
 
 impl Extension {
     /// Reads the plain data of a definition (`manifest.json`, or what `describe` answers).
+    /// Replaces a declared `*.svg` path with the file as a data URL.
+    pub(crate) fn set_icon_file(&mut self, svg: &str) {
+        if self.icon.ends_with(".svg") {
+            let encoded = nerve_compat::url::encode_uri_component(svg);
+            self.icon = format!("data:image/svg+xml,{encoded}");
+        }
+    }
+
     pub fn from_data(
         data: &str,
         source: &'static str,

@@ -47,3 +47,20 @@ fn ten_failures_block_the_address() {
     );
     assert_eq!(codes.redeem("nope", "b", 0), Redeem::Invalid);
 }
+
+#[test]
+fn a_blocked_address_does_not_block_another() {
+    let codes = PairingCodes::default();
+    for _ in 0..10 {
+        codes.redeem("NOPE-NOPE", "9.9.9.9", 0);
+    }
+    let issued = codes.create(PairingPurpose::Browser, 120, 0).unwrap();
+    assert!(matches!(
+        codes.redeem(&issued.code, "9.9.9.9", 0),
+        Redeem::RateLimited { retry_after } if retry_after > 0
+    ));
+    assert_eq!(
+        codes.redeem(&issued.code, "8.8.8.8", 0),
+        Redeem::Ok(PairingPurpose::Browser)
+    );
+}

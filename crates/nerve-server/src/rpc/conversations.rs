@@ -6,17 +6,23 @@ use std::sync::Arc;
 
 use futures::FutureExt;
 use nerve_contracts::operations::*;
-use nerve_contracts::{ApiError, Operation};
+use nerve_contracts::{ApiError, ConversationPreviewSystemPromptParams, Operation};
 use nerve_core::ports::{ContextPatch, CreateConversation};
-use nerve_core::{Configure, Engine, HistoryPage, NewProject};
+use nerve_core::{Configure, Engine, HistoryPage, NewProject, PreviewTarget};
 use nerve_protocol::ports::{Ctx, InvalidParams, OperationRegistry, RegisterError};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
+use crate::adapters::titles::Titles;
+use crate::effects::Effects;
 use crate::ws::hub::Hub;
 
+/// Clients learn a missing asset by its code; every other failure is internal.
 fn failed(error: nerve_core::Error) -> ApiError {
+    if error.message == "Asset not found." {
+        return ApiError::new(404, "RESOURCE_NOT_FOUND", error.message);
+    }
     ApiError::internal(error.message)
 }
 
@@ -64,10 +70,12 @@ pub fn register(
     registry: &mut dyn OperationRegistry,
     engine: &Engine,
     hub: &Arc<Hub>,
+    effects: &Arc<Effects>,
 ) -> Result<(), RegisterError> {
-    let (e, h) = (engine.clone(), hub.clone());
+    let (e, h, changed) = (engine.clone(), hub.clone(), effects.clone());
     on::<ProjectCreate, _, _, _>(registry, move |_, params| {
         let (engine, names) = (e.clone(), h.clone());
+        let changed = changed.clone();
         async move {
             let project = NewProject {
                 id: Some(params.id),
@@ -76,6 +84,7 @@ pub fn register(
             };
             let created = engine.create_project(project).await.map_err(failed)?;
             names.project_named(&created.id, &created.name);
+            changed.projects_changed();
             Ok(created)
         }
     })?;
@@ -179,8 +188,89 @@ pub fn register(
             Ok(Value::Null)
         }
     })?;
-    register_history(registry, engine, hub)?;
+    register_history(registry, engine, hub, effects)?;
     Ok(())
+}
+
+/// The previews, the response retry and the title test.
+pub fn register_previews(
+    registry: &mut dyn OperationRegistry,
+    engine: &Engine,
+    titles: &Titles,
+) -> Result<(), RegisterError> {
+    let e = engine.clone();
+    on::<ConversationPreviewSystemPrompt, _, _, _>(registry, move |_, params| {
+        let engine = e.clone();
+        async move {
+            let preview = engine
+                .preview_system_prompt(preview_target(params))
+                .await
+                .map_err(failed)?;
+            Ok(public_preview(preview))
+        }
+    })?;
+    let e = engine.clone();
+    on::<ConversationPreviewAgentProfile, _, _, _>(registry, move |_, params| {
+        let engine = e.clone();
+        async move {
+            engine
+                .preview_agent_profile(&params.conversation_id, &params.profile)
+                .await
+                .map_err(failed)
+        }
+    })?;
+    let e = engine.clone();
+    on::<ConversationRetryResponse, _, _, _>(registry, move |_, params| {
+        let engine = e.clone();
+        async move {
+            engine.retry_response(&params.conversation_id);
+            Ok(Value::Null)
+        }
+    })?;
+    let titles = titles.clone();
+    on::<ConversationTitlesTest, _, _, _>(registry, move |_, _| {
+        let titles = titles.clone();
+        async move { Ok(titles.test().await) }
+    })?;
+    Ok(())
+}
+
+fn preview_target(params: ConversationPreviewSystemPromptParams) -> PreviewTarget {
+    match params {
+        ConversationPreviewSystemPromptParams::Variant0(saved) => {
+            PreviewTarget::Saved(saved.conversation_id)
+        }
+        ConversationPreviewSystemPromptParams::Variant1(new) => {
+            let (system_prompt, instructions, working_directory) =
+                new.config.map_or((None, None, None), |config| {
+                    (
+                        config.system_prompt,
+                        config.instructions,
+                        config.working_directory,
+                    )
+                });
+            PreviewTarget::New {
+                project_id: new.project_id,
+                context: ContextPatch {
+                    system_prompt,
+                    instructions,
+                },
+                working_directory,
+                overrides: Some(new.overrides),
+                agent_profile: new.agent_profile,
+            }
+        }
+    }
+}
+
+/// Only what the model receives of each tool.
+fn public_preview(mut preview: Value) -> Value {
+    if let Some(tools) = preview.get_mut("tools").and_then(Value::as_array_mut) {
+        for tool in tools.iter_mut().filter_map(Value::as_object_mut) {
+            tool.retain(|key, _| key != "label");
+        }
+    }
+    preview
 }
 
 /// Reading and editing a conversation's history, its projects and commands.
@@ -188,6 +278,7 @@ fn register_history(
     registry: &mut dyn OperationRegistry,
     engine: &Engine,
     hub: &Arc<Hub>,
+    effects: &Arc<Effects>,
 ) -> Result<(), RegisterError> {
     macro_rules! call {
         ($op:ty, $engine:ident, $params:ident, $body:expr) => {{
@@ -265,9 +356,10 @@ fn register_history(
             .find(|project| project.id == params.project_id)
             .ok_or_else(|| ApiError::new(404, "NOT_FOUND", "Project not found"))
     });
-    let (e, h) = (engine.clone(), hub.clone());
+    let (e, h, changed) = (engine.clone(), hub.clone(), effects.clone());
     on::<ProjectUpdate, _, _, _>(registry, move |_, params| {
         let (engine, names) = (e.clone(), h.clone());
+        let changed = changed.clone();
         async move {
             let patch = params.patch;
             let project = engine
@@ -275,6 +367,7 @@ fn register_history(
                 .await
                 .map_err(failed)?;
             names.project_named(&project.id, &project.name);
+            changed.projects_changed();
             Ok(project)
         }
     })?;

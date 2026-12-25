@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use nerve_config::agent::creation::{Creation, CreationRequest};
 use nerve_config::agent::service::AgentService;
 use nerve_config::agent::transitions::{ProfileTransitions, Transition};
-use nerve_config::capture::{Captures, TurnInput};
+use nerve_config::capture::{Captures, SkillSources, TurnInput};
 use nerve_config::ports::ToolSpec as ConfigTool;
 use nerve_config::store::Expected;
 use nerve_contracts::{
@@ -27,6 +27,7 @@ pub struct AgentConfiguration {
     pub transitions: ProfileTransitions,
     pub agents: AgentService,
     pub facts: Arc<Facts>,
+    pub skills: SkillSources,
 }
 
 fn failed(error: impl std::fmt::Display) -> PortError {

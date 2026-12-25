@@ -6,5 +6,5 @@ pub mod logs;
 pub mod mobile;
 pub mod protocol;
 pub mod records;
-pub mod status;
 pub mod settings_health;
+pub mod status;

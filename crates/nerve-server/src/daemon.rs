@@ -1,5 +1,7 @@
 //! The daemon process: claim the home, listen, prepare storage, mount.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Instant;
 use std::ffi::OsString;
 use std::panic::AssertUnwindSafe;
 use std::path::PathBuf;
@@ -30,7 +32,7 @@ use crate::diagnostics::crash::{self, Crash};
 use crate::diagnostics::layer::LogSink;
 use crate::http::app::Front;
 use crate::http::auth::ApiGate;
-use crate::http::client::ClientResolution;
+use crate::http::client::{ClientResolution, PeerMatcher};
 use crate::http::host::HostAllowlist;
 use crate::http::routes::mobile::MobileHttps;
 use crate::http::static_files::StaticFiles;
@@ -57,6 +59,8 @@ pub struct Options {
     pub stop_on_stdin_close: bool,
     /// Where `tracing` events go once the application log is open.
     pub log_sink: LogSink,
+    /// How processes are contained, set up before the runtime started.
+    pub containment: serde_json::Value,
 }
 
 /// Cancelled once: by a signal, the supervisor, or a fatal error.
@@ -99,6 +103,8 @@ impl Stop {
 pub struct Storage {
     pub db: Db,
     pub secrets: SecretStore,
+    /// A new home, or a first start that did not finish.
+    pub unfinished: bool,
 }
 
 struct Server {
@@ -117,6 +123,10 @@ struct Server {
     mobile: Option<(String, u16, u16)>,
     https: Mutex<Option<tokio::task::JoinHandle<()>>>,
     tunnel: OnceLock<TunnelService>,
+    containment: serde_json::Value,
+    /// How long opening storage took.
+    storage_ms: AtomicU64,
+    port: u16,
     /// `daemon.json`, published again once mobile HTTPS listens.
     lease: Arc<DaemonLease>,
     daemon_file: DaemonFile,
@@ -146,8 +156,29 @@ impl Server {
             stop: self.stop.token(),
         }));
         if self.tunnel.set(service.clone()).is_ok() {
+            self.wiring.bind_tunnel(service.clone());
             tokio::spawn(async move { service.apply(wanted).await });
         }
+    }
+
+    /// One line per start in `logs/startup.jsonl`, with the log off too, so
+    /// that a slow start shows. Failures change nothing.
+    async fn record_startup(&self, tls_ms: u64, mount_ms: u64) {
+        let now = nerve_compat::date::to_iso_string(now_ms()).unwrap_or_default();
+        let record = serde_json::json!({
+            "ts": now,
+            "type": "nerve.startup",
+            "source": "daemon",
+            "pid": std::process::id(),
+            "resourceContainment": self.containment,
+            "port": self.port,
+            "listeningDurationMs": millis(*crash::PROCESS_START),
+            "storageDurationMs": self.storage_ms.load(Ordering::Acquire),
+            "mobileTlsDurationMs": tls_ms,
+            "appMountDurationMs": mount_ms,
+        });
+        let path = self.home.join("logs").join("startup.jsonl");
+        let _ = nerve_storage::files::append_json_lines(&path, &[record], Some(0o600)).await;
     }
 
     async fn prepare_https(
@@ -256,7 +287,11 @@ impl Server {
             Arc::new(move |message: &str| stop.fatal(format!("database failure: {message}"))),
         )
         .map_err(|error| StorageError::Migration(error.to_string()))?;
-        Ok(Storage { db, secrets })
+        Ok(Storage {
+            db,
+            secrets,
+            unfinished: prepared.unfinished,
+        })
     }
 }
 
@@ -291,7 +326,10 @@ impl Phases for Server {
             }
             // The lock is released when it goes out of scope, also on failure:
             // offline tools may run while the daemon sits failed.
-            self.prepare(discard, progress).await.map_err(|error| {
+            let started = Instant::now();
+            let prepared = self.prepare(discard, progress).await;
+            self.storage_ms.store(millis(started), Ordering::Release);
+            prepared.map_err(|error| {
                 let failure = self.failure(&error);
                 tracing::error!("storage startup failed: {error}");
                 crash::write(
@@ -309,13 +347,17 @@ impl Phases for Server {
 
     fn mount(&self, storage: Storage) -> BoxFuture<'_, anyhow::Result<()>> {
         Box::pin(async move {
+            let started = Instant::now();
             let https = self.prepare_https().await?;
+            let tls_ms = millis(started);
+            let started = Instant::now();
             let router = self.wiring.mount(storage, self.stop.clone()).await?;
             self.front.serve_full(router);
             if let Some((config, https)) = https {
                 self.listen_https(config, &https).await?;
             }
             self.start_tunnel();
+            self.record_startup(tls_ms, millis(started)).await;
             Ok(())
         })
     }
@@ -335,6 +377,10 @@ impl Phases for Server {
     }
 }
 
+fn millis(since: Instant) -> u64 {
+    since.elapsed().as_millis() as u64
+}
+
 /// Runs until asked to stop. `Err` is a fatal path.
 pub async fn run(options: Options) -> anyhow::Result<Ended> {
     let Options {
@@ -344,6 +390,7 @@ pub async fn run(options: Options) -> anyhow::Result<Ended> {
         node,
         stop_on_stdin_close,
         log_sink,
+        containment,
     } = options;
     let stop = Stop::default();
     let started_at = nerve_compat::date::to_iso_string(now_ms()).unwrap_or_default();
@@ -380,7 +427,8 @@ pub async fn run(options: Options) -> anyhow::Result<Ended> {
     // Created before storage opens: devices authenticate during an upgrade too.
     let access = match &token {
         Some(token) => {
-            Some(AccessService::open(&home, token.clone(), None, clock::system()).await?)
+            let public = bootstrap.public_url.clone();
+            Some(AccessService::open(&home, token.clone(), public, clock::system()).await?)
         }
         None => None,
     };
@@ -406,11 +454,14 @@ pub async fn run(options: Options) -> anyhow::Result<Ended> {
     let boot_slot: Arc<OnceLock<axum::Router>> = Arc::default();
     let slot = boot_slot.clone();
     let resolved = network.clone();
+    let public_url = bootstrap.public_url.clone();
+    let trusted_peers = PeerMatcher::new(&bootstrap.trust_proxy_peers)?;
     let front = Front::new(
         allowlist,
         move || ClientResolution {
+            public_url: public_url.clone(),
+            trusted_peers: trusted_peers.clone(),
             tunnel_origin: resolved.tunnel_origin(),
-            ..ClientResolution::default()
         },
         axum::Router::new().fallback_service(tower::service_fn(move |request| {
             let router = slot.get().cloned();
@@ -454,7 +505,7 @@ pub async fn run(options: Options) -> anyhow::Result<Ended> {
             gate.clone(),
             access.clone(),
             files.clone(),
-            bootstrap.logging.then_some(log_sink),
+            bootstrap.logging.then_some(log_sink.clone()),
             network.clone(),
             Environment {
                 home: home.clone(),
@@ -462,10 +513,18 @@ pub async fn run(options: Options) -> anyhow::Result<Ended> {
                 node: wiring_node,
                 daemon_id: wiring_id,
                 oauth_refresh: bootstrap.oauth_refresh,
+                logs: bootstrap.logging.then(|| log_sink.clone()),
+                started_at: started_at.clone(),
+                address: address.clone(),
+                containment: containment.clone(),
+                performance: bootstrap.performance,
             },
         ),
         stop: stop.clone(),
         network,
+        containment,
+        storage_ms: AtomicU64::new(0),
+        port,
         mobile: bootstrap
             .mobile_https
             .map(|https_port| (bootstrap.host.clone(), port, https_port)),

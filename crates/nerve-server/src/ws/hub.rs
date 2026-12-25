@@ -7,7 +7,6 @@ use nerve_contracts::{AccessPresenceReportParams, ConversationSummary};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::sync::{OnceLock, RwLock};
-use tokio::runtime::Handle;
 
 use nerve_contracts::NotifyEvent;
 use nerve_core::{Change, ChangeSink};
@@ -30,9 +29,13 @@ pub struct Hub {
     sessions: Mutex<HashMap<String, Session>>,
     /// Told about attention and presence; absent without device access.
     access: OnceLock<Arc<AccessService>>,
-    /// Changes arrive on the database thread, which has no runtime of its own.
-    runtime: OnceLock<Handle>,
     project_names: Arc<ProjectNameCache>,
+    /// Release what a closed connection asked for.
+    on_removed: OnceLock<Box<dyn Fn(&str) + Send + Sync>>,
+    /// Hears every changed conversation summary, on the database thread.
+    on_summary: OnceLock<Box<dyn Fn(&ConversationSummary) + Send + Sync>>,
+    /// As `on_summary`, for the completion sources.
+    on_child_summary: OnceLock<Box<dyn Fn(&ConversationSummary) + Send + Sync>>,
 }
 
 #[derive(Default)]
@@ -77,8 +80,23 @@ impl Hub {
             .insert(owner.to_owned(), Session { sender, delivery });
     }
 
+    pub fn on_removed(&self, release: impl Fn(&str) + Send + Sync + 'static) {
+        let _ = self.on_removed.set(Box::new(release));
+    }
+
+    pub fn on_summary(&self, observe: impl Fn(&ConversationSummary) + Send + Sync + 'static) {
+        let _ = self.on_summary.set(Box::new(observe));
+    }
+
+    pub fn on_child_summary(&self, observe: impl Fn(&ConversationSummary) + Send + Sync + 'static) {
+        let _ = self.on_child_summary.set(Box::new(observe));
+    }
+
     pub fn remove(&self, owner: &str) {
         self.sessions().remove(owner);
+        if let Some(release) = self.on_removed.get() {
+            release(owner);
+        }
         if let Some(access) = self.access.get() {
             access.push.release(owner);
         }
@@ -87,7 +105,6 @@ impl Hub {
     /// Connects Web Push: the summaries known now are its quiet baseline.
     pub fn attach_push(&self, access: Arc<AccessService>, known: Vec<ConversationSummary>) {
         access.push.seed(known, self.project_names.clone());
-        let _ = self.runtime.set(Handle::current());
         let _ = self.access.set(access);
     }
 
@@ -164,10 +181,18 @@ pub struct Changes(pub Arc<Hub>);
 impl ChangeSink for Changes {
     fn send(&self, change: Change) {
         if let Change::ConversationChanged { summary } = &change
-            && let Some(access) = self.0.access.get()
-            && let Some(runtime) = self.0.runtime.get()
+            && let Some(observe) = self.0.on_child_summary.get()
         {
-            let _runtime = runtime.enter();
+            observe(summary);
+        }
+        if let Change::ConversationChanged { summary } = &change
+            && let Some(observe) = self.0.on_summary.get()
+        {
+            observe(summary);
+        }
+        if let Change::ConversationChanged { summary } = &change
+            && let Some(access) = self.0.access.get()
+        {
             access.push.observe(summary);
         }
         let change = Arc::new(change);

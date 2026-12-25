@@ -10,7 +10,7 @@ description = "The Nerve daemon: HTTP and WebSocket adapters, access, lifecycle 
 [dependencies]
 anyhow.workspace = true
 async-trait.workspace = true
-axum = { workspace = true, features = ["ws"] }
+axum = { workspace = true, features = ["multipart", "ws"] }
 base64.workspace = true
 futures.workspace = true
 getrandom.workspace = true
