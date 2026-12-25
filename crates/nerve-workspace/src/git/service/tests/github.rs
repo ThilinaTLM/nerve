@@ -5,11 +5,16 @@ use super::*;
 use crate::github::test_server::{Server, answer};
 
 fn fixture(server: &Server) -> Fixture {
-    let mut f = Fixture::new();
+    let f = Fixture::new();
     git(
         &f.repo,
         &["remote", "add", "hub", "https://github.com/o/r.git"],
     );
+    rewire(f, server)
+}
+
+/// The same repository with a service that reads from `server`.
+fn rewire(mut f: Fixture, server: &Server) -> Fixture {
     let project = f.service.project("p").expect("project");
     let launch = ReaderLaunch {
         program: "false".to_string(),
@@ -156,4 +161,96 @@ async fn summaries_batch_numbers_and_branches_and_report_truncation() {
     assert_eq!(found.prs.len(), 2);
     assert!(!found.truncated && !found.prs[0].review_requested);
     assert!(server.requests()[1].contains(r#"headRefName: \"topic\""#));
+}
+
+/// A pull request head in `origin`, and a GitHub remote that fetches from it
+/// through a stand-in for `ssh`.
+#[cfg(unix)]
+fn pull_head(f: &Fixture, repository: &str) -> String {
+    let origin = f.root.path().join("origin.git");
+    let script = f.root.path().join("ssh.sh");
+    std::fs::write(
+        &script,
+        format!("exec git-upload-pack '{}'\n", origin.display()),
+    )
+    .expect("script");
+    let command = format!("sh '{}'", script.display());
+    git(&f.repo, &["config", "core.sshCommand", &command]);
+    git(&f.repo, &["config", "ssh.variant", "simple"]);
+    git(
+        &f.repo,
+        &["remote", "set-url", "hub", "git@github.com:o/r.git"],
+    );
+    let other = f.root.path().join("other");
+    git(
+        f.root.path(),
+        &["clone", "-q", &origin.to_string_lossy(), "other"],
+    );
+    std::fs::write(other.join(repository), "pr\n").expect("write");
+    git(&other, &["add", "."]);
+    git(&other, &["commit", "-qm", "pr"]);
+    git(&other, &["push", "-q", "origin", "HEAD:refs/pull/4/head"]);
+    git(&other, &["rev-parse", "HEAD"])
+}
+
+#[cfg(unix)]
+fn head_answer(oid: &str, repository: Option<&str>) -> crate::github::test_server::Answer {
+    answer(
+        200,
+        json!({ "data": { "repository": { "pullRequest": {
+            "headRefName": "topic", "headRefOid": oid,
+            "headRepository": repository.map(|name| json!({ "nameWithOwner": name })),
+        } } } }),
+    )
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn checking_out_a_pull_request_keeps_its_branch_name_and_no_divergence() {
+    let server = Server::start(Vec::new()).await;
+    let f = fixture(&server);
+    let oid = pull_head(&f, "pr.txt");
+    let server = Server::start(vec![head_answer(&oid, None), head_answer(&oid, None)]).await;
+    let f = rewire(f, &server);
+    let checked = f
+        .service
+        .checkout_pr(&f.ctx, "p", ".", 4)
+        .await
+        .expect("checkout");
+    assert_eq!(checked.number, 4);
+    assert_eq!(checked.repo.current_branch.as_deref(), Some("topic"));
+    assert_eq!(git(&f.repo, &["rev-parse", "HEAD"]), oid);
+
+    git(&f.repo, &["switch", "-q", "main"]);
+    git(&f.repo, &["branch", "-qf", "topic", "main"]);
+    f.write("own.txt", "o\n");
+    git(&f.repo, &["switch", "-q", "topic"]);
+    git(&f.repo, &["add", "own.txt"]);
+    git(&f.repo, &["commit", "-qm", "own"]);
+    let diverged = f.service.checkout_pr(&f.ctx, "p", ".", 4).await;
+    assert_eq!(code(diverged), "GIT_BRANCH_DIVERGED");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_matching_fork_branch_is_preferred_to_the_pull_ref() {
+    let server = Server::start(Vec::new()).await;
+    let f = fixture(&server);
+    let oid = pull_head(&f, "pr.txt");
+    git(
+        &f.repo,
+        &["remote", "add", "fork", "git@github.com:contributor/r.git"],
+    );
+    git(&f.repo, &["fetch", "-q", "hub", "refs/pull/4/head"]);
+    git(&f.repo, &["update-ref", "refs/remotes/fork/topic", &oid]);
+    let server = Server::start(vec![head_answer(&oid, Some("contributor/r"))]).await;
+    let f = rewire(f, &server);
+    f.service
+        .checkout_pr(&f.ctx, "p", ".", 4)
+        .await
+        .expect("checkout");
+    assert_eq!(
+        git(&f.repo, &["rev-parse", "--abbrev-ref", "topic@{upstream}"]),
+        "fork/topic"
+    );
 }

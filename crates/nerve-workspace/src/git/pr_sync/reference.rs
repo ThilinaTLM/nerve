@@ -42,3 +42,7 @@ pub fn created_pr_reference(reference: &ConversationReference) -> Option<Created
         number: number.parse().ok()?,
     })
 }
+
+#[cfg(test)]
+#[path = "tests/reference.rs"]
+mod tests;

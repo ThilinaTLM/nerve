@@ -6,6 +6,7 @@ use super::*;
 
 mod github;
 mod reads;
+mod workflows;
 
 struct One(Project);
 
