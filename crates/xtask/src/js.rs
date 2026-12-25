@@ -29,7 +29,7 @@ pub fn run_js(args: &[String]) -> Result<(), String> {
     match action {
         "check" => check(),
         "test" => test(),
-        _ => build(&out.unwrap_or_else(assets_dir)).map(|()| ()),
+        _ => build(&out.unwrap_or_else(assets_dir)),
     }
 }
 

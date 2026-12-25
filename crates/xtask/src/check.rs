@@ -2,6 +2,7 @@
 
 use std::process::Command;
 
+use crate::plan::{changed_paths, graph, plan};
 use crate::run::{cargo, command, run};
 
 /// The crates of the desktop and browser clients, left out of a bare `cargo`
@@ -30,19 +31,77 @@ const WEB_ALLOWED: [&str; 7] = [
     "nerve-web",
 ];
 
+const USAGE: &str = "usage: xtask check [rust|desktop|web|js|packages|website|policies]... [--base REV] [--dry-run]";
+
+/// With parts named, checks those. Without, checks what changed since `--base`
+/// (`origin/main` unless given).
 pub fn run_check(args: &[String]) -> Result<(), String> {
-    let parts: Vec<&str> = if args.is_empty() {
-        vec!["rust", "desktop", "web"]
-    } else {
-        args.iter().map(String::as_str).collect()
-    };
+    let mut parts: Vec<&str> = Vec::new();
+    let (mut base, mut dry_run) = (None, false);
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--base" => base = Some(args.next().ok_or(USAGE)?.as_str()),
+            "--dry-run" => dry_run = true,
+            "rust" | "desktop" | "web" | "js" | "packages" | "website" | "policies" => {
+                parts.push(arg);
+            }
+            _ => return Err(USAGE.to_owned()),
+        }
+    }
+    if parts.is_empty() {
+        let paths = changed_paths(base.unwrap_or("origin/main"))?;
+        let plan = plan(&paths, &graph()?);
+        // Policies are fast and cover files no other part reads.
+        parts.push("policies");
+        parts.extend(
+            [
+                ("rust", plan.rust),
+                ("desktop", plan.desktop),
+                ("web", plan.web),
+                ("js", plan.js),
+                ("packages", plan.packages),
+                ("website", plan.website),
+            ]
+            .into_iter()
+            .filter_map(|(part, selected)| selected.then_some(part)),
+        );
+    }
+    if dry_run {
+        println!("{}", parts.join(" "));
+        return Ok(());
+    }
     for part in parts {
         match part {
             "rust" => rust()?,
             "desktop" => desktop()?,
             "web" => web()?,
-            other => return Err(format!("unknown check `{other}`: rust, desktop or web")),
+            "js" => crate::js::run_js(&["check".to_owned()])?,
+            "packages" => packages()?,
+            "website" => pnpm(&["--filter", "@nervekit/website...", "run", "check"])?,
+            _ => crate::policies::run_policies()?,
         }
+    }
+    Ok(())
+}
+
+fn pnpm(args: &[&str]) -> Result<(), String> {
+    let mut pnpm = command("pnpm");
+    pnpm.args(args);
+    run(pnpm)
+}
+
+/// The JavaScript packages that stay: their declarations first, then types.
+fn packages() -> Result<(), String> {
+    for script in ["build", "check"] {
+        pnpm(&[
+            "--filter",
+            "@nervekit/extension-sdk...",
+            "--filter",
+            "@nervekit/extension-api",
+            "run",
+            script,
+        ])?;
     }
     Ok(())
 }

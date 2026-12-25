@@ -9,17 +9,22 @@ mod compare;
 mod dev;
 #[cfg(feature = "compare")]
 mod fake_provider;
+mod fix;
 mod inventory;
 mod js;
+mod plan;
+mod policies;
 mod run;
 mod test;
 
 const USAGE: &str = "usage: xtask <command>
   dev [--slot N] [app args]
-  check [rust] [desktop] [web]
+  check [rust|desktop|web|js|packages|website|policies]... [--base REV] [--dry-run]
+  fix
+  ci-plan [--base REV]
   clean-agents [--below GB] [--stale-hours N] [--dry-run]
   js [build|check|test] [--out DIR]
-  test [--full | <package>...]
+  test [--full | --base REV | <package>...]
   inventory [--reference DIR] [--out DIR]
   compare <scenario>... | --all | --list | --coverage
       (--self | --candidate PATH) [--candidate-only] [--assets DIR]
@@ -32,6 +37,8 @@ fn main() -> ExitCode {
         Some("dev") => finish(dev::run_dev(&args.collect::<Vec<_>>())),
         Some("check") => finish(check::run_check(&args.collect::<Vec<_>>())),
         Some("clean-agents") => finish(clean_agents::run_clean(&args.collect::<Vec<_>>())),
+        Some("fix") => finish(fix::run_fix(&args.collect::<Vec<_>>())),
+        Some("ci-plan") => finish(plan::run_ci_plan(&args.collect::<Vec<_>>())),
         Some("test") => finish(test::run_tests(&args.collect::<Vec<_>>())),
         Some("js") => finish(js::run_js(&args.collect::<Vec<_>>())),
         Some("inventory") => inventory::run(args),
