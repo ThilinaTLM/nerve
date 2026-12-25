@@ -68,7 +68,7 @@ pub struct Environment {
 }
 
 /// Set with the last handler; a gap then stops the start.
-const EVERY_OPERATION_HANDLED: bool = false;
+const EVERY_OPERATION_HANDLED: bool = true;
 
 pub struct Services {
     pub effects: Arc<Effects>,
