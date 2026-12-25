@@ -6,7 +6,7 @@ use axum::extract::{Path, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use nerve_core::Engine;
+use nerve_core::{Engine, ErrorKind};
 use nerve_core::store::{assets, conversations, projects};
 use nerve_storage::db::{Db, DbError};
 use serde_json::{Value, json};
@@ -58,19 +58,27 @@ async fn image_type(db: &Db, id: String) -> Result<Option<String>, HttpError> {
         .filter(|media| IMAGE_TYPES.contains(&media.as_str())))
 }
 
+fn missing() -> HttpError {
+    HttpError::new(StatusCode::NOT_FOUND, "ASSET_NOT_FOUND", "Asset not found.")
+}
+
+/// Only a row or file that is gone reads as missing; an unsafe or damaged one
+/// is an error.
+fn read_failure(error: nerve_core::Error) -> HttpError {
+    match error.kind {
+        ErrorKind::NotFound => missing(),
+        _ => internal(error),
+    }
+}
+
 async fn asset(
     State(records): State<Records>,
     Path(id): Path<String>,
 ) -> Result<Response, HttpError> {
-    let missing = || HttpError::new(StatusCode::NOT_FOUND, "ASSET_NOT_FOUND", "Asset not found.");
     let media = image_type(&records.db, id.clone())
         .await?
         .ok_or_else(missing)?;
-    let bytes = records.engine.read_asset(&id).await.map_err(|error| {
-        // The row is there but its file is gone.
-        tracing::warn!(%error, "cannot read an asset");
-        missing()
-    })?;
+    let bytes = records.engine.read_asset(&id).await.map_err(read_failure)?;
     let headers = [
         (header::CONTENT_TYPE, media),
         (header::CACHE_CONTROL, "private, max-age=86400".to_owned()),
@@ -90,3 +98,7 @@ async fn project(
     let project = found.ok_or_else(|| internal("Project not found"))?;
     Ok(json_response(StatusCode::OK, &json!(project)))
 }
+
+#[cfg(test)]
+#[path = "tests/records.rs"]
+mod tests;
