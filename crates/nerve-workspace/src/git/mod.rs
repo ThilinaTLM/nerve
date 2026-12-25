@@ -1,15 +1,23 @@
 //! The git services behind the workbench.
 
+mod coalescer;
 mod error;
+pub mod metadata_cache;
 mod paths;
+mod project_cache;
 pub mod read;
 mod read_errors;
+pub mod refs;
+mod service;
 mod status;
 mod worktree_id;
 
 pub use error::Error;
 pub use paths::relative_inside;
 pub use read_errors::{is_transient_read_error, read_error, read_error_from, summary_error};
+pub use service::{
+    BACKGROUND_FETCH_ENV, BackgroundFetch, GitObservers, GitService, OverviewObservation,
+};
 pub use status::parse_porcelain_v2;
 pub use worktree_id::{
     WORKTREES_DIRECTORY, is_valid_worktree_id, worktree_id_from_branch, worktree_slug,

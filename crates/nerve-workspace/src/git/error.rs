@@ -5,7 +5,7 @@ use nerve_git::git::{ErrorDetail, ErrorKind};
 
 use crate::ServiceError;
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Clone, Debug, thiserror::Error)]
 pub enum Error {
     /// The CLI, the lanes and refused workflows.
     #[error(transparent)]
