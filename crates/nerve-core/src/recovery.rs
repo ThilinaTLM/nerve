@@ -16,6 +16,9 @@ impl Engine {
     /// Recovers every conversation and enables the scheduler. A conversation that cannot be
     /// read is reported and left alone.
     pub async fn start(&self) -> Result<()> {
+        if let Err(error) = self.remove_unowned_conversation_directories().await {
+            tracing::warn!(%error, "could not remove unowned conversation directories");
+        }
         // Every conversation that passed, not only the recovered ones: recovering a
         // sub-agent queues a notice for a parent that may already have been visited.
         let mut healthy = Vec::new();

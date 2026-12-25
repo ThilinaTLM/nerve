@@ -148,10 +148,6 @@ impl Engine {
         self.inner.closed.load(Ordering::Acquire)
     }
 
-    pub(crate) fn tasks(&self) -> &TaskTracker {
-        &self.inner.tasks
-    }
-
     /// Spawns a tracked task, also from the database thread.
     pub(crate) fn spawn(&self, task: impl Future<Output = ()> + Send + 'static) {
         if let Some(runtime) = self.inner.runtime.get() {

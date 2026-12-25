@@ -61,6 +61,30 @@ fn transition_outcome(call: &ToolCall, resolution: CoreResolution) -> Result<Out
 }
 
 impl Engine {
+    /// Re-enters accepted plan approvals whose profile change did not finish; called after
+    /// the configuration changed.
+    pub async fn reconcile_plan_reviews(&self, conversation_id: Option<&str>) -> Result<()> {
+        for call in self.read_db(store::tool_calls::list_all).await? {
+            if conversation_id.is_some_and(|id| id != call.conversation_id) {
+                continue;
+            }
+            let interaction = serde_json::to_value(&call.interaction)?;
+            if interaction["kind"] != "plan_review"
+                || interaction["resolution"]["decision"] != "approve"
+                || !interaction["resolutionRequestId"].is_string()
+            {
+                continue;
+            }
+            let params = serde_json::from_value(serde_json::json!({
+                "toolCallId": call.id,
+                "resolutionRequestId": interaction["resolutionRequestId"],
+                "resolution": interaction["resolution"],
+            }))?;
+            self.resolve_interaction(params).await?;
+        }
+        Ok(())
+    }
+
     /// Identical requests in flight share one resolution; another one waits for it.
     pub async fn resolve_interaction(
         &self,
