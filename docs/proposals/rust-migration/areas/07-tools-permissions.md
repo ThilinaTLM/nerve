@@ -728,3 +728,16 @@ Packages 1-10 and 9a are built in `crates/nerve-tools`, `nerve-net` and `nerve-p
 - `web_fetch`: as the reference, the guarded path leaves bodies undecoded and the private-allowed path decompresses. Proxied requests use a client without the guarded resolver.
 - `host/settings.rs` holds what other areas supply: `HostSettings` (area 04's capture; it refuses tools not enabled for a model call), the shell traits (the server adapts `nerve-workspace::process_host`) and foreign tools (area 08). A missing Python runtime is `PYTHON_UNAVAILABLE`, a shell preparation error `SHELL_UNAVAILABLE`. Python network and file writes are allowed, as on the reference path. `PortError` carries only message, details and cancelled.
 - Not verified: Windows and macOS, including `.bat`/`.cmd` quoting.
+- Server wiring (`nerve-server/src/adapters`): a call of a model request takes settings, shell and Python from that request's capture and is blocked with `missing-request-capture` when the capture is gone. Approvals of `quick_script` and extension tools are bound to the extension settings and the selected accounts (`extensions/target.rs`).
+
+## To verify
+
+Written, at most type-checked, and not run.
+
+- `crates/xtask/scenarios/07`: only `files --self` has passed; `bash-approval` not rerun after its digest ignore rule, `planning` and `conversation-rule` never run.
+- A model call after a restart or a released capture is blocked with `missing-request-capture`; one with a capture still runs after the settings change.
+- Switching an extension's account, or a field of it, ends a waiting approval of `quick_script` and of an extension tool; an unrelated extension edit does not end a `bash` approval.
+- A direct tool of an extension that is not set up is refused before approval with the reason and the fix; one of another project's extension with "not available in this project".
+- Project extension tools are offered in their project only, and `configuration.*` lists them.
+- A changed credential between preparation and admission: the reference also ends the preparation (`credentialEpoch`), the Rust target does not until the next preparation.
+- Windows and macOS.
