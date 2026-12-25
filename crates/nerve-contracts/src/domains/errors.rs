@@ -4,7 +4,7 @@ use nerve_contracts_derive::Contract;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
-pub struct ApiErrorError {
+pub struct ApiErrorBodyError {
     pub code: ::std::string::String,
     pub message: ::std::string::String,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -12,6 +12,6 @@ pub struct ApiErrorError {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
-pub struct ApiError {
-    pub error: ApiErrorError,
+pub struct ApiErrorBody {
+    pub error: ApiErrorBodyError,
 }

@@ -6,6 +6,7 @@
 //! maintained by hand. Names follow the schema; types that the GPUI client knew
 //! under the name of an operation or a property path keep it as an alias.
 //!
+//! - `ApiError`, `ids`, `paths` and `routing` are written by hand.
 //! - Plain serde reads leniently: unknown fields are ignored and no limit is
 //!   checked. Clients use it.
 //! - `#[contract(..)]` records each schema constraint. It does nothing yet; the
@@ -16,11 +17,17 @@
 // The server's one-of variants differ widely in size, as the schemas do.
 #![allow(clippy::large_enum_variant)]
 
+mod error;
+pub mod ids;
 #[macro_use]
 mod macros;
 mod meta;
+pub mod paths;
+mod routing;
 mod values;
+pub use error::*;
 pub use meta::*;
+pub use routing::*;
 pub use values::*;
 pub(crate) use values::{default_value, num, presence};
 
