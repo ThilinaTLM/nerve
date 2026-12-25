@@ -10,7 +10,8 @@ use nerve_extensions::mcp::service::Service;
 use nerve_protocol::ports::NoticeSink;
 use serde_json::json;
 
-use super::{Extensions, ExtensionReview, McpServerReview, mcp};
+use super::{ExtensionReview, Extensions, McpServerReview, mcp};
+use super::{ExtensionResources, McpServerResources};
 use crate::effects::Effects;
 use crate::ws::hub::Hub;
 
@@ -75,6 +76,19 @@ impl Extensions {
 
     pub(crate) fn bound_to(&self, effects: &Arc<Effects>) {
         let _ = self.effects.set(Arc::downgrade(effects));
+    }
+
+    /// What `configuration.*` lists of MCP servers.
+    pub fn mcp_resources(&self) -> Box<McpServerResources> {
+        Box::new(McpServerResources(self.mcp.clone()))
+    }
+
+    /// What `configuration.*` lists of extensions.
+    pub fn extension_resources(&self) -> Box<ExtensionResources> {
+        Box::new(ExtensionResources {
+            catalog: self.catalog.clone(),
+            home: self.home.clone(),
+        })
     }
 
     /// Ends the MCP connections.

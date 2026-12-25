@@ -11,7 +11,8 @@ mod reserved;
 use crate::host::{Extension, ToolData, builtins};
 use async_trait::async_trait;
 pub use installed::{Credentials, hash_content};
-use installed::{Installed, diagnostic};
+use installed::diagnostic;
+pub use installed::Installed;
 use nerve_config::extensions::Definition;
 use nerve_config::ports::{ExtensionCatalog, ExtensionRef, PortError, PortResult};
 use nerve_contracts::TrustState;
@@ -204,6 +205,17 @@ impl Catalog {
             .and_then(|review| review.approved_grants);
         let consent = consent::consent(&manifest, &hash, previous.as_ref());
         Some((manifest, hash, consent))
+    }
+
+    /// The extension folders under `root` as they are now; nothing in them runs.
+    pub fn on_disk(&self, root: &Path) -> Vec<Installed> {
+        let Some(sources) = &self.installed else {
+            return Vec::new();
+        };
+        installed::folders(root)
+            .into_iter()
+            .map(|(name, folder)| installed::read_folder(&name, &folder, &sources.version))
+            .collect()
     }
 
     /// Every extension of every composition so far, built-in ones first.
@@ -494,10 +506,7 @@ fn view_problem(tool: &ToolData) -> Option<String> {
         if !ids.insert(id) {
             return Some(format!("repeats section '{id}'"));
         }
-        let live = !matches!(
-            &section["live"],
-            Value::Null | Value::Bool(false)
-        );
+        let live = !matches!(&section["live"], Value::Null | Value::Bool(false));
         if live && !matches!(section["type"].as_str(), Some("text" | "markdown")) {
             return Some(format!("section '{id}' is live but not text or markdown"));
         }

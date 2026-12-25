@@ -6,20 +6,20 @@
   "steps": [
     {
       "fs": {
-        "write": "${home}/agent/extensions/sdk-probe/dist/manifest.json",
-        "content": "{\"id\": \"sdk-probe\", \"name\": \"Sdk Probe\", \"description\": \"Reads data from a server the user configures.\", \"icon\": \"globe\", \"enabledByDefault\": true, \"settings\": {\"version\": 1, \"fields\": {\"server\": {\"type\": \"string\", \"label\": \"Server\", \"description\": \"Base URL of the server; requests are sent to it.\", \"format\": \"url\", \"default\": \"https://example.com\"}}}, \"permissions\": {\"network\": [\"{settings.server}\"]}, \"namespaces\": [{\"id\": \"sdkProbe\", \"label\": \"Sdk Probe\", \"summary\": \"Sdk Probe: get(path) reads JSON from the configured server.\", \"types\": \"\", \"docs\": [{\"id\": \"sdk-probe/usage\", \"whenToRead\": \"before reading from the Sdk Probe server: paths and errors\", \"file\": \"docs/usage.md\"}], \"methods\": {\"get\": {\"risk\": \"external_read\", \"signature\": \"/** GET a path on the configured server and return the parsed JSON (or text). */ get(path: string): Promise<unknown>\", \"parse\": true, \"authorize\": true, \"run\": true}}}], \"tools\": [{\"name\": \"sdk_probe_get\", \"description\": \"Read JSON from the configured Sdk Probe server.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"path\": {\"type\": \"string\", \"description\": \"Path starting with '/'.\"}}, \"required\": [\"path\"], \"additionalProperties\": false}, \"method\": \"sdkProbe.get\"}], \"version\": \"0.1.0\", \"sdkVersion\": \"0.44.2\", \"ui\": {\"pages\": [{\"id\": \"overview\", \"label\": \"Overview\", \"icon\": \"layers\", \"entry\": \"ui/overview/index.html\"}]}}"
+        "write": "${home}/agent/extensions/acme/dist/manifest.json",
+        "content": "{\"id\": \"acme\", \"name\": \"Acme\", \"description\": \"Acme things.\", \"icon\": \"globe\", \"enabledByDefault\": true, \"settings\": {\"version\": 1, \"fields\": {\"server\": {\"type\": \"string\", \"label\": \"Server\", \"format\": \"url\", \"default\": \"http://127.0.0.1:1\"}}}, \"namespaces\": [{\"id\": \"acme\", \"summary\": \"Acme: get() answers.\", \"types\": \"\", \"methods\": {\"get\": {\"risk\": \"read\", \"signature\": \"get(): Promise<string>\", \"parse\": true, \"authorize\": true, \"run\": true}}}], \"version\": \"1.0.0\", \"sdkVersion\": \"0.44.0\", \"ui\": {\"pages\": [{\"id\": \"overview\", \"label\": \"Overview\", \"icon\": \"layers\", \"entry\": \"ui/overview/index.html\"}]}}"
       }
     },
     {
       "fs": {
-        "write": "${home}/agent/extensions/sdk-probe/dist/backend.js",
-        "content": "(() => {\n  var __create = Object.create;\n  var __defProp = Object.defineProperty;\n  var __getOwnPropDesc = Object.getOwnPropertyDescriptor;\n  var __getOwnPropNames = Object.getOwnPropertyNames;\n  var __getProtoOf = Object.getPrototypeOf;\n  var __hasOwnProp = Object.prototype.hasOwnProperty;\n  var __commonJS = (cb, mod) => function __require() {\n    try {\n      return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;\n    } catch (e) {\n      throw mod = 0, e;\n    }\n  };\n  var __copyProps = (to, from, except, desc) => {\n    if (from && typeof from === \"object\" || typeof from === \"function\") {\n      for (let key of __getOwnPropNames(from))\n        if (!__hasOwnProp.call(to, key) && key !== except)\n          __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });\n    }\n    return to;\n  };\n  var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(\n    // If the importer is in node compatibility mode or this is not an ESM\n    // file that has been converted to a CommonJS file using a Babel-\n    // compatible transform (i.e. \"__esModule\" has not been set), then set\n    // \"default\" to the CommonJS \"module.exports\" for node compatibility.\n    isNodeMode || !mod || !mod.__esModule ? __defProp(target, \"default\", { value: mod, enumerable: true }) : target,\n    mod\n  ));\n\n  // nerve-extension-api-runtime:extension-api\n  var require_extension_api = __commonJS({\n    \"nerve-extension-api-runtime:extension-api\"(exports, module) {\n      module.exports = globalThis.__nerveExtensionApi;\n    }\n  });\n\n  // src/extension.ts\n  var import_extension_sdk3 = __toESM(require_extension_api(), 1);\n\n  // src/backend/namespace.ts\n  var import_extension_sdk2 = __toESM(require_extension_api(), 1);\n\n  // src/backend/get.ts\n  var import_extension_sdk = __toESM(require_extension_api(), 1);\n  var get = (0, import_extension_sdk.method)({\n    risk: \"external_read\",\n    signature: \"/** GET a path on the configured server and return the parsed JSON (or text). */ get(path: string): Promise<unknown>\",\n    // A script passes the path; a direct tool bound to this method passes its arguments object.\n    parse: (args) => {\n      const first = args[0];\n      const path = typeof first === \"string\" ? first : first?.path;\n      if (typeof path !== \"string\" || !path.startsWith(\"/\"))\n        throw new import_extension_sdk.ExtensionError(\n          \"BAD_REQUEST\",\n          \"get needs a path that starts with '/'.\",\n          { fix: 'Pass a path such as \"/items\".' }\n        );\n      return { path };\n    },\n    authorize: ({ path }) => [\n      { targets: [`sdk-probe:path${path}`], summary: `GET ${path}` }\n    ],\n    run: async (_session, { path }, ctx) => {\n      const server = String(ctx.settings.get(\"server\") ?? \"\").replace(/\\/+$/, \"\");\n      const response = await ctx.http.request({ url: `${server}${path}` });\n      if (!response.ok)\n        throw new import_extension_sdk.ExtensionError(\n          \"SERVER_ERROR\",\n          `The server answered ${response.status}.`,\n          { fix: \"Check the server setting and the path.\" }\n        );\n      return response.body;\n    }\n  });\n\n  // src/backend/namespace.ts\n  var namespace = (0, import_extension_sdk2.defineNamespace)({\n    id: \"sdkProbe\",\n    label: \"Sdk Probe\",\n    summary: \"Sdk Probe: get(path) reads JSON from the configured server.\",\n    types: \"\",\n    docs: [\n      {\n        id: \"sdk-probe/usage\",\n        whenToRead: \"before reading from the Sdk Probe server: paths and errors\",\n        file: \"docs/usage.md\"\n      }\n    ],\n    methods: { get }\n  });\n\n  // src/extension.ts\n  var extension_default = (0, import_extension_sdk3.defineExtension)({\n    id: \"sdk-probe\",\n    name: \"Sdk Probe\",\n    description: \"Reads data from a server the user configures.\",\n    icon: \"globe\",\n    enabledByDefault: true,\n    settings: {\n      version: 1,\n      fields: {\n        server: {\n          type: \"string\",\n          label: \"Server\",\n          description: \"Base URL of the server; requests are sent to it.\",\n          format: \"url\",\n          default: \"https://example.com\"\n        }\n      }\n    },\n    permissions: { network: [\"{settings.server}\"] },\n    namespaces: [namespace],\n    tools: [\n      {\n        name: \"sdk_probe_get\",\n        description: \"Read JSON from the configured Sdk Probe server.\",\n        parameters: {\n          type: \"object\",\n          properties: {\n            path: { type: \"string\", description: \"Path starting with '/'.\" }\n          },\n          required: [\"path\"],\n          additionalProperties: false\n        },\n        method: \"sdkProbe.get\"\n      }\n    ]\n  });\n\n  // nerve-entry.ts\n  globalThis.__nerveExtension = extension_default;\n})();\n"
+        "write": "${home}/agent/extensions/acme/dist/backend.js",
+        "content": "globalThis.__nerveExtension = { id: \"acme\", name: \"Acme\", description: \"Acme things.\", icon: \"globe\", enabledByDefault: true, settings: { version: 1, fields: { server: { type: \"string\", label: \"Server\", format: \"url\", default: \"http://127.0.0.1:1\" } } }, namespaces: [{ id: \"acme\", summary: \"Acme: get() answers.\", types: \"\", methods: { get: { risk: \"read\", signature: \"get(): Promise<string>\", parse: () => ({}), authorize: () => undefined, run: async (_session, _input, ctx) => \"ok \" + ctx.settings.get(\"server\") } } }] };\n"
       }
     },
     {
       "fs": {
-        "write": "${home}/agent/extensions/sdk-probe/dist/docs/usage.md",
-        "content": "# **TITLE**\n\n`sdkProbe.get(path)` sends a GET request to the server set in Settings \u2192 Extensions \u2192 **TITLE** and returns the parsed JSON, or text when the server does not answer JSON.\n\n- `path` starts with `/` and is appended to the server URL: `sdkProbe.get(\"/items\")`.\n- A failed request throws with `e.code` `SERVER_ERROR` and the server's status in the message.\n"
+        "write": "${home}/agent/extensions/acme/dist/ui/overview/index.html",
+        "content": "<p></p>"
       }
     },
     {
@@ -43,26 +43,14 @@
     {
       "rpc": {
         "method": "configuration.review",
-        "params": {
-          "target": {
-            "kind": "extension",
-            "scope": "user",
-            "id": "sdk-probe"
-          }
-        }
+        "params": {"kind": "extension", "scope": "user", "id": "acme"}
       },
       "expect": "any"
     },
     {
       "rpc": {
         "method": "configuration.review",
-        "params": {
-          "target": {
-            "kind": "extension",
-            "scope": "user",
-            "id": "sdk-probe"
-          }
-        }
+        "params": {"kind": "extension", "scope": "user", "id": "acme"}
       },
       "bind": {
         "digest": "$.digest"
@@ -76,10 +64,10 @@
           "target": {
             "kind": "extension",
             "scope": "user",
-            "id": "sdk-probe"
+            "id": "acme"
           },
-          "expectedDigest": "${digest}",
-          "decision": "trusted"
+          "digest": "${digest}",
+          "trusted": true
         }
       },
       "expect": "any"
@@ -106,7 +94,7 @@
             "revision": 0,
             "digest": "missing"
           },
-          "id": "sdk-probe",
+          "id": "acme",
           "entry": {
             "enabled": true,
             "settings": {
@@ -128,7 +116,7 @@
             "revision": 0,
             "digest": "missing"
           },
-          "id": "sdk-probe",
+          "id": "acme",
           "entry": {
             "enabled": true,
             "settings": {
@@ -150,7 +138,7 @@
             "revision": 0,
             "digest": "missing"
           },
-          "id": "sdk-probe",
+          "id": "acme",
           "entry": {
             "enabled": false
           }
@@ -169,7 +157,7 @@
             "revision": 1,
             "digest": "x"
           },
-          "id": "sdk-probe"
+          "id": "acme"
         }
       },
       "expect": "any"
@@ -217,6 +205,92 @@
         }
       },
       "expect": "any"
+    },
+    {
+      "rpc": {
+        "method": "conversation.create",
+        "params": {
+          "id": "conv_scripts",
+          "projectId": "proj_compare",
+          "title": "Scripts",
+          "config": {},
+          "overrides": {
+            "model": {
+              "provider": "fake",
+              "modelId": "fake-model"
+            },
+            "permissionRuleSetId": "autonomous"
+          }
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "input.submit",
+        "params": {
+          "conversationId": "conv_scripts",
+          "inputId": "input_one",
+          "text": "run the scripts",
+          "source": "user"
+        }
+      }
+    },
+    {
+      "wait": {
+        "providerRequests": 2
+      },
+      "timeout": "60s"
+    },
+    {
+      "wait": {
+        "db": "SELECT * FROM conversation WHERE id = 'conv_scripts' AND status = 'idle'"
+      },
+      "timeout": "60s"
+    }
+  ],
+  "provider": [
+    {
+      "when": {
+        "lastUser": "run the scripts"
+      },
+      "respond": {
+        "toolCalls": [
+          {
+            "id": "call_1",
+            "name": "quick_script",
+            "args": {
+              "code": "console.log(await extensions.status(\"acme\")); console.log(await sdk.describe(\"acme\")); console.log(await acme.get());"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "toolResultFor": "call_1"
+      },
+      "respond": {
+        "text": [
+          "Done."
+        ]
+      }
+    }
+  ],
+  "normalize": [
+    {
+      "at": "database/data/nerve.sqlite/tables/asset/*/digest",
+      "rule": "ignore",
+      "reason": "Tool results carry durations and memory use"
+    },
+    {
+      "at": "database/data/nerve.sqlite/tables/asset/*/byte_length",
+      "rule": "ignore",
+      "reason": "Tool results carry durations and memory use"
+    },
+    {
+      "at": "files/data/conversations/*/tool-calls/*/result.json/content/details/memoryUsedBytes",
+      "rule": "ignore",
+      "reason": "Heap use differs by a byte"
     }
   ]
 }

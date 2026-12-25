@@ -5,8 +5,9 @@ mod accounts;
 mod broker;
 mod couple;
 mod mcp;
-mod reviews;
 mod models;
+mod resources;
+mod reviews;
 mod runtimes;
 mod target;
 mod trust;
@@ -20,22 +21,22 @@ use async_trait::async_trait;
 use nerve_config::agent::documents::Files;
 use nerve_config::agent::service::{AgentService, Effective};
 use nerve_config::capture::Captures;
-use nerve_config::trust::TrustStore;
 use nerve_config::extensions::{Context as SettingsContext, ExtensionSettings, UpTo};
 use nerve_config::ports::ProjectLookup;
-use nerve_core::ports::{HostCall, Permissions};
+use nerve_config::trust::TrustStore;
 use nerve_contracts::ExtensionsGetResultImageModelsItem;
-use nerve_extensions::imagegen::ImageGeneration;
+use nerve_core::ports::{HostCall, Permissions};
 use nerve_extensions::catalog::{Catalog, InstalledSources};
 use nerve_extensions::engine::{CallServices, Engine, ForeignHost, ScopeServices, TurnScope};
 use nerve_extensions::host::store::ExtensionStore;
 use nerve_extensions::host::{ExtensionModels, ExtensionState, HostPorts, tool_definition};
-use nerve_extensions::quick::{LibrarySources, Registry};
+use nerve_extensions::imagegen::ImageGeneration;
 use nerve_extensions::mcp::catalog::{Catalog as McpCatalog, Project};
 use nerve_extensions::mcp::hub::{Hub, McpRun};
 use nerve_extensions::mcp::names::ServerNames;
 use nerve_extensions::mcp::secrets::McpSecrets;
 use nerve_extensions::mcp::service::Service;
+use nerve_extensions::quick::{LibrarySources, Registry};
 use nerve_extensions::runtime::ports::RunPorts;
 use nerve_extensions::runtime::{RuntimeServices, WebServices};
 use nerve_extensions::{RegistrySource, Scanner};
@@ -47,16 +48,17 @@ use nerve_tools::compat_js::{CompatBundle, HtmlHost, PolicyHost};
 use nerve_tools::exec::FileQueue;
 use serde_json::{Map, Value};
 
-use crate::effects::Effects;
 use self::accounts::Accounts;
 use self::broker::{Broker, ExtensionStatus};
 use self::trust::Trust;
 use super::facts::Facts;
+use crate::effects::Effects;
 
 pub use self::accounts::{Kinds, Tests};
-pub use self::models::{CodexSignIn, ModelSources};
-use self::models::ProjectModels;
 pub use self::mcp::McpResources;
+use self::models::ProjectModels;
+pub use self::models::{CodexSignIn, ModelSources};
+pub use self::resources::{ExtensionResources, McpServerResources};
 pub use self::reviews::{ExtensionReview, McpServerReview};
 pub use self::runtimes::Runtimes;
 
@@ -267,7 +269,12 @@ impl Extensions {
 
     /// The image models the settings page of the extensions offers.
     pub async fn image_models(&self) -> Vec<ExtensionsGetResultImageModelsItem> {
-        match self.host.models.get().and_then(|models| models.images.get()) {
+        match self
+            .host
+            .models
+            .get()
+            .and_then(|models| models.images.get())
+        {
             Some(images) => images.list_models().await,
             None => Vec::new(),
         }
@@ -275,7 +282,11 @@ impl Extensions {
 
     /// Every owner of a namespace adds its own source.
     pub fn bind_run_ports(&self, source: RunPortsSource) {
-        let mut sources = self.host.run_ports.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut sources = self
+            .host
+            .run_ports
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         sources.push(source);
     }
 
@@ -472,9 +483,7 @@ impl ForeignHost for Host {
                 .and_then(|id| captures.get(id))
                 .map(|capture| mcp::enablement_of(&capture.settings))
                 .unwrap_or_default(),
-            (_, Some(agents)) => {
-                mcp::conversation_enablement(agents, &call.conversation_id).await
-            }
+            (_, Some(agents)) => mcp::conversation_enablement(agents, &call.conversation_id).await,
             _ => Default::default(),
         };
         let agent = self.mcp.agent(McpRun {

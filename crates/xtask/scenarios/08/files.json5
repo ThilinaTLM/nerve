@@ -169,5 +169,22 @@
       },
       "timeout": "60s"
     }
+  ],
+  "normalize": [
+    {
+      "at": "database/data/nerve.sqlite/tables/asset/*/digest",
+      "rule": "ignore",
+      "reason": "Tool results carry durations and memory use"
+    },
+    {
+      "at": "database/data/nerve.sqlite/tables/asset/*/byte_length",
+      "rule": "ignore",
+      "reason": "Tool results carry durations and memory use"
+    },
+    {
+      "at": "files/data/conversations/*/tool-calls/*/result.json/content/details/memoryUsedBytes",
+      "rule": "ignore",
+      "reason": "Heap use differs by a byte"
+    }
   ]
 }

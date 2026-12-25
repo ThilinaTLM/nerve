@@ -7,8 +7,8 @@
 use super::config::Resolved;
 use super::process::{Process, Stderr};
 use rmcp::model::{
-    CallToolRequest, CallToolRequestParams, CancelledNotificationParam, ClientConfig, ClientRequest,
-    Implementation, ListResourcesRequest, ListRootsResult, ListToolsRequest,
+    CallToolRequest, CallToolRequestParams, CancelledNotificationParam, ClientConfig,
+    ClientRequest, Implementation, ListResourcesRequest, ListRootsResult, ListToolsRequest,
     PaginatedRequestParams, ProtocolVersion, ReadResourceRequest, ReadResourceRequestParams, Root,
     RootsCapabilities, ServerResult,
 };
@@ -70,7 +70,10 @@ impl ClientHandler for Handler {
         &self,
         _: RequestContext<RoleClient>,
     ) -> Result<ListRootsResult, rmcp::ErrorData> {
-        let roots = self.root.iter().map(|uri| Root::new(uri).with_name("project"));
+        let roots = self
+            .root
+            .iter()
+            .map(|uri| Root::new(uri).with_name("project"));
         Ok(ListRootsResult::new(roots.collect()))
     }
 
@@ -93,7 +96,10 @@ impl SseRetryPolicy for Retry {
 #[derive(Debug)]
 pub(crate) enum Failure {
     /// The server answered with a JSON-RPC error.
-    Server { code: i32, message: String },
+    Server {
+        code: i32,
+        message: String,
+    },
     Timeout(Duration),
     Aborted,
     /// The connection or the session is gone.
@@ -132,13 +138,15 @@ impl From<ServiceError> for Failure {
             ServiceError::Cancelled { .. } => Self::Aborted,
             ServiceError::TransportSend(error) => {
                 let expired = matches!(
-                    error.error.downcast_ref::<StreamableHttpError<reqwest::Error>>(),
+                    error
+                        .error
+                        .downcast_ref::<StreamableHttpError<reqwest::Error>>(),
                     Some(StreamableHttpError::SessionExpired)
                 );
                 if expired {
                     Self::Closed("MCP session expired".to_owned())
                 } else {
-                    Self::Other(error.error.to_string())
+                    Self::Other(transport_message(error.error.as_ref()))
                 }
             }
             other => Self::Other(other.to_string()),
@@ -146,10 +154,58 @@ impl From<ServiceError> for Failure {
     }
 }
 
+/// How much of an error body an HTTP failure quotes, in UTF-16 units.
+const ERROR_BODY_UNITS: usize = 500;
+
+fn quoted(body: &str) -> String {
+    let body = body.trim();
+    if body.encode_utf16().count() <= ERROR_BODY_UNITS {
+        return body.to_owned();
+    }
+    let mut units = 0;
+    let head = body.chars().take_while(|c| {
+        units += c.len_utf16();
+        units <= ERROR_BODY_UNITS - 3
+    });
+    format!("{}...", head.collect::<String>())
+}
+
+/// What a failed HTTP exchange says, as `pi-mcp` and `fetch` word it.
+fn transport_message(error: &(dyn std::error::Error + Send + Sync + 'static)) -> String {
+    let failed = |status: u16, body: &str| {
+        let body = quoted(body);
+        let colon = if body.is_empty() { "" } else { ": " };
+        format!("MCP HTTP request failed with status {status}{colon}{body}")
+    };
+    match error.downcast_ref::<StreamableHttpError<reqwest::Error>>() {
+        Some(StreamableHttpError::Client(_)) => "fetch failed".to_owned(),
+        Some(StreamableHttpError::HttpStatus(status)) => failed(status.status, ""),
+        Some(StreamableHttpError::AuthRequired(_)) => {
+            "MCP server requires authentication".to_owned()
+        }
+        // `HTTP 403 Forbidden: <body>`.
+        Some(StreamableHttpError::UnexpectedServerResponse(text)) => {
+            let parsed = text.strip_prefix("HTTP ").and_then(|rest| {
+                let (status, body) = rest.split_once(": ")?;
+                Some((status.split(' ').next()?.parse().ok()?, body))
+            });
+            match parsed {
+                Some((401, _)) => "MCP server requires authentication".to_owned(),
+                Some((status, body)) => failed(status, body),
+                None => error.to_string(),
+            }
+        }
+        _ => error.to_string(),
+    }
+}
+
 fn start_message(error: &ClientInitializeError) -> String {
     match error {
         ClientInitializeError::JsonRpcError(error) => error.message.to_string(),
         ClientInitializeError::ConnectionClosed(_) => "MCP connection closed".to_owned(),
+        ClientInitializeError::TransportError { error, .. } => {
+            transport_message(error.error.as_ref())
+        }
         other => other.to_string(),
     }
 }
@@ -205,7 +261,10 @@ pub(crate) async fn open(
                     let discover = ClientLifecycleMode::Discover {
                         preferred_versions: vec![ProtocolVersion::V_2026_07_28],
                     };
-                    match handler.serve_with_lifecycle((stdout, stdin), discover).await {
+                    match handler
+                        .serve_with_lifecycle((stdout, stdin), discover)
+                        .await
+                    {
                         Ok(service) => Ok(Live {
                             service,
                             process: Some(process),
@@ -261,7 +320,9 @@ fn http_transport(
     }
     config.reinit_on_expired_session = false;
     config.retry_config = Arc::new(Retry);
-    Ok(StreamableHttpClientTransport::from_config(config))
+    // The proxy and certificate rules of the rest of Nerve.
+    let client = nerve_net::client().map_err(|error| error.to_string())?;
+    Ok(StreamableHttpClientTransport::with_client(client, config))
 }
 
 /// Sends one request and waits for it, at most `timeout`; `cancel` tells the server.
@@ -314,7 +375,10 @@ pub(crate) async fn list(
             params
         });
         let next = if method == "tools/list" {
-            #[expect(clippy::field_reassign_with_default, reason = "the type is non-exhaustive")]
+            #[expect(
+                clippy::field_reassign_with_default,
+                reason = "the type is non-exhaustive"
+            )]
             let mut message = ListToolsRequest::default();
             message.params = params;
             let sent = ClientRequest::ListToolsRequest(message);
@@ -328,7 +392,10 @@ pub(crate) async fn list(
                 _ => return Err(unexpected(method)),
             }
         } else {
-            #[expect(clippy::field_reassign_with_default, reason = "the type is non-exhaustive")]
+            #[expect(
+                clippy::field_reassign_with_default,
+                reason = "the type is non-exhaustive"
+            )]
             let mut message = ListResourcesRequest::default();
             message.params = params;
             let sent = ClientRequest::ListResourcesRequest(message);
@@ -385,9 +452,7 @@ pub(crate) async fn read_resource(
     let params = ReadResourceRequestParams::new(uri.to_owned());
     let sent = ClientRequest::ReadResourceRequest(ReadResourceRequest::new(params));
     match request(peer, sent, timeout, cancel).await? {
-        ServerResult::ReadResourceResult(result) => {
-            result.contents.into_iter().map(json).collect()
-        }
+        ServerResult::ReadResourceResult(result) => result.contents.into_iter().map(json).collect(),
         _ => Err(unexpected("resources/read")),
     }
 }

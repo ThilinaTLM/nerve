@@ -229,7 +229,7 @@
           "name": "both",
           "entry": {
             "command": "node",
-            "url": "http://x"
+            "url": "http://127.0.0.1:1"
           }
         }
       },
@@ -306,6 +306,23 @@
         }
       },
       "expect": "any"
+    }
+  ],
+  "normalize": [
+    {
+      "at": "database/data/nerve.sqlite/tables/asset/*/digest",
+      "rule": "ignore",
+      "reason": "Tool results carry durations and memory use"
+    },
+    {
+      "at": "database/data/nerve.sqlite/tables/asset/*/byte_length",
+      "rule": "ignore",
+      "reason": "Tool results carry durations and memory use"
+    },
+    {
+      "at": "files/data/conversations/*/tool-calls/*/result.json/content/details/memoryUsedBytes",
+      "rule": "ignore",
+      "reason": "Heap use differs by a byte"
     }
   ]
 }

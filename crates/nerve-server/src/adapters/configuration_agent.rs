@@ -180,13 +180,8 @@ impl ConfigurationAgent for ConversationConfiguration {
         if settings["model"].is_object() {
             described["model"] = selected_by(settings["model"].clone(), "/model");
         }
-        let applied = view["sources"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .find(|source| source["scope"]["scope"] == "conversation")
-            .map(|source| &source["document"]["appliedProfile"]);
-        if let Some(applied) = applied.filter(|applied| applied.is_object()) {
+        let applied = &view["appliedProfile"];
+        if applied.is_object() {
             described["profile"] = json!({
                 "name": applied["name"],
                 "source": applied["source"],
