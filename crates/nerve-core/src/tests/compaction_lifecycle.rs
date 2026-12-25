@@ -84,12 +84,13 @@ impl Fixture {
     async fn idle(&self) {
         self.h
             .until(&self.id, |s| {
-                s.conversation.status == ConversationStatus::Idle && s.compaction
-                    .as_ref()
-                    .and_then(Option::as_ref)
-                    .is_none_or(|operation| {
-                        !matches!(operation.status, Status::Queued | Status::Running)
-                    })
+                s.conversation.status == ConversationStatus::Idle
+                    && s.compaction
+                        .as_ref()
+                        .and_then(Option::as_ref)
+                        .is_none_or(|operation| {
+                            !matches!(operation.status, Status::Queued | Status::Running)
+                        })
             })
             .await;
     }
@@ -195,9 +196,9 @@ async fn a_manual_compaction_streams_its_drafts_and_commits_one_event() {
     assert!(f.transitions().await.is_empty());
     {
         let changes = f.h.fakes.changes.lock().unwrap();
-        let appended = changes.iter().position(|change| {
-            matches!(change, Change::EventAppended { event, .. } if event.id == first.id)
-        });
+        let appended = changes.iter().position(
+            |change| matches!(change, Change::EventAppended { event, .. } if event.id == first.id),
+        );
         let terminal = changes.iter().position(|change| {
             matches!(change, Change::CompactionChanged { compaction, .. }
                 if compaction.status == Status::Completed)
@@ -245,10 +246,12 @@ async fn a_cancelled_compaction_keeps_its_draft_and_ignores_late_output() {
     let from = f.published();
     f.h.engine.stop(&f.id).await.unwrap();
     eventually!(f.status() == Some(Status::Cancelled));
-    let stopping = f.h.fakes.changes.lock().unwrap()[from..].iter().any(|change| {
-        matches!(change, Change::CompactionChanged { compaction, .. }
+    let stopping = f.h.fakes.changes.lock().unwrap()[from..]
+        .iter()
+        .any(|change| {
+            matches!(change, Change::CompactionChanged { compaction, .. }
             if compaction.status == Status::Stopping)
-    });
+        });
     assert!(stopping);
     let terminal = f.operation().unwrap();
     assert_eq!(terminal.summary_preview, draft);
@@ -287,13 +290,12 @@ async fn automatic_compactions_belong_to_the_running_execution() {
         let operation = f.operation().unwrap();
         assert_eq!(operation.reason, reason);
         assert_eq!(operation.status, Status::Running);
-        let started = f
-            .h
-            .events(&f.id)
-            .await
-            .into_iter()
-            .find(|event| matches!(event.execution_state(), Some(("started", _))))
-            .unwrap();
+        let started =
+            f.h.events(&f.id)
+                .await
+                .into_iter()
+                .find(|event| matches!(event.execution_state(), Some(("started", _))))
+                .unwrap();
         let value = serde_json::to_value(&operation).unwrap();
         assert_eq!(value["executionId"], started.id.as_str());
         let snapshot = f.h.engine.snapshot(&f.id).await.unwrap();
@@ -364,7 +366,14 @@ async fn a_stop_racing_the_published_checkpoint_keeps_it_completed() {
     f.requested(1).await;
     f.h.respond(text(&checkpoint()));
     eventually!(f.status() == Some(Status::Completed));
-    eventually!(f.h.engine.snapshot(&f.id).await.unwrap().conversation.paused);
+    eventually!(
+        f.h.engine
+            .snapshot(&f.id)
+            .await
+            .unwrap()
+            .conversation
+            .paused
+    );
     assert_eq!(f.status(), Some(Status::Completed));
 }
 
@@ -509,8 +518,12 @@ async fn a_turn_boundary_compaction_sits_between_the_inputs_around_it() {
             Status::Completed
         };
         assert_eq!(f.status(), Some(expected));
-        let a = f.position(|event| event.input_id.as_deref() == Some("A")).await;
-        let b = f.position(|event| event.input_id.as_deref() == Some("B")).await;
+        let a = f
+            .position(|event| event.input_id.as_deref() == Some("A"))
+            .await;
+        let b = f
+            .position(|event| event.input_id.as_deref() == Some("B"))
+            .await;
         assert!(a.is_some() && b > a);
         if !fail {
             let at = f.position(|event| event.kind == Kind::Compaction).await;

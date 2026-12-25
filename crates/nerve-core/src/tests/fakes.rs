@@ -140,6 +140,16 @@ pub struct Knobs {
     /// Whether the catalog's projection left the result as it was.
     pub fast_path: bool,
     pub resolve_error: Option<String>,
+    /// Held dispatches ignore cancellation.
+    pub stubborn: bool,
+    /// Admission and result projection wait for [`Fakes::finish_executions`].
+    pub hold_admission: bool,
+    pub hold_projection: bool,
+    /// How many admissions and projections have started.
+    pub admissions: usize,
+    pub projections: usize,
+    /// The progress sinks of the prepared calls.
+    pub sinks: Vec<ProgressSink>,
     /// Text streamed by the next requests before their answer arrives.
     pub stream_first: VecDeque<String>,
     /// Cache warming: overrides of the mode, the capture's model, the plan and the limits.
@@ -216,6 +226,12 @@ impl Default for Knobs {
             projection_error: None,
             fast_path: true,
             resolve_error: None,
+            stubborn: false,
+            hold_admission: false,
+            hold_projection: false,
+            admissions: 0,
+            projections: 0,
+            sinks: Vec::new(),
             stream_first: VecDeque::new(),
             warm_mode: None,
             warm_model: None,
@@ -587,6 +603,15 @@ impl Admission for Policy {
 impl Permissions for Fakes {
     async fn prepare_admission(&self, input: AdmissionInput) -> PortResult<Box<dyn Admission>> {
         let approval = self.approval.lock().unwrap().contains(&input.tool_name);
+        let hold = {
+            let mut knobs = self.knobs();
+            knobs.admissions += 1;
+            knobs.hold_admission
+        };
+        if hold {
+            let mut finish = self.finish.0.subscribe();
+            let _ = finish.changed().await;
+        }
         Ok(Box::new(Policy {
             knobs: self.knobs.clone(),
             call: input.tool_call_id,
@@ -720,10 +745,19 @@ impl ToolCatalog for Fakes {
         Ok(format!("{}: {output}", input.status))
     }
     async fn project_result(&self, input: ProjectionInput) -> PortResult<Projected> {
-        let (error, fast_path) = {
-            let knobs = self.knobs();
-            (knobs.projection_error.clone(), knobs.fast_path)
+        let (error, fast_path, hold) = {
+            let mut knobs = self.knobs();
+            knobs.projections += 1;
+            (
+                knobs.projection_error.clone(),
+                knobs.fast_path,
+                knobs.hold_projection,
+            )
         };
+        if hold {
+            let mut finish = self.finish.0.subscribe();
+            let _ = finish.changed().await;
+        }
         if let Some(error) = error {
             return Err(PortError::new(error));
         }
@@ -779,7 +813,13 @@ struct Dispatched {
 impl Dispatched {
     async fn run(&self) -> PortResult<()> {
         self.count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        if self.knobs.lock().unwrap().hold {
+        let (hold, stubborn) = {
+            let knobs = self.knobs.lock().unwrap();
+            (knobs.hold, knobs.stubborn)
+        };
+        if hold && stubborn {
+            let _ = self.finish.clone().changed().await;
+        } else if hold {
             let mut finish = self.finish.clone();
             tokio::select! {
                 _ = finish.changed() => {}
@@ -803,6 +843,9 @@ impl Dispatched {
 impl Dispatch for Echo {
     async fn run(self: Box<Self>, _approved_by_user: bool) -> PortResult<ToolOutcome> {
         self.1.run().await?;
+        if self.0["command"] == "failure" {
+            return Err(PortError::new("late failure"));
+        }
         Ok(ToolOutcome::Completed {
             result: json!({ "content": self.0["text"] }),
         })
@@ -817,6 +860,7 @@ impl ToolHost for Fakes {
             knobs
                 .prepared
                 .push((call.tool_name.clone(), call.conversation_dir.clone()));
+            knobs.sinks.push(call.progress.clone());
             if knobs.host_blocked {
                 return Ok(Prepared::Blocked(blocked_request()));
             }

@@ -18,6 +18,8 @@ mod extras;
 pub(crate) mod fakes;
 #[path = "fork.rs"]
 mod fork;
+#[path = "lifecycle.rs"]
+mod lifecycle;
 #[path = "manage.rs"]
 mod manage;
 #[path = "planning.rs"]
