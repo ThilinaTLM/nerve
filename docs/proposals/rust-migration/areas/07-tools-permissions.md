@@ -715,3 +715,16 @@ Differences that cannot be copied and need the user's approval as scenario entri
 - QuickJS converts HTML faster than Node, so a large page that hits the 10 s limit today can succeed.
 
 No new questions. The earlier ones are README F6 and F7 (fixed in the base), S1 (glob allow rules) and S3 (proxy), both after the release, and W5 (unused code; keep the Python guards, which are reachable code with fixed inputs).
+
+## 10. Decisions made while implementing
+
+Packages 1-10 and 9a are built in `crates/nerve-tools`, `nerve-net` and `nerve-process`. Golden files in `crates/nerve-tools/tests/golden` come from the TypeScript source.
+
+- Node's `minimatch` is vendored (the published 11.0.10 differs) and diffs use jsdiff, both in QuickJS. `compat/build.mjs` resolves them from the `.pnpm` store; declare the devDependency before the TypeScript packages go.
+- The catalog is exported to `assets/catalog.json`. `quick_script` is registered by its owner.
+- Contract numbers are `f64` and serialize `1.0` where JavaScript writes `1`; tests compare canonically. The contracts owner has to settle this before the wire cut-over.
+- The atomic write lives in `nerve-tools`; using `nerve-storage` would pull in SQLite.
+- `EngineCatalog` normalizes arguments before the schema check, on a blocking task. A check that cannot run does not reject the call. The producer's `agentProjectionSnapshot` override belongs in `project_result`.
+- `web_fetch`: as the reference, the guarded path leaves bodies undecoded and the private-allowed path decompresses. Proxied requests use a client without the guarded resolver.
+- `host/settings.rs` holds what other areas supply: `HostSettings` (area 04's capture; it refuses tools not enabled for a model call), the shell traits (the server adapts `nerve-workspace::process_host`) and foreign tools (area 08). A missing Python runtime is `PYTHON_UNAVAILABLE`, a shell preparation error `SHELL_UNAVAILABLE`. Python network and file writes are allowed, as on the reference path. `PortError` carries only message, details and cancelled.
+- Not verified: Windows and macOS, including `.bat`/`.cmd` quoting.
