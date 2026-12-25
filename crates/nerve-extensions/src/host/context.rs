@@ -1,6 +1,7 @@
 //! The host side of an extension's `ctx`: every method the sandbox may call. Port of
 //! `tools/src/extension-host/{runtime,sandbox-adapter}.ts`.
 
+use nerve_compat::json::WholeNumber as _;
 use super::definition::Extension;
 use super::error::{ErrorCode, ExtensionError};
 use super::ports::{AccountSelection, HostPorts};
@@ -90,7 +91,7 @@ fn if_revision(options: &Value) -> Result<Option<u64>, ExtensionError> {
     match value {
         Value::Null => Ok(None),
         _ => value
-            .as_u64()
+            .whole_u64()
             .map(Some)
             .ok_or_else(|| ExtensionError::bad("ifRevision must be a non-negative integer.")),
     }

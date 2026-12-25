@@ -1,6 +1,7 @@
 //! Text frames to messages and back, with the size limits and error codes of
 //! Protocol v1. Decode order: size, JSON, envelope, kind, data.
 
+use nerve_compat::json::WholeNumber as _;
 use nerve_contracts::{
     ErrorData, EventBatchData, EventNotifyData, GoodbyeData, HeartbeatData, HelloData,
     NerveErrorCode, NerveMessage, ReadyData, RequestData, ResponseData, SubscriptionSetData,
@@ -96,7 +97,7 @@ const PEER_KEYS: [&str; 4] = ["role", "id", "name", "instanceId"];
 fn envelope(value: &Value) -> Result<NerveMessage, DecodeError> {
     check_envelope(value).map_err(|(path, issue)| {
         let other_version = value.get("protocol").and_then(Value::as_str) == Some("nerve")
-            && value.get("version").and_then(Value::as_i64) != Some(1);
+            && value.get("version").and_then(Value::whole_i64) != Some(1);
         if other_version {
             DecodeError::new(
                 NerveErrorCode::ProtocolVersionUnsupported,

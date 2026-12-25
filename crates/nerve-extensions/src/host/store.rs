@@ -1,6 +1,7 @@
 //! `ctx.store`: one JSON file per key under `<root>/<extension>/<project>/`. Port of
 //! `core-host/extensions/extension-store`.
 
+use nerve_compat::json::WholeNumber as _;
 use super::error::{ErrorCode, ExtensionError};
 use nerve_compat::{date, json as compat_json};
 use serde_json::{Value, json};
@@ -54,11 +55,11 @@ async fn read_stored(file: &Path) -> Result<Option<Value>, ExtensionError> {
         Err(error) => return Err(io(error)),
     };
     let parsed: Option<Value> = serde_json::from_slice(&text).ok();
-    Ok(parsed.filter(|p| p["revision"].is_u64() && p.get("value").is_some()))
+    Ok(parsed.filter(|p| p["revision"].whole_u64().is_some() && p.get("value").is_some()))
 }
 
 fn revision_of(stored: Option<&Value>) -> u64 {
-    stored.and_then(|s| s["revision"].as_u64()).unwrap_or(0)
+    stored.and_then(|s| s["revision"].whole_u64()).unwrap_or(0)
 }
 
 fn check_revision(

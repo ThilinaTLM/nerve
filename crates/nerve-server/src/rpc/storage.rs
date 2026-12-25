@@ -1,6 +1,7 @@
 //! Storage usage and cleanup. Cleanup runs on the maintenance lane, which is
 //! made here because this is what it asks of the rest of the server.
 
+use nerve_compat::json::WholeNumber as _;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -86,7 +87,7 @@ fn prunable(
     now: i64,
 ) -> (Vec<String>, u64) {
     let request = serde_json::to_value(request).unwrap_or_default();
-    let number = |key: &str| request[key].as_u64().unwrap_or(0);
+    let number = |key: &str| request[key].whole_u64().unwrap_or(0);
     let (mut remove, mut skipped) = (Vec::new(), 0);
     for (index, candidate) in candidates.into_iter().enumerate() {
         let kept = match request["strategy"].as_str() {

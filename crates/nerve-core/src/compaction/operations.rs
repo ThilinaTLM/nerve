@@ -1,6 +1,7 @@
 //! Compaction operations live in memory only; a restart forgets them. They may be changed
 //! from a database job: they lock only memory and output.
 
+use nerve_compat::json::WholeNumber as _;
 use crate::change::Change;
 use crate::engine::Engine;
 use crate::error::{Error, Result};
@@ -259,7 +260,7 @@ impl Engine {
             };
             let previous = serde_json::to_value(&current.attempt)
                 .ok()
-                .and_then(|value| value.as_u64())
+                .and_then(|value| value.whole_u64())
                 .unwrap_or(1);
             if current.id != operation_id
                 || current.status != Status::Running

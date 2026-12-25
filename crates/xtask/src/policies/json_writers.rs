@@ -36,13 +36,14 @@ pub fn violations(file: &str, text: &str) -> Vec<String> {
     let mut found = Vec::new();
     for (index, line) in text.lines().enumerate() {
         let marked = line.contains(ALLOW);
-        if !marked && !allowed {
-            if let Some(name) = REFUSED.iter().find(|name| line.contains(*name)) {
-                let at = index + 1;
-                found.push(format!(
-                    "line {at}: `{name}`; write with `nerve_compat::json` or `json_response`"
-                ));
-            }
+        if !marked
+            && !allowed
+            && let Some(name) = REFUSED.iter().find(|name| line.contains(*name))
+        {
+            let at = index + 1;
+            found.push(format!(
+                "line {at}: `{name}`; write with `nerve_compat::json` or `json_response`"
+            ));
         }
         allowed = marked && line.trim_start().starts_with("//");
     }

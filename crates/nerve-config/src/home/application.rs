@@ -1,6 +1,7 @@
 //! Which value of each application setting is in force: command line, then environment, then
 //! development default, then saved. Port of `application-configuration.ts`.
 
+use nerve_compat::json::WholeNumber as _;
 use std::collections::HashMap;
 
 use nerve_contracts::{ApplicationConfigurationSnapshot, ApplicationSettingsPatch, Settings};
@@ -354,7 +355,7 @@ pub fn resolve_application_configuration(
     );
     max_old_space.value = max_old_space
         .value
-        .as_u64()
+        .whole_u64()
         .unwrap_or_default()
         .max(MIN_DAEMON_MAX_OLD_SPACE_MB)
         .into();
@@ -420,7 +421,7 @@ pub fn resolve_application_configuration(
     );
 
     let text = |selected: &Selected| selected.value.as_str().unwrap_or_default().to_owned();
-    let number = |selected: &Selected| selected.value.as_u64().unwrap_or_default();
+    let number = |selected: &Selected| selected.value.whole_u64().unwrap_or_default();
     let values = StartupValues {
         host: text(&host),
         port: number(&port) as u16,
@@ -461,7 +462,7 @@ pub fn resolve_application_configuration(
     };
     let tunnel = &network["tunnel"];
     let tunnel_enabled = tunnel["enabled"].as_bool().unwrap_or(false);
-    let tunnel_port = tunnel["httpsPort"].as_u64().unwrap_or(443);
+    let tunnel_port = tunnel["httpsPort"].whole_u64().unwrap_or(443);
     let a = &active;
     let net = |selected, saved: Value, name| leaf(selected, saved, "daemon", a, ("network", name));
     let res = |selected, name: &str| {
@@ -474,7 +475,7 @@ pub fn resolve_application_configuration(
         )
     };
     let effective = |name: &str, value: u64| {
-        let previous = a["application"]["resources"][name]["activeValue"].as_u64();
+        let previous = a["application"]["resources"][name]["activeValue"].whole_u64();
         previous.unwrap_or(value)
     };
     let effective = json!({

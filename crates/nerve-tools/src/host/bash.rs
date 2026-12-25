@@ -1,5 +1,6 @@
 //! `bash`: checked and prepared before admission, so that the approval shows what will run.
 
+use nerve_compat::json::WholeNumber as _;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -217,7 +218,7 @@ impl BashDispatch {
             .then(|| Duration::from_millis(self.settings.promote_after_ms));
         let timeout = match promote {
             Some(_) => None,
-            None => self.args["timeout"].as_u64().map(Duration::from_secs),
+            None => self.args["timeout"].whole_u64().map(Duration::from_secs),
         };
         let command = self.shell.start(self.start(timeout, Some(sink))).await?;
         let exit = tokio::select! {

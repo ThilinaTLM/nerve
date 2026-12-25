@@ -1,5 +1,6 @@
 //! What the migrator leaves behind, and what a storage failure means to the user.
 
+use nerve_compat::json::WholeNumber as _;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -160,7 +161,7 @@ fn is_report(report: &Value) -> bool {
                 && text(&item["quarantinePath"])
         })
         && entries("losses", &|item| {
-            text(&item["reason"]) && item["count"].as_u64().is_some()
+            text(&item["reason"]) && item["count"].whole_u64().is_some()
         })
 }
 

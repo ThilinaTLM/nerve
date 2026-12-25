@@ -2,6 +2,7 @@
 //! SSRF guard on every hop, the credential only to its own origins. Port of
 //! `tools/src/extension-host/http.ts`.
 
+use nerve_compat::json::WholeNumber as _;
 use super::error::{ErrorCode, ExtensionError};
 use super::ports::{Application, ApplyInput, CredentialState, RequestBody};
 use super::{Context, wire};
@@ -648,7 +649,7 @@ async fn respond(
     {
         mode = "text";
     }
-    let limit = |ceiling: u64| request["maxBytes"].as_u64().unwrap_or(ceiling).min(ceiling);
+    let limit = |ceiling: u64| request["maxBytes"].whole_u64().unwrap_or(ceiling).min(ceiling);
     let mebibytes = |bytes: u64| (bytes as f64 / 1024.0 / 1024.0).round();
     if mode == "artifact" {
         if !status.is_success() {

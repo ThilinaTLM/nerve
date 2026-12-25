@@ -1,5 +1,6 @@
 //! The tunnel over this server: its listener, its settings and who hears of it.
 
+use nerve_compat::json::WholeNumber as _;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -27,9 +28,9 @@ pub fn wanted(settings: &HomeSettings) -> anyhow::Result<Wanted> {
     let tunnel = &settings["application"]["network"]["tunnel"];
     Ok(Wanted {
         enabled: tunnel["enabled"].as_bool().unwrap_or(false),
-        https_port: tunnel["httpsPort"].as_u64().unwrap_or(443),
+        https_port: tunnel["httpsPort"].whole_u64().unwrap_or(443),
         listener_port: tunnel["listenerPort"]
-            .as_u64()
+            .whole_u64()
             .and_then(|port| u16::try_from(port).ok()),
     })
 }

@@ -1,6 +1,7 @@
 //! Permission rules that named removed tools. Port of the `removed-tools` and `launch-tool`
 //! conversions and the planning selector rename.
 
+use nerve_compat::json::WholeNumber as _;
 use serde_json::{Map, Value, json};
 
 use super::without;
@@ -196,7 +197,7 @@ fn text(value: &Value) -> String {
 
 /// A priority no other rule of the same enforcement uses, as close to the old as possible.
 fn free_priority(rules: &[&Value], rule: &Value) -> Result<i64, String> {
-    let wanted = rule["priority"].as_i64().unwrap_or(0);
+    let wanted = rule["priority"].whole_i64().unwrap_or(0);
     let taken: Vec<(String, String)> = rules
         .iter()
         .map(|other| (text(&other["enforcement"]), text(&other["priority"])))

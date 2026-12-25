@@ -1,5 +1,6 @@
 //! Checks of the smaller domains.
 
+use nerve_compat::json::WholeNumber as _;
 use std::collections::{HashMap, HashSet};
 
 use serde_json::{Value, json};
@@ -79,7 +80,7 @@ pub(crate) fn launch_definition_file(catalog: &mut Value, refine: &mut Refine) {
     for (_, siblings) in &groups {
         let mut orders: Vec<i64> = siblings
             .iter()
-            .filter_map(|entry| entry["order"].as_i64())
+            .filter_map(|entry| entry["order"].whole_i64())
             .collect();
         orders.sort_unstable();
         if orders

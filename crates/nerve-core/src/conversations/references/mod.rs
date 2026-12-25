@@ -7,6 +7,7 @@ mod github;
 #[path = "tests/mod.rs"]
 mod tests;
 
+use nerve_compat::json::WholeNumber as _;
 use crate::engine::Engine;
 use crate::error::Result;
 use crate::event::Event;
@@ -68,8 +69,8 @@ fn candidate(event: &Event, child: bool) -> Option<Candidate> {
             }
             let preview = &payload["userProjection"]["resultPreview"];
             let exit_code = preview["details"]["exitCode"]
-                .as_i64()
-                .or_else(|| preview["exitCode"].as_i64());
+                .whole_i64()
+                .or_else(|| preview["exitCode"].whole_i64());
             // The full text for the agent; the user preview may hide lines.
             let output: Vec<&str> = payload["agentProjection"]
                 .as_array()
@@ -92,7 +93,7 @@ fn candidate(event: &Event, child: bool) -> Option<Candidate> {
         {
             Some(Candidate::Bash {
                 id: payload["task"]["id"].as_str()?.to_owned(),
-                exit_code: payload["task"]["exitCode"].as_i64(),
+                exit_code: payload["task"]["exitCode"].whole_i64(),
                 report: event.text("text").unwrap_or_default().to_owned(),
             })
         }

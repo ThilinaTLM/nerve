@@ -1,6 +1,7 @@
 //! What waits to be sent: live events per stream, coalesced notices, and how
 //! events are cut into batches.
 
+use nerve_compat::json::WholeNumber as _;
 use nerve_contracts::{Coalescing, EventEnvelope, EventSpec, NotifyEvent};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -167,8 +168,8 @@ fn merge(
     let data = merged.data.as_object_mut()?;
     data.insert(field.to_string(), format!("{left}{right}").into());
     if let Some(name) = offset_field {
-        let first = previous.data.get(name)?.as_u64()?;
-        let next = current.data.get(name)?.as_u64()?;
+        let first = previous.data.get(name)?.whole_u64()?;
+        let next = current.data.get(name)?.whole_u64()?;
         if next != first + left_len as u64 {
             return None;
         }

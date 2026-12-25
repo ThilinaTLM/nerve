@@ -1,6 +1,7 @@
 //! Background commands: adoption, watching, recovery, cancellation and the one notice each
 //! of them gives its conversation.
 
+use nerve_compat::json::WholeNumber as _;
 use crate::assets::{NewAsset, TextPage};
 use crate::change::Change;
 use crate::engine::Engine;
@@ -462,8 +463,8 @@ impl Engine {
             .ok_or_else(|| Error::not_found("Owned async bash not found"))?;
         if args["action"] == "logs" {
             let page = LinePage {
-                offset: args.get("offset").and_then(Value::as_u64),
-                limit: args.get("limit").and_then(Value::as_u64),
+                offset: args.get("offset").and_then(Value::whole_u64),
+                limit: args.get("limit").and_then(Value::whole_u64),
             };
             let (text, _) = self
                 .command_output(&row, Some(page), row.status, row.exit_code)

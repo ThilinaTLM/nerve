@@ -194,6 +194,34 @@ fn write(out: &mut String, value: &Value, style: &Style, depth: usize) {
     }
 }
 
+/// Whole numbers as JavaScript sees them: `1`, `1.0` and `1e3` alike.
+/// `serde_json`'s `as_u64` and `as_i64` answer `None` for a number written
+/// with a fraction or an exponent.
+pub trait WholeNumber {
+    fn whole_u64(&self) -> Option<u64>;
+    fn whole_i64(&self) -> Option<i64>;
+}
+
+impl WholeNumber for Value {
+    fn whole_u64(&self) -> Option<u64> {
+        self.as_u64().or_else(|| {
+            let n = whole(self)?;
+            (n >= 0.0 && n < u64::MAX as f64).then_some(n as u64)
+        })
+    }
+
+    fn whole_i64(&self) -> Option<i64> {
+        self.as_i64().or_else(|| {
+            let n = whole(self)?;
+            (n >= i64::MIN as f64 && n < i64::MAX as f64).then_some(n as i64)
+        })
+    }
+}
+
+fn whole(value: &Value) -> Option<f64> {
+    value.as_f64().filter(|n| n.fract() == 0.0)
+}
+
 fn write_number(out: &mut String, value: &Number) {
     const SAFE: u64 = 1 << 53;
     if let Some(n) = value.as_i64().filter(|n| n.unsigned_abs() <= SAFE) {

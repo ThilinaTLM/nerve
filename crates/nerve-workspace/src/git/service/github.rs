@@ -1,6 +1,7 @@
 //! Pull requests and issues. Reads go to the API with `gh`'s token; checkout and
 //! merge run in the repository lane.
 
+use nerve_compat::json::WholeNumber as _;
 use std::path::{Path, PathBuf};
 
 use nerve_contracts::{
@@ -255,7 +256,7 @@ impl GitService {
             encode(head)
         );
         let result = self.github().get(ctx, &path).await.ok()?;
-        result.get("behind_by")?.as_u64()
+        result.get("behind_by")?.whole_u64()
     }
 
     pub async fn pr_initial(
@@ -407,7 +408,7 @@ impl GitService {
         let (files, detail) = (files?, detail?);
         let total_count = detail
             .get("changed_files")
-            .and_then(Value::as_u64)
+            .and_then(Value::whole_u64)
             .unwrap_or(files.len() as u64);
         let files = mappers::pr_files(files, MAX_PR_FILES);
         Ok(GithubPrFilesGetResult {

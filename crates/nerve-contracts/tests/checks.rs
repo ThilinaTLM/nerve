@@ -175,7 +175,7 @@ fn permission_exceptions_fit_their_tool() {
 fn rule_sets_have_unique_overridable_rules() {
     let rule = |id: &str, enforcement: &str| {
         json!({
-            "id": id, "label": id, "enforcement": enforcement, "priority": 1,
+            "id": id, "enabled": true, "enforcement": enforcement, "priority": 1,
             "when": {}, "decision": "prompt",
         })
     };

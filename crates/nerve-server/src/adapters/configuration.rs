@@ -1,6 +1,7 @@
 //! The engine's `Configuration` and `Delegation` over area 04's captures,
 //! creation and profile transitions.
 
+use nerve_compat::json::WholeNumber as _;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -174,8 +175,8 @@ impl Configuration for AgentConfiguration {
         let retry = self.captures.retry(conversation_id).await.map_err(failed)?;
         Ok(RetryPreferences {
             enabled: retry["enabled"].as_bool().unwrap_or(true),
-            max_retries: retry["maxRetries"].as_u64().unwrap_or(0) as u32,
-            base_delay_ms: retry["baseDelayMs"].as_u64().unwrap_or(0),
+            max_retries: retry["maxRetries"].whole_u64().unwrap_or(0) as u32,
+            base_delay_ms: retry["baseDelayMs"].whole_u64().unwrap_or(0),
         })
     }
 
@@ -270,7 +271,7 @@ impl Configuration for AgentConfiguration {
             target_name: text(&confirmed["targetProfile"]["name"]),
             target_digest: text(&confirmed["targetProfile"]["digest"]),
             expected: Expected {
-                revision: confirmed["expectedRevision"].as_u64().unwrap_or_default(),
+                revision: confirmed["expectedRevision"].whole_u64().unwrap_or_default(),
                 digest: text(&confirmed["expectedDigest"]),
             },
             plan_approval: input.plan_tool_call_id.is_some(),

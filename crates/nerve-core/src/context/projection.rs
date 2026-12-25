@@ -1,5 +1,6 @@
 //! Model messages of a root-to-head path. Messages are pi's JSON.
 
+use nerve_compat::json::WholeNumber as _;
 use super::clearing::{ClearingPolicy, cleared_tool_output_text, plan_clearing};
 use crate::error::{Error, Result};
 use crate::event::Event;
@@ -133,7 +134,7 @@ pub fn project_model_messages<'a>(
         }
         if let (Some(assistant), Some(index)) = (
             event.text("assistantEventId"),
-            event.payload["contentIndex"].as_u64(),
+            event.payload["contentIndex"].whole_u64(),
         ) {
             responses.entry((assistant, index)).or_insert(event);
         }

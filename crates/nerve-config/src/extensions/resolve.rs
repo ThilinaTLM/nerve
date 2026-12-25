@@ -1,6 +1,7 @@
 //! Per-field resolution: manifest default, user, project, profile, conversation; the
 //! nearest layer that sets a field wins. Port of `contracts/src/domains/extensions`.
 
+use nerve_compat::json::WholeNumber as _;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
@@ -332,7 +333,7 @@ pub fn validate_field(field: &Value, value: &Value) -> Result<Value, String> {
                 return fail("Expected text.");
             };
             let text = nerve_compat::text::trim(text);
-            if let Some(max) = field["maxLength"].as_u64()
+            if let Some(max) = field["maxLength"].whole_u64()
                 && nerve_compat::utf16::len(text) as u64 > max
             {
                 return Err(format!("At most {max} characters."));

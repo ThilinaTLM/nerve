@@ -1,5 +1,6 @@
 //! `files.*`: the workspace's files, each call checked as the matching direct tool.
 
+use nerve_compat::json::WholeNumber as _;
 use super::edits::{self, EditFile, Planned};
 use super::text_edits::{ParsedEdit, TextEdit, normalize, parse_edit};
 use super::{
@@ -122,7 +123,7 @@ async fn find_paths(
         .map(|entry| shown_path(&env.host.cwd, &resolve(&root, entry)))
         .collect();
     let total = found["details"]["totalEntries"]
-        .as_u64()
+        .whole_u64()
         .unwrap_or(paths.len() as u64);
     Ok((paths, total))
 }
@@ -232,7 +233,7 @@ pub(super) fn search(call: Call) -> Result<PreparedCall, SdkError> {
                 })
                 .collect();
             let total = found["details"]["totalMatches"]
-                .as_u64()
+                .whole_u64()
                 .unwrap_or(matches.len() as u64);
             limit_note(&env, "files.search", matches.len(), total, limit);
             Ok(matches.into())

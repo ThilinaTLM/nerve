@@ -1,5 +1,6 @@
 //! Which Python runs `python_exec`: the configured one, else `uv`'s, else the system's.
 
+use nerve_compat::json::WholeNumber as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -171,7 +172,7 @@ async fn probe(
         .map_err(|error| format!("Python probe returned invalid JSON: {error}"))?;
     let info: Vec<i64> = parsed["versionInfo"]
         .as_array()
-        .map(|parts| parts.iter().filter_map(Value::as_i64).collect())
+        .map(|parts| parts.iter().filter_map(Value::whole_i64).collect())
         .unwrap_or_default();
     let (Some(path), Some(version), true) = (
         parsed["executable"].as_str(),

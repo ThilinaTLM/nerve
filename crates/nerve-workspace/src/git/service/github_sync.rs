@@ -1,6 +1,7 @@
 //! The reads of pull request synchronization: one query for the summaries and
 //! conditional probes that cost nothing when nothing moved.
 
+use nerve_compat::json::WholeNumber as _;
 use nerve_contracts::GithubPr;
 use nerve_git::lanes::GitCtx;
 use serde::Deserialize;
@@ -149,7 +150,7 @@ impl GitService {
                 let open = field("pullRequests");
                 truncated = open
                     .get("totalCount")
-                    .and_then(Value::as_u64)
+                    .and_then(Value::whole_u64)
                     .is_some_and(|total| total > OPEN_LIMIT);
                 let nodes: Option<Nodes<PullRequest>> = parse(open)?;
                 raw.extend(Nodes::list(nodes));

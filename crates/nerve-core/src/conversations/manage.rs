@@ -1,5 +1,6 @@
 //! Changing and deleting conversations and projects, and the reads clients page through.
 
+use nerve_compat::json::WholeNumber as _;
 use crate::change::Change;
 use crate::context::{ProjectionOptions, clearing_policy, estimate_path_usage};
 use crate::engine::Engine;
@@ -458,7 +459,7 @@ impl Engine {
         let tokens = estimate_path_usage(&path, &options)?;
         let window = match &capture {
             Some(capture) => match ports.models.resolve(&capture.model).await {
-                Ok(resolved) => resolved.model["contextWindow"].as_u64().unwrap_or(0),
+                Ok(resolved) => resolved.model["contextWindow"].whole_u64().unwrap_or(0),
                 Err(_) => 0,
             },
             None => 0,

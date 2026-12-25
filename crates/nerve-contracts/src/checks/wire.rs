@@ -1,3 +1,4 @@
+use nerve_compat::json::WholeNumber as _;
 use std::collections::HashSet;
 
 use nerve_compat::regex::Regex;
@@ -56,8 +57,8 @@ pub(crate) fn event_batch(value: &mut Value, refine: &mut Refine) {
         return;
     };
     for (index, pair) in events.windows(2).enumerate() {
-        let next = pair[0]["seq"].as_u64().map(|seq| seq + 1);
-        if pair[1]["seq"].as_u64() != next {
+        let next = pair[0]["seq"].whole_u64().map(|seq| seq + 1);
+        if pair[1]["seq"].whole_u64() != next {
             refine.add_at(
                 "event batch events must use consecutive seq values",
                 &[json!("events"), json!(index + 1), json!("seq")],

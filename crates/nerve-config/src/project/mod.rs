@@ -6,6 +6,7 @@ pub mod files;
 mod legacy;
 pub mod types;
 
+use nerve_compat::json::WholeNumber as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
@@ -520,7 +521,7 @@ impl ProjectMigration {
         value[field] = version.into();
         for next in version..kind.current_version() {
             value = kind.migrate(next, value)?;
-            if value[field].as_u64() != Some(next + 1) {
+            if value[field].whole_u64() != Some(next + 1) {
                 return Err(Unusable(
                     "Migrator did not advance exactly one version".to_owned(),
                 ));

@@ -1,5 +1,6 @@
 //! `git.*` and `github.*`.
 
+use nerve_compat::json::WholeNumber as _;
 use nerve_contracts::operations::*;
 use nerve_contracts::{ApiError, GitMutationResponse};
 use nerve_git::lanes::GitCtx;
@@ -55,7 +56,7 @@ fn operation(params: impl serde::Serialize) -> Result<Operation, ApiError> {
             base_branch: text("baseBranch"),
         },
         Some("checkout") => OperationKind::Checkout {
-            number: request["number"].as_u64().unwrap_or_default(),
+            number: request["number"].whole_u64().unwrap_or_default(),
         },
         Some("clone") => OperationKind::Clone {
             remote_url: text("remoteUrl").unwrap_or_default(),

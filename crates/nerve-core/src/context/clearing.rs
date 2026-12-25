@@ -3,6 +3,7 @@
 //! Clearing rewrites earlier messages, so the provider re-caches everything after the first
 //! cleared result, so it happens in batches.
 
+use nerve_compat::json::WholeNumber as _;
 use super::estimate::estimate_message_tokens;
 use super::projection::Projected;
 use crate::event::Event;
@@ -132,10 +133,10 @@ pub fn cleared_tool_output_text(response: &Event, output_path: Option<&str>) -> 
         .join("\n");
     let snapshot = &response.payload["agentProjectionSnapshot"];
     let bytes = snapshot["originalTextBytes"]
-        .as_u64()
+        .whole_u64()
         .unwrap_or(text.len() as u64);
     let lines = snapshot["originalTextLines"]
-        .as_u64()
+        .whole_u64()
         .unwrap_or(text.split('\n').count() as u64);
     let recovery = match output_path {
         Some(path) => format!("Full output: {path}"),

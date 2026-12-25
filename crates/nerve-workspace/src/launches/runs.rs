@@ -1,6 +1,7 @@
 //! Starts, stops and reads the runs of a project's launches for agents, and tells the
 //! conversation that started a run when it exits on its own. Ownership is memory only.
 
+use nerve_compat::json::WholeNumber as _;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -199,7 +200,7 @@ impl LaunchRuns {
 
     async fn announce(&self, owner: String, launch: LaunchRecord) {
         let status = launch.status.as_str();
-        let exit_code = json!(launch)["exitCode"].as_i64();
+        let exit_code = json!(launch)["exitCode"].whole_i64();
         let outcome = match launch.status {
             LaunchStatus::Completed => TaskOutcome::Completed,
             LaunchStatus::TimedOut => TaskOutcome::TimedOut,

@@ -2,6 +2,7 @@
 //! holds its code. Built-in ones are compiled in (`js/build.mjs`); installed ones are read
 //! from their folders.
 
+use nerve_compat::json::WholeNumber as _;
 use crate::quick::MethodSpec;
 use nerve_config::extensions::{Definition, Migration};
 use nerve_contracts::{AccountKind, PlatformUse, SettingsSchema};
@@ -178,7 +179,7 @@ impl Extension {
     ) -> Result<Self, String> {
         let data: Data = serde_json::from_str(data).map_err(|e| e.to_string())?;
         let mut settings = data.settings;
-        let settings_version = settings.remove("version").and_then(|v| v.as_u64());
+        let settings_version = settings.remove("version").and_then(|v| v.whole_u64());
         settings.remove("migrations");
         let settings = serde_json::from_value(Value::Object(settings))
             .map_err(|e| format!("settings: {e}"))?;

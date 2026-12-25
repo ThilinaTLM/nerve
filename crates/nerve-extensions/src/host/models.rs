@@ -1,6 +1,7 @@
 //! `ctx.models`: the model services the manifest grants, only for models the user chose for
 //! the extension. Port of `tools/src/extension-host/models.ts`.
 
+use nerve_compat::json::WholeNumber as _;
 use super::error::{ErrorCode, ExtensionError};
 use super::ports::{Deltas, ExtensionModels, ImageRequest, Selection};
 use super::{Context, wire};
@@ -192,7 +193,7 @@ impl<'a> Services<'a> {
         let prompt = request["prompt"].as_str().unwrap_or_default().to_owned();
         let deltas = self.deltas(&request["progress"]);
         let cancel = &self.context.env.cancel;
-        let max = request["maxTokens"].as_u64();
+        let max = request["maxTokens"].whole_u64();
         self.models
             .complete_text(model, system, prompt, max, deltas, cancel)
             .await

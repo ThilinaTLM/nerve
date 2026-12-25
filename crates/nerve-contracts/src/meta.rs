@@ -43,6 +43,13 @@ pub struct OperationSpec {
     pub params_optional: bool,
 }
 
+/// A method, the schema of its params, and whether the schema takes a value.
+pub type OperationParams = (
+    &'static str,
+    crate::shape::ShapeRef,
+    fn(&serde_json::Value) -> bool,
+);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Delivery {
     Sequenced,

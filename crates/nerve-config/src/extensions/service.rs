@@ -2,6 +2,7 @@
 //! documents. The project file is used only when its exact content is trusted. Port of
 //! `extension-settings-service.ts`.
 
+use nerve_compat::json::WholeNumber as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError, RwLock};
 
@@ -506,7 +507,7 @@ impl ExtensionSettings {
             let enabled = current["enabled"]
                 .as_bool()
                 .filter(|_| !fields.iter().any(|f| f == "enabled"));
-            entry(current["version"].as_u64()?, enabled, settings)
+            entry(current["version"].whole_u64()?, enabled, settings)
         })
         .await
     }
@@ -534,7 +535,7 @@ impl ExtensionSettings {
         // Reset works on the upgraded view of the entry.
         let current = match (stored, definition(id)) {
             (Some(stored), Some(definition)) => {
-                let version = serde_json::to_value(stored).unwrap_or_default()["version"].as_u64();
+                let version = serde_json::to_value(stored).unwrap_or_default()["version"].whole_u64();
                 if version.is_some_and(|v| v > definition.settings_version) {
                     return Ok(SaveOutcome::ReadOnly(format!(
                         "\"{id}\" settings were saved by a newer version and cannot be changed here."

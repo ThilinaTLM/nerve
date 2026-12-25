@@ -1,3 +1,4 @@
+use nerve_compat::json::WholeNumber as _;
 use serde_json::{Value, json};
 
 use super::ToolDefinition;
@@ -22,7 +23,7 @@ pub fn normalize_arguments(definition: &ToolDefinition, raw: Value) -> Value {
 }
 
 fn max_items(schema: &Value) -> Option<usize> {
-    schema["maxItems"].as_u64().map(|max| max as usize)
+    schema["maxItems"].whole_u64().map(|max| max as usize)
 }
 
 /// Replaces the schema text when an `ask_user` call goes over the question or option cap.

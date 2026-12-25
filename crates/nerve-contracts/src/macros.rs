@@ -88,6 +88,13 @@ macro_rules! operations {
         /// Every method of the catalog.
         pub const OPERATION_METHODS: &[&str] = &[$($method),*];
 
+        /// Each method with the schema of its params, and whether it takes a value.
+        pub const OPERATION_PARAMS: &[crate::OperationParams] = &[$((
+            $method,
+            <crate::$params as crate::Contract>::shape,
+            |value| crate::normalize::<crate::$params>(value).is_ok(),
+        )),*];
+
         /// The catalog, sorted by method.
         pub const OPERATIONS: &[crate::OperationSpec] = &[
             $(crate::OperationSpec {

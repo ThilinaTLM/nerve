@@ -1,6 +1,7 @@
 //! The suggestions Nerve ships. Labels, tooltips and prompts are read by the user and
 //! the model.
 
+use nerve_compat::json::WholeNumber as _;
 use nerve_contracts::{PromptSuggestionSourceKind, PromptSuggestionWhen};
 use serde_json::json;
 
@@ -78,7 +79,7 @@ fn sample(change: serde_json::Value, status: &str) -> Situation {
             summary,
             pull_request: Some(pull_request.and_then(|pr| {
                 Some(super::types::SuggestionPullRequest {
-                    number: pr["number"].as_u64()?,
+                    number: pr["number"].whole_u64()?,
                     url: pr["url"].as_str()?.to_owned(),
                     is_draft: false,
                     checks: "failing".to_owned(),

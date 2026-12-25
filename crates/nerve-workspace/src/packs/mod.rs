@@ -3,6 +3,7 @@
 mod activity;
 mod download;
 
+use nerve_compat::json::WholeNumber as _;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -633,7 +634,7 @@ impl Packs {
         if cancel.is_cancelled() {
             return Err("Cancelled".to_owned());
         }
-        let disk_bytes = files.iter().filter_map(|file| file["size"].as_u64()).sum();
+        let disk_bytes = files.iter().filter_map(|file| file["size"].whole_u64()).sum();
         let manifest = json!({
             "id": pack.id,
             "version": pack.version,

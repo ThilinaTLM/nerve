@@ -1,5 +1,6 @@
 //! `edit`: exact text replacements, applied all or nothing.
 
+use nerve_compat::json::WholeNumber as _;
 use std::path::Path;
 
 use nerve_compat::{text, utf16};
@@ -76,7 +77,7 @@ fn with_operations(error: ToolError, args: &Value) -> ToolError {
     let failed = ["operationIndex", "index", "currentIndex"]
         .iter()
         .find_map(|key| details.get(*key))
-        .and_then(Value::as_u64);
+        .and_then(Value::whole_u64);
     let count = args["edits"].as_array().map_or(0, Vec::len);
     let operations: Vec<Value> = (0..count)
         .map(|index| {
