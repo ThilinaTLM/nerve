@@ -58,7 +58,7 @@ pub(super) fn apply(rules: &[Rule], value: &mut Value, issues: &mut Vec<Issue>) 
             Rule::Url => url(value, issues),
             Rule::Check(check) => check(value, &mut Refine(issues)),
             // Applied by the walk, per item.
-            Rule::Each(_) | Rule::Coerce | Rule::Preprocess(_) | Rule::Custom => {}
+            Rule::Each(_) | Rule::Keys(_) | Rule::Coerce | Rule::Preprocess(_) | Rule::Custom => {}
         }
         failed = issues.iter().any(|issue| !issue.continues);
     }

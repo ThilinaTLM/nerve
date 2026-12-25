@@ -195,7 +195,7 @@ pub struct ConversationHistoryConfig {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub system_prompt: ::std::option::Option<::std::option::Option<::std::string::String>>,
-    #[contract(custom)]
+    #[contract(check = "agent::instructions")]
     #[serde(
         default,
         deserialize_with = "crate::presence",
@@ -1663,7 +1663,7 @@ pub struct ConversationCreateParamsConfig {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub system_prompt: ::std::option::Option<::std::option::Option<::std::string::String>>,
-    #[contract(custom)]
+    #[contract(check = "agent::instructions")]
     #[serde(
         default,
         deserialize_with = "crate::presence",
@@ -1824,7 +1824,7 @@ pub struct ConversationPreviewSystemPromptParamsVariant1Config {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub system_prompt: ::std::option::Option<::std::option::Option<::std::string::String>>,
-    #[contract(custom)]
+    #[contract(check = "agent::instructions")]
     #[serde(
         default,
         deserialize_with = "crate::presence",
@@ -1965,7 +1965,7 @@ pub struct ConfigureConversationRequestPatch {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub system_prompt: ::std::option::Option<::std::option::Option<::std::string::String>>,
-    #[contract(custom)]
+    #[contract(check = "agent::instructions")]
     #[serde(
         default,
         deserialize_with = "crate::presence",
@@ -2106,7 +2106,7 @@ pub struct ConversationConfig {
     pub reasoning_level: ThinkingLevel,
     #[serde(rename = "systemPrompt")]
     pub system_prompt: ::std::option::Option<::std::string::String>,
-    #[contract(custom)]
+    #[contract(check = "agent::instructions")]
     pub instructions: ::std::option::Option<::std::string::String>,
     #[serde(rename = "permissionRuleSetId")]
     pub permission_rule_set_id: ::std::string::String,
@@ -2132,7 +2132,7 @@ pub struct ConversationContext {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub system_prompt: ::std::option::Option<::std::option::Option<::std::string::String>>,
-    #[contract(custom)]
+    #[contract(check = "agent::instructions")]
     #[serde(
         default,
         deserialize_with = "crate::presence",

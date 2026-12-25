@@ -133,6 +133,36 @@ fn each(rules: &[Rule]) -> &[Rule] {
         .unwrap_or(&[])
 }
 
+/// A record key, or `invalid_key` for one its schema refuses.
+fn read_key(key: &str, rules: &[Rule], issues: &mut Vec<Issue>) -> Option<String> {
+    let keys = rules.iter().find_map(|rule| match rule {
+        Rule::Keys(inner) => Some(*inner),
+        _ => None,
+    });
+    let Some(keys) = keys else {
+        return Some(key.to_owned());
+    };
+    let mut value = Value::String(key.to_owned());
+    let mut refused = Vec::new();
+    rules::apply(keys, &mut value, &mut refused);
+    if refused.is_empty() {
+        return value.as_str().map(str::to_owned);
+    }
+    let refused = serde_json::to_value(&refused).unwrap_or_default();
+    let mut issue = Issue::new(
+        json!({ "code": "invalid_key", "origin": "record", "issues": refused }),
+        "Invalid key in record",
+    );
+    issue.path = vec![json!(key)];
+    issues.push(issue);
+    None
+}
+
+/// Whether the key schema among a record's rules accepts `key`.
+pub(crate) fn key_accepted(rules: &[Rule], key: &str) -> bool {
+    read_key(key, rules, &mut Vec::new()).is_some()
+}
+
 fn walk(shape: &Shape, value: Option<&Value>, rules: &[Rule]) -> Parsed {
     // Wrappers hand the rules on to the value inside.
     match shape {
@@ -261,9 +291,12 @@ fn walk(shape: &Shape, value: Option<&Value>, rules: &[Rule]) -> Parsed {
                     if key == "__proto__" {
                         continue;
                     }
+                    let Some(key) = read_key(key, rules, &mut issues) else {
+                        continue;
+                    };
                     let parsed = walk(item(), Some(entry), each(rules));
                     prefix(parsed.issues, &json!(key), &mut issues);
-                    read.insert(key.clone(), parsed.value);
+                    read.insert(key, parsed.value);
                 }
                 out = Value::Object(read);
             }

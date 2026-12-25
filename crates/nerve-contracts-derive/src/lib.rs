@@ -206,6 +206,12 @@ fn constraint(meta: &ParseNestedMeta, out: &mut Constraints) -> syn::Result<()> 
             let rules = inner.rules;
             out.rules.push(rule(quote!(Each(&[#(#rules),*]))));
         }
+        "keys" => {
+            let mut inner = Constraints::default();
+            meta.parse_nested_meta(|meta| constraint(&meta, &mut inner))?;
+            let rules = inner.rules;
+            out.rules.push(rule(quote!(Keys(&[#(#rules),*]))));
+        }
         _ => return Err(meta.error("unknown constraint")),
     }
     Ok(())

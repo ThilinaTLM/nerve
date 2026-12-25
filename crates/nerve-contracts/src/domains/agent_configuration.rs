@@ -245,7 +245,7 @@ pub struct LeadSettingsOverridesToolsPythonExecSettings {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::tool_entry")]
 pub struct LeadSettingsOverridesToolsPythonExec {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub enabled: ::std::option::Option<bool>,
@@ -283,7 +283,7 @@ pub struct LeadSettingsOverridesToolsBashSettingsAutoPromotion {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::nonempty")]
 pub struct LeadSettingsOverridesToolsBashSettings {
     #[contract(trim, len(min = 1))]
     #[serde(
@@ -310,14 +310,13 @@ pub struct LeadSettingsOverridesToolsBashSettings {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct LeadSettingsOverridesToolsBash {
-    #[contract(custom)]
     pub settings: LeadSettingsOverridesToolsBashSettings,
 }
 
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::nonempty")]
 pub struct LeadSettingsOverridesToolsPlanPresentSettings {
     #[contract(
         len(min = 1, max = 32),
@@ -335,11 +334,10 @@ pub struct LeadSettingsOverridesToolsPlanPresentSettings {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::tool_entry")]
 pub struct LeadSettingsOverridesToolsPlanPresent {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub enabled: ::std::option::Option<bool>,
-    #[contract(custom)]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub settings: ::std::option::Option<LeadSettingsOverridesToolsPlanPresentSettings>,
 }
@@ -355,7 +353,6 @@ pub struct LeadSettingsOverridesToolsSubagents {
 )]
 #[contract(strict)]
 pub struct LeadSettingsOverridesTools {
-    #[contract(custom)]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub python_exec: ::std::option::Option<LeadSettingsOverridesToolsPythonExec>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -366,7 +363,6 @@ pub struct LeadSettingsOverridesTools {
     pub web_fetch: ::std::option::Option<LeadSettingsOverridesToolsWebFetch>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub bash: ::std::option::Option<LeadSettingsOverridesToolsBash>,
-    #[contract(custom)]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub plan_present: ::std::option::Option<LeadSettingsOverridesToolsPlanPresent>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -399,12 +395,15 @@ pub struct LeadSettingsOverridesSkillsDefaults {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[contract(strict)]
 pub struct LeadSettingsOverridesSkills {
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub file: ::std::option::Option<crate::Record<bool>>,
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub nerve: ::std::option::Option<crate::Record<bool>>,
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "agentBrowser",
@@ -412,6 +411,7 @@ pub struct LeadSettingsOverridesSkills {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub agent_browser: ::std::option::Option<crate::Record<bool>>,
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "browserValet",
@@ -428,6 +428,7 @@ pub struct LeadSettingsOverridesSkills {
 pub struct LeadSettingsOverridesMcpServers {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub defaults: ::std::option::Option<bool>,
+    #[contract(keys(regex = "^[A-Za-z0-9_-]+$", len(max = 64)))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub servers: ::std::option::Option<crate::Record<bool>>,
 }
@@ -445,7 +446,7 @@ pub struct LeadSettingsOverridesSubagentsValueModel {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::nonempty")]
 pub struct LeadSettingsOverridesSubagentsValue {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub model: ::std::option::Option<LeadSettingsOverridesSubagentsValueModel>,
@@ -507,7 +508,7 @@ pub struct LeadSettingsOverrides {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub mcp_servers: ::std::option::Option<LeadSettingsOverridesMcpServers>,
-    #[contract(each(custom))]
+    #[contract(keys(len(min = 1, max = 32), regex = "^[a-z0-9]+(-[a-z0-9]+)*$", message = "Name must use lowercase letters, numbers, and single hyphens"))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub subagents: ::std::option::Option<crate::Record<LeadSettingsOverridesSubagentsValue>>,
 }
@@ -579,7 +580,7 @@ pub enum AgentConfigurationGetResult {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::settings_mutation")]
 pub struct AgentConfigurationSaveParams {
     #[contract(int, range(min = 0, max = 9007199254740991))]
     #[serde(rename = "expectedRevision")]
@@ -784,7 +785,7 @@ pub struct AppliedProfileRecommendationsToolsPythonExecSettings {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::tool_entry")]
 pub struct AppliedProfileRecommendationsToolsPythonExec {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub enabled: ::std::option::Option<bool>,
@@ -822,7 +823,7 @@ pub struct AppliedProfileRecommendationsToolsBashSettingsAutoPromotion {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::nonempty")]
 pub struct AppliedProfileRecommendationsToolsBashSettings {
     #[contract(trim, len(min = 1))]
     #[serde(
@@ -850,14 +851,13 @@ pub struct AppliedProfileRecommendationsToolsBashSettings {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct AppliedProfileRecommendationsToolsBash {
-    #[contract(custom)]
     pub settings: AppliedProfileRecommendationsToolsBashSettings,
 }
 
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::nonempty")]
 pub struct AppliedProfileRecommendationsToolsPlanPresentSettings {
     #[contract(
         len(min = 1, max = 32),
@@ -875,11 +875,10 @@ pub struct AppliedProfileRecommendationsToolsPlanPresentSettings {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::tool_entry")]
 pub struct AppliedProfileRecommendationsToolsPlanPresent {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub enabled: ::std::option::Option<bool>,
-    #[contract(custom)]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub settings: ::std::option::Option<AppliedProfileRecommendationsToolsPlanPresentSettings>,
 }
@@ -895,7 +894,6 @@ pub struct AppliedProfileRecommendationsToolsSubagents {
 )]
 #[contract(strict)]
 pub struct AppliedProfileRecommendationsTools {
-    #[contract(custom)]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub python_exec: ::std::option::Option<AppliedProfileRecommendationsToolsPythonExec>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -906,7 +904,6 @@ pub struct AppliedProfileRecommendationsTools {
     pub web_fetch: ::std::option::Option<AppliedProfileRecommendationsToolsWebFetch>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub bash: ::std::option::Option<AppliedProfileRecommendationsToolsBash>,
-    #[contract(custom)]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub plan_present: ::std::option::Option<AppliedProfileRecommendationsToolsPlanPresent>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -916,12 +913,15 @@ pub struct AppliedProfileRecommendationsTools {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[contract(strict)]
 pub struct AppliedProfileRecommendationsSkills {
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub file: ::std::option::Option<crate::Record<bool>>,
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub nerve: ::std::option::Option<crate::Record<bool>>,
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "agentBrowser",
@@ -929,6 +929,7 @@ pub struct AppliedProfileRecommendationsSkills {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub agent_browser: ::std::option::Option<crate::Record<bool>>,
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "browserValet",
@@ -941,6 +942,7 @@ pub struct AppliedProfileRecommendationsSkills {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[contract(strict)]
 pub struct AppliedProfileRecommendationsMcpServers {
+    #[contract(keys(regex = "^[A-Za-z0-9_-]+$", len(max = 64)))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub servers: ::std::option::Option<crate::Record<bool>>,
 }
@@ -958,7 +960,7 @@ pub struct AppliedProfileRecommendationsSubagentsValueModel {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::nonempty")]
 pub struct AppliedProfileRecommendationsSubagentsValue {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub model: ::std::option::Option<AppliedProfileRecommendationsSubagentsValueModel>,
@@ -1021,7 +1023,7 @@ pub struct AppliedProfileRecommendations {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub mcp_servers: ::std::option::Option<AppliedProfileRecommendationsMcpServers>,
-    #[contract(each(custom))]
+    #[contract(keys(len(min = 1, max = 32), regex = "^[a-z0-9]+(-[a-z0-9]+)*$", message = "Name must use lowercase letters, numbers, and single hyphens"))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub subagents:
         ::std::option::Option<crate::Record<AppliedProfileRecommendationsSubagentsValue>>,
@@ -1143,7 +1145,7 @@ pub struct AppliedProfileRequirementsToolsPythonExecSettings {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::tool_entry")]
 pub struct AppliedProfileRequirementsToolsPythonExec {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub enabled: ::std::option::Option<bool>,
@@ -1181,7 +1183,7 @@ pub struct AppliedProfileRequirementsToolsBashSettingsAutoPromotion {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::nonempty")]
 pub struct AppliedProfileRequirementsToolsBashSettings {
     #[contract(trim, len(min = 1))]
     #[serde(
@@ -1209,14 +1211,13 @@ pub struct AppliedProfileRequirementsToolsBashSettings {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct AppliedProfileRequirementsToolsBash {
-    #[contract(custom)]
     pub settings: AppliedProfileRequirementsToolsBashSettings,
 }
 
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::nonempty")]
 pub struct AppliedProfileRequirementsToolsPlanPresentSettings {
     #[contract(
         len(min = 1, max = 32),
@@ -1234,11 +1235,10 @@ pub struct AppliedProfileRequirementsToolsPlanPresentSettings {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::tool_entry")]
 pub struct AppliedProfileRequirementsToolsPlanPresent {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub enabled: ::std::option::Option<bool>,
-    #[contract(custom)]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub settings: ::std::option::Option<AppliedProfileRequirementsToolsPlanPresentSettings>,
 }
@@ -1254,7 +1254,6 @@ pub struct AppliedProfileRequirementsToolsSubagents {
 )]
 #[contract(strict)]
 pub struct AppliedProfileRequirementsTools {
-    #[contract(custom)]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub python_exec: ::std::option::Option<AppliedProfileRequirementsToolsPythonExec>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -1265,7 +1264,6 @@ pub struct AppliedProfileRequirementsTools {
     pub web_fetch: ::std::option::Option<AppliedProfileRequirementsToolsWebFetch>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub bash: ::std::option::Option<AppliedProfileRequirementsToolsBash>,
-    #[contract(custom)]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub plan_present: ::std::option::Option<AppliedProfileRequirementsToolsPlanPresent>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -1275,12 +1273,15 @@ pub struct AppliedProfileRequirementsTools {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[contract(strict)]
 pub struct AppliedProfileRequirementsSkills {
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub file: ::std::option::Option<crate::Record<bool>>,
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub nerve: ::std::option::Option<crate::Record<bool>>,
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "agentBrowser",
@@ -1288,6 +1289,7 @@ pub struct AppliedProfileRequirementsSkills {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub agent_browser: ::std::option::Option<crate::Record<bool>>,
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "browserValet",
@@ -1300,6 +1302,7 @@ pub struct AppliedProfileRequirementsSkills {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[contract(strict)]
 pub struct AppliedProfileRequirementsMcpServers {
+    #[contract(keys(regex = "^[A-Za-z0-9_-]+$", len(max = 64)))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub servers: ::std::option::Option<crate::Record<bool>>,
 }
@@ -1317,7 +1320,7 @@ pub struct AppliedProfileRequirementsSubagentsValueModel {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::nonempty")]
 pub struct AppliedProfileRequirementsSubagentsValue {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub model: ::std::option::Option<AppliedProfileRequirementsSubagentsValueModel>,
@@ -1379,13 +1382,13 @@ pub struct AppliedProfileRequirements {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub mcp_servers: ::std::option::Option<AppliedProfileRequirementsMcpServers>,
-    #[contract(each(custom))]
+    #[contract(keys(len(min = 1, max = 32), regex = "^[a-z0-9]+(-[a-z0-9]+)*$", message = "Name must use lowercase letters, numbers, and single hyphens"))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub subagents: ::std::option::Option<crate::Record<AppliedProfileRequirementsSubagentsValue>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::profile_overlap")]
 pub struct AppliedProfile {
     #[contract(
         len(min = 1, max = 32),
@@ -1397,7 +1400,7 @@ pub struct AppliedProfile {
     #[contract(regex = "^[a-f0-9]{64}$")]
     #[serde(rename = "sourceDigest")]
     pub source_digest: ::std::string::String,
-    #[contract(custom)]
+    #[contract(check = "agent::instructions")]
     pub instructions: ::std::string::String,
     pub recommendations: AppliedProfileRecommendations,
     pub requirements: AppliedProfileRequirements,
@@ -1418,7 +1421,7 @@ string_enum!(ConfigurationSource {
 });
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::field_provenance")]
 pub struct FieldProvenance {
     pub source: ConfigurationSource,
     #[contract(
@@ -1450,7 +1453,7 @@ pub struct ResolutionDiagnostic {
 #[contract(strict)]
 pub struct AgentResolution {
     pub settings: LeadSettingsOverrides,
-    #[contract(each(custom))]
+    #[contract(keys(regex = "^/(?:[^~]|~[01])*$"))]
     pub provenance: crate::Record<FieldProvenance>,
     pub diagnostics: ::std::vec::Vec<ResolutionDiagnostic>,
 }
@@ -1465,7 +1468,6 @@ pub enum AgentConfigurationGetEffectiveResult {
         #[serde(rename = "conversationId")]
         conversation_id: ::std::string::String,
         role: AgentConfigurationGetEffectiveResultAvailableRole,
-        #[contract(custom)]
         #[serde(rename = "appliedProfile")]
         applied_profile: ::std::option::Option<AppliedProfile>,
         resolution: AgentResolution,
@@ -1505,7 +1507,6 @@ pub enum AgentConfigurationResolveProjectResult {
     #[contract(strict)]
     #[serde(rename = "available")]
     Available {
-        #[contract(custom)]
         #[serde(rename = "appliedProfile")]
         applied_profile: AppliedProfile,
         resolution: AgentResolution,
@@ -1719,7 +1720,7 @@ string_enum!(ConversationDefaultsSaveParamsResetsItem {
 });
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::creation_mutation")]
 pub struct ConversationDefaultsSaveParams {
     #[contract(int, range(min = 0, max = 9007199254740991))]
     #[serde(rename = "expectedRevision")]
@@ -1949,7 +1950,7 @@ pub struct ProfileDefinitionRecommendationsToolsPythonExecSettings {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::tool_entry")]
 pub struct ProfileDefinitionRecommendationsToolsPythonExec {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub enabled: ::std::option::Option<bool>,
@@ -1987,7 +1988,7 @@ pub struct ProfileDefinitionRecommendationsToolsBashSettingsAutoPromotion {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::nonempty")]
 pub struct ProfileDefinitionRecommendationsToolsBashSettings {
     #[contract(trim, len(min = 1))]
     #[serde(
@@ -2015,14 +2016,13 @@ pub struct ProfileDefinitionRecommendationsToolsBashSettings {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct ProfileDefinitionRecommendationsToolsBash {
-    #[contract(custom)]
     pub settings: ProfileDefinitionRecommendationsToolsBashSettings,
 }
 
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::nonempty")]
 pub struct ProfileDefinitionRecommendationsToolsPlanPresentSettings {
     #[contract(
         len(min = 1, max = 32),
@@ -2040,11 +2040,10 @@ pub struct ProfileDefinitionRecommendationsToolsPlanPresentSettings {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::tool_entry")]
 pub struct ProfileDefinitionRecommendationsToolsPlanPresent {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub enabled: ::std::option::Option<bool>,
-    #[contract(custom)]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub settings: ::std::option::Option<ProfileDefinitionRecommendationsToolsPlanPresentSettings>,
 }
@@ -2060,7 +2059,6 @@ pub struct ProfileDefinitionRecommendationsToolsSubagents {
 )]
 #[contract(strict)]
 pub struct ProfileDefinitionRecommendationsTools {
-    #[contract(custom)]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub python_exec: ::std::option::Option<ProfileDefinitionRecommendationsToolsPythonExec>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -2071,7 +2069,6 @@ pub struct ProfileDefinitionRecommendationsTools {
     pub web_fetch: ::std::option::Option<ProfileDefinitionRecommendationsToolsWebFetch>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub bash: ::std::option::Option<ProfileDefinitionRecommendationsToolsBash>,
-    #[contract(custom)]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub plan_present: ::std::option::Option<ProfileDefinitionRecommendationsToolsPlanPresent>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -2081,12 +2078,15 @@ pub struct ProfileDefinitionRecommendationsTools {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[contract(strict)]
 pub struct ProfileDefinitionRecommendationsSkills {
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub file: ::std::option::Option<crate::Record<bool>>,
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub nerve: ::std::option::Option<crate::Record<bool>>,
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "agentBrowser",
@@ -2094,6 +2094,7 @@ pub struct ProfileDefinitionRecommendationsSkills {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub agent_browser: ::std::option::Option<crate::Record<bool>>,
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "browserValet",
@@ -2106,6 +2107,7 @@ pub struct ProfileDefinitionRecommendationsSkills {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[contract(strict)]
 pub struct ProfileDefinitionRecommendationsMcpServers {
+    #[contract(keys(regex = "^[A-Za-z0-9_-]+$", len(max = 64)))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub servers: ::std::option::Option<crate::Record<bool>>,
 }
@@ -2123,7 +2125,7 @@ pub struct ProfileDefinitionRecommendationsSubagentsValueModel {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::nonempty")]
 pub struct ProfileDefinitionRecommendationsSubagentsValue {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub model: ::std::option::Option<ProfileDefinitionRecommendationsSubagentsValueModel>,
@@ -2186,7 +2188,7 @@ pub struct ProfileDefinitionRecommendations {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub mcp_servers: ::std::option::Option<ProfileDefinitionRecommendationsMcpServers>,
-    #[contract(each(custom))]
+    #[contract(keys(len(min = 1, max = 32), regex = "^[a-z0-9]+(-[a-z0-9]+)*$", message = "Name must use lowercase letters, numbers, and single hyphens"))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub subagents:
         ::std::option::Option<crate::Record<ProfileDefinitionRecommendationsSubagentsValue>>,
@@ -2308,7 +2310,7 @@ pub struct ProfileDefinitionRequirementsToolsPythonExecSettings {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::tool_entry")]
 pub struct ProfileDefinitionRequirementsToolsPythonExec {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub enabled: ::std::option::Option<bool>,
@@ -2346,7 +2348,7 @@ pub struct ProfileDefinitionRequirementsToolsBashSettingsAutoPromotion {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::nonempty")]
 pub struct ProfileDefinitionRequirementsToolsBashSettings {
     #[contract(trim, len(min = 1))]
     #[serde(
@@ -2374,14 +2376,13 @@ pub struct ProfileDefinitionRequirementsToolsBashSettings {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct ProfileDefinitionRequirementsToolsBash {
-    #[contract(custom)]
     pub settings: ProfileDefinitionRequirementsToolsBashSettings,
 }
 
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::nonempty")]
 pub struct ProfileDefinitionRequirementsToolsPlanPresentSettings {
     #[contract(
         len(min = 1, max = 32),
@@ -2399,11 +2400,10 @@ pub struct ProfileDefinitionRequirementsToolsPlanPresentSettings {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::tool_entry")]
 pub struct ProfileDefinitionRequirementsToolsPlanPresent {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub enabled: ::std::option::Option<bool>,
-    #[contract(custom)]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub settings: ::std::option::Option<ProfileDefinitionRequirementsToolsPlanPresentSettings>,
 }
@@ -2419,7 +2419,6 @@ pub struct ProfileDefinitionRequirementsToolsSubagents {
 )]
 #[contract(strict)]
 pub struct ProfileDefinitionRequirementsTools {
-    #[contract(custom)]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub python_exec: ::std::option::Option<ProfileDefinitionRequirementsToolsPythonExec>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -2430,7 +2429,6 @@ pub struct ProfileDefinitionRequirementsTools {
     pub web_fetch: ::std::option::Option<ProfileDefinitionRequirementsToolsWebFetch>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub bash: ::std::option::Option<ProfileDefinitionRequirementsToolsBash>,
-    #[contract(custom)]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub plan_present: ::std::option::Option<ProfileDefinitionRequirementsToolsPlanPresent>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -2440,12 +2438,15 @@ pub struct ProfileDefinitionRequirementsTools {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[contract(strict)]
 pub struct ProfileDefinitionRequirementsSkills {
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub file: ::std::option::Option<crate::Record<bool>>,
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub nerve: ::std::option::Option<crate::Record<bool>>,
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "agentBrowser",
@@ -2453,6 +2454,7 @@ pub struct ProfileDefinitionRequirementsSkills {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub agent_browser: ::std::option::Option<crate::Record<bool>>,
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "browserValet",
@@ -2465,6 +2467,7 @@ pub struct ProfileDefinitionRequirementsSkills {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[contract(strict)]
 pub struct ProfileDefinitionRequirementsMcpServers {
+    #[contract(keys(regex = "^[A-Za-z0-9_-]+$", len(max = 64)))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub servers: ::std::option::Option<crate::Record<bool>>,
 }
@@ -2482,7 +2485,7 @@ pub struct ProfileDefinitionRequirementsSubagentsValueModel {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::nonempty")]
 pub struct ProfileDefinitionRequirementsSubagentsValue {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub model: ::std::option::Option<ProfileDefinitionRequirementsSubagentsValueModel>,
@@ -2545,7 +2548,7 @@ pub struct ProfileDefinitionRequirements {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub mcp_servers: ::std::option::Option<ProfileDefinitionRequirementsMcpServers>,
-    #[contract(each(custom))]
+    #[contract(keys(len(min = 1, max = 32), regex = "^[a-z0-9]+(-[a-z0-9]+)*$", message = "Name must use lowercase letters, numbers, and single hyphens"))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub subagents:
         ::std::option::Option<crate::Record<ProfileDefinitionRequirementsSubagentsValue>>,
@@ -2554,14 +2557,16 @@ pub struct ProfileDefinitionRequirements {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[contract(strict)]
 pub struct ProfileDefinitionExtensions {
+    #[contract(keys(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64)))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub recommendations: ::std::option::Option<crate::Record<ExtensionEntry>>,
+    #[contract(keys(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64)))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub requirements: ::std::option::Option<crate::Record<ExtensionEntry>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::profile_definition")]
 pub struct ProfileDefinition {
     #[serde(rename = "schemaVersion")]
     pub schema_version: crate::lit::Int<1>,
@@ -2581,7 +2586,7 @@ pub struct ProfileDefinition {
     pub enabled: ::std::option::Option<bool>,
     #[serde(rename = "usableBy")]
     pub usable_by: ProfileDefinitionUsableBy,
-    #[contract(custom)]
+    #[contract(check = "agent::instructions")]
     pub instructions: ::std::string::String,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub recommendations: ::std::option::Option<ProfileDefinitionRecommendations>,
@@ -2599,14 +2604,12 @@ pub struct ProfileTransitionPreviewChangedFieldsItem {
     pub before: ::serde_json::Value,
     #[serde(serialize_with = "crate::num::js")]
     pub after: ::serde_json::Value,
-    #[contract(custom)]
     #[serde(
         rename = "beforeSource",
         default,
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub before_source: ::std::option::Option<FieldProvenance>,
-    #[contract(custom)]
     #[serde(
         rename = "afterSource",
         default,
@@ -2626,7 +2629,6 @@ pub struct ProfileTransitionPreviewUnchangedRequirementsItem {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct ProfileTransitionPreview {
-    #[contract(custom)]
     #[serde(rename = "targetDefinition")]
     pub target_definition: ProfileDefinition,
     #[serde(rename = "changedFields")]
@@ -2817,7 +2819,6 @@ pub struct ProfileCatalogEntry {
     pub path: ::std::string::String,
     #[contract(len(min = 1))]
     pub digest: ::std::string::String,
-    #[contract(custom)]
     pub definition: ::std::option::Option<ProfileDefinition>,
     #[serde(rename = "trustState")]
     pub trust_state: TrustState,
@@ -2846,7 +2847,7 @@ string_enum!(LegacyConfigurationFile {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[serde(tag = "document")]
 pub enum ScopedConfigurationTarget {
-    #[contract(strict, custom)]
+    #[contract(strict, check = "agent::legacy_repair")]
     #[serde(rename = "agent")]
     Agent {
         scope: AgentScope,
@@ -2953,7 +2954,6 @@ pub struct AgentProfilesSaveParams {
     #[contract(len(min = 1))]
     #[serde(rename = "expectedDigest")]
     pub expected_digest: ::std::string::String,
-    #[contract(custom)]
     pub definition: ProfileDefinition,
 }
 
@@ -3209,7 +3209,7 @@ string_enum!(CreationPreferencesMutationResetsItem {
 });
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::creation_mutation")]
 pub struct CreationPreferencesMutation {
     #[contract(int, range(min = 0, max = 9007199254740991))]
     #[serde(rename = "expectedRevision")]
@@ -3238,7 +3238,6 @@ pub struct EffectiveAgentView {
     #[serde(rename = "conversationId")]
     pub conversation_id: ::std::string::String,
     pub role: EffectiveAgentViewRole,
-    #[contract(custom)]
     #[serde(rename = "appliedProfile")]
     pub applied_profile: ::std::option::Option<AppliedProfile>,
     pub resolution: AgentResolution,
@@ -3398,7 +3397,7 @@ pub struct AgentPreferencesOverridesToolsPythonExecSettings {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::tool_entry")]
 pub struct AgentPreferencesOverridesToolsPythonExec {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub enabled: ::std::option::Option<bool>,
@@ -3436,7 +3435,7 @@ pub struct AgentPreferencesOverridesToolsBashSettingsAutoPromotion {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::nonempty")]
 pub struct AgentPreferencesOverridesToolsBashSettings {
     #[contract(trim, len(min = 1))]
     #[serde(
@@ -3464,14 +3463,13 @@ pub struct AgentPreferencesOverridesToolsBashSettings {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct AgentPreferencesOverridesToolsBash {
-    #[contract(custom)]
     pub settings: AgentPreferencesOverridesToolsBashSettings,
 }
 
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::nonempty")]
 pub struct AgentPreferencesOverridesToolsPlanPresentSettings {
     #[contract(
         len(min = 1, max = 32),
@@ -3489,11 +3487,10 @@ pub struct AgentPreferencesOverridesToolsPlanPresentSettings {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::tool_entry")]
 pub struct AgentPreferencesOverridesToolsPlanPresent {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub enabled: ::std::option::Option<bool>,
-    #[contract(custom)]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub settings: ::std::option::Option<AgentPreferencesOverridesToolsPlanPresentSettings>,
 }
@@ -3509,7 +3506,6 @@ pub struct AgentPreferencesOverridesToolsSubagents {
 )]
 #[contract(strict)]
 pub struct AgentPreferencesOverridesTools {
-    #[contract(custom)]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub python_exec: ::std::option::Option<AgentPreferencesOverridesToolsPythonExec>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -3520,7 +3516,6 @@ pub struct AgentPreferencesOverridesTools {
     pub web_fetch: ::std::option::Option<AgentPreferencesOverridesToolsWebFetch>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub bash: ::std::option::Option<AgentPreferencesOverridesToolsBash>,
-    #[contract(custom)]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub plan_present: ::std::option::Option<AgentPreferencesOverridesToolsPlanPresent>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -3553,12 +3548,15 @@ pub struct AgentPreferencesOverridesSkillsDefaults {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[contract(strict)]
 pub struct AgentPreferencesOverridesSkills {
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub file: ::std::option::Option<crate::Record<bool>>,
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub nerve: ::std::option::Option<crate::Record<bool>>,
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "agentBrowser",
@@ -3566,6 +3564,7 @@ pub struct AgentPreferencesOverridesSkills {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub agent_browser: ::std::option::Option<crate::Record<bool>>,
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "browserValet",
@@ -3582,6 +3581,7 @@ pub struct AgentPreferencesOverridesSkills {
 pub struct AgentPreferencesOverridesMcpServers {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub defaults: ::std::option::Option<bool>,
+    #[contract(keys(regex = "^[A-Za-z0-9_-]+$", len(max = 64)))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub servers: ::std::option::Option<crate::Record<bool>>,
 }
@@ -3599,7 +3599,7 @@ pub struct AgentPreferencesOverridesSubagentsValueModel {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::nonempty")]
 pub struct AgentPreferencesOverridesSubagentsValue {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub model: ::std::option::Option<AgentPreferencesOverridesSubagentsValueModel>,
@@ -3661,7 +3661,7 @@ pub struct AgentPreferencesOverrides {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub mcp_servers: ::std::option::Option<AgentPreferencesOverridesMcpServers>,
-    #[contract(each(custom))]
+    #[contract(keys(len(min = 1, max = 32), regex = "^[a-z0-9]+(-[a-z0-9]+)*$", message = "Name must use lowercase letters, numbers, and single hyphens"))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub subagents: ::std::option::Option<crate::Record<AgentPreferencesOverridesSubagentsValue>>,
 }
@@ -3839,7 +3839,7 @@ pub struct ChildSettingsOverridesToolsPythonExecSettings {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::tool_entry")]
 pub struct ChildSettingsOverridesToolsPythonExec {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub enabled: ::std::option::Option<bool>,
@@ -3877,7 +3877,7 @@ pub struct ChildSettingsOverridesToolsBashSettingsAutoPromotion {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::nonempty")]
 pub struct ChildSettingsOverridesToolsBashSettings {
     #[contract(trim, len(min = 1))]
     #[serde(
@@ -3904,7 +3904,6 @@ pub struct ChildSettingsOverridesToolsBashSettings {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct ChildSettingsOverridesToolsBash {
-    #[contract(custom)]
     pub settings: ChildSettingsOverridesToolsBashSettings,
 }
 
@@ -3913,7 +3912,6 @@ pub struct ChildSettingsOverridesToolsBash {
 )]
 #[contract(strict)]
 pub struct ChildSettingsOverridesTools {
-    #[contract(custom)]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub python_exec: ::std::option::Option<ChildSettingsOverridesToolsPythonExec>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -3952,12 +3950,15 @@ pub struct ChildSettingsOverridesSkillsDefaults {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[contract(strict)]
 pub struct ChildSettingsOverridesSkills {
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub file: ::std::option::Option<crate::Record<bool>>,
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub nerve: ::std::option::Option<crate::Record<bool>>,
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "agentBrowser",
@@ -3965,6 +3966,7 @@ pub struct ChildSettingsOverridesSkills {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub agent_browser: ::std::option::Option<crate::Record<bool>>,
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "browserValet",
@@ -3981,6 +3983,7 @@ pub struct ChildSettingsOverridesSkills {
 pub struct ChildSettingsOverridesMcpServers {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub defaults: ::std::option::Option<bool>,
+    #[contract(keys(regex = "^[A-Za-z0-9_-]+$", len(max = 64)))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub servers: ::std::option::Option<crate::Record<bool>>,
 }
@@ -4197,13 +4200,17 @@ pub struct CompleteChildSettingsSkillsDefaults {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct CompleteChildSettingsSkills {
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     pub file: crate::Record<bool>,
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     pub nerve: crate::Record<bool>,
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(rename = "agentBrowser")]
     pub agent_browser: crate::Record<bool>,
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "browserValet",
@@ -4219,6 +4226,7 @@ pub struct CompleteChildSettingsSkills {
 pub struct CompleteChildSettingsMcpServers {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub defaults: ::std::option::Option<bool>,
+    #[contract(keys(regex = "^[A-Za-z0-9_-]+$", len(max = 64)))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub servers: ::std::option::Option<crate::Record<bool>>,
 }
@@ -4266,7 +4274,7 @@ pub struct CompleteChildSettings {
 )]
 #[contract(strict)]
 pub struct ConversationAgentContext {
-    #[contract(custom)]
+    #[contract(check = "agent::instructions")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub instructions: ::std::option::Option<::std::string::String>,
     #[serde(
@@ -4291,14 +4299,13 @@ pub struct ChildConversationAgentLastTransition {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::child_conversation")]
 pub struct ChildConversationAgent {
     #[serde(rename = "schemaVersion")]
     pub schema_version: crate::lit::Int<1>,
     #[contract(int, range(min = 0, max = 9007199254740991))]
     pub revision: u64,
     pub overrides: ChildSettingsOverrides,
-    #[contract(custom)]
     #[serde(rename = "appliedProfile")]
     pub applied_profile: ::std::option::Option<AppliedProfile>,
     #[serde(rename = "frozenDefaults")]
@@ -4366,6 +4373,7 @@ pub struct ConversationAgentSummariesEntriesValue {
 pub struct ConversationAgentSummaries {
     #[serde(rename = "schemaVersion")]
     pub schema_version: crate::lit::Int<1>,
+    #[contract(keys(len(min = 1)))]
     pub entries: crate::Record<ConversationAgentSummariesEntriesValue>,
 }
 
@@ -4530,7 +4538,7 @@ pub struct LeadConversationAgentOverridesToolsPythonExecSettings {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::tool_entry")]
 pub struct LeadConversationAgentOverridesToolsPythonExec {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub enabled: ::std::option::Option<bool>,
@@ -4568,7 +4576,7 @@ pub struct LeadConversationAgentOverridesToolsBashSettingsAutoPromotion {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::nonempty")]
 pub struct LeadConversationAgentOverridesToolsBashSettings {
     #[contract(trim, len(min = 1))]
     #[serde(
@@ -4596,14 +4604,13 @@ pub struct LeadConversationAgentOverridesToolsBashSettings {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct LeadConversationAgentOverridesToolsBash {
-    #[contract(custom)]
     pub settings: LeadConversationAgentOverridesToolsBashSettings,
 }
 
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::nonempty")]
 pub struct LeadConversationAgentOverridesToolsPlanPresentSettings {
     #[contract(
         len(min = 1, max = 32),
@@ -4621,11 +4628,10 @@ pub struct LeadConversationAgentOverridesToolsPlanPresentSettings {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::tool_entry")]
 pub struct LeadConversationAgentOverridesToolsPlanPresent {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub enabled: ::std::option::Option<bool>,
-    #[contract(custom)]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub settings: ::std::option::Option<LeadConversationAgentOverridesToolsPlanPresentSettings>,
 }
@@ -4641,7 +4647,6 @@ pub struct LeadConversationAgentOverridesToolsSubagents {
 )]
 #[contract(strict)]
 pub struct LeadConversationAgentOverridesTools {
-    #[contract(custom)]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub python_exec: ::std::option::Option<LeadConversationAgentOverridesToolsPythonExec>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -4652,7 +4657,6 @@ pub struct LeadConversationAgentOverridesTools {
     pub web_fetch: ::std::option::Option<LeadConversationAgentOverridesToolsWebFetch>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub bash: ::std::option::Option<LeadConversationAgentOverridesToolsBash>,
-    #[contract(custom)]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub plan_present: ::std::option::Option<LeadConversationAgentOverridesToolsPlanPresent>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -4685,12 +4689,15 @@ pub struct LeadConversationAgentOverridesSkillsDefaults {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[contract(strict)]
 pub struct LeadConversationAgentOverridesSkills {
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub file: ::std::option::Option<crate::Record<bool>>,
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub nerve: ::std::option::Option<crate::Record<bool>>,
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "agentBrowser",
@@ -4698,6 +4705,7 @@ pub struct LeadConversationAgentOverridesSkills {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub agent_browser: ::std::option::Option<crate::Record<bool>>,
+    #[contract(keys(trim, len(min = 1, max = 256)))]
     #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "browserValet",
@@ -4714,6 +4722,7 @@ pub struct LeadConversationAgentOverridesSkills {
 pub struct LeadConversationAgentOverridesMcpServers {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub defaults: ::std::option::Option<bool>,
+    #[contract(keys(regex = "^[A-Za-z0-9_-]+$", len(max = 64)))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub servers: ::std::option::Option<crate::Record<bool>>,
 }
@@ -4731,7 +4740,7 @@ pub struct LeadConversationAgentOverridesSubagentsValueModel {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "agent::nonempty")]
 pub struct LeadConversationAgentOverridesSubagentsValue {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub model: ::std::option::Option<LeadConversationAgentOverridesSubagentsValueModel>,
@@ -4794,7 +4803,7 @@ pub struct LeadConversationAgentOverrides {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub mcp_servers: ::std::option::Option<LeadConversationAgentOverridesMcpServers>,
-    #[contract(each(custom))]
+    #[contract(keys(len(min = 1, max = 32), regex = "^[a-z0-9]+(-[a-z0-9]+)*$", message = "Name must use lowercase letters, numbers, and single hyphens"))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub subagents:
         ::std::option::Option<crate::Record<LeadConversationAgentOverridesSubagentsValue>>,
@@ -4823,7 +4832,6 @@ pub struct LeadConversationAgent {
     pub overrides: LeadConversationAgentOverrides,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub context: ::std::option::Option<ConversationAgentContext>,
-    #[contract(custom)]
     #[serde(rename = "appliedProfile")]
     pub applied_profile: ::std::option::Option<AppliedProfile>,
     #[serde(

@@ -366,6 +366,7 @@ pub struct AccountsSaveParams {
     pub name: ::std::string::String,
     #[serde(serialize_with = "crate::num::js")]
     pub fields: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    #[contract(keys(len(min = 1, max = 64)))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub secrets: ::std::option::Option<crate::Record<EncryptedSecretEnvelope>>,
     #[contract(len(min = 1, max = 256))]

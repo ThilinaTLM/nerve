@@ -4,6 +4,7 @@
 //! A check runs when the rest of the value was accepted, as `.refine` and
 //! `.superRefine` do. It sees the normalized value and may rewrite it.
 
+pub(crate) mod agent;
 pub(crate) mod core;
 pub(crate) mod domains;
 pub(crate) mod tools;
