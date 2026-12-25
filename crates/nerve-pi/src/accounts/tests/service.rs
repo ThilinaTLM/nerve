@@ -780,3 +780,46 @@ async fn a_notice_is_cleared_once_the_account_is_ready_or_gone() {
         ]
     );
 }
+
+/// The other cases of `integration-health.service.test.ts`. The `extensionAccountTester`
+/// cases belong to the server's `AccountTests` adapter.
+#[tokio::test]
+async fn only_testable_kinds_are_checked_and_a_change_drops_the_result() {
+    let mut testable = bearer_kind("atlassian");
+    testable["test"] = true.into();
+    testable["fields"] = json!({ "siteUrl": { "type": "string" } });
+    let scene = scene(vec![
+        definition(testable, None),
+        definition(bearer_kind("tavily"), None),
+    ])
+    .await;
+    let accounts = &scene.accounts;
+    let id = accounts.save(save("atlassian", "NER", None)).await.unwrap().id;
+    accounts.set_secrets("atlassian", &id, secret("t")).await.unwrap();
+    let other = accounts.save(save("tavily", "T", None)).await.unwrap().id;
+    let tests = Arc::new(Tests::default());
+    let health = IntegrationHealth::new(accounts.clone(), tests.clone(), Arc::new(|| START));
+    let result = health.check("atlassian", &id).await.unwrap();
+    assert_eq!(result["status"], "ok");
+    assert_eq!(*tests.0.lock().unwrap(), [id.clone()]);
+    assert_eq!(health.list().await.unwrap(), vec![result]);
+    let untestable = health.check("tavily", &other).await.unwrap_err();
+    assert!(code(untestable).1.contains("cannot be tested"));
+
+    health.forget("atlassian", &id);
+    assert!(health.list().await.unwrap().is_empty());
+    health.check("atlassian", &id).await.unwrap();
+    accounts.clear_credentials("atlassian", &id).await.unwrap();
+    assert!(health.list().await.unwrap().is_empty());
+    let refused = health.check("atlassian", &id).await.unwrap_err();
+    assert!(code(refused).1.contains("Sign in or add"));
+    accounts.set_secrets("atlassian", &id, secret("t")).await.unwrap();
+    assert_eq!(health.list().await.unwrap().len(), 1);
+    let mut moved = SaveAccount {
+        id: Some(id.clone()),
+        ..save("atlassian", "NER", None)
+    };
+    moved.fields.insert("siteUrl".into(), "https://other".into());
+    accounts.save(moved).await.unwrap();
+    assert!(health.list().await.unwrap().is_empty());
+}
