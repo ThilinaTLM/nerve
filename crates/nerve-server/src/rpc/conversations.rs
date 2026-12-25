@@ -5,8 +5,12 @@ use std::future::Future;
 use std::sync::Arc;
 
 use futures::FutureExt;
+use nerve_config::resources::reload_blocked;
 use nerve_contracts::operations::*;
-use nerve_contracts::{ApiError, ConversationPreviewSystemPromptParams, Operation};
+use nerve_contracts::{
+    ApiError, ConversationPreviewSystemPromptParams, InteractionResolveParams,
+    InteractionResolveResult, Operation,
+};
 use nerve_core::ports::{ContextPatch, CreateConversation};
 use nerve_core::{Configure, Engine, HistoryPage, NewProject, PreviewTarget};
 use nerve_protocol::ports::{Ctx, InvalidParams, OperationRegistry, RegisterError};
@@ -64,6 +68,57 @@ macro_rules! command {
             }
         })?;
     }};
+}
+
+/// Adds to the engine what the configuration has to do around a resolution.
+async fn resolve_interaction(
+    engine: &Engine,
+    effects: &Effects,
+    params: InteractionResolveParams,
+) -> Result<InteractionResolveResult, ApiError> {
+    let resolution = serde_json::to_value(&params.resolution)
+        .map_err(|error| ApiError::internal(error.to_string()))?;
+    // "Retry" on a blocked call first reads the documents it names from disk.
+    // Loaded documents are otherwise kept, so nothing else would see a fix.
+    if resolution["kind"] == "configuration_blocked"
+        && resolution["decision"] == "retry"
+        && let Some((agents, permissions)) = effects.configuration()
+        && let Some((conversation, diagnostics)) = blocked(engine, &params.tool_call_id).await?
+    {
+        reload_blocked(agents, permissions, &conversation, &diagnostics)
+            .await
+            .map_err(|error| ApiError::internal(error.to_string()))?;
+        // The reload may already have retried or settled this very call.
+        if blocked(engine, &params.tool_call_id).await?.is_none() {
+            return serde_json::from_value(json!({ "status": "resolved" }))
+                .map_err(|error| ApiError::internal(error.to_string()));
+        }
+    }
+    let persisted = resolution["kind"] == "approval" && !resolution["persistScope"].is_null();
+    let result = engine.resolve_interaction(params).await.map_err(failed)?;
+    // "Always allow" changed the rules, so blocked work may now pass.
+    if persisted {
+        effects.configuration_published();
+    }
+    Ok(result)
+}
+
+/// The conversation and diagnostics of a call that waits for its configuration.
+async fn blocked(engine: &Engine, id: &str) -> Result<Option<(String, Vec<Value>)>, ApiError> {
+    let Some(call) = engine.tool_call(id).await.map_err(failed)? else {
+        return Ok(None);
+    };
+    let call = serde_json::to_value(call).map_err(|error| ApiError::internal(error.to_string()))?;
+    let interaction = &call["interaction"];
+    if interaction["kind"] != "configuration_blocked" {
+        return Ok(None);
+    }
+    let diagnostics = interaction["request"]["diagnostics"].as_array();
+    let conversation = call["conversationId"].as_str().unwrap_or_default();
+    Ok(Some((
+        conversation.to_owned(),
+        diagnostics.cloned().unwrap_or_default(),
+    )))
 }
 
 pub fn register(
@@ -160,10 +215,10 @@ pub fn register(
             Ok(Value::Null)
         }
     })?;
-    let e = engine.clone();
+    let (e, changed) = (engine.clone(), effects.clone());
     on::<InteractionResolve, _, _, _>(registry, move |_, params| {
-        let engine = e.clone();
-        async move { engine.resolve_interaction(params).await.map_err(failed) }
+        let (engine, effects) = (e.clone(), changed.clone());
+        async move { resolve_interaction(&engine, &effects, params).await }
     })?;
     let (e, h) = (engine.clone(), hub.clone());
     on::<ConversationStop, _, _, _>(registry, move |_, params| {

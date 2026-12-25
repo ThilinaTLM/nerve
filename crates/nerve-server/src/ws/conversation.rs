@@ -68,6 +68,7 @@ impl StreamSource for Streams {
             .engine
             .snapshot(id)
             .await
+            .inspect_err(|error| self.engine.report_failure(id, "stream.projection", error))
             .map_err(unreadable)?
             .last_sequence;
         self.bounds
@@ -88,6 +89,7 @@ impl StreamSource for Streams {
             .engine
             .events_since(id, after_seq)
             .await
+            .inspect_err(|error| self.engine.report_failure(id, "stream.projection", error))
             .map_err(unreadable)?;
         events
             .into_iter()
@@ -162,34 +164,51 @@ impl Delivery {
             let Some(id) = parse_conversation_stream(&stream) else {
                 continue;
             };
-            let mut sequence = self
+            let sequence = self
                 .bounds
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .get(&stream)
                 .copied()
                 .unwrap_or_default();
-            loop {
-                let page = match self.engine.events_since(id, sequence).await {
-                    Ok(page) => page,
-                    Err(error) => {
-                        tracing::warn!(%error, "cannot catch up a conversation stream");
-                        break;
-                    }
-                };
-                let Some(last) = page.last() else {
-                    break;
-                };
-                sequence = last.sequence;
-                for event in page {
-                    match envelope(event) {
-                        Ok(event) => self.session.publish(stream.clone(), event),
-                        Err(error) => tracing::warn!(%error, "cannot send an event"),
-                    }
+            if let Err(error) = self.replay(id, &stream, sequence).await {
+                self.engine.report_failure(id, "stream.projection", &error);
+                tracing::warn!(%error, stream, "Conversation stream unavailable");
+                self.previews.invalidate(id, true, false);
+                self.sent.remove(&stream);
+                self.session.remove_stream(stream);
+            }
+        }
+    }
+
+    /// Sends what was appended after `sequence`, then the running compaction.
+    async fn replay(
+        &mut self,
+        id: &str,
+        stream: &str,
+        mut sequence: u64,
+    ) -> Result<(), nerve_core::Error> {
+        loop {
+            let page = self.engine.events_since(id, sequence).await?;
+            let Some(last) = page.last() else {
+                break;
+            };
+            sequence = last.sequence;
+            for event in page {
+                match envelope(event) {
+                    Ok(event) => self.session.publish(stream.to_owned(), event),
+                    Err(error) => tracing::warn!(%error, "cannot send an event"),
                 }
             }
-            self.sent.insert(stream, sequence);
         }
+        self.sent.insert(stream.to_owned(), sequence);
+        if let Some(compaction) = self.engine.snapshot(id).await?.compaction {
+            self.notify(
+                "conversation.compaction",
+                json!({ "conversationId": id, "compaction": compaction }),
+            );
+        }
+        Ok(())
     }
 
     /// Sends previews and waits for them to be written: events would otherwise
@@ -301,10 +320,15 @@ impl Delivery {
             Change::HeadChanged {
                 conversation_id,
                 head_event_id,
-            } => self.notify(
-                "conversation.head",
-                json!({ "conversationId": conversation_id, "headEventId": head_event_id }),
-            ),
+            } => {
+                // Another branch: nothing of the turn being written belongs here.
+                let active = self.is_live(conversation_id);
+                self.previews.invalidate(conversation_id, true, active);
+                self.notify(
+                    "conversation.head",
+                    json!({ "conversationId": conversation_id, "headEventId": head_event_id }),
+                );
+            }
             Change::ConfigChanged {
                 conversation_id,
                 config,
