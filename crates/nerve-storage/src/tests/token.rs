@@ -48,6 +48,11 @@ async fn an_empty_token_of_a_crashed_first_start_is_replaced() {
             .unwrap()
             .starts_with("nt_")
     );
+    let secrets: Vec<_> = fs::read_dir(home.path().join("secrets"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(secrets, ["daemon-token"]);
 }
 
 #[tokio::test]

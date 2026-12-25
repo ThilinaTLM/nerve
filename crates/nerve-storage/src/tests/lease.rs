@@ -100,3 +100,39 @@ async fn the_marker_of_0_34_is_reported_and_removed() {
     assert_eq!(stale[0].last_heartbeat_at.as_deref(), Some("b"));
     assert!(!folder.exists());
 }
+
+#[test]
+fn a_lease_from_before_this_boot_is_stale_even_when_its_pid_lives() {
+    let mut lease = daemon();
+    lease.started_at = "2001-01-01T00:00:00.000Z".into();
+    lease.last_heartbeat_at = Some("2001-01-01T17:00:00.000Z".into());
+    assert!(!lease.owner_alive(|_| true));
+}
+
+#[test]
+fn a_lease_refreshed_during_this_boot_defers_to_the_process_check() {
+    let mut lease = daemon();
+    lease.started_at = "2001-01-01T00:00:00.000Z".into();
+    lease.last_heartbeat_at = Some(crate::time::now_iso());
+    assert!(lease.owner_alive(|_| true));
+    assert!(!lease.owner_alive(|_| false));
+}
+
+#[tokio::test]
+async fn a_republish_keeps_the_mobile_listener_and_the_crash_mark() {
+    let home = tempfile::tempdir().unwrap();
+    let (lease, _) = DaemonLease::claim(home.path()).unwrap();
+    lease.publish(daemon()).unwrap();
+    let mut mobile = daemon();
+    mobile.mobile_https = Some(MobileHttps {
+        port: 3748.0,
+        url: "https://127.0.0.1:3748".into(),
+        ca_cert_url: "http://127.0.0.1:3747/api/mobile/ca.crt".into(),
+    });
+    lease.publish(mobile).unwrap();
+    lease.mark_crash_reported("/tmp/crash.json").unwrap();
+    let written = read(home.path());
+    assert_eq!(written["crashReportPath"], "/tmp/crash.json");
+    assert_eq!(written["mobileHttps"]["port"], 3748);
+    lease.close().unwrap();
+}

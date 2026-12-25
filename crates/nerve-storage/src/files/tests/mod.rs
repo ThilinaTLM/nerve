@@ -290,3 +290,175 @@ async fn reverse_reads_cross_chunks_and_stop_early() {
     .unwrap();
     assert_eq!(*seen.lock().unwrap(), [3998, 3997, 3996]);
 }
+
+#[test]
+fn each_transient_code_is_retried_until_it_passes() {
+    #[cfg(unix)]
+    let codes = [libc::EPERM, libc::EACCES, libc::EBUSY];
+    #[cfg(windows)]
+    let codes = [5, 32, 33];
+    for code in codes {
+        let mut attempts = 0;
+        let mut delays = Vec::new();
+        rename::retry(
+            || {
+                attempts += 1;
+                if attempts < 3 {
+                    Err(io::Error::from_raw_os_error(code))
+                } else {
+                    Ok(())
+                }
+            },
+            |delay| delays.push(delay.as_millis()),
+        )
+        .unwrap();
+        assert_eq!((attempts, delays.as_slice()), (3, [10, 20].as_slice()));
+    }
+}
+
+#[tokio::test]
+async fn a_failed_replacement_leaves_no_temporary_file() {
+    let directory = folder();
+    // A directory with contents cannot be replaced by a file, and that is not transient.
+    let taken = directory.path().join("state.json");
+    fs::create_dir(&taken).unwrap();
+    fs::write(taken.join("kept"), "").unwrap();
+    let options = WriteOptions::default();
+    let failed = atomic_write(&taken, b"failed".to_vec(), options).await;
+    assert!(failed.is_err());
+    assert_eq!(names(directory.path()), ["state.json"]);
+
+    fs::remove_dir_all(&taken).unwrap();
+    let options = WriteOptions::default();
+    atomic_write(&taken, b"ready".to_vec(), options)
+        .await
+        .unwrap();
+    assert_eq!(fs::read_to_string(&taken).unwrap(), "ready");
+    assert_eq!(names(directory.path()), ["state.json"]);
+}
+
+#[tokio::test]
+async fn a_relative_and_an_absolute_spelling_share_one_queue() {
+    let order = Arc::new(Mutex::new(Vec::new()));
+    let (release, blocked) = tokio::sync::oneshot::channel::<()>();
+    let log = Arc::clone(&order);
+    let first = tokio::spawn(with_path_lock(
+        Path::new("relative-state.json"),
+        async move {
+            log.lock().unwrap().push("first:start");
+            blocked.await.unwrap();
+            log.lock().unwrap().push("first:end");
+        },
+    ));
+    let log = Arc::clone(&order);
+    let absolute = std::env::current_dir().unwrap().join("relative-state.json");
+    let second = tokio::spawn(with_path_lock(&absolute, async move {
+        log.lock().unwrap().push("second");
+    }));
+    tokio::task::yield_now().await;
+    assert_eq!(*order.lock().unwrap(), ["first:start"]);
+    release.send(()).unwrap();
+    first.await.unwrap();
+    second.await.unwrap();
+    assert_eq!(
+        *order.lock().unwrap(),
+        ["first:start", "first:end", "second"]
+    );
+}
+
+#[tokio::test]
+async fn every_durability_writes_the_same_bytes() {
+    let directory = folder();
+    for (name, durability) in [
+        ("none", Durability::None),
+        ("file", Durability::File),
+        ("directory", Durability::Directory),
+    ] {
+        let options = WriteOptions {
+            durability,
+            ..WriteOptions::default()
+        };
+        let path = directory.path().join(name);
+        atomic_write(&path, name.as_bytes().to_vec(), options)
+            .await
+            .unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), name);
+    }
+    let options = WriteOptions {
+        durability: Durability::None,
+        ..WriteOptions::default()
+    };
+    let nested = directory.path().join("sync/nested.txt");
+    atomic_write_blocking(&nested, b"sync", options, None).unwrap();
+    assert_eq!(fs::read_to_string(&nested).unwrap(), "sync");
+    assert_eq!(
+        names(directory.path()),
+        ["directory", "file", "none", "sync"]
+    );
+}
+
+#[tokio::test]
+async fn a_document_of_the_wrong_shape_is_not_read_as_missing() {
+    let directory = folder();
+    let path = directory.path().join("bad.json");
+    fs::write(&path, r#"{"value":"x"}"#).unwrap();
+    assert!(read_json::<Record>(&path).await.is_err());
+}
+
+#[tokio::test]
+async fn batches_are_appended_whole_and_in_call_order() {
+    let directory = folder();
+    let path = directory.path().join("records.jsonl");
+    let first = append_json_lines(&path, &[Record { value: 1 }, Record { value: 2 }], None);
+    let second = append_json_lines(&path, &[Record { value: 3 }, Record { value: 4 }], None);
+    let (second, first) = tokio::join!(second, first);
+    first.unwrap();
+    second.unwrap();
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        "{\"value\":1}\n{\"value\":2}\n{\"value\":3}\n{\"value\":4}\n"
+    );
+}
+
+#[tokio::test]
+async fn a_consistent_read_waits_for_the_write_before_it() {
+    let directory = folder();
+    let path = directory.path().join("records.jsonl");
+    let (release, released) = tokio::sync::oneshot::channel::<()>();
+    let (started, partial) = tokio::sync::oneshot::channel::<()>();
+    let target = path.clone();
+    let append = tokio::spawn(with_path_lock(&path, async move {
+        fs::write(&target, "{\"value\":").unwrap();
+        started.send(()).unwrap();
+        released.await.unwrap();
+        fs::write(&target, "{\"value\":1}\n").unwrap();
+    }));
+    partial.await.unwrap();
+    let read = tokio::spawn(read_text_consistent(&path));
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    assert!(!read.is_finished());
+    release.send(()).unwrap();
+    assert_eq!(read.await.unwrap().unwrap(), "{\"value\":1}\n");
+    append.await.unwrap();
+}
+
+#[tokio::test]
+async fn a_reverse_visit_skips_bad_lines_and_a_missing_file() {
+    let directory = folder();
+    let path = directory.path().join("records.jsonl");
+    fs::write(&path, "{\"value\":1}\nnot-json\n\n{\"value\":2}").unwrap();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let record = Arc::clone(&seen);
+    visit_json_lines_reverse(&path, None, move |value: Record| {
+        record.lock().unwrap().push(value.value);
+        true
+    })
+    .await
+    .unwrap();
+    assert_eq!(*seen.lock().unwrap(), [2, 1]);
+    visit_json_lines_reverse(directory.path().join("missing"), None, |_: Record| {
+        panic!("a missing file has no values")
+    })
+    .await
+    .unwrap();
+}
