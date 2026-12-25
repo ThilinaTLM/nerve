@@ -178,7 +178,7 @@ impl Engine {
             }
         }
         if let Err(error) = configuration.initialize_conversation(id, &input).await {
-            self.delete_created(id).await?;
+            self.delete_conversation(id).await?;
             return Err(error.into());
         }
         Ok(())
@@ -235,16 +235,4 @@ impl Engine {
         .await
     }
 
-    /// Removes a conversation whose configuration could not be written.
-    async fn delete_created(&self, id: &str) -> Result<()> {
-        let id = id.to_owned();
-        self.unit(move |unit| {
-            store::conversations::delete(unit.db, &id)?;
-            unit.publish(Change::ConversationDeleted {
-                conversation_id: id,
-            });
-            Ok(())
-        })
-        .await
-    }
 }
