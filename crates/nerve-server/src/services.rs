@@ -117,10 +117,11 @@ impl Services {
             processes: stubs.clone(),
             git_remotes: stubs.clone(),
             project_cleanup: effects.clone(),
-            effects,
+            effects: effects.clone(),
             titles: stubs,
             changes: Arc::new(Changes(hub.clone())),
         });
+        effects.bind(engine.clone());
         engine.start().await.context("recovery failed")?;
 
         let mut registry = Registry::new(running);

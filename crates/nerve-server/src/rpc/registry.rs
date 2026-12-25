@@ -70,6 +70,7 @@ fn detached(handler: Handler, running: TaskTracker) -> Handler {
 
 fn not_implemented(method: &'static str) -> Handler {
     Arc::new(move |_, _| {
+        tracing::warn!(method, "a client called an operation without a handler");
         Ok(async move {
             Err(ApiError::new(
                 501,

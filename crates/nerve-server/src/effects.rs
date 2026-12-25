@@ -2,19 +2,28 @@
 //! `docs/proposals/rust-migration/couplings.md`. Clients learn of changes from
 //! the notice sink; services are told here, before that notice.
 
-use std::sync::Arc;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use async_trait::async_trait;
+use nerve_core::Engine;
 use nerve_core::ports::{CoreEffects, ProjectCleanup};
+use tokio::sync::mpsc;
 use nerve_pi::effects::{AccountEffects, CredentialOwner};
 use nerve_pi::ports::PortFuture;
 
-/// Bumped by every change of providers or accounts. Area 04's admission and
-/// agent resources are current only while it has not moved.
+/// The effects that run after their cause returned, in the order of the causes.
+#[derive(Debug, PartialEq, Eq)]
+enum Later {
+    RetryBlockedWork,
+}
+
 #[derive(Default)]
 pub struct Effects {
-    credential_epoch: Arc<AtomicU64>,
+    /// Bumped by every change of providers or accounts. Area 04's admission and
+    /// agent resources are current only while it has not moved.
+    credential_epoch: AtomicU64,
+    later: OnceLock<mpsc::UnboundedSender<Later>>,
 }
 
 impl Effects {
@@ -22,9 +31,36 @@ impl Effects {
         self.credential_epoch.load(Ordering::Acquire)
     }
 
+    /// Starts the queue of later effects. It ends with the last `Effects`.
+    pub fn bind(&self, engine: Engine) {
+        let (sender, mut queued) = mpsc::unbounded_channel();
+        if self.later.set(sender).is_err() {
+            return;
+        }
+        tokio::spawn(async move {
+            while let Some(effect) = queued.recv().await {
+                match effect {
+                    Later::RetryBlockedWork => {
+                        if let Err(error) = engine.retry_configuration_blocked(None).await {
+                            tracing::warn!(%error, "blocked work was not retried");
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    fn later(&self, effect: Later) {
+        if let Some(queue) = self.later.get() {
+            let _ = queue.send(effect);
+        }
+    }
+
+    /// Settings, provider catalog, provider sign-in or accounts changed.
     fn credentials_changed(&self) -> PortFuture<'_, ()> {
         Box::pin(async {
             self.credential_epoch.fetch_add(1, Ordering::AcqRel);
+            self.later(Later::RetryBlockedWork);
         })
     }
 }
@@ -68,3 +104,7 @@ impl CoreEffects for Effects {
 impl ProjectCleanup for Effects {
     async fn project_deleted(&self, _project_id: &str) {}
 }
+
+#[cfg(test)]
+#[path = "tests/effects.rs"]
+mod tests;

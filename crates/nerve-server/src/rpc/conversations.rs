@@ -8,7 +8,7 @@ use futures::FutureExt;
 use nerve_contracts::operations::*;
 use nerve_contracts::{ApiError, Operation};
 use nerve_core::ports::{ContextPatch, CreateConversation};
-use nerve_core::{Engine, NewProject};
+use nerve_core::{Configure, Engine, HistoryPage, NewProject};
 use nerve_protocol::ports::{Ctx, InvalidParams, OperationRegistry, RegisterError};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -138,10 +138,7 @@ pub fn register(
                 .events_since(&params.conversation_id, params.sequence)
                 .await
                 .map_err(failed)?;
-            Ok(events
-                .into_iter()
-                .map(nerve_core::Event::transferred)
-                .collect::<Vec<_>>())
+            Ok(transferred(events))
         }
     })?;
     let e = engine.clone();
@@ -163,5 +160,155 @@ pub fn register(
     command!(registry, engine, ConversationContinue, continue_run);
     command!(registry, engine, ConversationForcePush, force_push);
     command!(registry, engine, ConversationDelete, delete_conversation);
+    command!(registry, engine, ConversationCompact, compact);
+    let e = engine.clone();
+    on::<ConversationCancelCompaction, _, _, _>(registry, move |_, params| {
+        let engine = e.clone();
+        async move {
+            engine.cancel_compaction(&params.conversation_id);
+            Ok(Value::Null)
+        }
+    })?;
+    register_history(registry, engine)?;
     Ok(())
+}
+
+/// Reading and editing a conversation's history, its projects and commands.
+fn register_history(
+    registry: &mut dyn OperationRegistry,
+    engine: &Engine,
+) -> Result<(), RegisterError> {
+    macro_rules! call {
+        ($op:ty, $engine:ident, $params:ident, $body:expr) => {{
+            let engine = engine.clone();
+            on::<$op, _, _, _>(registry, move |_, $params| {
+                let $engine = engine.clone();
+                async move { $body }
+            })?;
+        }};
+    }
+    call!(ConversationGetHistory, engine, params, {
+        let page = HistoryPage {
+            head_event_id: None,
+            before_event_id: params.before_event_id,
+            limit: i64::try_from(params.limit).ok(),
+        };
+        let events = engine
+            .history_page(&params.conversation_id, page)
+            .await
+            .map_err(failed)?;
+        Ok(transferred(events))
+    });
+    call!(ConversationGetTree, engine, params, {
+        engine.tree(&params.conversation_id).await.map_err(failed)
+    });
+    call!(ConversationGetUsage, engine, params, {
+        engine.usage(&params.conversation_id).await.map_err(failed)
+    });
+    call!(ConversationUpdate, engine, params, {
+        engine
+            .update_conversation(&params.conversation_id, params.patch)
+            .await
+            .map_err(failed)?;
+        Ok(Value::Null)
+    });
+    call!(ConversationConfigure, engine, params, {
+        let patch = Configure {
+            context: ContextPatch {
+                system_prompt: params.patch.system_prompt,
+                instructions: params.patch.instructions,
+            },
+            working_directory: params.patch.working_directory,
+        };
+        engine
+            .configure(&params.conversation_id, patch)
+            .await
+            .map_err(failed)?;
+        Ok(Value::Null)
+    });
+    call!(ConversationSelectHead, engine, params, {
+        engine
+            .select_head(&params.conversation_id, params.event_id)
+            .await
+            .map_err(failed)?;
+        Ok(Value::Null)
+    });
+    call!(ConversationFork, engine, params, {
+        engine
+            .fork(&params.conversation_id, &params.event_id)
+            .await
+            .map_err(failed)
+    });
+    call!(ConversationSetAgentProfile, engine, params, {
+        let confirmation = serde_json::to_value(&params)
+            .map_err(|error| ApiError::internal(error.to_string()))?;
+        engine
+            .set_agent_profile(&params.conversation_id, confirmation)
+            .await
+            .map_err(failed)
+    });
+    call!(ProjectGet, engine, params, {
+        let projects = engine.list_projects().await.map_err(failed)?;
+        projects
+            .into_iter()
+            .find(|project| project.id == params.project_id)
+            .ok_or_else(|| ApiError::new(404, "NOT_FOUND", "Project not found"))
+    });
+    call!(ProjectUpdate, engine, params, {
+        engine
+            .update_project(&params.project_id, params.patch.name, params.patch.directory)
+            .await
+            .map_err(failed)
+    });
+    call!(ProjectDelete, engine, params, {
+        engine
+            .delete_project(&params.project_id)
+            .await
+            .map_err(failed)?;
+        Ok(Value::Null)
+    });
+    call!(ToolCallGetDetails, engine, params, {
+        let (agent_projection, result) = engine
+            .tool_call_details(&params.conversation_id, &params.tool_call_id)
+            .await
+            .map_err(failed)?;
+        Ok(json!({ "agentProjection": agent_projection, "result": result }))
+    });
+    call!(InputCancel, engine, params, {
+        engine.cancel_input(&params.input_id).await.map_err(failed)?;
+        Ok(Value::Null)
+    });
+    call!(AsyncBashLogs, engine, params, {
+        let (bash, page) = engine
+            .command_log_page(
+                &params.conversation_id,
+                &params.bash_id,
+                params.offset,
+                params.limit,
+            )
+            .await
+            .map_err(failed)?;
+        Ok(json!({
+            "bash": bash,
+            "page": {
+                "text": page.text,
+                "offset": page.offset,
+                "nextOffset": page.next_offset,
+                "totalBytes": page.total_bytes,
+            },
+        }))
+    });
+    call!(AsyncBashCancel, engine, params, {
+        engine.cancel_command(&params.bash_id).await.map_err(failed)?;
+        Ok(Value::Null)
+    });
+    Ok(())
+}
+
+
+fn transferred(events: Vec<nerve_core::Event>) -> Vec<nerve_core::Event> {
+    events
+        .into_iter()
+        .map(nerve_core::Event::transferred)
+        .collect()
 }
