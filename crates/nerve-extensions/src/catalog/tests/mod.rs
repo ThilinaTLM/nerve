@@ -5,6 +5,7 @@ use std::sync::Mutex;
 #[derive(Default)]
 struct Trust(Mutex<Vec<String>>);
 
+#[async_trait::async_trait]
 impl ExtensionTrust for Trust {
     fn review(&self, _: Option<&str>, _: &str, digest: &str) -> Review {
         let trusted = self.0.lock().unwrap().iter().any(|d| d == digest);
@@ -18,7 +19,7 @@ impl ExtensionTrust for Trust {
         }
     }
 
-    fn trust(
+    async fn trust(
         &self,
         _: Option<&str>,
         _: &str,

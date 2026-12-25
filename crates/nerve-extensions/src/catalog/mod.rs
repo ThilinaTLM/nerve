@@ -30,10 +30,11 @@ pub struct Review {
 
 /// The trusted-resource records of installed extensions. `project_id` is absent for the
 /// user's own.
+#[async_trait]
 pub trait ExtensionTrust: Send + Sync {
     fn review(&self, project_id: Option<&str>, folder: &str, content_digest: &str) -> Review;
     /// Stores the user's consent.
-    fn trust(
+    async fn trust(
         &self,
         project_id: Option<&str>,
         folder: &str,
@@ -81,6 +82,12 @@ pub struct InstalledSources {
     /// The running version of Nerve.
     pub version: String,
     pub trust: Arc<dyn ExtensionTrust>,
+}
+
+pub struct AccountSource {
+    pub extension: Arc<Extension>,
+    pub project_dir: Option<String>,
+    pub credentials: Option<Credentials>,
 }
 
 pub struct Catalog {
@@ -138,6 +145,35 @@ impl Catalog {
     /// Call after a switch change.
     pub fn changed(&self) {
         self.generation.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// The extensions that may define account kinds, over every composition so far. The
+    /// folder is set for the ones a project holds itself.
+    pub fn account_sources(&self) -> Vec<AccountSource> {
+        let composed = self.composed.read().expect("composed");
+        let builtins = self.builtins.iter().map(|extension| AccountSource {
+            extension: extension.clone(),
+            project_dir: None,
+            credentials: None,
+        });
+        let mut all: Vec<AccountSource> = builtins.collect();
+        let mut seen = HashSet::new();
+        for (dir, composition) in composed.iter() {
+            for extension in &composition.extensions {
+                if extension.source == "builtin" {
+                    continue;
+                }
+                let project_dir = (extension.source == "project").then(|| dir.clone());
+                if seen.insert((extension.id.clone(), project_dir.clone())) {
+                    all.push(AccountSource {
+                        credentials: composition.credentials.get(&extension.id).cloned(),
+                        extension: extension.clone(),
+                        project_dir,
+                    });
+                }
+            }
+        }
+        all
     }
 
     /// Every extension of every composition so far, built-in ones first.
@@ -540,6 +576,7 @@ impl ExtensionCatalog for Catalog {
                 &format!("sha256:{content_hash}"),
                 consent::grant_snapshot(&found.manifest),
             )
+            .await
             .map_err(PortError)?;
         self.reload_all();
         Ok("granted".into())
