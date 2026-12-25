@@ -702,3 +702,25 @@ Working: both channels, the engine on the real database, the sidecar, `read` wit
 - **Stand-ins to replace.** `adapters/configuration.rs` (fixed model hy4-flash, area 04), `adapters/permissions.rs` (built-in rule set only, area 04), `adapters/tools.rs` (`read` only, area 07), `adapters/stubs.rs`, `rpc/conversations.rs` (area 05), `config.rs`.
 - **Not yet wired.** Area 06 operations, the workbench operations, tool argument preview coalescing, protocol over HTTP, effects other than the credential epoch.
 - **Assets.** The server now needs `sandbox/compat.bundle.js` and `pi-sidecar/main.js` under the assets directory.
+
+### Stage 1 completion
+
+These notes replace the skeleton's lists of stand-ins and missing wiring above.
+
+- **Who registers what.** Each area registers its own operations, routes and causes in its own module files. A start logs the operations without a handler; set `EVERY_OPERATION_HANDLED` (`services.rs`) when none is left, so that a gap then stops the start.
+- **Web Push.** `PushService` keeps the runtime it was seeded on: engine changes arrive on the database thread.
+- **Argument previews.** `ws/previews.rs` holds the latest arguments per call inside the channel's delivery task and flushes the session before the event that settles a turn.
+- **Performance.** `diagnostics/performance.rs` has one collector per process. `eventLoopDelayMs` is the runtime's scheduling delay; heap, handle and request counts are omitted, and `counts` has no launches.
+- **Web launcher.** `web` finds `nerve-web-serve` from `NERVE_WEB_SERVE`, else `--web-serve`, else next to the binary.
+- **Open.** `client-config` reports no editor and no terminal until area 09 implements `http::routes::status::DesktopTools`. Performance samples are not told of area 10's launch counters unless its services get `diagnostics::performance::WorkspaceCounters`.
+
+### To verify
+
+- `web`: every branch against the old launcher with a fake `nerve-web-serve`, including the usage and error texts, signals and the systemd scope.
+- Performance samples: the old server's log readers accept the record; counters for `rpc.handler`, sessions and workspace services appear.
+- Argument previews: ported `tool-argument-delivery` cases against the channel, in particular ordering against `assistant_message` and `assistant_reset`, and resynchronisation on overflow.
+- Containment: a start under a delegated scope, and refusal when a promised cgroup cannot be set up.
+- `startup.jsonl`, `client-config`, `/api/assets`, `/api/projects/:id` and `applicationLog.prune` have no tests.
+- Storage usage, cleanup and pruning ran no test; `prune_conversations` has no caller.
+- Tunnel: applied after `settings.update` and `settings.reset`.
+- `pair` against a running daemon.
