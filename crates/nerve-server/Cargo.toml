@@ -35,6 +35,7 @@ tracing-subscriber = { workspace = true, features = ["env-filter"] }
 url.workspace = true
 web-push-native.workspace = true
 nerve-net.workspace = true
+nerve-protocol = { path = "../nerve-protocol", features = ["server"] }
 reqwest.workspace = true
 rcgen = { workspace = true, features = ["aws_lc_rs", "crypto", "pem", "x509-parser"] }
 rustls = { workspace = true, features = ["aws_lc_rs", "std", "tls12"] }

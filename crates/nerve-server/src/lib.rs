@@ -12,5 +12,6 @@ pub mod env;
 pub mod http;
 pub mod lifecycle;
 pub mod network;
+pub mod rpc;
 pub mod tls;
 mod wiring;
