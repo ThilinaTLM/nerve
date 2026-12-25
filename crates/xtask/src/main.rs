@@ -6,6 +6,7 @@ mod check;
 mod clean_agents;
 #[cfg(feature = "compare")]
 mod compare;
+mod copy_secrets;
 mod dev;
 #[cfg(feature = "compare")]
 mod fake_provider;
@@ -18,9 +19,12 @@ mod licenses;
 mod pack;
 mod plan;
 mod policies;
+mod release;
 mod run;
 mod slot;
+mod storage;
 mod test;
+mod web;
 
 const USAGE: &str = "usage: xtask <command>
   dev [--slot N] [--release|--perf] [app args]
@@ -33,6 +37,11 @@ const USAGE: &str = "usage: xtask <command>
   js [build|check|test] [--out DIR]
   pack server|gpui|web|launchers [--triple T --bin FILE] [--out DIR]
   verify-packages [DIR]
+  web [--slot N] [--release] [web args]
+  web-build [--release] [--serve|--npm [--out DIR]]
+  storage copy|rehearse|validate-history|migrator-check [args]
+  storage copy-secrets --slot N [--source HOME] [--access-tokens]
+  release list|checksums|verify|dist-tag|prepare|commit [args]
   test [--full | --base REV | <package>...]
   inventory [--reference DIR] [--out DIR]
   compare <scenario>... | --all | --list | --coverage
@@ -54,6 +63,18 @@ fn main() -> ExitCode {
         Some("js") => finish(js::run_js(&args.collect::<Vec<_>>())),
         Some("verify-packages") => finish(pack::run_verify(&args.collect::<Vec<_>>())),
         Some("pack") => finish(pack::run_pack(&args.collect::<Vec<_>>())),
+        Some("web") => finish(web::run_web(&args.collect::<Vec<_>>())),
+        Some("web-build") => finish(web::run_web_build(&args.collect::<Vec<_>>())),
+        Some("release") => finish(release::run_release(&args.collect::<Vec<_>>())),
+        Some("storage") => {
+            let args: Vec<String> = args.collect();
+            finish(match args.split_first() {
+                Some((name, rest)) if name == "copy-secrets" => {
+                    copy_secrets::run_copy_secrets(rest)
+                }
+                _ => storage::run_storage(&args),
+            })
+        }
         Some("inventory") => inventory::run(args),
         #[cfg(feature = "compare")]
         Some("compare") => compare::run(args.collect()),

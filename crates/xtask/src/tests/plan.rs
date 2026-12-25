@@ -59,3 +59,10 @@ fn build_inputs_select_everything() {
         assert_eq!(of(&[path]), Plan::everything(&graph()), "{path}");
     }
 }
+
+#[test]
+fn packaging_paths_select_the_tarball_check() {
+    assert!(of(&["js/launcher/src/desktop.js"]).package);
+    assert!(of(&["about.toml"]).package);
+    assert!(!of(&["js/migrator/src/main.ts"]).package);
+}

@@ -11,7 +11,7 @@ use crate::run::{cargo, repository_root, run};
 use crate::slot::Slot;
 
 #[derive(Clone, Copy, PartialEq)]
-enum Profile {
+pub enum Profile {
     Debug,
     Release,
     Perf,
@@ -97,7 +97,7 @@ fn take(args: &mut Vec<String>, flag: &str) -> bool {
     args.len() != before
 }
 
-fn build_server(profile: Profile) -> Result<(), String> {
+pub fn build_server(profile: Profile) -> Result<(), String> {
     crate::js::build(&crate::js::assets_dir())?;
     let mut server = cargo(["build", "-p", "nerve-server"]);
     match profile {
@@ -112,7 +112,7 @@ fn build_server(profile: Profile) -> Result<(), String> {
     run(server)
 }
 
-fn binary(profile: Profile, name: &str) -> PathBuf {
+pub fn binary(profile: Profile, name: &str) -> PathBuf {
     let target = std::env::var_os("CARGO_TARGET_DIR")
         .map_or_else(|| repository_root().join("target"), PathBuf::from);
     let name = format!("{name}{}", std::env::consts::EXE_SUFFIX);

@@ -36,6 +36,8 @@ pub struct Plan {
     /// The JavaScript packages that stay.
     pub packages: bool,
     pub website: bool,
+    /// The npm tarballs: how they are built changed.
+    pub package: bool,
     /// Crates to test: the changed ones and everything that depends on them.
     pub crates: BTreeSet<String>,
 }
@@ -49,6 +51,7 @@ impl Plan {
             js: true,
             packages: true,
             website: true,
+            package: true,
             crates: graph.keys().cloned().collect(),
         }
     }
@@ -67,6 +70,7 @@ pub fn plan(paths: &[String], graph: &Graph) -> Plan {
         {
             return Plan::everything(graph);
         }
+        plan.package |= path.starts_with("js/launcher/") || path.starts_with("about.");
         if let Some(rest) = path.strip_prefix("crates/") {
             let name = rest.split('/').next().unwrap_or_default();
             if graph.contains_key(name) {
@@ -212,6 +216,7 @@ pub fn run_ci_plan(args: &[String]) -> Result<(), String> {
         ("js", plan.js),
         ("packages", plan.packages),
         ("website", plan.website),
+        ("package", plan.package),
     ] {
         println!("{name}={value}");
     }

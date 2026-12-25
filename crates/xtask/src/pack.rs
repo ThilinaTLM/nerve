@@ -28,7 +28,7 @@ pub const TRIPLES: [&str; 6] = [
     "win32-x64-msvc",
     "win32-arm64-msvc",
 ];
-const WEB_TRIPLES: [&str; 2] = ["linux-x64", "linux-arm64"];
+pub const WEB_TRIPLES: [&str; 2] = ["linux-x64", "linux-arm64"];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Kind {
