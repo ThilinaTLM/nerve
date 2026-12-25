@@ -140,6 +140,15 @@ pub struct Knobs {
     /// Whether the catalog's projection left the result as it was.
     pub fast_path: bool,
     pub resolve_error: Option<String>,
+    /// Cache warming: overrides of the mode, the capture's model, the plan and the limits.
+    pub warm_mode: Option<&'static str>,
+    pub warm_model: Option<String>,
+    pub warm_plan: Option<Value>,
+    pub warm_limits: Option<crate::ports::WarmingLimits>,
+    pub warm_error: bool,
+    /// Refreshes wait for [`Fakes::finish_executions`].
+    pub hold_warm: bool,
+    pub warms: Vec<(ModelRequest, CancellationToken)>,
     pub copied_configurations: Vec<(String, String)>,
     /// Every conversation the configuration was initialized for.
     pub creations: Vec<String>,
@@ -205,6 +214,13 @@ impl Default for Knobs {
             projection_error: None,
             fast_path: true,
             resolve_error: None,
+            warm_mode: None,
+            warm_model: None,
+            warm_plan: None,
+            warm_limits: None,
+            warm_error: false,
+            hold_warm: false,
+            warms: Vec::new(),
             copied_configurations: Vec::new(),
             creations: Vec::new(),
             hold_initialization: false,
@@ -380,11 +396,22 @@ impl Configuration for Fakes {
                 knobs.generation,
             )
         };
+        let mut chosen = model();
+        let mut warming = self.warming_mode();
+        {
+            let knobs = self.knobs();
+            if let Some(model_id) = knobs.warm_model.clone() {
+                chosen.model_id = model_id;
+            }
+            if let Some(mode) = knobs.warm_mode {
+                warming = serde_json::from_value(json!(mode)).unwrap();
+            }
+        }
         Ok(CompactionCapture {
-            model: model(),
+            model: chosen,
             reasoning_level: ThinkingLevel::Off,
             settings,
-            cache_warming: self.warming_mode(),
+            cache_warming: warming,
             tool_output_clearing: serde_json::from_value(json!(clearing)).unwrap(),
             is_current: self.current(generation),
         })
@@ -614,7 +641,8 @@ impl Models for Fakes {
         self.knobs().cleaned_sessions.extend_from_slice(ids);
     }
     async fn warming_plan(&self, _request: &ModelRequest) -> PortResult<Value> {
-        Ok(json!({ "replayable": true, "ttlMs": 60_000, "delayMs": 5 }))
+        let plan = self.knobs().warm_plan.clone();
+        Ok(plan.unwrap_or_else(|| json!({ "replayable": true, "ttlMs": 60_000, "delayMs": 5 })))
     }
     async fn warming_evaluate(
         &self,
@@ -624,13 +652,29 @@ impl Models for Fakes {
     ) -> PortResult<Value> {
         Ok(json!({ "action": "warm" }))
     }
+    fn warming_limits(&self) -> crate::ports::WarmingLimits {
+        self.knobs().warm_limits.unwrap_or_default()
+    }
     async fn warm(
         &self,
-        _request: ModelRequest,
-        _cancel: CancellationToken,
+        request: ModelRequest,
+        cancel: CancellationToken,
     ) -> PortResult<Completion> {
+        let (hold, error) = {
+            let mut knobs = self.knobs();
+            knobs.warms.push((request, cancel.clone()));
+            (knobs.hold_warm, knobs.warm_error)
+        };
+        if hold {
+            let mut finish = self.finish.0.subscribe();
+            let _ = finish.changed().await;
+        }
+        let mut message = text(".");
+        if error {
+            message["stopReason"] = "error".into();
+        }
         Ok(Completion {
-            message: text("."),
+            message,
             context_overflow: false,
         })
     }

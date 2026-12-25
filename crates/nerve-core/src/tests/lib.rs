@@ -30,3 +30,5 @@ mod storage;
 mod tasks;
 #[path = "tool_calls.rs"]
 mod tool_calls;
+#[path = "warming.rs"]
+mod warming;
