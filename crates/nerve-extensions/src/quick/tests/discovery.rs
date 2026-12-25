@@ -26,6 +26,7 @@ fn env(registry: Arc<Registry>, availability: &Value) -> Arc<RunEnv> {
             cwd: PathBuf::from("/work"),
             conversation_dir: None,
             availability,
+            ports: Default::default(),
         },
         registry,
         CancellationToken::new(),

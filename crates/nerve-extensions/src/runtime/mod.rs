@@ -1,17 +1,24 @@
-//! The implementations of the runtime's own SDK namespaces: `files`, `artifacts`,
-//! `image` and `web`.
+//! The implementations of the runtime's own SDK namespaces.
 
 pub(crate) mod artifacts;
+mod configuration;
 mod edits;
+mod extensions;
 mod files;
 mod image;
+mod launch_wait;
+mod launches;
+mod mcp;
+mod mcp_search;
+pub mod ports;
 mod text_edits;
 mod web;
 
 use crate::quick::{
-    DirectCheck, EditDetail, Handler, HostErrorCode, NestedCheck, PreparedCall, RunEnv, SdkError,
-    parse_options,
+    DirectCheck, EditDetail, Handler, HostErrorCode, NestedCheck, OperationCheck, PreparedCall,
+    RunEnv, SdkError, parse_options,
 };
+use crate::script::MethodRisk;
 use async_trait::async_trait;
 use futures::future::BoxFuture;
 use nerve_net::{NetworkSettings, UrlGuard};
@@ -87,6 +94,34 @@ methods! {
     ImageInfo = "image.info", None, ["file", "ops"];
     ImageSave = "image.save", None, ["file", "ops", "name"];
     WebFetch = "web.fetch", Some("url"), ["url", "as", "name"];
+    ConfigurationDescribe = "configuration.describe", None, [];
+    ConfigurationList = "configuration.list", None, ["kind", "scope", "state"];
+    ConfigurationTools = "configuration.tools.list", None, [];
+    ConfigurationExplain = "configuration.explain", None, ["tool", "args"];
+    ConfigurationCheck = "configuration.check", Some("scope"), ["scope"];
+    ConfigurationReload = "configuration.reload", Some("scope"), ["scope"];
+    ExtensionsReload = "extensions.reload", Some("id"), ["id"];
+    ExtensionsStatus = "extensions.status", Some("id"), ["id"];
+    LaunchesList = "launches.list", None, [];
+    LaunchesStart = "launches.start", Some("name"), ["name", "runId", "waitFor", "timeout"];
+    LaunchesRestart = "launches.restart", Some("name"), ["name", "runId", "waitFor", "timeout"];
+    LaunchesStop = "launches.stop", Some("name"), ["name", "runId"];
+    LaunchesLogs = "launches.logs", Some("name"),
+        ["name", "runId", "offset", "lines", "waitFor", "timeout"];
+    LaunchesCreate = "launches.create", None,
+        ["label", "command", "cwd", "port", "runPolicy", "folder", "before"];
+    LaunchesUpdate = "launches.update", None,
+        ["name", "label", "command", "cwd", "port", "runPolicy"];
+    LaunchesRemove = "launches.remove", Some("name"), ["name"];
+    LaunchesFolder = "launches.folders.create", None, ["label", "folder", "before"];
+    LaunchesMove = "launches.move", None, ["name", "folder", "before"];
+    McpServers = "mcp.servers.list", None, [];
+    McpTools = "mcp.tools.list", Some("server"), ["server"];
+    McpSearch = "mcp.tools.search", Some("query"), ["query", "server", "limit"];
+    McpGet = "mcp.tools.get", None, ["server", "tool"];
+    McpCall = "mcp.tools.call", None, ["server", "tool", "arguments"];
+    McpResources = "mcp.resources.list", Some("server"), ["server"];
+    McpResource = "mcp.resources.get", None, ["server", "uri"];
 }
 
 struct RuntimeMethod {
@@ -122,6 +157,31 @@ impl Handler for RuntimeMethod {
             Method::ImageInfo => image::info(call),
             Method::ImageSave => image::save(call),
             Method::WebFetch => web::fetch(call),
+            Method::ConfigurationDescribe => configuration::describe(call),
+            Method::ConfigurationList => configuration::list(call),
+            Method::ConfigurationTools => configuration::tools(call),
+            Method::ConfigurationExplain => configuration::explain(call),
+            Method::ConfigurationCheck => configuration::check(call),
+            Method::ConfigurationReload => configuration::reload(call),
+            Method::ExtensionsReload => extensions::reload(call),
+            Method::ExtensionsStatus => extensions::status(call),
+            Method::LaunchesList => launches::list(call),
+            Method::LaunchesStart => launches::start(call, false).await,
+            Method::LaunchesRestart => launches::start(call, true).await,
+            Method::LaunchesStop => launches::stop(call).await,
+            Method::LaunchesLogs => launches::logs(call),
+            Method::LaunchesCreate => launches::create(call),
+            Method::LaunchesUpdate => launches::update(call),
+            Method::LaunchesRemove => launches::remove(call),
+            Method::LaunchesFolder => launches::create_folder(call),
+            Method::LaunchesMove => launches::move_entry(call),
+            Method::McpServers => mcp::servers(call),
+            Method::McpTools => mcp::tools(call),
+            Method::McpSearch => mcp::search(call),
+            Method::McpGet => mcp::get(call),
+            Method::McpCall => mcp::call_tool(call),
+            Method::McpResources => mcp::resources(call),
+            Method::McpResource => mcp::resource(call),
         }
     }
 }
@@ -143,6 +203,22 @@ fn direct(tool: &str, args: Value, summary: impl Into<String>) -> NestedCheck {
         args,
         summary: summary.into(),
     })
+}
+
+/// A check of the method itself as an operation on `targets`.
+fn operation(name: &str, targets: Vec<String>, risk: MethodRisk, summary: String) -> NestedCheck {
+    NestedCheck::Operation(OperationCheck {
+        operation: name.to_string(),
+        targets,
+        risk,
+        summary,
+    })
+}
+
+/// The port a namespace needs; `what` completes "This run cannot …".
+fn port<T: ?Sized>(port: &Option<Arc<T>>, what: &str) -> Result<Arc<T>, SdkError> {
+    port.clone()
+        .ok_or_else(|| SdkError::new(HostErrorCode::Forbidden, format!("This run cannot {what}.")))
 }
 
 /// A wrong value in the arguments.

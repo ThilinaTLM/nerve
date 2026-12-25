@@ -3,6 +3,7 @@
 
 use super::error::{HostErrorCode, SdkError};
 use super::registry::Registry;
+use crate::runtime::ports::RunPorts;
 use crate::script::MethodRisk;
 use async_trait::async_trait;
 use futures::future::BoxFuture;
@@ -137,6 +138,8 @@ pub struct RunHost {
     pub conversation_dir: Option<PathBuf>,
     /// State of the extension namespaces; absent namespaces are usable.
     pub availability: BTreeMap<String, Availability>,
+    /// What the runtime's own namespaces act through.
+    pub ports: RunPorts,
 }
 
 /// One run of a script.

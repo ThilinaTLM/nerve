@@ -6,6 +6,7 @@ use crate::quick::{
     ScriptInput, ScriptResult,
 };
 use nerve_tools::compat_js::CompatBundle;
+use serde_json::json;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -54,6 +55,7 @@ fn executor(allow_private_network: bool) -> Executor {
 struct Project {
     root: tempfile::TempDir,
     policy: Arc<Policy>,
+    ports: ports::RunPorts,
 }
 
 impl Project {
@@ -63,6 +65,7 @@ impl Project {
         Self {
             root,
             policy: Arc::default(),
+            ports: Default::default(),
         }
     }
 
@@ -94,6 +97,7 @@ impl Project {
                     cwd: self.root.path().join("work"),
                     conversation_dir: Some(self.root.path().join("conversation")),
                     availability: BTreeMap::new(),
+                    ports: self.ports.clone(),
                 },
                 authorizer: self.policy.clone(),
                 live: Box::new(|_| {}),
@@ -276,6 +280,83 @@ async fn serve() -> String {
     origin
 }
 
+struct Servers;
+
+#[async_trait]
+impl ports::McpAgent for Servers {
+    async fn list_servers(&self) -> Result<Vec<Value>, SdkError> {
+        Ok(vec![
+            json!({ "name": "gh", "state": "idle", "scope": "user" }),
+            json!({ "name": "off", "state": "needs_review", "scope": "project" }),
+        ])
+    }
+    async fn list_tools(&self, _: &str, _: &CancellationToken) -> Result<Vec<Value>, SdkError> {
+        Ok(vec![
+            json!({ "server": "gh", "name": "create_issue", "inputSchema": {} }),
+        ])
+    }
+    async fn call_tool(
+        &self,
+        _: &str,
+        tool: &str,
+        _: Map<String, Value>,
+        _: &CancellationToken,
+    ) -> Result<Value, SdkError> {
+        Ok(json!({
+            "content": [
+                { "type": "text", "text": "done" },
+                { "type": "image", "data": "UE5H", "mimeType": "image/png" },
+            ],
+            "isError": tool == "fail",
+        }))
+    }
+    async fn list_resources(&self, _: &str, _: &CancellationToken) -> Result<Vec<Value>, SdkError> {
+        Ok(Vec::new())
+    }
+    async fn read_resource(
+        &self,
+        _: &str,
+        _: &str,
+        _: &CancellationToken,
+    ) -> Result<Vec<Value>, SdkError> {
+        Ok(Vec::new())
+    }
+}
+
+async fn servers() {
+    let mut project = Project::new();
+    project.ports.mcp = Some(Arc::new(Servers));
+    let lines = project
+        .run(
+            r#"console.log((await mcp.tools.search("issue")).map((t) => t.name).join());
+const result = await mcp.tools.call({ server: "gh", tool: "create_issue" });
+console.log(result.text, result.files[0]);
+try { await mcp.tools.call({ server: "gh", tool: "fail" }) } catch (e) { console.log(`${e.code}: ${e.message}`) }
+try { await mcp.tools.get({ server: "gh", tool: "nope" }) } catch (e) { console.log(`${e.code}: ${e.message}`) }
+try { await configuration.list({ kind: "extensions" }) } catch (e) { console.log(e.message.includes('"extension"')) }
+try { await launches.list() } catch (e) { console.log(`${e.code}: ${e.message}`) }"#,
+        )
+        .await;
+    assert_eq!(
+        lines[..6],
+        [
+            "create_issue",
+            "done artifact:mcp-gh-create_issue-1.png",
+            "SERVER_ERROR: MCP tool gh/fail reported an error: done",
+            r#"NOT_FOUND: MCP server "gh" has no tool "nope". Its tools: create_issue."#,
+            "true",
+            "FORBIDDEN: no access to launches",
+        ],
+        "{lines:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("MCP servers not used: off (needs_review).")),
+        "{lines:?}"
+    );
+}
+
 async fn fetching() {
     let project = Project::new();
     let origin = serve().await;
@@ -329,4 +410,5 @@ async fn methods_do_what_the_reference_does() {
     artifacts().await;
     images().await;
     fetching().await;
+    servers().await;
 }

@@ -399,6 +399,8 @@ impl Executor {
         let code = arguments.code.as_str();
         // Cancelling the tool call or a 401 ends the whole script.
         let stop = cancel.child_token();
+        let mut host = host;
+        host.ports.authorizer = Some(authorizer.clone());
         let env = RunEnv::new(host, self.registry.clone(), stop.clone());
         let calls = Arc::new(Calls {
             env: env.clone(),

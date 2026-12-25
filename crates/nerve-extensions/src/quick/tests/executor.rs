@@ -81,6 +81,7 @@ async fn run_with(code: &str, timeout: Option<f64>, policy: Arc<Policy>) -> Scri
             cwd: PathBuf::from("/work"),
             conversation_dir: None,
             availability: BTreeMap::new(),
+            ports: Default::default(),
         },
         authorizer: policy,
         live: Box::new(|_| {}),

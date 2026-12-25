@@ -279,6 +279,7 @@ impl ScanRegistry for Scan {
                 cwd: self.cwd.clone(),
                 conversation_dir: None,
                 availability: BTreeMap::new(),
+                ports: Default::default(),
             },
             self.registry.clone(),
             CancellationToken::new(),
