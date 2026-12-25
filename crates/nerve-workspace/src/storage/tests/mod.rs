@@ -4,8 +4,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nerve_contracts::{
-    ActivityStatus,
-    MaintenanceOperationStatus as Status, MaintenanceRequest, Project,
+    ActivityStatus, MaintenanceOperationStatus as Status, MaintenanceRequest, Project,
     PruneProjectConversationsRequest, StorageCleanupRequest,
 };
 use nerve_storage::paths::HomePaths;

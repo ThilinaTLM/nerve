@@ -1,5 +1,6 @@
 //! Suggestion Markdown files: parsing, writing and the project file type.
 
+use nerve_compat::json::WholeNumber as _;
 use std::path::Path;
 
 use nerve_compat::{number, text, utf16};
@@ -300,19 +301,74 @@ pub(super) fn parse_suggestion(
     (Some(definition), diagnostics)
 }
 
-/// A string as a plain YAML scalar when that reads back the same, else quoted.
+/// Whether YAML's core schema reads the plain text as something other than a string.
+fn resolves_as_other(value: &str) -> bool {
+    let digits =
+        |text: &str, radix: u32| !text.is_empty() && text.chars().all(|c| c.is_digit(radix));
+    let unsigned = value.strip_prefix(['-', '+']).unwrap_or(value);
+    let (mantissa, exponent) = match unsigned.split_once(['e', 'E']) {
+        Some((mantissa, exponent)) => (mantissa, Some(exponent)),
+        None => (unsigned, None),
+    };
+    let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    let decimal = (digits(whole, 10) && (fraction.is_empty() || digits(fraction, 10))
+        || whole.is_empty() && digits(fraction, 10))
+        && exponent.is_none_or(|e| digits(e.strip_prefix(['-', '+']).unwrap_or(e), 10));
+    decimal
+        || value
+            .strip_prefix("0x")
+            .is_some_and(|rest| digits(rest, 16))
+        || value.strip_prefix("0o").is_some_and(|rest| digits(rest, 8))
+        || matches!(unsigned, ".inf" | ".Inf" | ".INF")
+        || matches!(
+            value,
+            "" | "~"
+                | "null"
+                | "Null"
+                | "NULL"
+                | "true"
+                | "True"
+                | "TRUE"
+                | "false"
+                | "False"
+                | "FALSE"
+                | ".nan"
+                | ".NaN"
+                | ".NAN"
+        )
+}
+
+/// A string as the JavaScript `yaml` library writes it: plain when that reads back the
+/// same, else quoted.
 fn scalar(value: &Value) -> String {
     if let Value::String(value) = value {
-        let plain = value.chars().next().is_some_and(|c| c.is_alphabetic())
-            && !value.ends_with([' ', ':'])
-            && !value.contains(": ")
-            && !value.contains(" #")
+        let spaced = |first: char, second: char| {
+            value
+                .as_bytes()
+                .windows(2)
+                .any(|pair| pair == [first as u8, second as u8])
+        };
+        let mut start = value.chars();
+        let indicator = match start.next() {
+            Some('?' | '-') => matches!(start.next(), None | Some(' ' | '\t')),
+            Some(first) => "\t ,[]{}#&*!|>'\"%@`".contains(first),
+            None => true,
+        };
+        let plain = !indicator
+            && !spaced(':', ' ')
+            && !spaced(':', '\t')
+            && !spaced(' ', '#')
+            && !spaced('\t', '#')
+            && !value.ends_with([' ', '\t', ':'])
             && !value.chars().any(char::is_control)
-            && !["true", "false", "null", "yes", "no"]
-                .iter()
-                .any(|word| value.eq_ignore_ascii_case(word));
+            && !resolves_as_other(value);
         if plain {
             return value.clone();
+        }
+        let single =
+            value.contains('"') && !value.contains('\'') && !value.chars().any(char::is_control);
+        if single {
+            return format!("'{value}'");
         }
     }
     match value {
@@ -404,7 +460,9 @@ impl ProjectType for SuggestionFile {
             return Err(Unusable("Suggestion exceeds the supported size".to_owned()));
         }
         let (mut fields, body) = frontmatter(raw).map_err(Unusable)?;
-        let version = fields.remove("schemaVersion").unwrap_or_else(|| json!(1));
+        let version = fields
+            .shift_remove("schemaVersion")
+            .unwrap_or_else(|| json!(1));
         Ok(json!({ "schemaVersion": version, "frontmatter": fields, "body": body }))
     }
 
@@ -413,7 +471,7 @@ impl ProjectType for SuggestionFile {
         let Some(fields) = value["frontmatter"].as_object_mut() else {
             return Err(Unusable("Invalid suggestion".to_owned()));
         };
-        if let Some(enable) = fields.remove("enable") {
+        if let Some(enable) = fields.shift_remove("enable") {
             let code = enable
                 .as_object()
                 .filter(|enable| enable.len() == 1)
@@ -436,7 +494,7 @@ impl ProjectType for SuggestionFile {
         let (Some(fields), Some(body), Some(2)) = (
             value["frontmatter"].as_object(),
             value["body"].as_str(),
-            value["schemaVersion"].as_u64(),
+            value["schemaVersion"].whole_u64(),
         ) else {
             return Err(invalid("Invalid suggestion"));
         };

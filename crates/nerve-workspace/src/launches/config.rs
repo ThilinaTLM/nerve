@@ -5,9 +5,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use futures::future::FutureExt;
 use nerve_config::ConfigError;
-use nerve_config::project::{
-    Mutation, Project, ProjectMigration, ProjectType, Unusable,
-};
+use nerve_config::project::{Mutation, Project, ProjectMigration, ProjectType, Unusable};
 use nerve_contracts::LaunchDefinitionFile;
 use serde_json::Value;
 
@@ -113,7 +111,10 @@ impl ProjectDefinitionFiles {
         })
     }
 
-    async fn loaded(&self, project_id: &str) -> Result<nerve_config::project::Loaded, ServiceError> {
+    async fn loaded(
+        &self,
+        project_id: &str,
+    ) -> Result<nerve_config::project::Loaded, ServiceError> {
         let project = self.project(project_id).await?;
         Ok(self.migrations.load(&project, &LaunchDefinitionsType).await)
     }
@@ -156,11 +157,15 @@ impl DefinitionFiles for ProjectDefinitionFiles {
     async fn problem(&self, project_id: &str) -> Result<Option<FileProblem>, ServiceError> {
         self.loaded(project_id).await?;
         let health = self.migrations.health(project_id);
-        let issue = health["issues"].as_array().into_iter().flatten().find(|issue| {
-            issue["type"] == LaunchDefinitionsType.id()
-                && (issue["classification"] == "corrupted"
-                    || issue["classification"] == "incompatible")
-        });
+        let issue = health["issues"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|issue| {
+                issue["type"] == LaunchDefinitionsType.id()
+                    && (issue["classification"] == "corrupted"
+                        || issue["classification"] == "incompatible")
+            });
         Ok(issue.map(|issue| FileProblem {
             path: issue["path"].as_str().unwrap_or_default().to_owned(),
             reason: issue["message"].as_str().unwrap_or_default().to_owned(),

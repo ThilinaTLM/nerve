@@ -59,10 +59,14 @@ fn a_launch_owns_the_ports_of_its_group_sorted_and_once() {
         listener(4000, 45, 99),
     ]);
     let ports = runtime_ports(&system, &runtime(42)).expect("ports");
-    let found: Vec<u64> = ports.iter().map(|port| u64::from(port.port)).collect();
+    let found: Vec<u64> = ports.iter().map(|port| port.port).collect();
     assert_eq!(found, [3000, 5000]);
     assert_eq!(ports[0].process_start_time_ticks, Some(7));
-    assert!(runtime_ports(&system, &runtime(0)).expect("gone").is_empty());
+    assert!(
+        runtime_ports(&system, &runtime(0))
+            .expect("gone")
+            .is_empty()
+    );
 }
 
 #[tokio::test]
@@ -73,7 +77,9 @@ async fn a_listener_the_user_did_not_approve_is_left_alone() {
     let mut other = conflicts[0].clone();
     other.identity = "linux:8".to_owned();
     // Stopping would fail, so a result shows that nothing was stopped.
-    let left = free_port(&system, 3000, Some(&[other])).await.expect("kept");
+    let left = free_port(&system, 3000, Some(&[other]))
+        .await
+        .expect("kept");
     assert_eq!(left, conflicts);
 }
 

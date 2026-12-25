@@ -33,8 +33,9 @@ pub struct LaunchAgent {
     pub shell_path: Option<String>,
 }
 
+/// Every refusal of these calls is `BAD_REQUEST`, which shows the script the declaration.
 fn failure(message: impl Into<String>) -> SdkError {
-    SdkError::new(HostErrorCode::ServerError, message)
+    SdkError::new(HostErrorCode::BadRequest, message)
 }
 
 fn hint(code: &str) -> &'static str {
@@ -58,16 +59,8 @@ fn hint(code: &str) -> &'static str {
 }
 
 fn reword(error: ServiceError) -> SdkError {
-    let code = match error.status {
-        400 | 422 => HostErrorCode::BadRequest,
-        403 => HostErrorCode::Forbidden,
-        404 => HostErrorCode::NotFound,
-        409 => HostErrorCode::Conflict,
-        429 => HostErrorCode::RateLimited,
-        _ => HostErrorCode::ServerError,
-    };
     let message = format!("{} {}", error.message, hint(&error.code));
-    SdkError::new(code, nerve_compat::text::trim(&message))
+    failure(nerve_compat::text::trim(&message))
 }
 
 fn request<T>(value: &Value) -> Result<T, SdkError>

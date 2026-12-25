@@ -45,5 +45,8 @@ async fn reads_older_files_and_writes_changes_atomically() {
     files.transact("proj_one", change).await.unwrap();
     assert!(files.load("proj_one").await.unwrap().definitions.is_empty());
     let refused: FileChange = Box::new(|_| Err(ServiceError::new(409, "NO", "no")));
-    assert_eq!(files.transact("proj_one", refused).await.unwrap_err().code, "NO");
+    assert_eq!(
+        files.transact("proj_one", refused).await.unwrap_err().code,
+        "NO"
+    );
 }

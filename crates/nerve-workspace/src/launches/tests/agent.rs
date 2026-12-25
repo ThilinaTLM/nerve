@@ -126,11 +126,8 @@ fn port_over(files: Arc<dyn DefinitionFiles>) -> Port {
         "createdAt": "2026-01-01T00:00:00.000Z", "updatedAt": "2026-01-01T00:00:00.000Z",
     }))
     .expect("project");
-    let definitions = LaunchDefinitions::new(
-        files,
-        Arc::new(One(project.clone())),
-        fake.notices.clone(),
-    );
+    let definitions =
+        LaunchDefinitions::new(files, Arc::new(One(project.clone())), fake.notices.clone());
     let told = Arc::new(Told::default());
     let agent = LaunchAgent {
         definitions: Arc::new(definitions),
@@ -185,6 +182,7 @@ async fn edits_the_catalog_by_the_names_the_user_sees() {
     );
 
     let missing = agent.remove("Wbe").await.unwrap_err();
+    assert_eq!(missing.code, nerve_extensions::quick::HostErrorCode::BadRequest);
     assert_eq!(
         missing.message,
         "No launch is named \"Wbe\". Names: \"Web\"."
@@ -265,7 +263,10 @@ fn run(id: &str) -> LaunchSelector {
 
 async fn single(port: &Port, label: &str, command: &str) {
     let definition = json!({ "label": label, "command": command, "runPolicy": "single" });
-    port.agent.create(map(definition)).await.expect("definition");
+    port.agent
+        .create(map(definition))
+        .await
+        .expect("definition");
 }
 
 async fn start(port: &Port, name: &str, restart: bool) -> Value {
@@ -334,25 +335,38 @@ async fn a_run_id_belongs_to_its_launch_and_output_needs_a_run() {
     let Err(never) = port.agent.logs(named("Web"), None, None).await else {
         panic!("Web never ran");
     };
-    assert!(never.message.contains("has not run yet"), "{}", never.message);
+    assert!(
+        never.message.contains("has not run yet"),
+        "{}",
+        never.message
+    );
     let other = standalone(&port, "other", "Ad hoc").await;
     let mut selector = run(&other);
     selector.name = Some("Web".to_owned());
     let foreign = port.agent.logs(selector, None, None).await.unwrap_err();
-    assert!(foreign.message.contains("not a run of \"Web\""), "{}", foreign.message);
+    assert!(
+        foreign.message.contains("not a run of \"Web\""),
+        "{}",
+        foreign.message
+    );
     let missing = port
         .agent
         .logs(run("launch_missing"), None, None)
         .await
         .unwrap_err();
-    assert!(missing.message.contains("no run \"launch_missing\""), "{}", missing.message);
+    assert!(
+        missing.message.contains("no run \"launch_missing\""),
+        "{}",
+        missing.message
+    );
 
     let id = standalone(&port, "count", "Count").await;
     port.fake.process(1).print("one\ntwo\n").await;
     port.fake.process(1).end(Some(0));
     ended(&port.fake.service, &id).await;
     let (read, text) = port.agent.read_output(&id).await.expect("output");
-    assert_eq!(text, "one\ntwo\n");
+    // The combined log marks each block with its stream.
+    assert_eq!(text, "[stdout]\none\ntwo\n");
     assert_eq!(read["name"], "Count");
 }
 
@@ -379,7 +393,11 @@ async fn a_shared_name_is_not_settled_and_a_label_like_an_id_still_names() {
     let Err(shared) = port.agent.prepare_start(named("Web"), false).await else {
         panic!("two definitions are named Web");
     };
-    assert!(shared.message.starts_with("2 entries are named \"Web\""), "{}", shared.message);
+    assert!(
+        shared.message.starts_with("2 entries are named \"Web\""),
+        "{}",
+        shared.message
+    );
 
     single(&port, "launchdef_web", "three").await;
     let started = start(&port, "launchdef_web", false).await;
@@ -398,7 +416,6 @@ async fn without_a_usable_shell_nothing_starts() {
     assert!(port.fake.system.spawned.lock().expect("spawned").is_empty());
 }
 
-
 #[tokio::test]
 async fn a_definition_is_only_made_from_a_launch_of_its_own_project() {
     let port = port();
@@ -410,7 +427,11 @@ async fn a_definition_is_only_made_from_a_launch_of_its_own_project() {
         })
         .await;
     let definitions = &port.agent.definitions;
-    let revision = definitions.catalog("proj_one").await.expect("catalog").revision;
+    let revision = definitions
+        .catalog("proj_one")
+        .await
+        .expect("catalog")
+        .revision;
     let request = serde_json::from_value(json!({
         "command": "serve", "runPolicy": "single", "sourceLaunchId": foreign.id,
     }))
@@ -421,4 +442,146 @@ async fn a_definition_is_only_made_from_a_launch_of_its_own_project() {
         .expect_err("foreign source");
     let catalog = definitions.catalog("proj_one").await.expect("catalog");
     assert!(catalog.definitions.is_empty());
+}
+
+fn foreign_listener(port: u16) -> nerve_process::process::TcpListenerInfo {
+    nerve_process::process::TcpListenerInfo {
+        protocol: "tcp",
+        address: "127.0.0.1".to_owned(),
+        port,
+        pid: 42,
+        process_group_id: None,
+        identity: "foreign".to_owned(),
+        process_name: Some("node".to_owned()),
+    }
+}
+
+async fn served(port: &Port) {
+    let definition = json!({
+        "label": "Web", "command": "serve", "port": 3000, "runPolicy": "single",
+    });
+    port.agent
+        .create(map(definition))
+        .await
+        .expect("definition");
+}
+
+#[tokio::test]
+async fn a_port_held_by_others_starts_nothing() {
+    let port = port();
+    served(&port).await;
+    *port.fake.system.listeners.lock().expect("listeners") = vec![foreign_listener(3000)];
+    let prepared = port.agent.prepare_start(named("Web"), false).await;
+    let refused = prepared.expect("prepare").start.await.unwrap_err();
+    assert!(
+        refused
+            .message
+            .contains("port 3000 is in use by PID 42 (node). Do not stop foreign processes"),
+        "{}",
+        refused.message
+    );
+    assert!(port.fake.system.spawned.lock().expect("spawned").is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_configured_port_is_awaited_for_a_bounded_time() {
+    let port = port();
+    served(&port).await;
+    let before = tokio::time::Instant::now();
+    let started = start(&port, "Web", false).await;
+    assert_eq!(started["listening"], false);
+    assert!(before.elapsed() <= Duration::from_secs(31));
+}
+
+/// Loses the source launch while its definition is being written; with `intervene`,
+/// someone else changes the catalog before the undo.
+struct Racing {
+    files: Catalog,
+    launches: Launches,
+    source: String,
+    intervene: bool,
+    writes: std::sync::atomic::AtomicUsize,
+}
+
+#[async_trait::async_trait]
+impl DefinitionFiles for Racing {
+    async fn load(&self, id: &str) -> Result<LaunchDefinitionFile, ServiceError> {
+        self.files.load(id).await
+    }
+    async fn transact(&self, id: &str, change: FileChange) -> Result<(), ServiceError> {
+        let write = self
+            .writes
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if write == 0 {
+            self.launches.delete(&self.source).await?;
+        } else if write == 1 && self.intervene {
+            let other: FileChange = Box::new(|file| {
+                let mut other = file.definitions[0].clone();
+                other.id = "launchdef_other".to_owned();
+                other.order = 1;
+                file.definitions.push(other);
+                Ok(true)
+            });
+            self.files.transact(id, other).await?;
+        }
+        self.files.transact(id, change).await
+    }
+    async fn problem(&self, id: &str) -> Result<Option<FileProblem>, ServiceError> {
+        self.files.problem(id).await
+    }
+}
+
+/// The definitions left when the source vanishes during `create_from_launch`.
+async fn left_after_a_lost_source(intervene: bool) -> usize {
+    let fake = fixture();
+    let source = fake
+        .start(LaunchInput {
+            project_id: Some("proj_one".to_owned()),
+            ..input("serve")
+        })
+        .await
+        .id;
+    fake.process(0).end(Some(0));
+    ended(&fake.service, &source).await;
+    let project: Project = serde_json::from_value(json!({
+        "id": "proj_one", "name": "one", "directory": fake.root.path(),
+        "createdAt": "2026-01-01T00:00:00.000Z", "updatedAt": "2026-01-01T00:00:00.000Z",
+    }))
+    .expect("project");
+    let definitions = LaunchDefinitions::new(
+        Arc::new(Racing {
+            files: Catalog::default(),
+            launches: fake.service.clone(),
+            source: source.clone(),
+            intervene,
+            writes: Default::default(),
+        }),
+        Arc::new(One(project)),
+        fake.notices.clone(),
+    );
+    let revision = definitions
+        .catalog("proj_one")
+        .await
+        .expect("catalog")
+        .revision;
+    let request = serde_json::from_value(json!({
+        "command": "serve", "runPolicy": "single", "sourceLaunchId": source,
+    }))
+    .expect("request");
+    definitions
+        .create_from_launch(&fake.service, "proj_one", request, &revision)
+        .await
+        .expect_err("the source is gone");
+    let catalog = definitions.catalog("proj_one").await.expect("catalog");
+    catalog.definitions.len()
+}
+
+#[tokio::test]
+async fn a_definition_that_cannot_be_linked_is_removed_again() {
+    assert_eq!(left_after_a_lost_source(false).await, 0);
+}
+
+#[tokio::test]
+async fn the_undo_never_overwrites_a_later_catalog_change() {
+    assert_eq!(left_after_a_lost_source(true).await, 2);
 }

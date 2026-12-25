@@ -110,7 +110,10 @@ fn what_is_off_by_default_and_what_every_entry_declares() {
         assert!(!builtin.condition_summary().is_empty());
         let preview = builtin.preview();
         assert!(!preview.to_lowercase().contains("suggested"), "{preview}");
-        assert!(!preview.contains("```") && !preview.contains('\n'), "{preview}");
+        assert!(
+            !preview.contains("```") && !preview.contains('\n'),
+            "{preview}"
+        );
         assert!(preview.ends_with('.'), "{preview}");
         assert_eq!(definition.enabled, definition.default_enabled);
     }
@@ -150,8 +153,14 @@ fn commit_and_ship_chips_exclude_each_other() {
 #[test]
 fn failing_checks_pull_review_cleanup_and_continue() {
     let has = |changes: Value, name: &str| offered(changes).iter().any(|n| n == name);
-    assert!(has(json!({ "pullRequest": "failing" }), "fix-failing-checks"));
-    assert!(!has(json!({ "pullRequest": "passing" }), "fix-failing-checks"));
+    assert!(has(
+        json!({ "pullRequest": "failing" }),
+        "fix-failing-checks"
+    ));
+    assert!(!has(
+        json!({ "pullRequest": "passing" }),
+        "fix-failing-checks"
+    ));
     assert!(has(json!({ "behind": 2 }), "pull-upstream"));
     assert!(!has(json!({}), "pull-upstream"));
     assert!(has(json!({ "dirty": true }), "review-changes"));
@@ -211,5 +220,18 @@ fn labels_carry_counts_and_prompts_name_the_repositories() {
     assert_eq!(
         named(&all, "commit-changes")["prompt"],
         "Commit the changes locally. Do this in `api` and `web`."
+    );
+}
+
+/// The bytes the reference's `serializePromptSuggestionMarkdown` returns for this request.
+#[test]
+fn a_new_file_is_written_as_the_old_server_wrote_it() {
+    let request = serde_json::from_value(serde_json::json!({
+        "scope": "user", "name": "made", "label": "Mädé: \"q\"", "prompt": "One.\n\nTwo.",
+    }))
+    .expect("request");
+    assert_eq!(
+        crate::suggestions::document::serialize_new(&request),
+        "---\nschemaVersion: 2\nname: made\nlabel: 'Mädé: \"q\"'\norder: 100\n---\n\nOne.\n\nTwo.\n"
     );
 }

@@ -148,9 +148,18 @@ async fn suggestion_files_load_one_by_one() {
     let folder = context.dir.path().join("work/.nerve/suggestions");
     let newer = "---\nschemaVersion: 3\nname: newer\n---\n\nNewer suggestion.\n";
     for (name, text) in [
-        ("healthy", "---\nschemaVersion: 2\nname: healthy\n---\n\nA healthy suggestion.\n"),
-        ("older", "---\nschemaVersion: 1\nname: older\nenable:\n  js: 'true'\n---\n\nOlder.\n"),
-        ("unversioned", "---\nname: unversioned\n---\n\nOld suggestion.\n"),
+        (
+            "healthy",
+            "---\nschemaVersion: 2\nname: healthy\n---\n\nA healthy suggestion.\n",
+        ),
+        (
+            "older",
+            "---\nschemaVersion: 1\nname: older\nenable:\n  js: 'true'\n---\n\nOlder.\n",
+        ),
+        (
+            "unversioned",
+            "---\nname: unversioned\n---\n\nOld suggestion.\n",
+        ),
         ("invalid", "---\nschemaVersion: 2\nname: invalid\n---\n\n"),
         ("newer", newer),
     ] {
