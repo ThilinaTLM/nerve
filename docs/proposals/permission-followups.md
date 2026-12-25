@@ -1,6 +1,6 @@
 # Permission changes after the Rust release
 
-Three changes the user approved on 2026-12-25 for **after** the first stable Rust release. They wait because the [Rust migration](rust-migration/README.md) must give the same permission decisions as the TypeScript server, so that every difference found by a comparison is a mistake. Each is its own pull request with a release note.
+Changes for **after** the first stable Rust release. The user approved the first three on 2026-12-25; the fourth was found during the migration and is not approved yet. They wait because the [Rust migration](rust-migration/README.md) must give the same permission decisions as the TypeScript server, so that every difference found by a comparison is a mistake. Each is its own pull request with a release note.
 
 ## 1. A hand-written rule covers one command only
 
@@ -34,3 +34,11 @@ Three changes the user approved on 2026-12-25 for **after** the first stable Rus
 **Less protection:** the proxy resolves the name, so Nerve cannot see that a public name points to a private address. The setting is therefore off by default and says so.
 
 **Done when:** tests with a local proxy cover a public name, a private literal address, a redirect to one and `NO_PROXY`.
+
+## 4. `read` checks the path it really opens (proposed)
+
+**Today, in both servers:** when a path does not exist, `read` tries other spellings of it (curly quotes, other Unicode forms) after the permission check has looked at the path as written. If the other spelling is a symbolic link, it is followed without a check.
+
+**Change:** find the spelling first, then check and open that path.
+
+**Done when:** a link that only the other spelling reaches is checked like any other path outside the project.
