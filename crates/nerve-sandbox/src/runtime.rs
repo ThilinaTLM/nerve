@@ -1,8 +1,9 @@
 //! The async face of a persistent runtime.
 
+use crate::MAX_ACTIVE_RUNTIMES;
 use crate::host::HostCalls;
 use crate::persistent::{self, Command, Event, RuntimeLimits, Settlement, Shared};
-use crate::{MAX_ACTIVE_RUNTIMES, well_formed_json};
+use nerve_compat::json::replace_lone_surrogates;
 use std::collections::HashMap;
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -186,7 +187,7 @@ impl PersistentSandbox {
                     } => {
                         let (host, replies) = (host.clone(), replies.clone());
                         handle.spawn(async move {
-                            let args = well_formed_json(&args).into_owned();
+                            let args = replace_lone_surrogates(&args).into_owned();
                             let result = host.call(invocation, method, args).await;
                             let _ = replies.send(Command::Reply { id, result });
                         });
@@ -336,7 +337,7 @@ fn settle(
         return;
     };
     let result = match settlement {
-        Settlement::Value(json) => Ok(well_formed_json(&json).into_owned()),
+        Settlement::Value(json) => Ok(replace_lone_surrogates(&json).into_owned()),
         Settlement::Failed(message) => Err(error(InvocationStatus::Failed, message)),
         Settlement::TimedOut => Err(error(
             InvocationStatus::TimedOut,

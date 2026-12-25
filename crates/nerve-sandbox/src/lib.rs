@@ -20,7 +20,6 @@ pub mod predicate;
 mod runtime;
 mod script;
 mod strip;
-mod well_formed;
 
 pub use host::HostCalls;
 pub use runtime::{
@@ -32,7 +31,6 @@ pub use script::{
     run_script,
 };
 pub use strip::{StripError, strip_types};
-pub use well_formed::well_formed_json;
 
 /// Scripts that run at once; a further [`run_script`] is refused.
 pub const MAX_ACTIVE_SCRIPTS: usize = 4;

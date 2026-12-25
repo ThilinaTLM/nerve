@@ -2,7 +2,8 @@
 
 use crate::host::HostCalls;
 use crate::oneshot::{self, Limits, Message, Script, Status};
-use crate::{MAX_ACTIVE_SCRIPTS, strip_types, well_formed_json};
+use crate::{MAX_ACTIVE_SCRIPTS, strip_types};
+use nerve_compat::json::replace_lone_surrogates;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::channel;
 use std::sync::{Arc, LazyLock, Mutex};
@@ -203,7 +204,7 @@ pub async fn run_script(
                 let (host, replies, answered) = (host.clone(), replies.clone(), answered.clone());
                 handle.spawn(async move {
                     let started = Instant::now();
-                    let args = well_formed_json(&args).into_owned();
+                    let args = replace_lone_surrogates(&args).into_owned();
                     let result = host.call(0, method.clone(), args).await;
                     answered.lock().unwrap().push(HostCallRecord {
                         method,
