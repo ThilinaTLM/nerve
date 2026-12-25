@@ -302,3 +302,7 @@ pub async fn directory_listing(
     })
     .await
 }
+
+#[cfg(test)]
+#[path = "tests/browser.rs"]
+mod tests;

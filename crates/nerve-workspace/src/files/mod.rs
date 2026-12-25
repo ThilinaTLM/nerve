@@ -19,10 +19,6 @@ use crate::ports::Projects;
 
 pub use paths::{is_inside, media_mime_type, native_path, resolve};
 
-#[cfg(test)]
-#[path = "tests/mod.rs"]
-mod tests;
-
 /// The directory of a registered project.
 pub fn project_directory(
     projects: &dyn Projects,

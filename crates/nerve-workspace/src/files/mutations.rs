@@ -514,3 +514,7 @@ pub async fn upload_files(
     })
     .await
 }
+
+#[cfg(test)]
+#[path = "tests/mutations.rs"]
+mod tests;

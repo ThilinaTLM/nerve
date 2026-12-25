@@ -262,3 +262,7 @@ pub async fn search_content(
         "searchedFiles": found.searched_files,
     }))
 }
+
+#[cfg(test)]
+#[path = "tests/search.rs"]
+mod tests;

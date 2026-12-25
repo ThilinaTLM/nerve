@@ -476,3 +476,7 @@ pub async fn save_attachment(
     })
     .await
 }
+
+#[cfg(test)]
+#[path = "tests/content.rs"]
+mod tests;

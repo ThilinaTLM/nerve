@@ -267,3 +267,7 @@ impl ProjectListings {
         .await
     }
 }
+
+#[cfg(test)]
+#[path = "tests/listing.rs"]
+mod tests;

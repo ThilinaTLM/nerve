@@ -144,3 +144,7 @@ pub async fn media_response(
         }),
     })
 }
+
+#[cfg(test)]
+#[path = "tests/media.rs"]
+mod tests;
