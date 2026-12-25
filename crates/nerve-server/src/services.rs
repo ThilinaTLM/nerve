@@ -5,10 +5,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::Context;
+use nerve_config::home::HomeSettings;
 use nerve_core::{Engine, Options, Ports, RandomIds, SystemClock};
 use nerve_pi::credentials::{BridgeHost, CredentialStore};
 use nerve_pi::sidecar::{Sidecar, SidecarConfig, Timeouts, spawn_environment};
 use nerve_storage::db::Db;
+use nerve_storage::paths::HomePaths;
 use nerve_storage::secrets::SecretStore;
 use nerve_tools::EngineCatalog;
 use nerve_tools::catalog::Catalog;
@@ -17,8 +19,9 @@ use nerve_tools::exec::FileQueue;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
+use crate::adapters::accounts::{self, AccountsContext, ProviderSettings};
 use crate::adapters::configuration::SkeletonConfiguration;
-use crate::adapters::models::{PiModels, Secrets};
+use crate::adapters::models::{Catalogue, PiModels, Secrets};
 use crate::adapters::permissions::PolicyPermissions;
 use crate::adapters::stubs::Stubs;
 use crate::adapters::tools::ReadHost;
@@ -46,6 +49,7 @@ pub struct Services {
     pub engine: Engine,
     pub hub: Arc<Hub>,
     pub sidecar: Arc<Sidecar>,
+    pub accounts: Arc<nerve_pi::operations::Operations>,
 }
 
 impl Services {
@@ -65,7 +69,7 @@ impl Services {
 
         let credentials = Arc::new(CredentialStore::new(SecretStore::new(home)));
         let host = BridgeHost::new(
-            credentials,
+            credentials.clone(),
             home.join("cache/pi-ai-models.json"),
             effects.clone(),
         );
@@ -83,13 +87,22 @@ impl Services {
             Arc::new(host),
         ));
         let secrets = Arc::new(Secrets(SecretStore::new(home)));
+        let model_catalog: Arc<nerve_pi::catalog::Catalog> = Arc::default();
         let models = nerve_pi::models::Models::new(
             sidecar.clone(),
-            Arc::default(),
+            model_catalog.clone(),
             secrets.clone(),
-            secrets,
+            secrets.clone(),
         );
+        let catalogue = Catalogue::new(models);
+        let home_settings = HomeSettings::new(HomePaths::new(home));
+        home_settings
+            .load(false)
+            .await
+            .context("cannot read the home configuration")?;
+        let providers = Arc::new(ProviderSettings::new(home_settings.clone()));
 
+        let account_db = db.clone();
         let engine = Engine::new(Options {
             db,
             clock: Arc::new(SystemClock),
@@ -108,7 +121,7 @@ impl Services {
                 home: home.clone(),
             }),
             delegation: stubs.clone(),
-            models: Arc::new(PiModels::new(models, home.join("config/providers.json"))),
+            models: Arc::new(PiModels::new(catalogue.clone(), providers.clone())),
             catalog: Arc::new(EngineCatalog::new(catalog, libraries.clone())),
             host: Arc::new(ReadHost {
                 files: Arc::new(FileQueue::default()),
@@ -126,6 +139,29 @@ impl Services {
 
         let mut registry = Registry::new(running);
         rpc::conversations::register(&mut registry, &engine, &hub)?;
+        let accounts = Arc::new(
+            accounts::operations(AccountsContext {
+                home,
+                db: account_db,
+                engine: engine.clone(),
+                hub: hub.clone(),
+                sidecar: sidecar.clone(),
+                catalog: model_catalog,
+                credentials,
+                providers,
+                header_secrets: secrets,
+                effects,
+                oauth_refresh: environment.oauth_refresh,
+            })
+            .await?,
+        );
+        rpc::accounts::register(&mut registry, &accounts, &catalogue)?;
+        // Loaded now so that the first model list does not wait for the sidecar.
+        tokio::spawn(async move {
+            if let Err(error) = catalogue.ready().await {
+                tracing::warn!(%error, "the model catalog did not load");
+            }
+        });
         let missing = registry.missing();
         tracing::info!(count = missing.len(), "operations without a handler");
         tracing::debug!(?missing);
@@ -141,6 +177,7 @@ impl Services {
             engine,
             hub,
             sidecar,
+            accounts,
         };
         Ok((services, channels))
     }

@@ -240,8 +240,8 @@ fn register_history(
             .map_err(failed)
     });
     call!(ConversationSetAgentProfile, engine, params, {
-        let confirmation = serde_json::to_value(&params)
-            .map_err(|error| ApiError::internal(error.to_string()))?;
+        let confirmation =
+            serde_json::to_value(&params).map_err(|error| ApiError::internal(error.to_string()))?;
         engine
             .set_agent_profile(&params.conversation_id, confirmation)
             .await
@@ -256,7 +256,11 @@ fn register_history(
     });
     call!(ProjectUpdate, engine, params, {
         engine
-            .update_project(&params.project_id, params.patch.name, params.patch.directory)
+            .update_project(
+                &params.project_id,
+                params.patch.name,
+                params.patch.directory,
+            )
             .await
             .map_err(failed)
     });
@@ -275,7 +279,10 @@ fn register_history(
         Ok(json!({ "agentProjection": agent_projection, "result": result }))
     });
     call!(InputCancel, engine, params, {
-        engine.cancel_input(&params.input_id).await.map_err(failed)?;
+        engine
+            .cancel_input(&params.input_id)
+            .await
+            .map_err(failed)?;
         Ok(Value::Null)
     });
     call!(AsyncBashLogs, engine, params, {
@@ -299,12 +306,14 @@ fn register_history(
         }))
     });
     call!(AsyncBashCancel, engine, params, {
-        engine.cancel_command(&params.bash_id).await.map_err(failed)?;
+        engine
+            .cancel_command(&params.bash_id)
+            .await
+            .map_err(failed)?;
         Ok(Value::Null)
     });
     Ok(())
 }
-
 
 fn transferred(events: Vec<nerve_core::Event>) -> Vec<nerve_core::Event> {
     events

@@ -20,6 +20,7 @@ hyper-util = { workspace = true, features = ["tokio", "service"] }
 if-addrs.workspace = true
 ipnet.workspace = true
 nerve-compat = { path = "../nerve-compat" }
+nerve-config = { path = "../nerve-config" }
 nerve-contracts.workspace = true
 nerve-core = { path = "../nerve-core" }
 nerve-pi = { path = "../nerve-pi" }

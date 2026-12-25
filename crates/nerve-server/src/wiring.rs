@@ -103,8 +103,10 @@ impl Shell {
             stop.token(),
         )
         .await?;
+        let accounts = services.accounts.clone();
         let _ = self.services.set(services);
         Ok(router
+            .merge(routes::auth::router(accounts))
             .merge(upgrade::router(channels))
             .merge(routes::mobile::router(self.network.mobile_https()))
             .fallback_service(boot::static_router(self.files.clone(), self.access.clone()))

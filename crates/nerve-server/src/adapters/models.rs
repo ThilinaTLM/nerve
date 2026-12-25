@@ -1,7 +1,7 @@
 //! The engine's `Models` over `nerve-pi` (area 06), and the secrets it asks for.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use nerve_contracts::ModelSelection;
@@ -14,6 +14,8 @@ use nerve_storage::secrets::SecretStore;
 use serde_json::{Value, json};
 use tokio::sync::OnceCell;
 use tokio_util::sync::CancellationToken;
+
+use crate::adapters::accounts::ProviderSettings;
 
 /// The stored secrets `providers.json` and custom providers name.
 #[derive(Clone)]
@@ -43,20 +45,41 @@ impl ProviderKeys for Secrets {
     }
 }
 
+/// The sidecar's models with their catalog, which is loaded once, before the
+/// first use of it.
+#[derive(Clone)]
+pub struct Catalogue {
+    pub models: Arc<nerve_pi::models::Models>,
+    loaded: Arc<OnceCell<()>>,
+}
+
+impl Catalogue {
+    pub fn new(models: nerve_pi::models::Models) -> Self {
+        Catalogue {
+            models: Arc::new(models),
+            loaded: Arc::default(),
+        }
+    }
+
+    pub async fn ready(&self) -> Result<(), String> {
+        self.loaded
+            .get_or_try_init(|| async { self.models.load_catalog().await })
+            .await
+            .map(drop)
+            .map_err(|error| error.to_string())
+    }
+}
+
 pub struct PiModels {
-    models: nerve_pi::models::Models,
-    /// `config/providers.json`, until area 04 offers it.
-    providers: PathBuf,
-    /// The model catalog is loaded before the first resolve.
-    loaded: OnceCell<()>,
+    catalogue: Catalogue,
+    providers: Arc<ProviderSettings>,
 }
 
 impl PiModels {
-    pub fn new(models: nerve_pi::models::Models, providers: PathBuf) -> Self {
+    pub fn new(catalogue: Catalogue, providers: Arc<ProviderSettings>) -> Self {
         PiModels {
-            models,
+            catalogue,
             providers,
-            loaded: OnceCell::new(),
         }
     }
 }
@@ -101,16 +124,10 @@ fn context(request: &ModelRequest) -> Value {
 #[async_trait]
 impl Models for PiModels {
     async fn resolve(&self, selection: &ModelSelection) -> PortResult<ResolvedModel> {
-        self.loaded
-            .get_or_try_init(|| self.models.load_catalog())
-            .await
-            .map_err(failed)?;
-        let providers = match tokio::fs::read(&self.providers).await {
-            Ok(bytes) => serde_json::from_slice(&bytes).map_err(failed)?,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => json!({}),
-            Err(error) => return Err(failed(error)),
-        };
+        self.catalogue.ready().await.map_err(failed)?;
+        let providers = self.providers.document();
         let resolved = self
+            .catalogue
             .models
             .resolve(&selection.provider, &selection.model_id, &providers, false)
             .await
@@ -136,6 +153,7 @@ impl Models for PiModels {
         cancel: CancellationToken,
     ) -> PortResult<Completion> {
         let stream = self
+            .catalogue
             .models
             .stream(
                 &request.resolved.model,
@@ -203,10 +221,14 @@ impl Models for PiModels {
     }
 
     async fn retryable(&self, message: &str) -> bool {
-        self.models.retryable(message).await.unwrap_or(false)
+        self.catalogue
+            .models
+            .retryable(message)
+            .await
+            .unwrap_or(false)
     }
 
     async fn cleanup_sessions(&self, ids: &[String]) {
-        self.models.cleanup_sessions(ids).await;
+        self.catalogue.models.cleanup_sessions(ids).await;
     }
 }
