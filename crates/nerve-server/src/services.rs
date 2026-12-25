@@ -49,7 +49,11 @@ pub struct Environment {
     pub oauth_refresh: bool,
 }
 
+/// Set with the last handler; a gap then stops the start.
+const EVERY_OPERATION_HANDLED: bool = false;
+
 pub struct Services {
+    maintenance: nerve_workspace::maintenance::Maintenance,
     pub engine: Engine,
     pub hub: Arc<Hub>,
     pub sidecar: Arc<Sidecar>,
@@ -189,6 +193,7 @@ impl Services {
             workspace_notices.clone(),
             Arc::new(|| RandomIds.create("note")),
         );
+        let storage_db = account_db.clone();
         rpc::workspace::register(&mut registry, &activities, &unreadable, &notes)?;
         rpc::platform::register(&mut registry, &hub, Arc::default())?;
         let accounts = Arc::new(
@@ -215,9 +220,26 @@ impl Services {
             &accounts,
             &effects,
         )?;
+        let maintenance = rpc::storage::register(
+            &mut registry,
+            home,
+            storage_db,
+            &engine,
+            Arc::new(WorkspaceNotices(hub.clone())),
+            &activities,
+        )?;
         let missing = registry.missing();
-        tracing::info!(count = missing.len(), "operations without a handler");
-        tracing::debug!(?missing);
+        if !missing.is_empty() {
+            anyhow::ensure!(
+                !EVERY_OPERATION_HANDLED,
+                "operations without a handler: {missing:?}"
+            );
+            tracing::warn!(
+                count = missing.len(),
+                ?missing,
+                "operations without a handler"
+            );
+        }
         let channels = Channels {
             gate,
             hub: hub.clone(),
@@ -232,6 +254,7 @@ impl Services {
             sidecar,
             accounts,
             jobs,
+            maintenance,
             settings: home_settings,
         };
         Ok((services, channels))
@@ -241,6 +264,7 @@ impl Services {
     pub async fn shutdown(&self) {
         self.hub.shutdown().await;
         self.jobs.stop().await;
+        self.maintenance.shutdown().await;
         if let Err(error) = self.engine.close().await {
             tracing::warn!(%error, "the engine did not close cleanly");
         }
