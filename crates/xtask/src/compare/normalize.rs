@@ -23,6 +23,8 @@ pub struct Normalizer {
 const PATTERN: &str = concat!(
     r"(?P<id>\b(?P<kind>[a-z][a-zA-Z]*)_[0-9A-HJKMNP-TV-Z]{26}\b)",
     r"|(?P<uuid>\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b)",
+    // Launches: `launch_<milliseconds>_<random>`.
+    r"|(?P<launch>\blaunch_\d{13}_[a-z0-9]+)",
     r"|(?P<token>\bnt_[A-Za-z0-9_-]{20,})",
     r"|(?P<time>\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2}))",
     // As in file names: `2026-01-02T03-04-05-006Z`.
@@ -32,8 +34,10 @@ const PATTERN: &str = concat!(
 
 /// Keys whose number is a time, a duration or a process id.
 fn volatile_number(key: &str) -> Option<&'static str> {
-    if key == "pid" || key.ends_with("Pid") {
+    if key == "pid" || key.ends_with("Pid") || key == "processGroupId" {
         Some("<pid>")
+    } else if key == "startTimeTicks" {
+        Some("<time>")
     } else if key.ends_with("Ms")
         && ["uration", "lapsed", "ptime"]
             .iter()
@@ -79,6 +83,7 @@ impl Normalizer {
                 let kind = match found.name("kind") {
                     Some(kind) => kind.as_str().to_owned(),
                     None if found.name("uuid").is_some() => "uuid".to_owned(),
+                    None if found.name("launch").is_some() => "launch".to_owned(),
                     None => "secret".to_owned(),
                 };
                 seen.entry(whole)

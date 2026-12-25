@@ -378,6 +378,10 @@ cargo xtask compare --list        # and --coverage, after `cargo xtask inventory
 
 `${project}`, `${home}`, `${userHome}`, `${fake}` and every bound name can be used in any string. Wait for what proves a state (a database row, a gate, a request count) before the next action, or `--self` will be flaky. Before a disconnect, a server stop or kill, and at the end, the runner waits until no event has arrived for half a second. Add the reads of your own stored data to `_way-back.json5`: the reference runs them on the home the candidate left.
 
+**Read scenarios.** `scenarios/reads/` calls the read operations on a home with content (`reads/_home.json5`: a git project, conversations with tool calls, an approval, a fork, a background command, a note, a skill, a launch definition), one file per domain, so an area can run its own early: `cargo xtask compare reads/git --candidate <server>`. Not covered yet, because they need an area's setup or the network: the `extensions.ui.*` reads that name a contribution, `mcp.servers.review`, `agentConfiguration.repairPreview` and `status.latestRelease.get`. GitHub reads only show what a repository without a GitHub remote answers. The reference fails to validate its own `storage.info` answer in a comparison home, so that call takes any answer. The owning area extends its file.
+
+An `rpc` step without `on` uses the channel that offers the operation. The servers get only the system's programs and `node` on `PATH`, and `agent-browser` is stubbed as absent.
+
 A candidate that does not start is a failure. `not yet` means it started but does not offer an operation in `needs` or in an `rpc` step.
 
 A failure names the step or the surface path (`replies/3/reply/ok/title`, `provider/1/body`), shows both values around the first differing byte, and writes `target/compare/<run>/report.md` next to each side's `capture.json`, home and the server logs. `--keep` keeps a passing run too.

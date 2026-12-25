@@ -1,0 +1,15 @@
+// Status, branches and diffs of a repository with staged, changed and new files.
+{
+  include: ["_home.json5"],
+  steps: [
+    { rpc: { method: "git.workspace.snapshot.get", params: { projectId: "proj_compare" } } },
+    { rpc: { method: "git.repo.detail.get", params: { projectId: "proj_compare" } } },
+    { rpc: { method: "git.workspace.refresh", params: { projectId: "proj_compare" } } },
+    { rpc: { method: "git.project.files.status.get", params: { projectId: "proj_compare" } } },
+    { rpc: { method: "git.branches.list", params: { projectId: "proj_compare" } } },
+    { rpc: { method: "git.file.diff.get", params: { projectId: "proj_compare", path: "README.md", area: "unstaged" } } },
+    { rpc: { method: "git.file.diff.get", params: { projectId: "proj_compare", path: "staged.txt", area: "staged" } } },
+    { rpc: { method: "git.workspace.watch.sync", params: { projectId: "proj_compare", visible: true } } },
+    { rpc: { method: "git.workspace.watch.clear", params: { projectId: "proj_compare" } } },
+  ],
+}

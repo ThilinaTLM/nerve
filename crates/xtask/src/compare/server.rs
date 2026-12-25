@@ -102,10 +102,22 @@ impl Server {
         } else {
             Command::new(program)
         };
+        // Only the system's programs and `node`: the folder node is installed
+        // in often holds other tools, which the servers would discover.
+        #[cfg(unix)]
+        if !around.bin.join("node").exists() {
+            std::os::unix::fs::symlink(&node, around.bin.join("node"))
+                .map_err(|e| format!("cannot link node: {e}"))?;
+        }
+        // Tools a server looks for and builds on when installed: answer as if
+        // they were not, so every machine sees the same skills.
+        #[cfg(unix)]
+        if !around.bin.join("agent-browser").exists() {
+            std::os::unix::fs::symlink("/bin/false", around.bin.join("agent-browser"))
+                .map_err(|e| format!("cannot stub agent-browser: {e}"))?;
+        }
         let path = std::env::join_paths(
-            [around.bin, node.parent().unwrap_or(Path::new("/usr/bin"))]
-                .into_iter()
-                .map(Path::to_path_buf)
+            std::iter::once(around.bin.to_path_buf())
                 .chain(["/usr/bin", "/bin"].map(PathBuf::from)),
         )
         .map_err(|e| e.to_string())?;

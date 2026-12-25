@@ -262,10 +262,31 @@ impl<'a> Session<'a> {
         }))
     }
 
+    /// The channel that offers an operation; `conversations` when both or
+    /// neither do.
+    async fn channel_of(&mut self, method: &str) -> Result<&'static str, String> {
+        let wanted = format!("operation.{method}");
+        if self
+            .connection("conversations")
+            .await?
+            .capabilities
+            .contains(&wanted)
+        {
+            return Ok("conversations");
+        }
+        Ok(match self.connection("workbench").await {
+            Ok(connection) if connection.capabilities.contains(&wanted) => "workbench",
+            _ => "conversations",
+        })
+    }
+
     async fn rpc(&mut self, step: &Value) -> Result<(), String> {
         let rpc = &step["rpc"];
         let method = rpc["method"].as_str().ok_or("rpc needs a method")?;
-        let channel = rpc["on"].as_str().unwrap_or("conversations");
+        let channel = match rpc["on"].as_str() {
+            Some(channel) => channel,
+            None => self.channel_of(method).await?,
+        };
         let timeout = duration(&rpc["timeout"])?.unwrap_or(Duration::from_secs(60));
         let answer = self
             .connection(channel)
