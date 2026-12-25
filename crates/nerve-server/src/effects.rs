@@ -35,6 +35,7 @@ enum Later {
     /// Of one conversation, or of all.
     ReconcilePlanReviews(Option<String>),
     RetryBlockedWork(Option<String>),
+    PublishAgentSummary(String),
 }
 
 #[derive(Default)]
@@ -119,6 +120,11 @@ impl Effects {
                             tracing::warn!(%error, "blocked work was not retried");
                         }
                     }
+                    Later::PublishAgentSummary(id) => {
+                        if let Err(error) = engine.publish_agent_summary(&id).await {
+                            tracing::warn!(%error, "an agent summary was not published");
+                        }
+                    }
                 }
             }
         });
@@ -128,6 +134,11 @@ impl Effects {
         if let Some(queue) = self.later.get() {
             let _ = queue.send(effect);
         }
+    }
+
+    /// The agent settings a conversation's row shows changed.
+    pub fn agent_summary_changed(&self, conversation_id: &str) {
+        self.later(Later::PublishAgentSummary(conversation_id.to_owned()));
     }
 
     /// Takes the services whose caches the causes below invalidate.

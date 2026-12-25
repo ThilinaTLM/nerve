@@ -480,3 +480,18 @@ async fn a_child_publishes_its_ancestors_and_stays_pending_until_its_report_is_r
     let top = published.iter().find(|row| row["id"] == root.as_str());
     assert_eq!(top.unwrap()["pendingWork"], false);
 }
+
+#[tokio::test]
+async fn an_agent_summary_change_republishes_the_row_and_its_ancestors() {
+    let (h, [root, child, grandchild]) = family().await;
+    let before = published(&h);
+    h.engine.publish_agent_summary(&grandchild).await.unwrap();
+    let ids: Vec<Value> = summaries(&h, before)
+        .into_iter()
+        .map(|row| row["id"].clone())
+        .collect();
+    assert_eq!(ids, [grandchild.as_str(), child.as_str(), root.as_str()]);
+    let before = published(&h);
+    h.engine.publish_agent_summary("conv_unknown").await.unwrap();
+    assert_eq!(published(&h), before);
+}

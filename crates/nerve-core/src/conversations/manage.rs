@@ -432,6 +432,17 @@ impl Engine {
         Ok(self.ports().configuration.capture_preview(input).await?)
     }
 
+    /// Republishes a conversation, and its ancestors, when the agent settings its row
+    /// shows changed. An unknown conversation publishes nothing.
+    pub async fn publish_agent_summary(&self, id: &str) -> Result<()> {
+        let id = id.to_owned();
+        self.unit(move |unit| {
+            unit.publish_summary(&id);
+            Ok(())
+        })
+        .await
+    }
+
     pub async fn context_usage(&self, id: &str) -> Result<ContextUsage> {
         let key = id.to_owned();
         let path = self

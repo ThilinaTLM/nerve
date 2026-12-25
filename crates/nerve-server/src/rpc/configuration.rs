@@ -21,9 +21,8 @@ use nerve_config::home::resources::HostFacts;
 use nerve_config::permissions::{PermissionSource, RuleTarget};
 use nerve_config::project::Project;
 use nerve_config::resources::{
-    ResourceProvider,
-    AgentResources, PermissionResources, ResourceContext, ResourceRegistry, SkillResources,
-    needs_attention, reload_target,
+    AgentResources, PermissionResources, ResourceContext, ResourceProvider, ResourceRegistry,
+    SkillResources, needs_attention, reload_target,
 };
 use nerve_config::review::{ReviewService, ReviewTarget};
 use nerve_config::skills::discovery::{
@@ -687,8 +686,14 @@ fn notice(domain: Domain, target: &Target) -> (&'static str, Value) {
 fn watch(agents: &AgentService, hub: &Arc<Hub>, effects: &Arc<Effects>) {
     let (hub, effects) = (hub.clone(), Arc::downgrade(effects));
     agents.subscribe(Arc::new(move |event| {
-        let ServiceEvent::Changed(domain, target) = event else {
-            return;
+        let (domain, target) = match event {
+            ServiceEvent::Changed(domain, target) => (domain, target),
+            ServiceEvent::Summary(id) => {
+                if let Some(effects) = effects.upgrade() {
+                    effects.agent_summary_changed(id);
+                }
+                return;
+            }
         };
         if let Some(effects) = effects.upgrade() {
             if *domain == Domain::Agent {
