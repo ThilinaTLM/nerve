@@ -163,9 +163,12 @@ impl BuiltinTools for CatalogTools {
         let auto = bash["autoPromotion"]["enabled"].as_bool().unwrap_or(true);
         let after = number(&bash["autoPromotion"]["afterMs"], 120_000);
         let max = number(&bash["maxTimeoutMs"], 900_000);
+        // Core, built-in and registered tools, then those of the project's installed extensions.
+        let project = input.project_dir.to_string_lossy();
         self.0
             .all()
             .iter()
+            .chain(self.0.scoped(&project).iter())
             .filter(|definition| !ENGINE_TOOLS.contains(&definition.name.as_str()))
             .map(|definition| {
                 let definition = definition
@@ -176,17 +179,19 @@ impl BuiltinTools for CatalogTools {
                         .map_err(failed)?,
                     name: definition.name,
                     label: definition.label,
+                    extension_id: definition.extension.as_ref().map(|e| e.id.clone()),
                     description: definition.description,
-                    extension_id: None,
                 })
             })
             .collect()
     }
 
-    fn known_tools(&self, _project_dir: Option<&Path>) -> Vec<ToolFacts> {
+    fn known_tools(&self, project_dir: Option<&Path>) -> Vec<ToolFacts> {
+        let scoped = project_dir.map(|dir| self.0.scoped(&dir.to_string_lossy()));
         self.0
             .all()
             .iter()
+            .chain(scoped.iter().flat_map(|tools| tools.iter()))
             .map(|definition| {
                 let facts = &definition.permission_metadata;
                 ToolFacts {

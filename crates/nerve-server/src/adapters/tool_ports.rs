@@ -23,10 +23,11 @@ use nerve_tools::compat_js::{CompatBundle, HtmlHost, PolicyHost};
 use nerve_tools::exec::FileQueue;
 use nerve_tools::host::{EngineHost, HostServices};
 
+use super::extensions::{Extensions, Parts};
 use super::facts::{CatalogTools, Facts};
 use super::permissions::SourcePermissions;
-use super::policy::{NoScripts, ToolsPolicy};
-use super::tools::{Commands, ConversationSettings, NoForeignTools};
+use super::policy::ToolsPolicy;
+use super::tools::{Commands, ConversationSettings};
 use crate::assets::Assets;
 
 pub struct ToolPorts {
@@ -39,6 +40,7 @@ pub struct ToolPorts {
     pub permissions: Arc<dyn Permissions>,
     pub host: Arc<dyn ToolHost>,
     pub processes: Arc<dyn Processes>,
+    pub extensions: Extensions,
 }
 
 /// The user overlay as Nerve first writes it.
@@ -77,6 +79,17 @@ pub async fn tool_ports(
     let agents = AgentService::new(files.clone(), resources, facts.clone());
     // Set once the configuration, which needs the source, is built.
     let captures: Arc<OnceLock<Captures>> = Arc::default();
+    let file_queue = FileQueue::default();
+    let extensions = Extensions::new(Parts {
+        home,
+        assets: &directory,
+        facts: facts.clone(),
+        files: files.clone(),
+        tools: catalog.clone(),
+        bundle: &bundle,
+        file_queue: file_queue.clone(),
+        captures: captures.clone(),
+    })?;
     let source = PermissionSource::new(PermissionDependencies {
         files: files.clone(),
         agents: agents.clone(),
@@ -85,7 +98,7 @@ pub async fn tool_ports(
             catalog: catalog.clone(),
             host: policy_thread,
         }),
-        scanner: Arc::new(NoScripts),
+        scanner: Arc::new(extensions.scanner()),
         tools: Arc::new(CatalogTools(catalog.clone())),
         request_generations: {
             let captures = captures.clone();
@@ -95,7 +108,7 @@ pub async fn tool_ports(
     let commands = Commands::default();
     let host = EngineHost::new(HostServices {
         catalog,
-        files: FileQueue::default(),
+        files: file_queue,
         // A thread of its own: diffs do not wait behind permission checks.
         libraries: PolicyHost::start(bundle.clone()).context("cannot start the diff thread")?,
         html: HtmlHost::new(bundle),
@@ -104,17 +117,26 @@ pub async fn tool_ports(
         settings: Arc::new(ConversationSettings {
             agents: agents.clone(),
             facts: facts.clone(),
+            captures: captures.clone(),
+            extensions: extensions.host.clone(),
+            paths: ConfigPaths::new(home),
         }),
         shell: Arc::new(commands.clone()),
-        foreign: Arc::new(NoForeignTools),
+        foreign: extensions.engine.clone(),
     });
+    let permissions: Arc<dyn Permissions> = Arc::new(SourcePermissions {
+        source: source.clone(),
+        facts: facts.clone(),
+    });
+    extensions.bind_permissions(permissions.clone());
     Ok(ToolPorts {
+        extensions,
         agents,
         captures,
         files,
         source: source.clone(),
         facts: facts.clone(),
-        permissions: Arc::new(SourcePermissions { source, facts }),
+        permissions,
         host: Arc::new(host),
         processes: Arc::new(commands),
     })

@@ -3,11 +3,13 @@
 
 mod accounts;
 mod broker;
+mod models;
 mod runtimes;
+mod target;
 mod trust;
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use anyhow::Context;
 use async_trait::async_trait;
@@ -19,7 +21,7 @@ use nerve_core::ports::{HostCall, Permissions};
 use nerve_extensions::catalog::{Catalog, InstalledSources};
 use nerve_extensions::engine::{CallServices, Engine, ForeignHost, ScopeServices, TurnScope};
 use nerve_extensions::host::store::ExtensionStore;
-use nerve_extensions::host::{ExtensionState, HostPorts, tool_definition};
+use nerve_extensions::host::{ExtensionModels, ExtensionState, HostPorts, tool_definition};
 use nerve_extensions::quick::{LibrarySources, Registry};
 use nerve_extensions::runtime::ports::RunPorts;
 use nerve_extensions::runtime::{RuntimeServices, WebServices};
@@ -37,10 +39,12 @@ use self::trust::Trust;
 use super::facts::Facts;
 
 pub use self::accounts::{Kinds, Tests};
+pub use self::models::ModelSources;
+use self::models::ProjectModels;
 pub use self::runtimes::Runtimes;
 
 /// Adds what other areas give a script: the configuration and launch namespaces.
-pub type RunPortsSource = Arc<dyn Fn(&HostCall, &mut RunPorts) + Send + Sync>;
+pub type RunPortsSource = Arc<dyn Fn(&HostCall, &Value, &mut RunPorts) + Send + Sync>;
 
 /// What the pieces of this area are built from.
 pub struct Parts<'a> {
@@ -74,7 +78,8 @@ pub struct Host {
     permissions: OnceLock<Arc<dyn Permissions>>,
     accounts: OnceLock<Arc<AccountsService>>,
     engine: OnceLock<std::sync::Weak<Engine>>,
-    run_ports: OnceLock<RunPortsSource>,
+    run_ports: Mutex<Vec<RunPortsSource>>,
+    models: OnceLock<Arc<ModelSources>>,
 }
 
 struct Libraries(PathBuf);
@@ -132,7 +137,8 @@ impl Extensions {
             permissions: OnceLock::new(),
             accounts: OnceLock::new(),
             engine: OnceLock::new(),
-            run_ports: OnceLock::new(),
+            run_ports: Mutex::default(),
+            models: OnceLock::new(),
         });
         let runtime = RuntimeServices {
             files: parts.file_queue,
@@ -182,8 +188,14 @@ impl Extensions {
         let _ = self.host.accounts.set(accounts);
     }
 
+    pub fn bind_models(&self, models: ModelSources) {
+        let _ = self.host.models.set(Arc::new(models));
+    }
+
+    /// Every owner of a namespace adds its own source.
     pub fn bind_run_ports(&self, source: RunPortsSource) {
-        let _ = self.host.run_ports.set(source);
+        let mut sources = self.host.run_ports.lock().unwrap_or_else(PoisonError::into_inner);
+        sources.push(source);
     }
 
     /// Composes the user's and every project's extensions, so that their settings, account
@@ -251,7 +263,12 @@ impl Host {
                 project_id: Some(project_id.to_owned()),
                 resolution: resolution.clone(),
             }),
-            models: None,
+            models: self.models.get().map(|sources| {
+                Arc::new(ProjectModels {
+                    sources: sources.clone(),
+                    project_id: project_id.to_owned(),
+                }) as Arc<dyn ExtensionModels>
+            }),
             store: Some((self.store.clone(), project_id.to_owned())),
         };
         Ok(ScopeServices {
@@ -346,8 +363,13 @@ impl ForeignHost for Host {
             })),
             ..RunPorts::default()
         };
-        if let Some(source) = self.run_ports.get() {
-            source(call, &mut run_ports);
+        let sources = self
+            .run_ports
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        for source in &sources {
+            source(call, &resolution, &mut run_ports);
         }
         Ok(CallServices {
             scope: self.scope(&project_id, resolution)?,

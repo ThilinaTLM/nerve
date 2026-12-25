@@ -2,21 +2,20 @@
 //! settings of a call (area 04) and the background commands (area 10).
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use async_trait::async_trait;
 use nerve_config::agent::service::{AgentService, Effective};
-use nerve_config::capture::is_tool_enabled;
+use nerve_config::capture::{Captures, StoredCapture, is_tool_enabled};
+use nerve_config::paths::ConfigPaths;
 use nerve_core::ports::{
     BackgroundProcess, HostCall, PortError, PortResult, ProcessEnd, ProcessExit, Processes,
-    ToolOutcome,
 };
 use nerve_process::shell::{PrepareShell, ShellLaunchContext, prepare_shell, process_environment};
-use nerve_tools::catalog::ToolDefinition;
 use nerve_tools::exec::python::{PythonRuntime, RuntimeOptions, resolve_runtime};
 use nerve_tools::host::{
-    BashSettings, Capture, Captured, ForeignTools, HostSettings, Readiness, Ready, ShellCommand,
-    ShellHost, StartShell,
+    BashSettings, Capture, Captured, HostSettings, Readiness, Ready, ShellCommand, ShellHost,
+    StartShell,
 };
 use nerve_workspace::process_host::{
     BackgroundCommand, CommandStatus, ProcessHost, Readiness as ProcessReadiness, ReadinessStatus,
@@ -25,6 +24,7 @@ use nerve_workspace::process_host::{
 use serde_json::{Map, Value, json};
 use tokio_util::sync::CancellationToken;
 
+use super::extensions::Host;
 use super::facts::Facts;
 
 fn failed(error: impl std::fmt::Display) -> PortError {
@@ -42,10 +42,49 @@ fn coded(code: &str, message: String) -> PortError {
 pub struct ConversationSettings {
     pub agents: AgentService,
     pub facts: Arc<Facts>,
+    pub captures: Arc<OnceLock<Captures>>,
+    pub extensions: Arc<Host>,
+    pub paths: ConfigPaths,
+}
+
+/// The call names a request whose settings are gone, as after a restart.
+fn missing_capture(paths: &ConfigPaths, conversation_id: &str) -> PortResult<Capture> {
+    let folder = paths
+        .conversation_config_dir(conversation_id)
+        .map_err(failed)?;
+    let path = folder.join("agent.json");
+    let diagnostics = json!({ "diagnostics": [{
+        "scope": "conversation",
+        "scopeId": conversation_id,
+        "document": "agent.json",
+        "path": path,
+        "code": "missing-request-capture",
+        "pointer": "",
+        "affectedCapability": "tool-execution",
+        "recoveryChoices": ["retry", "reload", "repair"],
+    }] });
+    Ok(Capture::Blocked(
+        serde_json::from_value(diagnostics).map_err(failed)?,
+    ))
+}
+
+/// The interpreter a request capture pinned, back from [`python_target`].
+fn pinned_python(value: &Value) -> Option<PythonRuntime> {
+    let text = |key: &str| value[key].as_str().map(str::to_owned);
+    let source = ["manual", "uv", "path", "windows_launcher"]
+        .into_iter()
+        .find(|source| value["source"] == *source)?;
+    Some(PythonRuntime {
+        command: PathBuf::from(text("command")?),
+        args: serde_json::from_value(value["args"].clone()).ok()?,
+        display_path: text("displayPath")?,
+        version: text("version")?,
+        source,
+    })
 }
 
 /// The interpreter as an approval records it.
-fn python_target(runtime: &PythonRuntime) -> Value {
+pub(super) fn python_target(runtime: &PythonRuntime) -> Value {
     json!({
         "available": true,
         "command": runtime.command.to_string_lossy(),
@@ -70,14 +109,16 @@ async fn shell_path(cwd: &str, configured: Option<String>) -> PortResult<String>
         .await
         .map_err(failed)?
         .map(|shell| shell.program().to_owned())
-        .map_err(|_| {
-            coded(
-                "SHELL_UNAVAILABLE",
-                "bash: no usable shell is configured. Ask the user to set a shell path in \
-                 Settings → Tools → bash."
-                    .to_owned(),
-            )
-        })
+        .map_err(|_| shell_unavailable())
+}
+
+fn shell_unavailable() -> PortError {
+    coded(
+        "SHELL_UNAVAILABLE",
+        "bash: no usable shell is configured. Ask the user to set a shell path in \
+         Settings → Tools → bash."
+            .to_owned(),
+    )
 }
 
 #[async_trait]
@@ -89,18 +130,36 @@ impl HostSettings for ConversationSettings {
         cwd: &str,
     ) -> PortResult<Capture> {
         self.facts.refresh().await.map_err(failed)?;
-        let captured = self
-            .agents
-            .capture_effective(&call.conversation_id)
-            .await
-            .map_err(failed)?;
-        let Effective::Available { resolution, .. } = &captured.view else {
-            let diagnostics = json!({ "diagnostics": captured.view.diagnostics() });
-            return Ok(Capture::Blocked(
-                serde_json::from_value(diagnostics).map_err(failed)?,
-            ));
+        let conversation_id = call.conversation_id.as_str();
+        // A call of a model request runs with what that request was built with.
+        let pinned: Option<Arc<StoredCapture>> = match &call.capture_id {
+            Some(id) => {
+                let found = self.captures.get().and_then(|captures| captures.get(id));
+                match found.filter(|capture| capture.conversation_id == conversation_id) {
+                    Some(capture) => Some(capture),
+                    None => return missing_capture(&self.paths, conversation_id),
+                }
+            }
+            None => None,
         };
-        let settings = &resolution.settings;
+        let (settings, fence) = match &pinned {
+            Some(capture) => (capture.settings.clone(), None),
+            None => {
+                let captured = self
+                    .agents
+                    .capture_effective(conversation_id)
+                    .await
+                    .map_err(failed)?;
+                let Effective::Available { resolution, .. } = &captured.view else {
+                    let diagnostics = json!({ "diagnostics": captured.view.diagnostics() });
+                    return Ok(Capture::Blocked(
+                        serde_json::from_value(diagnostics).map_err(failed)?,
+                    ));
+                };
+                (resolution.settings.clone(), Some(captured.fence.clone()))
+            }
+        };
+        let settings = &settings;
         let name = call.tool_name.as_str();
         // Advertising is not authorization: a model can name a tool it was not offered.
         if call.origin == nerve_contracts::ToolCallOrigin::Model
@@ -112,11 +171,24 @@ impl HostSettings for ConversationSettings {
             ));
         }
         let bash = &settings["tools"]["bash"]["settings"];
-        let shell = match name {
-            "bash" => Some(shell_path(cwd, bash["shellPath"].as_str().map(str::to_owned)).await?),
+        let shell = match (name, &pinned) {
+            ("bash", None) => {
+                Some(shell_path(cwd, bash["shellPath"].as_str().map(str::to_owned)).await?)
+            }
+            ("bash", Some(capture)) => Some(
+                capture.runtimes.shell["path"]
+                    .as_str()
+                    .map(str::to_owned)
+                    .ok_or_else(shell_unavailable)?,
+            ),
             _ => None,
         };
-        let python = if name == "python_exec" {
+        let python = if let Some(capture) = &pinned {
+            let pinned = capture.runtimes.python.as_ref();
+            pinned
+                .filter(|_| name == "python_exec")
+                .and_then(pinned_python)
+        } else if name == "python_exec" {
             let options = RuntimeOptions {
                 cwd: PathBuf::from(cwd),
                 manual_path: settings["tools"]["python_exec"]["settings"]["interpreterPath"]
@@ -129,12 +201,27 @@ impl HostSettings for ConversationSettings {
         } else {
             None
         };
-        let fence = captured.fence.clone();
-        let target = json!({
-            "toolConfiguration": settings["tools"].get(name).cloned().unwrap_or(Value::Null),
-            "python": python.as_ref().map(python_target),
-            "shellPath": shell,
-        });
+        let conversation =
+            nerve_config::ports::ConversationFacts::conversation(&*self.facts, conversation_id)
+                .await
+                .map_err(failed)?
+                .ok_or_else(|| PortError::new("Conversation context not found"))?;
+        let definition = self.extensions.definition(name, &call.project_dir);
+        let from_extension = definition.is_some_and(|d| d.extension.is_some());
+        let offered = self
+            .extensions
+            .approval_target(call, &conversation.project_id, from_extension)
+            .await?;
+        let mut target = Map::new();
+        let configuration = settings["tools"].get(name).cloned().unwrap_or(Value::Null);
+        target.insert("toolConfiguration".into(), configuration);
+        if let Some(offered) = offered {
+            target.insert("extensions".into(), offered.extensions);
+            target.insert("accounts".into(), offered.accounts);
+        }
+        let interpreter = python.as_ref().map(python_target);
+        target.insert("python".into(), interpreter.unwrap_or(Value::Null));
+        target.insert("shellPath".into(), json!(shell));
         Ok(Capture::Ready(Box::new(Captured {
             bash: BashSettings {
                 shell_path: shell,
@@ -149,8 +236,8 @@ impl HostSettings for ConversationSettings {
             python,
             quick_script_enabled: settings["tools"]["quick_script"]["enabled"] != false,
             allow_private_network: false,
-            target: target.as_object().cloned().unwrap_or_default(),
-            is_current: Arc::new(move || fence.is_current()),
+            target,
+            is_current: Arc::new(move || fence.as_ref().is_none_or(|fence| fence.is_current())),
         })))
     }
 }
@@ -249,24 +336,5 @@ impl Processes for Commands {
                 command,
             }) as Arc<dyn BackgroundProcess>
         }))
-    }
-}
-
-/// `quick_script` and extension tools, until area 08 is connected.
-pub struct NoForeignTools;
-
-#[async_trait]
-impl ForeignTools for NoForeignTools {
-    async fn run(
-        &self,
-        definition: Arc<ToolDefinition>,
-        _call: HostCall,
-        _cwd: &Path,
-        _approved_by_user: bool,
-    ) -> PortResult<ToolOutcome> {
-        Err(PortError::new(format!(
-            "Tool unavailable: {}",
-            definition.name
-        )))
     }
 }
