@@ -70,6 +70,11 @@ pub fn build(out: &Path) -> Result<(), String> {
         &root.join("crates/nerve-tools/assets/compat.bundle.js"),
         &out.join("sandbox/compat.bundle.js"),
     )?;
+    let mut libraries = command("node");
+    libraries
+        .arg(root.join("crates/nerve-extensions/js/libraries.mjs"))
+        .arg(out.join("sandbox/libraries"));
+    run(libraries)?;
     build_skills(&root, &out.join("skills"))?;
     write_manifest(&out)?;
     println!("assets: {}", out.display());

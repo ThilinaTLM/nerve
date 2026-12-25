@@ -6,4 +6,5 @@ import { writeSkillReferenceAssets } from "./skill-reference-assets.ts";
 const [directory] = process.argv.slice(2);
 if (!directory)
   throw new Error("usage: write-skill-references.ts <skill-directory>");
-await writeSkillReferenceAssets(resolve(directory));
+// Extensions bring no pages to this server, so the SDK has no components to describe.
+await writeSkillReferenceAssets(resolve(directory), { pages: false });

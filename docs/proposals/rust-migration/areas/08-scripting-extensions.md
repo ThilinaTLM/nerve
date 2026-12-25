@@ -549,6 +549,5 @@ The code compiles (`cargo check`). Its tests, Clippy, a server run and the compa
 Open:
 
 - `js/extension-sdk` is excluded from the pnpm workspace while `packages/extension-sdk` has the same name; area 12 swaps them.
-- A build step must put the declarations of `extension-api` and the SDK into `assets/skills/configure-nerve/reference/extensions/api/`, which the skill names (area 12).
-- The script libraries are read from the sandbox assets' `libraries` folder; no `xtask` step fills it yet.
 - `nerve-tools` should export its edit messages and atomic write, which `nerve-extensions` copies (area 07).
+- `crates/nerve-extensions/js/libraries.mjs` takes the script libraries from `packages/tools/node_modules`; their dependency moves with `packages/` (area 12).

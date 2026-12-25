@@ -402,6 +402,7 @@ export function generateComponentCatalog(
  */
 export async function writeSkillReferenceAssets(
   skillDir: string,
+  { pages = true }: { pages?: boolean } = {},
 ): Promise<void> {
   const reference = join(skillDir, "reference");
   const schemas = join(reference, "schemas");
@@ -423,6 +424,8 @@ export async function writeSkillReferenceAssets(
     join(target, "extension-api"),
     apiFiles.filter((file) => !hostOnly.includes(file)),
   );
+
+  if (!pages) return;
 
   const sdk = await emitSdkDeclarations(
     join(repoRoot, "packages", "extension-sdk"),
