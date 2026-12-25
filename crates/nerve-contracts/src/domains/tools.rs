@@ -686,7 +686,7 @@ string_enum!(ToolArtifactClaimRecommendedToolsItem {
 });
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-#[contract(custom)]
+#[contract(check = "tools::artifact_claim")]
 pub struct ToolArtifactClaim {
     #[contract(len(min = 1))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -770,7 +770,7 @@ pub struct ToolOutputArtifact {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 #[serde(untagged)]
 pub enum ToolOutputLimitsArtifactsItem {
-    Variant0(#[contract(custom)] ToolArtifactClaim),
+    Variant0(ToolArtifactClaim),
     Variant1(ToolOutputArtifact),
 }
 impl ::std::convert::From<ToolArtifactClaim> for ToolOutputLimitsArtifactsItem {
@@ -1588,7 +1588,7 @@ pub struct ToolDescriptorPermission {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 pub struct ToolDescriptor {
-    #[contract(custom)]
+    #[contract(check = "tools::tool_name")]
     #[serde(serialize_with = "crate::num::js")]
     pub name: ::serde_json::Value,
     pub kind: ToolKind,
@@ -1912,7 +1912,7 @@ string_enum!(ValidatedToolArtifactUnavailableReason {
 });
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-#[contract(strict, custom)]
+#[contract(strict, check = "tools::validated_artifact")]
 pub struct ValidatedToolArtifact {
     pub version: crate::lit::Int<1>,
     #[contract(len(min = 1))]

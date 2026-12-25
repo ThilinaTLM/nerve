@@ -16,6 +16,8 @@ pub struct Issue {
     pub message: String,
     /// Later checks still run after this issue.
     pub(super) continues: bool,
+    /// `message` was written before `path`.
+    message_first: bool,
 }
 
 impl Issue {
@@ -28,6 +30,7 @@ impl Issue {
             path: Vec::new(),
             message: message.into(),
             continues: false,
+            message_first: false,
         }
     }
 
@@ -63,8 +66,13 @@ impl Serialize for Issue {
         for (key, value) in &self.detail {
             map.serialize_entry(key, value)?;
         }
-        map.serialize_entry("path", &self.path)?;
-        map.serialize_entry("message", &self.message)?;
+        if self.message_first {
+            map.serialize_entry("message", &self.message)?;
+            map.serialize_entry("path", &self.path)?;
+        } else {
+            map.serialize_entry("path", &self.path)?;
+            map.serialize_entry("message", &self.message)?;
+        }
         map.end()
     }
 }
@@ -136,3 +144,36 @@ impl fmt::Display for Issues {
 }
 
 impl std::error::Error for Issues {}
+
+/// Collects what a hand-written check refuses. The three forms differ in the
+/// order zod writes the keys.
+pub struct Refine<'a>(pub(super) &'a mut Vec<Issue>);
+
+impl Refine<'_> {
+    fn push(&mut self, message: &str, path: &[Value], message_first: bool) {
+        let mut issue = Issue::new(serde_json::json!({ "code": "custom" }), message).continuing();
+        issue.path = path.to_vec();
+        issue.message_first = message_first;
+        self.0.push(issue);
+    }
+
+    /// `ctx.addIssue({ code, message })`.
+    pub fn add(&mut self, message: &str) {
+        self.push(message, &[], true);
+    }
+
+    /// `ctx.addIssue({ code, message, path })`.
+    pub fn add_at(&mut self, message: &str, path: &[Value]) {
+        self.push(message, path, true);
+    }
+
+    /// `ctx.addIssue({ code, path, message })`.
+    pub fn at_path(&mut self, path: &[Value], message: &str) {
+        self.push(message, path, false);
+    }
+
+    /// `.refine(..)` without a path.
+    pub fn refine(&mut self, message: &str) {
+        self.push(message, &[], false);
+    }
+}

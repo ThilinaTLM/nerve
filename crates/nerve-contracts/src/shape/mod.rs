@@ -14,7 +14,7 @@ use indexmap::IndexMap;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
-pub use issue::{Issue, Issues};
+pub use issue::{Issue, Issues, Refine};
 
 /// A shape named lazily, so that types can refer to themselves.
 pub type ShapeRef = fn() -> &'static Shape;
@@ -47,6 +47,10 @@ pub enum Rule {
     RegexMessage(&'static str, &'static str),
     /// Rules of every item of an array or value of a record.
     Each(&'static [Rule]),
+    /// `.refine`, `.superRefine` or `.transform` written by hand.
+    Check(fn(&mut Value, &mut Refine)),
+    /// `z.preprocess`.
+    Preprocess(fn(&mut Value)),
     /// A check or transform written by hand that does not run yet.
     Custom,
 }

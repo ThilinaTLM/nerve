@@ -139,6 +139,16 @@ fn constraint(meta: &ParseNestedMeta, out: &mut Constraints) -> syn::Result<()> 
         "datetime" => out.rules.push(rule(quote!(Datetime))),
         "url" => out.rules.push(rule(quote!(Url))),
         "custom" => out.rules.push(rule(quote!(Custom))),
+        "check" | "preprocess" => {
+            let path: LitStr = meta.value()?.parse()?;
+            let path: syn::Path = syn::parse_str(&format!("crate::checks::{}", path.value()))?;
+            let kind = if name == "check" {
+                quote!(Check(#path))
+            } else {
+                quote!(Preprocess(#path))
+            };
+            out.rules.push(rule(kind));
+        }
         "regex" => {
             let pattern: LitStr = meta.value()?.parse()?;
             out.pattern = Some(pattern.clone());
@@ -452,6 +462,13 @@ fn expand(input: &DeriveInput) -> syn::Result<Tokens> {
             }
         }
         Data::Union(_) => return Err(syn::Error::new_spanned(name, "unsupported union")),
+    };
+    let shape = if matches!(input.data, Data::Enum(_)) && !own.rules.is_empty() {
+        let rules = &own.rules;
+        let inner = inline(shape);
+        quote!(crate::shape::Shape::Ruled(&[#(#rules),*], #inner))
+    } else {
+        shape
     };
     Ok(quote! {
         impl crate::shape::Contract for #name {

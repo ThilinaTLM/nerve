@@ -72,7 +72,7 @@ pub struct ConversationToolCallNoticeToolCallVariant1 {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 #[serde(untagged)]
 pub enum ConversationToolCallNoticeToolCall {
-    Variant0(#[contract(custom)] ToolCall),
+    Variant0(ToolCall),
     Variant1(ConversationToolCallNoticeToolCallVariant1),
 }
 impl ::std::convert::From<ToolCall> for ConversationToolCallNoticeToolCall {
@@ -100,7 +100,6 @@ pub struct ConversationToolCallNotice {
 pub struct ConversationQueueNotice {
     #[serde(rename = "conversationId")]
     pub conversation_id: ::std::string::String,
-    #[contract(each(custom))]
     pub queue: ::std::vec::Vec<QueuedInput>,
 }
 
@@ -410,6 +409,7 @@ pub struct ConversationEventNoticeToolCallResponsePayload {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 #[serde(tag = "type")]
 pub enum ConversationEventNotice {
+    #[contract(tag_at = 7)]
     #[serde(rename = "user_message")]
     UserMessage {
         id: ::std::string::String,
@@ -430,6 +430,7 @@ pub enum ConversationEventNotice {
         llm_representation: ConversationEventNoticeUserMessageLlmRepresentation,
         payload: UserMessagePayload,
     },
+    #[contract(tag_at = 7)]
     #[serde(rename = "assistant_message")]
     AssistantMessage {
         id: ::std::string::String,
@@ -450,6 +451,7 @@ pub enum ConversationEventNotice {
         llm_representation: ConversationEventNoticeAssistantMessageLlmRepresentation,
         payload: ConversationEventNoticeAssistantMessagePayload,
     },
+    #[contract(tag_at = 7)]
     #[serde(rename = "system_event")]
     SystemEvent {
         id: ::std::string::String,
@@ -470,6 +472,7 @@ pub enum ConversationEventNotice {
         llm_representation: ConversationEventNoticeSystemEventLlmRepresentation,
         payload: SystemEventPayload,
     },
+    #[contract(tag_at = 7)]
     #[serde(rename = "compaction")]
     Compaction {
         id: ::std::string::String,
@@ -490,6 +493,7 @@ pub enum ConversationEventNotice {
         llm_representation: ConversationEventNoticeCompactionLlmRepresentation,
         payload: CompactionPayload,
     },
+    #[contract(tag_at = 7)]
     #[serde(rename = "tool_call_response")]
     ToolCallResponse {
         id: ::std::string::String,

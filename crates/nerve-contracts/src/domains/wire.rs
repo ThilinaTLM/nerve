@@ -101,7 +101,7 @@ pub struct NerveMessage {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub reply_to: ::std::option::Option<::std::string::String>,
-    #[contract(custom)]
+    #[contract(check = "wire::metadata")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub meta: ::std::option::Option<crate::Record<::std::option::Option<NerveMessageMetaValue>>>,
     #[serde(serialize_with = "crate::num::js")]
@@ -781,7 +781,7 @@ string_enum!(EventBatchReason {
 });
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
-#[contract(strict, custom)]
+#[contract(strict, check = "wire::event_batch")]
 pub struct EventBatchData {
     #[contract(len(min = 1))]
     pub stream: ::std::string::String,
@@ -806,7 +806,6 @@ pub struct ResponseData {
     pub result: ::serde_json::Value,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub cursor: ::std::option::Option<ResponseDataCursor>,
-    #[contract(each(custom))]
     #[serde(
         rename = "eventBatches",
         default,
@@ -914,7 +913,7 @@ pub struct SubscriptionSetData {
     #[contract(len(min = 1))]
     #[serde(rename = "subscriptionId")]
     pub subscription_id: ::std::string::String,
-    #[contract(custom)]
+    #[contract(check = "wire::unique_streams")]
     pub streams: ::std::vec::Vec<StreamCursor>,
 }
 
@@ -948,7 +947,7 @@ pub struct SubscriptionUpdatedData {
     #[serde(rename = "subscriptionId")]
     pub subscription_id: ::std::string::String,
     pub accepted: bool,
-    #[contract(custom)]
+    #[contract(check = "wire::unique_streams")]
     pub streams: ::std::vec::Vec<SubscribedStreamState>,
     #[contract(len(min = 1, max = 1024))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -1027,7 +1026,7 @@ pub struct ProtocolErrorMessage {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub reply_to: ::std::option::Option<::std::string::String>,
-    #[contract(custom)]
+    #[contract(check = "wire::metadata")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub meta:
         ::std::option::Option<crate::Record<::std::option::Option<ProtocolErrorMessageMetaValue>>>,
@@ -1106,11 +1105,10 @@ pub struct EventBatchMessage {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub reply_to: ::std::option::Option<::std::string::String>,
-    #[contract(custom)]
+    #[contract(check = "wire::metadata")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub meta:
         ::std::option::Option<crate::Record<::std::option::Option<EventBatchMessageMetaValue>>>,
-    #[contract(custom)]
     pub data: EventBatchData,
 }
 
@@ -1477,6 +1475,7 @@ impl ::std::convert::From<bool> for ProtocolV1MessageStreamSubscriptionUpdatedMe
 #[serde(tag = "kind")]
 pub enum ProtocolV1Message {
     #[contract(strict)]
+    #[contract(tag_at = 3)]
     #[serde(rename = "hello")]
     Hello {
         protocol: ProtocolV1MessageHelloProtocol,
@@ -1515,7 +1514,7 @@ pub enum ProtocolV1Message {
             skip_serializing_if = "::std::option::Option::is_none"
         )]
         reply_to: ::std::option::Option<::std::string::String>,
-        #[contract(custom)]
+        #[contract(check = "wire::metadata")]
         #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
         meta: ::std::option::Option<
             crate::Record<::std::option::Option<ProtocolV1MessageHelloMetaValue>>,
@@ -1523,6 +1522,7 @@ pub enum ProtocolV1Message {
         data: HelloData,
     },
     #[contract(strict)]
+    #[contract(tag_at = 3)]
     #[serde(rename = "welcome")]
     Welcome {
         protocol: ProtocolV1MessageWelcomeProtocol,
@@ -1561,7 +1561,7 @@ pub enum ProtocolV1Message {
             skip_serializing_if = "::std::option::Option::is_none"
         )]
         reply_to: ::std::option::Option<::std::string::String>,
-        #[contract(custom)]
+        #[contract(check = "wire::metadata")]
         #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
         meta: ::std::option::Option<
             crate::Record<::std::option::Option<ProtocolV1MessageWelcomeMetaValue>>,
@@ -1569,6 +1569,7 @@ pub enum ProtocolV1Message {
         data: WelcomeData,
     },
     #[contract(strict)]
+    #[contract(tag_at = 3)]
     #[serde(rename = "ready")]
     Ready {
         protocol: ProtocolV1MessageReadyProtocol,
@@ -1607,7 +1608,7 @@ pub enum ProtocolV1Message {
             skip_serializing_if = "::std::option::Option::is_none"
         )]
         reply_to: ::std::option::Option<::std::string::String>,
-        #[contract(custom)]
+        #[contract(check = "wire::metadata")]
         #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
         meta: ::std::option::Option<
             crate::Record<::std::option::Option<ProtocolV1MessageReadyMetaValue>>,
@@ -1615,6 +1616,7 @@ pub enum ProtocolV1Message {
         data: ReadyData,
     },
     #[contract(strict)]
+    #[contract(tag_at = 3)]
     #[serde(rename = "heartbeat")]
     Heartbeat {
         protocol: ProtocolV1MessageHeartbeatProtocol,
@@ -1653,7 +1655,7 @@ pub enum ProtocolV1Message {
             skip_serializing_if = "::std::option::Option::is_none"
         )]
         reply_to: ::std::option::Option<::std::string::String>,
-        #[contract(custom)]
+        #[contract(check = "wire::metadata")]
         #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
         meta: ::std::option::Option<
             crate::Record<::std::option::Option<ProtocolV1MessageHeartbeatMetaValue>>,
@@ -1661,6 +1663,7 @@ pub enum ProtocolV1Message {
         data: HeartbeatData,
     },
     #[contract(strict)]
+    #[contract(tag_at = 3)]
     #[serde(rename = "goodbye")]
     Goodbye {
         protocol: ProtocolV1MessageGoodbyeProtocol,
@@ -1699,7 +1702,7 @@ pub enum ProtocolV1Message {
             skip_serializing_if = "::std::option::Option::is_none"
         )]
         reply_to: ::std::option::Option<::std::string::String>,
-        #[contract(custom)]
+        #[contract(check = "wire::metadata")]
         #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
         meta: ::std::option::Option<
             crate::Record<::std::option::Option<ProtocolV1MessageGoodbyeMetaValue>>,
@@ -1707,6 +1710,7 @@ pub enum ProtocolV1Message {
         data: GoodbyeData,
     },
     #[contract(strict)]
+    #[contract(tag_at = 3)]
     #[serde(rename = "request")]
     Request {
         protocol: ProtocolV1MessageRequestProtocol,
@@ -1745,7 +1749,7 @@ pub enum ProtocolV1Message {
             skip_serializing_if = "::std::option::Option::is_none"
         )]
         reply_to: ::std::option::Option<::std::string::String>,
-        #[contract(custom)]
+        #[contract(check = "wire::metadata")]
         #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
         meta: ::std::option::Option<
             crate::Record<::std::option::Option<ProtocolV1MessageRequestMetaValue>>,
@@ -1753,6 +1757,7 @@ pub enum ProtocolV1Message {
         data: RequestData,
     },
     #[contract(strict)]
+    #[contract(tag_at = 3)]
     #[serde(rename = "response")]
     Response {
         protocol: ProtocolV1MessageResponseProtocol,
@@ -1791,7 +1796,7 @@ pub enum ProtocolV1Message {
             skip_serializing_if = "::std::option::Option::is_none"
         )]
         reply_to: ::std::option::Option<::std::string::String>,
-        #[contract(custom)]
+        #[contract(check = "wire::metadata")]
         #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
         meta: ::std::option::Option<
             crate::Record<::std::option::Option<ProtocolV1MessageResponseMetaValue>>,
@@ -1799,6 +1804,7 @@ pub enum ProtocolV1Message {
         data: ResponseData,
     },
     #[contract(strict)]
+    #[contract(tag_at = 3)]
     #[serde(rename = "error")]
     Error {
         protocol: ProtocolV1MessageErrorProtocol,
@@ -1837,7 +1843,7 @@ pub enum ProtocolV1Message {
             skip_serializing_if = "::std::option::Option::is_none"
         )]
         reply_to: ::std::option::Option<::std::string::String>,
-        #[contract(custom)]
+        #[contract(check = "wire::metadata")]
         #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
         meta: ::std::option::Option<
             crate::Record<::std::option::Option<ProtocolV1MessageErrorMetaValue>>,
@@ -1845,6 +1851,7 @@ pub enum ProtocolV1Message {
         data: ErrorData,
     },
     #[contract(strict)]
+    #[contract(tag_at = 3)]
     #[serde(rename = "event.batch")]
     EventBatch {
         protocol: ProtocolV1MessageEventBatchProtocol,
@@ -1883,15 +1890,15 @@ pub enum ProtocolV1Message {
             skip_serializing_if = "::std::option::Option::is_none"
         )]
         reply_to: ::std::option::Option<::std::string::String>,
-        #[contract(custom)]
+        #[contract(check = "wire::metadata")]
         #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
         meta: ::std::option::Option<
             crate::Record<::std::option::Option<ProtocolV1MessageEventBatchMetaValue>>,
         >,
-        #[contract(custom)]
         data: EventBatchData,
     },
     #[contract(strict)]
+    #[contract(tag_at = 3)]
     #[serde(rename = "event.notify")]
     EventNotify {
         protocol: ProtocolV1MessageEventNotifyProtocol,
@@ -1930,7 +1937,7 @@ pub enum ProtocolV1Message {
             skip_serializing_if = "::std::option::Option::is_none"
         )]
         reply_to: ::std::option::Option<::std::string::String>,
-        #[contract(custom)]
+        #[contract(check = "wire::metadata")]
         #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
         meta: ::std::option::Option<
             crate::Record<::std::option::Option<ProtocolV1MessageEventNotifyMetaValue>>,
@@ -1938,6 +1945,7 @@ pub enum ProtocolV1Message {
         data: EventNotifyData,
     },
     #[contract(strict)]
+    #[contract(tag_at = 3)]
     #[serde(rename = "stream.subscription.set")]
     StreamSubscriptionSet {
         protocol: ProtocolV1MessageStreamSubscriptionSetProtocol,
@@ -1976,7 +1984,7 @@ pub enum ProtocolV1Message {
             skip_serializing_if = "::std::option::Option::is_none"
         )]
         reply_to: ::std::option::Option<::std::string::String>,
-        #[contract(custom)]
+        #[contract(check = "wire::metadata")]
         #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
         meta: ::std::option::Option<
             crate::Record<::std::option::Option<ProtocolV1MessageStreamSubscriptionSetMetaValue>>,
@@ -1984,6 +1992,7 @@ pub enum ProtocolV1Message {
         data: SubscriptionSetData,
     },
     #[contract(strict)]
+    #[contract(tag_at = 3)]
     #[serde(rename = "stream.subscription.updated")]
     StreamSubscriptionUpdated {
         protocol: ProtocolV1MessageStreamSubscriptionUpdatedProtocol,
@@ -2022,7 +2031,7 @@ pub enum ProtocolV1Message {
             skip_serializing_if = "::std::option::Option::is_none"
         )]
         reply_to: ::std::option::Option<::std::string::String>,
-        #[contract(custom)]
+        #[contract(check = "wire::metadata")]
         #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
         meta: ::std::option::Option<
             crate::Record<
@@ -2105,7 +2114,7 @@ pub struct EventNotifyMessage {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub reply_to: ::std::option::Option<::std::string::String>,
-    #[contract(custom)]
+    #[contract(check = "wire::metadata")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub meta:
         ::std::option::Option<crate::Record<::std::option::Option<EventNotifyMessageMetaValue>>>,
@@ -2184,7 +2193,7 @@ pub struct ProtocolRequestMessage {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub reply_to: ::std::option::Option<::std::string::String>,
-    #[contract(custom)]
+    #[contract(check = "wire::metadata")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub meta: ::std::option::Option<
         crate::Record<::std::option::Option<ProtocolRequestMessageMetaValue>>,
@@ -2264,7 +2273,7 @@ pub struct ProtocolResponseMessage {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub reply_to: ::std::option::Option<::std::string::String>,
-    #[contract(custom)]
+    #[contract(check = "wire::metadata")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub meta: ::std::option::Option<
         crate::Record<::std::option::Option<ProtocolResponseMessageMetaValue>>,
@@ -2344,7 +2353,7 @@ pub struct GoodbyeMessage {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub reply_to: ::std::option::Option<::std::string::String>,
-    #[contract(custom)]
+    #[contract(check = "wire::metadata")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub meta: ::std::option::Option<crate::Record<::std::option::Option<GoodbyeMessageMetaValue>>>,
     pub data: GoodbyeData,
@@ -2422,7 +2431,7 @@ pub struct HeartbeatMessage {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub reply_to: ::std::option::Option<::std::string::String>,
-    #[contract(custom)]
+    #[contract(check = "wire::metadata")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub meta:
         ::std::option::Option<crate::Record<::std::option::Option<HeartbeatMessageMetaValue>>>,
@@ -2501,7 +2510,7 @@ pub struct HelloMessage {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub reply_to: ::std::option::Option<::std::string::String>,
-    #[contract(custom)]
+    #[contract(check = "wire::metadata")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub meta: ::std::option::Option<crate::Record<::std::option::Option<HelloMessageMetaValue>>>,
     pub data: HelloData,
@@ -2579,7 +2588,7 @@ pub struct ReadyMessage {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub reply_to: ::std::option::Option<::std::string::String>,
-    #[contract(custom)]
+    #[contract(check = "wire::metadata")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub meta: ::std::option::Option<crate::Record<::std::option::Option<ReadyMessageMetaValue>>>,
     pub data: ReadyData,
@@ -2657,7 +2666,7 @@ pub struct WelcomeMessage {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub reply_to: ::std::option::Option<::std::string::String>,
-    #[contract(custom)]
+    #[contract(check = "wire::metadata")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub meta: ::std::option::Option<crate::Record<::std::option::Option<WelcomeMessageMetaValue>>>,
     pub data: WelcomeData,
@@ -2735,7 +2744,7 @@ pub struct StreamSubscriptionSetMessage {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub reply_to: ::std::option::Option<::std::string::String>,
-    #[contract(custom)]
+    #[contract(check = "wire::metadata")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub meta: ::std::option::Option<
         crate::Record<::std::option::Option<StreamSubscriptionSetMessageMetaValue>>,
@@ -2815,7 +2824,7 @@ pub struct StreamSubscriptionUpdatedMessage {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub reply_to: ::std::option::Option<::std::string::String>,
-    #[contract(custom)]
+    #[contract(check = "wire::metadata")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub meta: ::std::option::Option<
         crate::Record<::std::option::Option<StreamSubscriptionUpdatedMessageMetaValue>>,

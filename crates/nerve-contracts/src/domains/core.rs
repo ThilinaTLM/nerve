@@ -79,7 +79,7 @@ pub struct ConversationReference {
     #[contract(len(min = 1))]
     pub kind: ::std::string::String,
     pub relationship: ConversationReferenceRelationship,
-    #[contract(url, custom)]
+    #[contract(url, check = "core::https_url")]
     pub url: ::std::option::Option<::std::string::String>,
     pub container: ::std::string::String,
     pub identifier: ::std::string::String,
@@ -270,7 +270,7 @@ pub struct Supervision {
     pub approval: ::std::option::Option<ToolApprovalBinding>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub reason: ::std::option::Option<::std::string::String>,
-    #[contract(custom)]
+    #[contract(preprocess = "core::legacy_risk")]
     #[serde(
         rename = "effectiveRisk",
         default,
@@ -290,6 +290,7 @@ pub struct Supervision {
     pub suggested_rules: ::std::vec::Vec<::serde_json::Value>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub operations: ::std::option::Option<::std::vec::Vec<QuickScriptOperation>>,
+    #[contract(json)]
     #[serde(serialize_with = "crate::num::js")]
     pub authority: ::serde_json::Value,
 }
@@ -348,7 +349,7 @@ pub struct UserInputQuestion {
     pub context: ::std::option::Option<::std::string::String>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub recommendation: ::std::option::Option<::std::string::String>,
-    #[contract(custom, items(max = 10))]
+    #[contract(items(max = 10), check = "core::user_input_options")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub options: ::std::option::Option<::std::vec::Vec<UserInputOption>>,
 }
@@ -357,7 +358,7 @@ pub struct UserInputQuestion {
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
 pub struct UserInputRequest {
-    #[contract(custom, items(min = 1, max = 20))]
+    #[contract(items(min = 1, max = 20), check = "core::user_input_questions")]
     pub questions: ::std::vec::Vec<UserInputQuestion>,
 }
 
@@ -478,7 +479,7 @@ pub enum Interaction {
     },
     #[serde(rename = "user_input")]
     UserInput {
-        #[contract(custom)]
+        #[contract(preprocess = "core::user_input_shape")]
         request: UserInputRequest,
         #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
         resolution: ::std::option::Option<UserInputResolution>,
@@ -518,7 +519,7 @@ pub enum Interaction {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
-#[contract(custom)]
+#[contract(check = "core::tool_call")]
 pub struct ToolCall {
     pub id: ::std::string::String,
     #[serde(rename = "conversationId")]
@@ -636,7 +637,7 @@ string_enum!(DeliveryTarget {
 });
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-#[contract(custom)]
+#[contract(check = "core::queued_input")]
 pub struct QueuedInput {
     #[serde(rename = "inputId")]
     pub input_id: ::std::string::String,
@@ -775,10 +776,8 @@ pub struct ConversationSnapshot {
     #[serde(rename = "lastSequence")]
     pub last_sequence: u64,
     pub config: ConversationHistoryConfig,
-    #[contract(each(custom))]
     #[serde(rename = "toolCalls")]
     pub tool_calls: ::std::vec::Vec<ToolCall>,
-    #[contract(each(custom))]
     pub queue: ::std::vec::Vec<QueuedInput>,
     #[serde(rename = "asyncBash")]
     pub async_bash: ::std::vec::Vec<AsyncBash>,
@@ -1372,6 +1371,7 @@ pub struct ConversationEventToolCallResponsePayload {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 #[serde(tag = "type")]
 pub enum ConversationEvent {
+    #[contract(tag_at = 7)]
     #[serde(rename = "user_message")]
     UserMessage {
         id: ::std::string::String,
@@ -1392,6 +1392,7 @@ pub enum ConversationEvent {
         llm_representation: ConversationEventUserMessageLlmRepresentation,
         payload: UserMessagePayload,
     },
+    #[contract(tag_at = 7)]
     #[serde(rename = "assistant_message")]
     AssistantMessage {
         id: ::std::string::String,
@@ -1412,6 +1413,7 @@ pub enum ConversationEvent {
         llm_representation: ConversationEventAssistantMessageLlmRepresentation,
         payload: ConversationEventAssistantMessagePayload,
     },
+    #[contract(tag_at = 7)]
     #[serde(rename = "system_event")]
     SystemEvent {
         id: ::std::string::String,
@@ -1432,6 +1434,7 @@ pub enum ConversationEvent {
         llm_representation: ConversationEventSystemEventLlmRepresentation,
         payload: SystemEventPayload,
     },
+    #[contract(tag_at = 7)]
     #[serde(rename = "compaction")]
     Compaction {
         id: ::std::string::String,
@@ -1452,6 +1455,7 @@ pub enum ConversationEvent {
         llm_representation: ConversationEventCompactionLlmRepresentation,
         payload: CompactionPayload,
     },
+    #[contract(tag_at = 7)]
     #[serde(rename = "tool_call_response")]
     ToolCallResponse {
         id: ::std::string::String,
@@ -1731,7 +1735,7 @@ string_enum!(InputSubmitParamsSource {
 });
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-#[contract(custom)]
+#[contract(check = "core::submit_input")]
 pub struct InputSubmitParams {
     #[serde(rename = "conversationId")]
     pub conversation_id: ::std::string::String,
@@ -2004,7 +2008,7 @@ pub struct Asset {
     #[serde(rename = "asyncBashId")]
     pub async_bash_id: ::std::option::Option<::std::string::String>,
     pub category: AssetCategory,
-    #[contract(custom, len(min = 1))]
+    #[contract(len(min = 1), check = "core::asset_path")]
     #[serde(rename = "logicalPath")]
     pub logical_path: ::std::string::String,
     pub digest: ::std::option::Option<::std::string::String>,
@@ -2321,9 +2325,10 @@ string_enum!(CoreConversationEventCompactionLlmRepresentation {
 });
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
-#[contract(custom)]
+#[contract(check = "core::conversation_event")]
 #[serde(tag = "type")]
 pub enum CoreConversationEvent {
+    #[contract(tag_at = 7)]
     #[serde(rename = "user_message")]
     UserMessage {
         id: ::std::string::String,
@@ -2344,6 +2349,7 @@ pub enum CoreConversationEvent {
         llm_representation: CoreConversationEventUserMessageLlmRepresentation,
         payload: UserMessagePayload,
     },
+    #[contract(tag_at = 7)]
     #[serde(rename = "assistant_message")]
     AssistantMessage {
         id: ::std::string::String,
@@ -2364,6 +2370,7 @@ pub enum CoreConversationEvent {
         llm_representation: CoreConversationEventAssistantMessageLlmRepresentation,
         payload: AssistantMessagePayload,
     },
+    #[contract(tag_at = 7)]
     #[serde(rename = "system_event")]
     SystemEvent {
         id: ::std::string::String,
@@ -2384,6 +2391,7 @@ pub enum CoreConversationEvent {
         llm_representation: CoreConversationEventSystemEventLlmRepresentation,
         payload: SystemEventPayload,
     },
+    #[contract(tag_at = 7)]
     #[serde(rename = "tool_call_response")]
     ToolCallResponse {
         id: ::std::string::String,
@@ -2404,6 +2412,7 @@ pub enum CoreConversationEvent {
         llm_representation: LlmRepresentation,
         payload: ToolCallResponsePayload,
     },
+    #[contract(tag_at = 7)]
     #[serde(rename = "compaction")]
     Compaction {
         id: ::std::string::String,
@@ -2652,7 +2661,7 @@ impl ::std::convert::From<ConfigurationReviewSnapshot> for TrustedResourceGrants
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
-#[contract(custom)]
+#[contract(check = "core::trusted_resource")]
 pub struct TrustedResource {
     pub id: ::std::string::String,
     pub kind: TrustedResourceKind,

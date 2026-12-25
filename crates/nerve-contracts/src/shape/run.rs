@@ -42,6 +42,29 @@ fn wrong_type(expected: &str, value: Option<&Value>) -> Issue {
     )
 }
 
+fn preprocess(rules: &[Rule], value: Option<&Value>) -> Option<Value> {
+    let mut read = None;
+    for rule in rules {
+        if let (Rule::Preprocess(run), Some(value)) = (rule, value) {
+            run(read.get_or_insert_with(|| value.clone()));
+        }
+    }
+    read
+}
+
+/// Whether the leading size checks bound an array below `length`.
+fn over_cap(rules: &[Rule], length: usize) -> bool {
+    rules
+        .iter()
+        .map_while(|rule| match *rule {
+            Rule::MinLen(_) => Some(None),
+            Rule::MaxLen(max) | Rule::ExactLen(max) => Some(Some(max)),
+            _ => None,
+        })
+        .flatten()
+        .any(|max| length as u64 > max)
+}
+
 /// `Number(value)` or `Boolean(value)`, for the values JSON can hold.
 fn coerce(shape: &Shape, value: Option<&Value>) -> Option<Value> {
     let value = value?;
@@ -136,6 +159,8 @@ fn walk(shape: &Shape, value: Option<&Value>, rules: &[Rule]) -> Parsed {
         .then(|| coerce(shape, value))
         .flatten();
     let value = coerced.as_ref().or(value);
+    let preprocessed = preprocess(rules, value);
+    let value = preprocessed.as_ref().or(value);
     let mut issues = Vec::new();
     let mut out = value.cloned().unwrap_or(Value::Null);
     match shape {
@@ -192,6 +217,13 @@ fn walk(shape: &Shape, value: Option<&Value>, rules: &[Rule]) -> Parsed {
             }
         }
         Shape::Array(item) => match value {
+            // An oversized array fails before any item is read.
+            Some(Value::Array(items)) if over_cap(rules, items.len()) => {
+                rules::apply(rules, &mut out, &mut issues);
+                issues.truncate(1);
+                issues.iter_mut().for_each(|issue| issue.continues = false);
+                return Parsed { value: out, issues };
+            }
             Some(Value::Array(items)) => {
                 let mut read = Vec::with_capacity(items.len());
                 for (index, entry) in items.iter().enumerate() {

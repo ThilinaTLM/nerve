@@ -7,7 +7,7 @@ use std::rc::Rc;
 use nerve_compat::regex::Regex;
 use serde_json::{Value, json};
 
-use super::{Issue, Rule};
+use super::{Issue, Refine, Rule};
 
 /// `z.iso.datetime()`.
 const DATETIME: &str = r"^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$";
@@ -56,8 +56,9 @@ pub(super) fn apply(rules: &[Rule], value: &mut Value, issues: &mut Vec<Issue>) 
                 }
             }
             Rule::Url => url(value, issues),
+            Rule::Check(check) => check(value, &mut Refine(issues)),
             // Applied by the walk, per item.
-            Rule::Each(_) | Rule::Coerce | Rule::Custom => {}
+            Rule::Each(_) | Rule::Coerce | Rule::Preprocess(_) | Rule::Custom => {}
         }
         failed = issues.iter().any(|issue| !issue.continues);
     }
