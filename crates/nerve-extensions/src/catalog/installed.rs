@@ -1,6 +1,7 @@
 //! Reading the installed extensions of one folder and loading the ones the user allowed.
 //! Port of `read-installed.ts`, `load-installed.ts` and `content-hash.ts`.
 
+use nerve_config::skills::ignore::{IGNORE_FILE_NAMES, IgnoreRules};
 use crate::host::Extension;
 use nerve_contracts::{Diagnostic, InstalledExtensionManifest};
 use nerve_sandbox::{PersistentOptions, PersistentSandbox, SandboxLimits, runtime_slots};
@@ -436,20 +437,33 @@ fn validate(result: &mut Installed, nerve_version: &str) -> Result<(), Vec<Diagn
     Ok(())
 }
 
-/// The folders of extensions under `root`, by name.
+/// The folders of extensions under `root`, by name, honouring the root's ignore files.
 pub(super) fn folders(root: &Path) -> Vec<(String, PathBuf)> {
     let Ok(entries) = std::fs::read_dir(root) else {
         return Vec::new();
     };
+    let mut rules = IgnoreRules::default();
+    for name in IGNORE_FILE_NAMES {
+        if let Ok(bytes) = std::fs::read(root.join(name)) {
+            rules.add(&nerve_compat::text::decode_utf8(&bytes), "");
+        }
+    }
     let mut found: Vec<(String, PathBuf)> = entries
         .flatten()
-        .map(|entry| {
+        .filter_map(|entry| {
             let name = entry.file_name().to_string_lossy().into_owned();
-            (name, entry.path())
+            let path = entry.path();
+            // A link is matched as a file, and followed below.
+            let ignored = if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                rules.ignores(&format!("{name}/"))
+            } else {
+                rules.ignores(&name)
+            };
+            let skipped = name.starts_with('.') || name == "node_modules" || ignored;
+            (!skipped && path.is_dir()).then_some((name, path))
         })
-        .filter(|(name, path)| !name.starts_with('.') && name != "node_modules" && path.is_dir())
         .collect();
-    found.sort();
+    found.sort_by(|a, b| nerve_compat::order::locale_compare(&a.0, &b.0));
     found
 }
 
