@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+#[cfg(target_os = "linux")]
 use nerve_compat::json::canonical_by_locale;
 use serde_json::{Value, json};
 
@@ -28,6 +29,7 @@ fn context(root: &Path, artifact_dir: PathBuf) -> PythonContext {
 }
 
 /// Replaces the run's values as the generator does.
+#[cfg(target_os = "linux")]
 fn normalize(value: &Value, files: &str, root: &str) -> Value {
     let text = value
         .to_string()
@@ -47,6 +49,15 @@ fn normalize(value: &Value, files: &str, root: &str) -> Value {
         rest = &rest[(end + 1).min(rest.len())..];
     }
     out.push_str(rest);
+    // Line numbers in Python's own frames move between its versions.
+    const FRAME: &str = r#"<frozen runpy>\\\", line "#;
+    let mut parts = out.split(FRAME);
+    let mut out = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        out.push_str(FRAME);
+        out.push('N');
+        out.push_str(part.trim_start_matches(|c: char| c.is_ascii_digit()));
+    }
     serde_json::from_str(&out).unwrap()
 }
 
@@ -59,6 +70,9 @@ fn root(name: &str) -> PathBuf {
     root.canonicalize().unwrap()
 }
 
+// Linux only: byte counts and cut points include the length of the temporary
+// paths, and the expected values were recorded under Linux's `/tmp`.
+#[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread")]
 async fn python_exec_matches_typescript() {
     let golden: Value =
@@ -94,7 +108,7 @@ async fn python_exec_matches_typescript() {
         };
         assert_eq!(
             canonical_by_locale(&actual[key]),
-            canonical_by_locale(&case[key]),
+            canonical_by_locale(&normalize(&case[key], "$DIR/files", "$DIR")),
             "case {index}: {}",
             case["args"]
         );
