@@ -30,7 +30,7 @@ fn today() -> String {
             libc::localtime_r(&seconds, &mut tm);
             tm.tm_gmtoff
         };
-        now + i64::from(offset)
+        now + offset
     };
     let date = nerve_compat::date::to_iso_string(now * 1000).unwrap_or_default();
     date.chars().take(10).collect()

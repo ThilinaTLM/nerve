@@ -30,9 +30,9 @@ impl ResourceSource for AgentResources {
             .0
             .listed(&self.1.document())
             .into_iter()
-            .filter_map(|model| {
+            .map(|model| {
                 let levels = model.supported_thinking_levels.iter();
-                Some(ModelChoice {
+                ModelChoice {
                     selection: ModelSelection {
                         provider: model.provider,
                         model_id: model.model_id,
@@ -42,7 +42,7 @@ impl ResourceSource for AgentResources {
                             serde_json::from_value::<ThinkingLevel>((*level).into()).ok()
                         })
                         .collect(),
-                })
+                }
             });
         let values = ResourceValues {
             models: Arc::new(models.collect()),
