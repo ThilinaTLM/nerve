@@ -539,10 +539,11 @@ The built-in list comes from a search of the sources, not from a run.
 
 Verified: the `nerve-sandbox` and `nerve-extensions` tests (with the ported SDK backend cases), `js/extension-sdk` in a temporary clone, and `xtask compare` runs of `scenarios/08`. In those, tool definitions and script tool results match the reference for every namespace, MCP over stdio and failing HTTP, an installed extension that declares pages (consent, settings, views) and a supervised write; diagram ran against a local HTTP server. `namespaces.json5` needs an HTTP server on `127.0.0.1:47917` that answers GET and returns a PNG on POST.
 
+Also verified: MCP over HTTP with a lost session; Atlassian with sealed account secrets against `fake_http.py`, account tests, a Tavily 401, project trust and a successful `web.fetch`; one hy4-flash conversation using `quick_script`. Sealed secrets and public addresses were compared with a throwaway driver, since `xtask compare` can do neither.
+
 Still to verify:
 
-- A server on a test slot with a real model (only the comparison servers ran).
-- Successful `web.fetch` (localhost is blocked), MCP over a working HTTP server, `atlassian` and `web-search` against a fake server, extension account tests, project trust with a matching digest.
+- Web search results from a fake service (Tavily's address is fixed).
 - Text parity: invalid-regex wording (QuickJS's) and the position in `mcp.json` syntax errors.
 - macOS and Windows: processes and MCP.
 
@@ -550,7 +551,6 @@ Differences:
 
 - `extensions.ui.contributions` lists no pages (dropped, P1).
 - Plain `http` MCP requests through a proxy are sent in absolute form; Node tunnels them with `CONNECT`.
-- Open (area 07, `nerve-workspace` `launches/agent.rs`): an unknown launch name gives `SERVER_ERROR` without the declaration; the reference gives `BAD_REQUEST` with it.
 
 Open:
 
