@@ -1,4 +1,4 @@
-// `pnpm exec tsx packages/nerve-gpui/scripts/generate-file-icons.ts`
+// `pnpm --filter @nervekit/tools-js exec tsx generate-file-icons.ts`
 //
 // Generates the native client's Material file icons from the
 // `material-icon-theme` package the web app uses (see
@@ -16,10 +16,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const RASTER_SIZE = 64;
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const root = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(root, "../..");
 const require = createRequire(
-  path.resolve(root, "../workbench-app/package.json"),
+  path.join(root, "package.json"),
 );
 const manifestPath = path.join(
   path.dirname(require.resolve("material-icon-theme/package.json")),

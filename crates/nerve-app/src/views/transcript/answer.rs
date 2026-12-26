@@ -1,6 +1,6 @@
 //! The phone's answer panel: what the conversation waits for (a question, an
 //! approval, a plan review), in the composer's place
-//! (`docs/mobile-wireframe.html`). The transcript's cards then only say that
+//! (`docs/ui/mobile-wireframe.html`). The transcript's cards then only say that
 //! the answer is given here. What a request shows and does belongs to its
 //! tool (`tools/interactive.rs`); this is the frame around it.
 

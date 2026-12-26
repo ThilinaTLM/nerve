@@ -3,7 +3,6 @@ use super::*;
 fn launch(args: &[&str]) -> DaemonLaunch {
     DaemonLaunch {
         server: "/opt/nerve-server".into(),
-        node: "node".into(),
         args: args.iter().map(|a| a.to_string()).collect(),
         env: vec![
             ("NERVE_HOST".into(), "127.0.0.1".into()),
@@ -45,13 +44,8 @@ fn a_running_daemon_must_fit_the_launch() {
 }
 
 #[test]
-fn a_binary_runs_itself_and_a_script_runs_in_node() {
-    let mut launch = launch(&["--port", "3800"]);
-    let binary = contained_launch(&launch, 1);
-    assert_eq!(binary.program, "/opt/nerve-server");
-    assert_eq!(binary.args, ["--port", "3800"]);
-    launch.server = "/opt/main.js".into();
-    let script = contained_launch(&launch, 1);
-    assert_eq!(script.program, "node");
-    assert_eq!(script.args, ["/opt/main.js", "--port", "3800"]);
+fn an_uncontained_server_runs_itself() {
+    let launched = contained_launch(&launch(&["--port", "3800"]), 1);
+    assert_eq!(launched.program, "/opt/nerve-server");
+    assert_eq!(launched.args, ["--port", "3800"]);
 }

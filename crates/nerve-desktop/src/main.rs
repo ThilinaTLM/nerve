@@ -22,24 +22,19 @@ use std::sync::Arc;
 use anyhow::{Context as _, Result};
 use nerve_app::{OwnedDaemon, desktop};
 use nerve_client::{
-    Daemon, DaemonLaunch, DaemonTarget, checkout_server_main, connect_remote, ensure_daemon,
+    Daemon, DaemonLaunch, DaemonTarget, connect_remote, ensure_daemon,
     normalize_remote_url,
 };
 
 use crate::args::{Args, Command};
 use crate::instance::Claim;
 
-/// The server to start when `--server` names none: the binary beside this
-/// one, else the checkout's Node server.
+/// The server to start when `--server` names none: the binary beside this one.
 fn default_server() -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok();
-    let beside = exe
-        .as_ref()
-        .map(|exe| exe.with_file_name(format!("nerve-server{}", std::env::consts::EXE_SUFFIX)));
-    beside
+    std::env::current_exe()
+        .ok()
+        .map(|exe| exe.with_file_name(format!("nerve-server{}", std::env::consts::EXE_SUFFIX)))
         .filter(|path| path.is_file())
-        .or_else(|| exe.and_then(|exe| checkout_server_main(&exe)))
-        .or_else(|| checkout_server_main(&std::env::current_dir().ok()?))
 }
 
 /// The settings of the home's `config/daemon.json` that the launch needs.
@@ -60,7 +55,6 @@ fn start_daemon(args: &Args, target: &DaemonTarget) -> Result<Option<OwnedDaemon
     )?;
     let launch = DaemonLaunch {
         server,
-        node: std::env::var_os("NERVE_NODE").unwrap_or_else(|| "node".into()),
         args: args.daemon_args.clone(),
         env: args.daemon_env.clone(),
         startup_timeout: startup_timeout(&args.home),

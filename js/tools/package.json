@@ -1,0 +1,13 @@
+{
+  "name": "@nervekit/tools-js",
+  "version": "0.44.2",
+  "private": true,
+  "type": "module",
+  "description": "Repository scripts: brand and file icon generators, font conversion and the reference text inventory.",
+  "devDependencies": {
+    "@fontsource/iosevka": "5.2.5",
+    "material-icon-theme": "^5.37.0",
+    "sharp": "0.35.5",
+    "tsx": "4.22.4"
+  }
+}

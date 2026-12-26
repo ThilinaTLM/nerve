@@ -1,5 +1,5 @@
 //! `ButtonLike`, the interaction contract every clickable element is built
-//! on, and the buttons on top of it (docs/design-system.md §3).
+//! on, and the buttons on top of it (docs/ui/design-system.md §3).
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{

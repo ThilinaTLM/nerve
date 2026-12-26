@@ -1,4 +1,4 @@
-//! Typography, size and elevation tokens (docs/design-system.md §2). Every
+//! Typography, size and elevation tokens (docs/ui/design-system.md §2). Every
 //! size is in rem; only 1px borders, hairlines and handles use pixels.
 
 use gpui::{App, BoxShadow, Div, Rems, Styled, div, point, px, rems};
@@ -14,7 +14,7 @@ pub const FONT_MONO: &str = "Iosevka";
 /// inline `code` at `0.9em`.
 pub const FONT_MONO_INLINE: &str = "Iosevka Inline";
 
-/// Type roles (docs/design-system.md §2), the web's type scale
+/// Type roles (docs/ui/design-system.md §2), the web's type scale
 /// (`ui-kit/src/styles/theme.css` `--text-*`). A CSS px is a GPUI logical px
 /// and both rems are 16px, so the values carry over unchanged. Sizes are in
 /// rem, so the UI size setting (`window.set_rem_size`) scales all text.

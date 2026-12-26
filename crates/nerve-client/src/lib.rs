@@ -32,7 +32,7 @@ pub use connection::sleep;
 pub use connection::{Channel, Client, ClientError, ClientEvent, StreamCursor, StreamEvent};
 pub use credentials::encrypt_secret;
 #[cfg(not(target_family = "wasm"))]
-pub use daemon::{Daemon, DaemonLaunch, checkout_server_main, ensure_daemon};
+pub use daemon::{Daemon, DaemonLaunch, ensure_daemon};
 #[cfg(target_family = "wasm")]
 pub use daemon_state::Supervisor;
 pub use daemon_state::{DaemonState, MAX_RESTART_ATTEMPTS};

@@ -397,7 +397,7 @@ fn syntax_inputs(id: ThemeId) -> [Oklch; 9] {
     }
 }
 
-/// The semantic colour tokens views use (docs/design-system.md §2). Never
+/// The semantic colour tokens views use (docs/ui/design-system.md §2). Never
 /// pass raw colours to views; add a token here instead.
 #[derive(Clone, Debug)]
 pub struct Colors {

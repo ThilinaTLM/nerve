@@ -1,5 +1,5 @@
 //! The phone layout: one page at a time instead of docks and tabs
-//! (`docs/mobile-wireframe.html`). It shows the same tabs, panels and composer
+//! (`docs/ui/mobile-wireframe.html`). It shows the same tabs, panels and composer
 //! as the desktop layout, under a header of its own.
 //!
 //! This is the one place that knows the covered edges of the window: header,

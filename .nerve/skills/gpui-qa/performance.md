@@ -6,7 +6,7 @@ GPUI draws a frame only when a view calls `cx.notify()`, input arrives or an ani
 
 - **Draw time.** A frame should fit one display refresh: 16.7 ms at 60 Hz, 8.3 ms at 120 Hz.
 - **Draws while nothing visible changes.** These are wasted work. An idle window draws nothing.
-- **Which views re-render per draw.** Each draw re-renders `Workspace`, `Composer` and every other uncached view; a cached region (panels, status bar, title bar, tab strip, transcript, composer parts) renders only when notified. A region that renders on every draw while its content is unchanged is fan-out to remove. The design is in `packages/nerve-gpui/README.md`, "State and rendering".
+- **Which views re-render per draw.** Each draw re-renders `Workspace`, `Composer` and every other uncached view; a cached region (panels, status bar, title bar, tab strip, transcript, composer parts) renders only when notified. A region that renders on every draw while its content is unchanged is fan-out to remove. The design is in `crates/nerve-app/README.md`, "State and rendering".
 
 ## Build and start
 

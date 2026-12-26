@@ -1,5 +1,5 @@
 //! Nerve's design system for GPUI: semantic tokens derived from the ui-kit
-//! themes, primitives and components. See docs/design-system.md.
+//! themes, primitives and components. See docs/ui/design-system.md.
 
 /// A keystroke with the platform's primary modifier: `cmd-` on macOS, `ctrl-`
 /// elsewhere. (GPUI 0.3.0 does not parse `secondary-` yet.)

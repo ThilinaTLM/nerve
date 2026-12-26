@@ -5,7 +5,7 @@
 """Generates the bundled Iosevka faces from the web app's copy.
 
 The web app serves Iosevka 400 and 500 from `@fontsource/iosevka`
-(`ui-kit/src/styles/app.css`). This script converts those faces to TTF,
+(`@fontsource/iosevka`, a dependency of this folder). This script converts those faces to TTF,
 keeps the characters and features code needs (Latin, Greek, Cyrillic,
 punctuation, arrows, maths, box drawing and symbols, with ligatures and
 kerning; the cvXX/ssXX variants and hinting go) and writes two families:
@@ -25,7 +25,7 @@ made.
 Run from the repository root after `pnpm install`, or after updating
 `@fontsource/iosevka`:
 
-    uv run packages/nerve-gpui/scripts/bundle-iosevka.py
+    uv run js/tools/bundle-iosevka.py
 
 The output is deterministic: the same inputs give byte-identical files.
 """
@@ -38,9 +38,9 @@ from pathlib import Path
 from fontTools import subset
 from fontTools.ttLib import TTFont
 
-ROOT = Path(__file__).resolve().parents[3]
-SOURCE = ROOT / "packages" / "ui-kit" / "node_modules" / "@fontsource" / "iosevka"
-FONTS = Path(__file__).resolve().parents[3] / "assets" / "fonts"
+ROOT = Path(__file__).resolve().parents[2]
+SOURCE = ROOT / "js" / "tools" / "node_modules" / "@fontsource" / "iosevka"
+FONTS = Path(__file__).resolve().parents[2] / "assets" / "fonts"
 WEIGHTS = {"Regular": 400, "Medium": 500}
 # The web's inline `code { font-size: 0.9em }` (Markdown.svelte).
 INLINE_SCALE = 0.9
@@ -110,14 +110,14 @@ def make_inline(font: TTFont, weight: str) -> None:
     note(
         font,
         f"Drawn at {INLINE_SCALE} of the font size for inline code "
-        "(packages/nerve-gpui/scripts/bundle-iosevka.py).",
+        "(js/tools/bundle-iosevka.py).",
     )
 
 
 def main() -> None:
     for weight, number in WEIGHTS.items():
         font = load(number)
-        note(font, "Subset by packages/nerve-gpui/scripts/bundle-iosevka.py.")
+        note(font, "Subset by js/tools/bundle-iosevka.py.")
         out = FONTS / f"Iosevka-{weight}.ttf"
         font.save(out)
         print(f"{out.name}: {out.stat().st_size} bytes")

@@ -2,7 +2,7 @@
 //! Electron shell's owned daemon (`desktop-shell/src/daemon`).
 //!
 //! A healthy daemon that already serves the home is used as is and never
-//! stopped. Otherwise this process starts `workbench-server` and owns it
+//! stopped. Otherwise this process starts `nerve-server` and owns it
 //! through a [`Supervisor`]: the daemon runs with
 //! `NERVE_SHUTDOWN_ON_STDIN_CLOSE=1`, so it shuts down gracefully when its
 //! stdin closes, which happens on a restart or when this process exits for
@@ -22,17 +22,13 @@ use crate::supervisor::Supervisor;
 use crate::version::{VERSION, accepts_version};
 
 const HEALTH_TIMEOUT: Duration = Duration::from_millis(1500);
-const DEFAULT_MAX_OLD_SPACE_MB: u32 = 4096;
 const SHUTDOWN_ON_STDIN_CLOSE_ENV: &str = "NERVE_SHUTDOWN_ON_STDIN_CLOSE";
 
 /// How to start a daemon when the home has none.
 #[derive(Clone, Debug)]
 pub struct DaemonLaunch {
-    /// The server binary, or a `.js` entry of the Node server.
+    /// The server binary. It finds Node through `NERVE_NODE` or `PATH`.
     pub server: PathBuf,
-    /// The Node.js executable that runs a `.js` entry. A server binary gets
-    /// `NERVE_NODE` from the environment.
-    pub node: OsString,
     /// Listener flags (`--host`, `--port`, `--allow-remote`, …).
     pub args: Vec<String>,
     /// Extra environment for the daemon, e.g. a dev slot's ports.
@@ -45,12 +41,6 @@ pub struct DaemonLaunch {
 }
 
 impl DaemonLaunch {
-    fn runs_with_node(&self) -> bool {
-        self.server
-            .extension()
-            .is_some_and(|e| e == "js" || e == "mjs" || e == "cjs")
-    }
-
     fn setting(&self, key: &str) -> Option<String> {
         self.env
             .iter()
@@ -273,9 +263,6 @@ pub(crate) fn spawn(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    if launch.runs_with_node() {
-        command.env("NODE_OPTIONS", node_options());
-    }
     if contained.systemd_unit.is_some() {
         command.env("NERVE_LINUX_DELEGATED_CGROUP", "1");
     }
@@ -314,14 +301,8 @@ struct ContainedLaunch {
 /// Electron shell, so it can contain the processes it starts. A daemon started
 /// from inside a Nerve-managed process tree keeps that tree's containment.
 fn contained_launch(launch: &DaemonLaunch, generation: u32) -> ContainedLaunch {
-    let (program, direct): (OsString, Vec<OsString>) = if launch.runs_with_node() {
-        let script = std::iter::once(launch.server.clone().into_os_string());
-        let args = launch.args.iter().map(OsString::from);
-        (launch.node.clone(), script.chain(args).collect())
-    } else {
-        let args = launch.args.iter().map(OsString::from).collect();
-        (launch.server.clone().into_os_string(), args)
-    };
+    let program = launch.server.clone().into_os_string();
+    let direct: Vec<OsString> = launch.args.iter().map(OsString::from).collect();
     let env = |key: &str| launch.setting(key);
     let uncontained = env("NERVE_ALLOW_UNCONTAINED_PROCESSES").as_deref() == Some("1")
         || env("NERVE_CGROUP_ROOT").is_some_and(|v| !v.is_empty());
@@ -354,40 +335,11 @@ fn contained_launch(launch: &DaemonLaunch, generation: u32) -> ContainedLaunch {
     }
 }
 
-/// The inherited `NODE_OPTIONS` with the daemon heap limit
-/// (`NERVE_DAEMON_MAX_OLD_SPACE_MB`, default 4096 MB) replacing any other.
-fn node_options() -> String {
-    let heap = std::env::var("NERVE_DAEMON_MAX_OLD_SPACE_MB")
-        .ok()
-        .and_then(|v| v.trim().parse::<u32>().ok())
-        .filter(|mb| *mb > 0)
-        .unwrap_or(DEFAULT_MAX_OLD_SPACE_MB);
-    let inherited = std::env::var("NODE_OPTIONS").unwrap_or_default();
-    inherited
-        .split_whitespace()
-        .filter(|o| {
-            !o.starts_with("--max-old-space-size") && !o.starts_with("--max_old_space_size")
-        })
-        .map(str::to_string)
-        .chain([format!("--max-old-space-size={heap}")])
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
 fn same_dir(a: &Path, b: &Path) -> bool {
     match (a.canonicalize(), b.canonicalize()) {
         (Ok(a), Ok(b)) => a == b,
         _ => a == b,
     }
-}
-
-/// `packages/workbench-server/dist/main.js` in the Nerve checkout that
-/// contains `start` (the executable or the working directory).
-pub fn checkout_server_main(start: &Path) -> Option<PathBuf> {
-    start
-        .ancestors()
-        .find(|dir| dir.join("pnpm-workspace.yaml").exists())
-        .map(|repo| repo.join("packages/workbench-server/dist/main.js"))
 }
 
 #[cfg(test)]

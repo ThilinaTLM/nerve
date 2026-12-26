@@ -19,7 +19,7 @@ were made.
 
 Run from the repository root after changing the upright faces:
 
-    uv run packages/nerve-gpui/scripts/slant-outfit.py
+    uv run js/tools/slant-outfit.py
 
 The output is deterministic: the same inputs give byte-identical files.
 """
@@ -35,7 +35,7 @@ from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables import otTables
 
-FONTS = Path(__file__).resolve().parents[3] / "assets" / "fonts"
+FONTS = Path(__file__).resolve().parents[2] / "assets" / "fonts"
 FAMILIES = {
     "Outfit": ["Regular", "Medium", "SemiBold"],
     "Iosevka": ["Regular"],
@@ -126,7 +126,7 @@ def rename(font: TTFont, base: str, weight: str) -> None:
         6: postscript,
         10: (
             f"{base} {weight} slanted by {ANGLE:.2f} degrees "
-            "(packages/nerve-gpui/scripts/slant-outfit.py); "
+            "(js/tools/slant-outfit.py); "
             f"{base} has no italic design."
         ),
         16: base,

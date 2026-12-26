@@ -16,7 +16,7 @@
 //!    `self.doc` and, for text, the unsaved text from [`FilePane::draft_text`]
 //!    (rendered Markdown, Mermaid and SVG follow the draft).
 //!
-//! Views draw their own controls in a `FloatingLayer` (docs/design-system.md);
+//! Views draw their own controls in a `FloatingLayer` (docs/ui/design-system.md);
 //! the pane adds no bars.
 
 use crate::capabilities::capabilities;

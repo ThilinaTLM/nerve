@@ -1,5 +1,5 @@
 //! The window: title bar, two docks of panels around the centre tabs,
-//! status bar (docs/design-system.md §1).
+//! status bar (docs/ui/design-system.md §1).
 
 use std::collections::HashMap;
 use std::path::PathBuf;
