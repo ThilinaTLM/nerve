@@ -320,7 +320,9 @@ impl Calls {
                     .get_or_insert_with(|| error.message.clone());
                 self.finish(seq, &known, Failed, Some(&error.message));
                 self.env.cancel.cancel();
-                Err(host_failure(error.code, &error.message))
+                // A 401 ends the script: the call never returns to it, so no `catch`
+                // runs before the sandbox is stopped.
+                std::future::pending().await
             }
             Err(error) => {
                 let message = failure_message(&error, &prepared.resource);
