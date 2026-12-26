@@ -23,20 +23,20 @@ Run it as [phase 4](areas/12-repository-releases.md#phase-4-removal) describes, 
 
 ## What still references them (must change in the same step)
 
-| File                                                                                                                                                                     | Change                                                                                                                      |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| `crates/xtask/src/files.rs` `LINTED`                                                                                                                                     | `js/`, `website/`, `crates/nerve-web/`                                                                                      |
-| `crates/xtask/src/js.rs`                                                                                                                                                 | build `js/extension-api`; move `write-skill-references.ts`, `skill-reference-assets.ts` to `js/tools/`                      |
-| `crates/xtask/src/policies/lockstep_versions.rs`, `release/{prepare,packages}.rs`                                                                                        | `js/extension-api`, `js/extension-sdk`; drop `ui-kit`; `MIGRATION_LOCK` = `js/migrator/migrations.lock.json`                |
-| `crates/xtask/src/slot.rs`                                                                                                                                               | SDK at `js/extension-sdk`                                                                                                   |
-| `crates/nerve-client/src/daemon.rs:390`                                                                                                                                  | drop the TypeScript server fallback                                                                                         |
-| `js/extension-sdk/{package.json,scripts/fixture.ts,test/api-docs.test.ts}`                                                                                               | paths to `js/tools/` and `js/extension-api`                                                                                 |
-| `crates/nerve-extensions/js/libraries.mjs`, `js/pi-sidecar/build.mjs`                                                                                                    | new `node_modules` locations                                                                                                |
-| `website/scripts/{check-content,check-token-parity}.ts`, `screenshots/*.ts`                                                                                              | script helpers from `js/tools/`; theme tokens from `crates/nerve-ui`; start `nerve-server`, seed without `workbench-server` |
-| `.github/workflows/ci.yml` (eslint paths), `website-deploy.yml` (`website/dist`), `release-cut.yml` (`ui-kit`, `extension-api`)                                          | new paths                                                                                                                   |
-| `eslint.config.js`, `.oxfmtrc.json`, `.gitignore`, `.nerve/launches`                                                                                                     | drop `packages/` entries, add `website/`, `js/extension-api`                                                                |
-| `AGENTS.md`, `README.md`, `CONTRIBUTING.md`, `assets/skills/configure-nerve/reference/{launches,permission-matchers}.md`, `.nerve/skills/{gpui-qa,nerve-debug,nerve-qa}` | new paths and commands                                                                                                      |
-| `docs/architecture/**`, `docs/ui/**`, `docs/runbooks/**`, `docs/README.md`                                                                                               | 12.10 text; all link into `packages/`                                                                                       |
+| File                                                                                                                                                                                                                       | Change                                                                                                                      |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `crates/xtask/src/files.rs` `LINTED`                                                                                                                                                                                       | `js/`, `website/`, `crates/nerve-web/`                                                                                      |
+| `crates/xtask/src/js.rs`                                                                                                                                                                                                   | build `js/extension-api`; move `write-skill-references.ts`, `skill-reference-assets.ts` to `js/tools/`                      |
+| `crates/xtask/src/policies/lockstep_versions.rs`, `release/{prepare,packages}.rs`                                                                                                                                          | `js/extension-api`, `js/extension-sdk`; drop `ui-kit`; `MIGRATION_LOCK` = `js/migrator/migrations.lock.json`                |
+| `crates/xtask/src/slot.rs`                                                                                                                                                                                                 | SDK at `js/extension-sdk`                                                                                                   |
+| `crates/nerve-client/src/daemon.rs:390`                                                                                                                                                                                    | drop the TypeScript server fallback                                                                                         |
+| `js/extension-sdk/{package.json,scripts/fixture.ts,test/api-docs.test.ts}`                                                                                                                                                 | paths to `js/tools/` and `js/extension-api`                                                                                 |
+| `crates/nerve-extensions/js/libraries.mjs`, `js/pi-sidecar/build.mjs`                                                                                                                                                      | new `node_modules` locations                                                                                                |
+| `website/scripts/{check-content,check-token-parity}.ts`, `screenshots/*.ts`                                                                                                                                                | script helpers from `js/tools/`; theme tokens from `crates/nerve-ui`; start `nerve-server`, seed without `workbench-server` |
+| `.github/workflows/ci.yml` (eslint paths), `website-deploy.yml` (`website/dist`), `release-cut.yml` (`ui-kit`, `extension-api`)                                                                                            | new paths                                                                                                                   |
+| `eslint.config.js`, `.oxfmtrc.json`, `.gitignore`, `.nerve/launches`                                                                                                                                                       | drop `packages/` entries, add `website/`, `js/extension-api`                                                                |
+| `AGENTS.md`, `README.md`, `CONTRIBUTING.md`, `assets/skills/configure-nerve/reference/{launches,permission-matchers}.md`, `.nerve/skills/gpui-qa/{performance.md,load/start.mts}` (the load generator imports `packages/`) | new paths and commands                                                                                                      |
+| `docs/architecture/**`, `docs/ui/**`, `docs/runbooks/**`, `docs/README.md`                                                                                                                                                 | 12.10 text; all link into `packages/`                                                                                       |
 
 Comments in `crates/**` that name `packages/` paths are harmless to the build; rewrite them with the file they are in.
 
@@ -46,6 +46,32 @@ Comments in `crates/**` that name `packages/` paths are harmless to the build; r
 - `package.json`: keep a small one (decided): private, `packageManager`, `engines` and the dev tools for `js/` and `website/` only (eslint, oxfmt, typescript, tsx, esbuild, zod, sharp, png-to-ico). This replaces "delete root `package.json`" in phase 4 step 6; `pnpm-workspace.yaml` and the lock file stay with it.
 - `pnpm-workspace.yaml`: `js/*`, `website`; remove the `!js/extension-sdk` exclusion; keep the overrides still used. New `pnpm-lock.yaml`.
 - `README.md`, `.gitignore`: as above. The release version is `Cargo.toml`'s.
+
+## Texts still describing the old stack
+
+Already rewritten: root `AGENTS.md`, `README.md` (development), `CONTRIBUTING.md`, `js/AGENTS.md`, `docs/architecture/codebase.md`, the `nerve-debug` and `gpui-qa` skills (`nerve-qa` is merged into `gpui-qa`).
+
+At removal:
+
+- Root `AGENTS.md`: delete the `packages/` layout line, the `packages/<pkg>` test command and the TypeScript daemon from the "never stop" rule; `packages/nerve-gpui/AGENTS.md` becomes `crates/nerve-app/AGENTS.md`.
+- `README.md`: the screenshot paths move to `website/`; "builds an extension" side panels are dropped.
+- `CONTRIBUTING.md`: delete the `release/0.44` paragraph's `packages/` wording.
+
+Not yet rewritten (each links into `packages/`; check every statement against the crate while changing its links):
+
+- `docs/README.md` and `docs/architecture/`: `access background-jobs code-mode configuration conversation-discovery conversation-state-and-attention extension-platform git-workspace-sync launch-definitions logs media-preview migrations permissions pull-request-sync startup storage system-prompt tool-result-projection trust voice` and all of `conversation-core/`
+- `docs/ui/{settings,styling,transcript-notices}.md`
+- `docs/runbooks/storage-migration.md`; `full-qa-plan.md` and `performance-diagnostics.md` describe the Electron app: delete or rewrite for `gpui-qa`.
+
+| Old                                                 | New                                                                       |
+| --------------------------------------------------- | ------------------------------------------------------------------------- |
+| `packages/contracts`                                | `crates/nerve-contracts`                                                  |
+| `packages/protocol`                                 | `crates/nerve-protocol`, `nerve-client`                                   |
+| `packages/conversation-core`, `harness`             | `crates/nerve-core`, `nerve-pi`                                           |
+| `packages/tools`                                    | `crates/nerve-tools`, `nerve-extensions`, `nerve-sandbox`                 |
+| `packages/workbench-server`                         | `crates/nerve-server`, `nerve-workspace`, `nerve-config`, `nerve-storage` |
+| `packages/native`                                   | `crates/nerve-{files,git,media,net,process}`                              |
+| `packages/workbench-app`, `ui-kit`, `desktop-shell` | `crates/nerve-{app,ui,desktop,web}`                                       |
 
 ## Check
 
