@@ -5,6 +5,14 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 pub fn repository_root() -> PathBuf {
+    // A copied binary works on the checkout it is started in.
+    if let Ok(current) = std::env::current_dir()
+        && let Some(root) = current
+            .ancestors()
+            .find(|folder| folder.join("crates/xtask/Cargo.toml").is_file())
+    {
+        return root.to_owned();
+    }
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     manifest.ancestors().nth(2).unwrap_or(manifest).to_owned()
 }

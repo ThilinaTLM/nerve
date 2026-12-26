@@ -31,7 +31,7 @@ pub fn run(args: Vec<String>) -> ExitCode {
 }
 
 fn checkout() -> PathBuf {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = crate::run::repository_root();
     root.canonicalize().unwrap_or(root)
 }
 
