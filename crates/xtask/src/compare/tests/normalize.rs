@@ -95,3 +95,16 @@ fn a_summary_value_that_is_wrong_lost_or_missing_is_a_difference() {
         assert_ne!(expected, other);
     }
 }
+
+#[test]
+fn a_process_start_is_volatile_but_its_absence_is_not() {
+    let read = |value: Value| Normalizer::new(Vec::new(), 0).value(&value, "", &[]);
+    assert_eq!(
+        read(json!({ "processRef": "linux:1" })),
+        read(json!({ "processRef": "linux:2" }))
+    );
+    assert_ne!(
+        read(json!({ "processRef": "linux:1" })),
+        read(json!({ "processRef": null }))
+    );
+}

@@ -216,7 +216,10 @@ impl Normalizer {
                     if dropped(&child) {
                         continue;
                     }
+                    // A process id's start time, as in `linux:780590`.
+                    let process = key == "processRef" && item.is_string();
                     let item = match volatile_number(key) {
+                        _ if process => Value::String("<process>".to_owned()),
                         Some(placeholder) if item.is_number() => {
                             Value::String(placeholder.to_owned())
                         }

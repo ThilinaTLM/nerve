@@ -1,7 +1,7 @@
 // The server is killed while a tool call waits for approval; after the restart
 // the call is still there and can be approved.
 {
-  include: ["_setup.json5"],
+  include: ["_setup.json5", "../_crash.json5"],
   provider: [
     {
       when: { lastUser: "write a file" },
@@ -64,20 +64,6 @@
         method: "conversation.getHistory",
         params: { conversationId: "conv_compare", limit: 500 },
       },
-    },
-  ],
-  approved: [
-    {
-      at: "files/crashes/*/content/context/previousRuntime/argv/**",
-      kind: "fix",
-      reason: "The Rust server is not started as a Node script",
-      ref: "docs/proposals/rust-migration/verification.md#exact-checks",
-    },
-    {
-      at: "files/crashes/*/content/runtime/node",
-      kind: "fix",
-      reason: "The Rust server is not a Node program",
-      ref: "docs/proposals/rust-migration/verification.md#exact-checks",
     },
   ],
 }
