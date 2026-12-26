@@ -49,14 +49,20 @@ fn normalize(value: &Value, files: &str, root: &str) -> Value {
         rest = &rest[(end + 1).min(rest.len())..];
     }
     out.push_str(rest);
-    // Line numbers in Python's own frames move between its versions.
-    const FRAME: &str = r#"<frozen runpy>\\\", line "#;
-    let mut parts = out.split(FRAME);
+    // Line numbers in Python's own frames move between its versions. The quote before
+    // `, line` has one escape per level of JSON around it.
+    let mut parts = out.split("<frozen runpy>");
     let mut out = parts.next().unwrap_or_default().to_owned();
     for part in parts {
-        out.push_str(FRAME);
-        out.push('N');
-        out.push_str(part.trim_start_matches(|c: char| c.is_ascii_digit()));
+        out.push_str("<frozen runpy>");
+        match part.split_once(", line ") {
+            Some((quote, rest)) if quote.trim_start_matches('\\') == "\"" => {
+                out.push_str(quote);
+                out.push_str(", line N");
+                out.push_str(rest.trim_start_matches(|c: char| c.is_ascii_digit()));
+            }
+            _ => out.push_str(part),
+        }
     }
     serde_json::from_str(&out).unwrap()
 }
