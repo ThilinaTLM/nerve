@@ -1,4 +1,4 @@
-//! Parity with the TypeScript `web_fetch` (`tests/golden/web.mjs`).
+//! Parity with the TypeScript `web_fetch` (expected values in `tests/golden/web.json`).
 
 use std::path::PathBuf;
 

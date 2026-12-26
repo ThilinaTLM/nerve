@@ -6,7 +6,7 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-/// What the old server answers for its built-in registry (`js/from-reference.mjs`).
+/// What the old server answers for its built-in registry (recorded before it was removed).
 pub(super) fn fixture() -> Value {
     serde_json::from_str(include_str!("fixtures/registry.json")).unwrap()
 }

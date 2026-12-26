@@ -3,7 +3,7 @@ use crate::script::result_expressions;
 use std::collections::{HashMap, HashSet};
 
 /// The old server's method table, its answers to literal checks and its results for
-/// every script (`fixtures/scan-corpus.mjs`).
+/// every script (`fixtures/scan-corpus.json`).
 #[derive(Deserialize)]
 struct Corpus {
     globals: HashSet<String>,

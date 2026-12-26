@@ -1,5 +1,0 @@
-/* Shared semantic component classes used across Nerve Svelte apps. */
-
-@import "./components/dialog.css";
-@import "./components/popover.css";
-@import "./components/terminal-output.css";

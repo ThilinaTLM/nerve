@@ -1,4 +1,4 @@
-//! Parity with the TypeScript projection (`tests/golden/projection.mjs`).
+//! Parity with the TypeScript projection (expected values in `tests/golden/projection.json`).
 
 use nerve_compat::json::canonical_by_locale;
 use nerve_contracts::AgentResultProfileId;

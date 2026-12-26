@@ -2,7 +2,7 @@
 //! startup and the direct tools of installed extensions, per project.
 //!
 //! The built-in definitions are exported from `@nervekit/tools`
-//! (`compat/export-catalog.mjs`); only the `bash` definition depends on settings.
+//! (`assets/catalog.json`); only the `bash` definition depends on settings.
 
 mod arguments;
 mod definition;

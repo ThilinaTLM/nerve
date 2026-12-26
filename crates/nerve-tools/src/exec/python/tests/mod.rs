@@ -1,4 +1,4 @@
-//! Parity with the TypeScript `python_exec` (`tests/golden/python.mjs`). The tracebacks
+//! Parity with the TypeScript `python_exec` (expected values in `tests/golden/python.json`). The tracebacks
 //! and counts of Python itself differ between versions, so these run the same `python3`.
 
 use std::path::PathBuf;

@@ -10,8 +10,6 @@ use crate::sidecar::Sidecar;
 use crate::sidecar::protocol::{StreamEvent, StreamOptions};
 use nerve_storage::secrets::SecretStore;
 use serde_json::{Value, json};
-use std::io::Write as _;
-use std::process::{Command, Stdio};
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
@@ -87,7 +85,7 @@ fn summary(message: &Value) -> Value {
 
 #[tokio::test]
 #[ignore = "calls a real provider"]
-async fn a_live_stream_matches_the_references() {
+async fn a_live_stream_calls_a_tool() {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
     let home = std::env::var("NERVE_LIVE_HOME").expect("NERVE_LIVE_HOME");
     let home = std::fs::canonicalize(std::path::Path::new(root).join(home)).unwrap();
@@ -186,29 +184,4 @@ async fn a_live_stream_matches_the_references() {
     assert_eq!(call.unwrap().1, tool["name"]);
     let streamed: Value = serde_json::from_str(&arguments).unwrap();
     assert_eq!(streamed, tool["arguments"]);
-
-    let mut child = Command::new(format!("{root}/node_modules/.bin/tsx"))
-        .arg(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/src/tests/live_reference.ts"
-        ))
-        .arg(format!("{root}/.nerve/worktrees/reference"))
-        .env("NERVE_LIVE_KEY", &key)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let input = json!({ "provider": PROVIDER, "modelId": MODEL, "context": context(),
-        "maxTokens": MAX_TOKENS });
-    let input = serde_json::to_vec(&input).unwrap();
-    child.stdin.take().unwrap().write_all(&input).unwrap();
-    let output = child.wait_with_output().unwrap();
-    assert!(output.status.success(), "the reference script failed");
-    let reference: Value = serde_json::from_slice(&output.stdout).unwrap();
-    let theirs = reference["events"].as_array().unwrap();
-    let theirs = shape(theirs.iter().filter_map(Value::as_str));
-    println!("reference: {} {theirs:?}", summary(&reference["message"]));
-    assert_eq!(resolved.model.to_string(), reference["model"].to_string());
-    assert_eq!(summary(message), summary(&reference["message"]));
-    assert_eq!(shape(kinds.iter().copied()), theirs);
 }

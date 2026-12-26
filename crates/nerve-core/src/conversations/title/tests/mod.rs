@@ -1,7 +1,7 @@
 use super::*;
 use serde_json::Value;
 
-/// Expected values from the reference, see `golden.mjs` beside this file.
+/// Expected values, written by the TypeScript server before it was removed.
 fn golden() -> Value {
     serde_json::from_str(include_str!("title.golden")).unwrap()
 }
