@@ -8,4 +8,4 @@ From this directory, regenerate the visuals with:
 plantuml -tsvg -o ../public/diagrams *.puml
 ```
 
-The sources describe runtime and package boundaries, not public API schemas. Contracts, catalogs, implementation, and tests remain authoritative when a diagram or page needs updating.
+The sources describe runtime boundaries, not public API schemas. Contracts, catalogs, implementation, and tests remain authoritative when a diagram or page needs updating.

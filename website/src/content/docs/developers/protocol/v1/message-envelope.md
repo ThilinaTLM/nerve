@@ -5,7 +5,7 @@ sidebar:
   order: 3
 ---
 
-Every WebSocket message validates against `nerveMessageSchema`:
+Every WebSocket message validates against the `NerveMessage` type:
 
 ```ts
 type NerveMessage<T> = {

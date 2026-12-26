@@ -71,8 +71,11 @@ export const forgeSetupItems: readonly ForgeSetupItem[] = [
     name: "Sentry errors",
     brand: "sentry",
     steps: [
-      { tool: "bash", detail: "npx nerve-ext init sentry-errors --kind panel" },
-      { tool: "write", detail: "src/panels/Errors.svelte" },
+      {
+        tool: "bash",
+        detail: "npx nerve-ext init sentry-errors --kind integration",
+      },
+      { tool: "write", detail: "src/index.ts" },
       { tool: "bash", detail: "npm run build" },
       { tool: "quick_script", detail: "extensions.reload sentry-errors" },
     ],

@@ -1,44 +1,52 @@
 ---
 title: Keyboard shortcuts
-description: Current fixed Workbench shortcuts for conversations, panes, composer, and zoom.
+description: Keyboard shortcuts for conversations, tabs, docks, the composer and zoom.
 sidebar:
   order: 2
 ---
 
-`Mod` means Command on macOS and Control on Windows/Linux. Shortcuts are currently fixed rather than user-remappable.
+`Mod` means Command on macOS and Control on Windows/Linux. Shortcuts are fixed. **Settings → Keyboard shortcuts** lists all of them, including those of the file editor and of lists and trees.
 
-## Conversations and panes
+## General
 
-| Action                      | Shortcut          |
-| --------------------------- | ----------------- |
-| New chat                    | `Mod+N`           |
-| New chat from project       | `Mod+Shift+N`     |
-| Search conversations        | `Mod+K`           |
-| Open folder                 | `Mod+O`           |
-| Go to file                  | `Mod+P`           |
-| Search in files             | `Mod+Shift+F`     |
-| Toggle conversation History | `Mod+Shift+H`     |
-| Previous / next message     | `Alt+↑` / `Alt+↓` |
-| Close pane                  | `Mod+W`           |
-| Close other panes           | `Mod+Shift+W`     |
-| Refresh pane                | `Mod+R`           |
-| Previous / next pane        | `Mod+[` / `Mod+]` |
-| Focus pane 1–9              | `Mod+1` … `Mod+9` |
+| Action                              | Shortcut      |
+| ----------------------------------- | ------------- |
+| New conversation                    | `Mod+N`       |
+| New conversation in another project | `Mod+Shift+N` |
+| Open a folder                       | `Mod+O`       |
+| Search conversations                | `Mod+K`       |
+| Go to file                          | `Mod+P`       |
+| Search in files                     | `Mod+Shift+F` |
+| Show or hide the left dock          | `Mod+B`       |
+| Show or hide the right dock         | `Mod+Alt+B`   |
+| Show or hide the bottom dock        | `Mod+J`       |
+| Quit                                | `Mod+Q`       |
 
-## Composer
+## Tabs
 
-| Action                          | Shortcut           |
-| ------------------------------- | ------------------ |
-| Focus composer                  | `Escape`           |
-| Send prompt                     | `Mod+Enter`        |
-| Stop active run                 | `Mod+.`            |
-| Toggle / cancel voice recording | `Alt+V` / `Escape` |
-| Cycle agent profile             | `Shift+Tab`        |
-| Cycle model                     | `Alt+M`            |
-| Cycle permission                | `Alt+P`            |
-| Cycle thinking                  | `Alt+T`            |
+| Action               | Shortcut                                        |
+| -------------------- | ----------------------------------------------- |
+| Previous / next tab  | `Mod+[` / `Mod+]` or `Ctrl+PageUp` / `PageDown` |
+| Go to tab 1 to 9     | `Mod+1` … `Mod+9`                               |
+| Close the tab        | `Mod+W`                                         |
+| Close the other tabs | `Mod+Shift+W`                                   |
+| Refresh the tab      | `Mod+R`                                         |
 
-Plain `Enter` also submits from the composer when completion is not open. The explicit registered send shortcut is `Mod+Enter`.
+## Conversation and composer
+
+| Action                                 | Shortcut                        |
+| -------------------------------------- | ------------------------------- |
+| Focus the composer                     | `Mod+L` or `Escape`             |
+| Send                                   | `Enter` or `Mod+Enter`          |
+| New line                               | `Shift+Enter`                   |
+| Stop the run                           | `Mod+.`                         |
+| Show the branches, or go back          | `Mod+Shift+H`                   |
+| Your previous / next message           | `Alt+↑` / `Alt+↓`               |
+| Start or stop dictation                | `Alt+V` (macOS `Ctrl+Option+V`) |
+| Next agent profile (in the composer)   | `Shift+Tab`                     |
+| Next model (in the composer)           | `Alt+M` (macOS `Ctrl+Option+M`) |
+| Next reasoning level (in the composer) | `Alt+T` (macOS `Ctrl+Option+T`) |
+| Next permission rule set               | `Alt+P` (macOS `Ctrl+Option+P`) |
 
 ## View
 
@@ -48,4 +56,4 @@ Plain `Enter` also submits from the composer when completion is not open. The ex
 | Zoom out   | `Mod+-`  |
 | Reset zoom | `Mod+0`  |
 
-Editable-field handling varies by command so browser/editor conventions are not accidentally overridden.
+The browser client uses the same shortcuts where the browser does not take the keys for itself.

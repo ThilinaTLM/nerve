@@ -54,7 +54,7 @@ const glyph = {
   data-dock="env"
   data-tilt
   data-tilt-max="4"
-  aria-label="An illustration of the Nerve workbench running example tasks: Forge building a dock panel, a coding agent fixing a flaky test and opening a pull request, a lead splitting a migration across sub-agents, agents working with Jira, Confluence and MCP servers, restarting a crashed dev server, and a plan reaching your phone over Tailscale."
+  aria-label="An illustration of the Nerve workbench running example tasks: Forge setting up launches, a coding agent fixing a flaky test and opening a pull request, a lead splitting a migration across sub-agents, agents working with Jira, Confluence and MCP servers, restarting a crashed dev server, and a plan reaching your phone over Tailscale."
 >
   <div class="wb-frame" aria-hidden="true">
     <div class="wb-camera" data-wb-camera>
@@ -183,7 +183,7 @@ const glyph = {
                 <path class="wb-signal-impulse" d="M33 58 C 56 58, 62 22, 76 20" pathLength="100" />
               </svg>
 
-              <!-- The dock: Git changes, the pull request, and the panel Forge built. -->
+              <!-- The dock: Git changes, the pull request, and the launches Forge set up. -->
               <div class="wb-layer wb-panel wb-dock" data-wb-card="dock" style="--z:4.8;--d:340ms">
                 <div class="wb-icon-tabs">
                   <svg class="wb-glyph is-git" viewBox="0 0 24 24"><path d={glyph.branch} /></svg>
@@ -206,16 +206,16 @@ const glyph = {
                   <div class="wb-change"><span class="wb-bar" style="width:62%"></span><b class="is-add">A</b></div>
                 </div>
                 <div class="wb-pane wb-pane-env">
-                  <span class="wb-title">Environments</span>
+                  <span class="wb-title">Launches</span>
                   <div class="wb-env">
-                    <span class="wb-dot is-warning"></span><span>QA</span>
-                    <span class="wb-pill is-warning">Degraded</span>
+                    <span class="wb-dot is-warning"></span><span>Check QA</span>
+                    <span class="wb-pill is-warning">Failed</span>
                   </div>
                   <div class="wb-env">
-                    <span class="wb-dot is-success"></span><span>Production</span>
-                    <span class="wb-pill is-success">Healthy</span>
+                    <span class="wb-dot is-success"></span><span>Check production</span>
+                    <span class="wb-pill is-success">Passed</span>
                   </div>
-                  <span class="wb-tag">Built by Forge</span>
+                  <span class="wb-tag">Set up by Forge</span>
                 </div>
               </div>
 

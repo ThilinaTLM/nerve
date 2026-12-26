@@ -54,7 +54,7 @@ Dev servers and other saved commands belong to the `launches` namespace of `quic
 
 ```ts
 await launches.list(); // { definitions, folders, runs }
-await launches.start("Web dev"); // command shown in the panel: pnpm dev
+await launches.start("Web dev"); // command shown in Launches: pnpm dev
 await launches.logs({ name: "Web dev", runId: "launch_…", lines: 100 });
 await launches.restart({ name: "Web dev" });
 await launches.stop("pnpm preview"); // command fallback for an unlabeled launch

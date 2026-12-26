@@ -1,94 +1,44 @@
 @startuml
 !pragma layout smetana
-left to right direction
 skinparam shadowing false
 skinparam componentStyle rectangle
 skinparam packageStyle rectangle
 skinparam defaultTextAlignment center
+left to right direction
 
-title Desktop runtime: Electron shell, browser workbench, and daemon ownership
+title Desktop runtime: the app, the browser client and daemon ownership
 
-actor "Desktop user" as user
+actor "User" as user
+component "Desktop app (nerve-gpui)\nnerve-app views + nerve-client\nand its daemon supervisor" as desktop
+component "Browser client\nnerve-app built for the browser" as browser
 
-node "Electron desktop application" as electron {
-  component "Main process\napp lifecycle and migration" as main
-  component "DaemonSupervisor\nselect, health-monitor,\nspawn/restart/stop when owned" as supervisor
-  component "Tray + window IPC handlers" as ipc_handlers
-  component "Preload context bridge\nwindow.nerveDesktop" as preload
-
-  node "BrowserWindow renderer" as renderer {
-    component "@nervekit/workbench-app\nSvelte browser host, product presentation,\nand feature state/effects" as app
-    component "@nervekit/ui-kit\nUI primitives and theme" as ui
-  }
-
-  folder "Electron active profile\nOutside NERVE_HOME" as profile
+node "nerve-server\n(owned: started by the app)" as owned {
+  component "HTTP routes and access" as http
+  component "Protocol v1 channels\n/ws/conversations + /ws/workbench" as ws
+  component "Agent runtime, tools,\nGit, files, launches" as runtime
 }
+node "Existing local daemon\n(not owned)" as existing
+cloud "Remote daemon\n(paired device, not owned)" as remote
+component "Node child processes\nmodel sidecar, migrator" as sidecar
+folder "NERVE_HOME\nSQLite, files, secrets, logs" as home
+cloud "Model providers,\nGit remotes" as external
 
-node "Owned local child process\n@nervekit/workbench-server" as owned_daemon {
-  component "HTTP router + auth\n/api/* and health" as http
-  component "Protocol v1 channels\nconversation replay + workbench notices" as ws
-  component "Static web host\nBundled workbench-app assets" as static
-  component "Server host runtime\nConversation core, Git, launches, tools" as host
-}
-
-node "Existing local daemon\n(unowned, monitor only)" as existing_daemon
-cloud "Remote daemon\n(token required, monitor only)" as remote_daemon
-
-folder "Active NERVE_HOME" as nerve_home {
-  folder "Managed files\noutput, configuration and secrets" as files
-  database "Core SQLite\nProjects, conversations, events, unfinished work" as sqlite
-  folder "logs / crashes" as diagnostics
-}
-
-cloud "Model providers / Git remotes" as external
-
-user --> main : launch / quit
-user --> app : workbench interaction
-main --> supervisor : ensureDaemon(options)
-supervisor --> owned_daemon : spawn, readiness wait,\nhealth check, restart, owned stop
-supervisor ..> existing_daemon : reuse healthy local endpoint;\nnever spawn or stop
-supervisor ..> remote_daemon : connect with URL + token;\nnever spawn or stop
-
-main --> profile : Chromium/Electron session data
-main --> renderer : loading/error pages, then loadURL(daemon URL)
-main --> preload : isolated preload installation
-preload <--> ipc_handlers : narrow Electron IPC
-ipc_handlers <--> app : window state, close-to-tray,\nnotifications, clipboard, settings
-
-app --> ui
-app <--> http : same-origin REST / HTTP\nHttpOnly nerve_token cookie or Bearer token
-app <--> ws : Protocol v1 WebSockets\n/ws/conversations + /ws/workbench
-static --> app : HTML / JS / CSS assets
-
-owned_daemon --> files
-owned_daemon --> sqlite
-owned_daemon --> diagnostics
-host --> external : model, Git, files, coding tools
-http --> host
-ws --> host
-
-note bottom of supervisor
-  Exactly one daemon mode is selected:
-  1. healthy existing local daemon: unowned;
-  2. newly spawned local child: owned and supervised;
-  3. configured remote daemon: unowned.
-
-  Quit stops only mode 2.
-end note
-
-note bottom of app
-  Application data does not travel through Electron IPC.
-  The renderer talks directly to the selected daemon over
-  same-origin HTTP and Protocol v1 WebSocket.
-end note
-
-note bottom of nerve_home
-  Keeping the Electron profile outside NERVE_HOME makes a
-  whole-home backup or migration safe and self-contained.
-end note
+user --> desktop
+user --> browser
+desktop --> owned : start, health check,\nrestart, stop
+desktop ..> existing : use; never stop
+desktop ..> remote : --connect <url>\nnever stop
+browser --> http
+browser <--> ws
+http --> runtime
+ws --> runtime
+runtime --> home
+runtime --> sidecar
+sidecar --> external
+runtime --> external
 
 legend bottom
-  | solid arrow | active process, API, library, or storage interaction |
-  | dotted arrow | alternative monitor-only daemon connection |
+  | solid arrow | process, network or storage use |
+  | dotted arrow | a daemon the app did not start |
 endlegend
 @enduml

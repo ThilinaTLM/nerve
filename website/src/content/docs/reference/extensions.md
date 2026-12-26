@@ -17,7 +17,7 @@ How to build one is in [Build an extension with Nerve](/guides/build-extensions/
 
 The folder name is the extension's id. Only the `dist/` folder inside it is read. When two sources have the same id, the project one wins, then the user one; the other shows as **shadowed**. An extension can't reuse a built-in's id.
 
-Extensions that add a file preview, page tab, or dock panel apply to the project they are used in. Color themes come only from user extensions; a project extension's themes are ignored.
+An older extension that declares previews, pages, panels or themes still loads; that part is ignored.
 
 ## Trust
 
@@ -25,7 +25,7 @@ Extensions that add a file preview, page tab, or dock panel apply to the project
 - The review also lists the sign-in an extension performs (OAuth 2.0, or its own code, called out as broad access), the sign-in websites and scopes it asks for, and, for an extension that uses a platform's accounts, "Uses your github accounts with scopes ...".
 - A **project** or **user** extension asks again after any change to its files, such as an update, an edit by the agent or in an editor. The review shows what is new: added permissions, file types, tools or other contributions, a changed sign-in code, or that only the code changed and nothing new is asked.
 - You can withdraw approval at any time. The on/off switch is separate from approval: approval decides whether the extension loads, the switch whether it is used.
-- Extension code runs in a sandbox with no file system access of its own. It reaches only the websites and accounts it declared, and it never sees your account credentials. An extension that signs in with its own code (for request signing or token exchanges) runs that code in a separate sandbox; changing it asks you to trust the extension again. Panels and pages run in isolated frames without network access.
+- Extension code runs in a sandbox with no file system access of its own. It reaches only the websites and accounts it declared, and it never sees your account credentials. An extension that signs in with its own code (for request signing or token exchanges) runs that code in a separate sandbox; changing it asks you to trust the extension again.
 - When the agent uses an extension's tools, the usual [permission rules](/guides/agent-controls/) apply to those actions.
 
 ## What an extension can declare
@@ -36,16 +36,13 @@ Extensions that add a file preview, page tab, or dock panel apply to the project
 | Accounts                 | Account kinds with fields, secrets, how they are sent, and a provider: typed-in secrets, OAuth 2.0, or the extension's own credential code          |
 | `quick_script` namespace | Methods with a declared risk, operation name, and targets, so [permission rules](/guides/agent-controls/) apply to them                             |
 | Direct tools             | Optional tools for the one or two actions the model needs often                                                                                     |
-| UI contributions         | At most 16 each of file previews, page tabs, dock panels, and themes                                                                                |
-| Permissions              | Network origins, model services (`text`, `vision`, `image`), and frame services (`chat.startConversation`)                                          |
+| Permissions              | Network origins and model services (`text`, `vision`, `image`)                                                                                      |
 
-Each network origin, model service, and frame service is a line in the consent review, and broad grants (`*` network access, custom file editing, an extension's own credential code) are called out.
+Each network origin and model service is a line in the consent review, and broad grants (`*` network access, an extension's own credential code) are called out.
 
 - **Model calls** name a model explicitly. The host accepts only a model the user chose in one of the extension's own model settings, or, for text and vision, the default model; any other value is denied. Images pass as file handles read under the call's declared reads, and generated images are saved as artifacts.
-- **Starting conversations.** With `chat.startConversation` declared, a panel or page can start a conversation from a click, with the prompt unsent if it asks for that. The model, profile, and rule set it names are the extension's own settings of that type.
 - **Accounts** can be user-level or project-level, are encrypted at rest, and are refreshed by a background job. An extension's credential code can't reach the network except its declared sign-in origins; an OAuth loopback redirect path, if needed, is declared in the manifest. See [Accounts](/integrations/extensions/#accounts).
-- **Per-project data.** An extension can keep its own data per project, shared between its backend and its frames. It stays on your computer, isn't part of the extension folder, and is deleted with the project.
-- **UI frames** have no network or file access of their own. The host draws menus, pickers, and confirmations over the frame, and the SDK provides Nerve's components, including floating toolbars.
+- **Per-project data.** An extension can keep its own data per project. It stays on your computer, isn't part of the extension folder, and is deleted with the project.
 
 The full API is in the type declarations of [`@nervekit/extension-sdk`](https://www.npmjs.com/package/@nervekit/extension-sdk), which re-exports the public `@nervekit/extension-api`.
 

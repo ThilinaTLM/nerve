@@ -20,20 +20,18 @@ Defaults are `NERVE_HOME=~/.nerve`, host `127.0.0.1`, HTTP port `3747`, remote a
 
 ## Saved settings
 
-**Settings → Advanced** and **Settings → Appearance → Desktop** save to `<NERVE_HOME>/config.json`. They cover:
+**Settings → Advanced** saves to `<NERVE_HOME>/config.json`. It covers:
 
 - bind host, HTTP/HTTPS ports, remote access, and mobile HTTPS;
 - application logging and performance diagnostics;
-- log policy, owned-daemon startup timeout, and heap cap;
+- log level and how long logs are kept;
 - automatic or manually overridden model, tool-batch, and process concurrency;
-- Linux Electron Ozone platform and font rendering;
-- whether closing the window hides Nerve in the tray (**Close to system tray**) instead of quitting, which is the default.
 
 Enabling **Allow devices on this network** (**Settings → Remote**) also changes a loopback bind host to `0.0.0.0`, so the next daemon launch can accept LAN clients. Disabling it restores `127.0.0.1` when the host is a wildcard. You can still enter a specific interface address in the advanced host field.
 
-Resource concurrency defaults to automatic. At daemon startup, Nerve uses effective CPU capacity and total memory to choose separate limits; normal developer machines with at least 12 GiB RAM admit ten primary model runs, while tool batches, and subprocesses retain independent safety limits. The System page shows detected, recommended, and effective values. GPU capacity is intentionally not treated as generic concurrency because local-model memory requirements are model-specific.
+Resource concurrency is automatic: at startup the server picks limits from the CPU and memory it finds. The page shows the detected and effective values.
 
-The page distinguishes active and saved values. Network, diagnostics enablement, heap, and resource-limit changes need a daemon restart. Timeout and Electron rendering changes need the desktop app to restart. The page can restart an owned local daemon; browser clients and remote or adopted daemons show manual guidance instead.
+The page distinguishes active and saved values. Network, diagnostics and limit changes need a daemon restart. The theme and interface size are set under **Settings → Appearance** and stay on the computer you set them on.
 
 ## Extension settings and accounts
 
@@ -62,7 +60,10 @@ Files that can widen what the agent does or runs apply only after you trust thei
 --local
 --connect <http(s) URL>
 --pair-code <CODE>
---token <token>   (deprecated)
+--home <dir>
+--attach
+--theme <name>
+--size <W>x<H>
 --host <host>
 --port <1-65535>
 --https-port <1-65535>
@@ -70,7 +71,7 @@ Files that can widen what the agent does or runs apply only after you trust thei
 --mobile-https
 ```
 
-Remote URL and pairing code select monitor-only mode (see [Remote daemon](/operations/remote-daemon/)). Local bind flags configure an owned daemon and lock the corresponding Settings controls for that launch.
+With `--connect`, the app uses the remote server and starts none (see [Remote daemon](/operations/remote-daemon/)). Local bind flags configure an owned daemon and lock the corresponding Settings controls for that launch.
 
 ## Environment
 
@@ -81,15 +82,10 @@ Common overrides include:
 - `NERVE_ALLOW_REMOTE`, `NERVE_MOBILE_HTTPS`
 - `NERVE_PUBLIC_URL`, `NERVE_TRUST_PROXY_PEERS`, `NERVE_ALLOWED_HOSTS` (see [Hosted server](/operations/hosted-server/))
 - `NERVE_LOGGING_ENABLED`, `NERVE_PERFORMANCE_DIAGNOSTICS`
-- `NERVE_DAEMON_STARTUP_TIMEOUT_MS`, `NERVE_DAEMON_MAX_OLD_SPACE_MB`
+- `NERVE_DAEMON_STARTUP_TIMEOUT_MS`
 - `NERVE_MAX_CONCURRENT_MODEL_RUNS`, `NERVE_MAX_PARALLEL_TOOLS_PER_RUN`
 - `NERVE_MAX_ACTIVE_PROCESSES`
 
-Owned daemons use a 4096 MB old-space limit by default. Legacy saved values or environment overrides below the supported 512 MB minimum are raised to 512 MB before launch.
-
-- `NERVE_ELECTRON_OZONE_PLATFORM`, `NERVE_ELECTRON_FONT_RENDER_HINTING`
-- `NERVE_ELECTRON_REMOTE_DEBUGGING_PORT` (desktop only; opens the Chrome DevTools Protocol on `127.0.0.1` for automation)
-
-`NERVE_HOME`, remote tokens, generated performance session IDs, web asset/build routing, and proxy/toolchain variables are launch context rather than saved UI preferences. Secret values are never returned in the configuration snapshot.
+`NERVE_HOME` and the proxy variables are read at launch and are not saved settings. Secret values are never shown in the settings.
 
 See the [complete CLI/environment reference](/reference/cli-environment/).

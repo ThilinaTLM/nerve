@@ -46,6 +46,6 @@ Notifications are never persisted in stream logs, never replayed, and never cons
 
 ## Persistence and history
 
-Conversation-core's `CONVERSATION_EVENT` is the durable source. Each conversation has its own append sequence, independent of the selected history branch. Tool settlement appends a response and deletes the unfinished call transactionally. There is no separate stream journal, run-event log or durable workbench notification store.
+The core's `CONVERSATION_EVENT` is the durable source. Each conversation has its own append sequence, independent of the selected history branch. Tool settlement appends a response and deletes the unfinished call transactionally. There is no separate stream journal, run-event log or durable workbench notification store.
 
 Snapshots carry `lastSequence`; clients subscribe from that boundary to avoid a snapshot/replay race. History transfer is bounded by count and bytes and uses transcript projections for tool responses. Full details are fetched with `toolCall.getDetails`. Retention metadata and replay control are protocol mechanics; do not infer a journal compaction policy from them.

@@ -12,7 +12,7 @@ A pairing code is the only sign-in. Nerve is meant for this machine, a trusted n
 :::
 
 :::danger[Do not expose the daemon port directly]
-Never publish port 43967 (or your `--port`) to the Internet. Device credentials are refused over plaintext, but the proxy is what gives you TLS, a stable origin and a single audited entry point. Firewall the daemon port to the proxy.
+Never publish port 3747 (or your `--port`) to the Internet. Device credentials are refused over plaintext, but the proxy is what gives you TLS, a stable origin and a single audited entry point. Firewall the daemon port to the proxy.
 :::
 
 ## Configure Nerve
@@ -22,8 +22,10 @@ Set the public origin and, if the proxy is not on the same host, the proxy's add
 ```sh
 NERVE_PUBLIC_URL=https://nerve.example.com \
 NERVE_TRUST_PROXY_PEERS=127.0.0.1,::1 \
-node dist/main.js
+npx @nervekit/web@latest
 ```
+
+This starts the server without a desktop app, on Linux ([Nerve on a Linux server](/operations/linux-server/)). The daemon serves the browser client itself, on port 3747.
 
 | Setting                                                | Meaning                                                                                                                                                                                                                                                |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -36,7 +38,7 @@ The proxy must pass the original `Host` (or `X-Forwarded-Host` equal to the `pub
 
 ```caddyfile
 nerve.example.com {
-    reverse_proxy 127.0.0.1:43967
+    reverse_proxy 127.0.0.1:3747
 }
 ```
 
@@ -51,7 +53,7 @@ server {
     # ssl_certificate / ssl_certificate_key ...
 
     location / {
-        proxy_pass http://127.0.0.1:43967;
+        proxy_pass http://127.0.0.1:3747;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $remote_addr;

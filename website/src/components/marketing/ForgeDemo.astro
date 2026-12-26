@@ -9,7 +9,7 @@
  * extension in an "Added to aurora" card, waiting for review. The bell then
  * counts them under "Waiting for your review"; the user (the pointer)
  * reviews each one and allows the extension on its Pending consent card,
- * and the Sentry errors panel goes live in the dock.
+ * and the dev server launch shows in the Launches panel.
  *
  * A quiet link to the guide sits under it.
  *
@@ -48,11 +48,6 @@ const waiting = (item: ForgeSetupItem) =>
 const live = (item: ForgeSetupItem) =>
   item.kind === "extension" ? "Allowed" : "Trusted";
 
-const errors = [
-  { label: "TypeError in booking.ts", meta: "42 events", tone: "danger" },
-  { label: "Timeout on /venues", meta: "9 events", tone: "warning" },
-];
-
 const glyph = {
   chats:
     "M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2zM18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1",
@@ -74,7 +69,7 @@ const glyph = {
   data-forge-demo
   data-stage="live"
   data-overlay="none"
-  aria-label={`An illustration of setting Nerve up for a project in one Forge conversation. You ask: “${forgeSetupAsk}” Forge writes a skill, an MCP server entry for Linear, a Sentry errors extension, a dev server launch and a prompt suggestion, then checks and reloads the project. The launch and the suggestion work at once; the skill, the MCP server and the extension wait in the notification bell under Waiting for your review until you trust them and allow the extension, which then shows Sentry errors in a dock panel.`}
+  aria-label={`An illustration of setting Nerve up for a project in one Forge conversation. You ask: “${forgeSetupAsk}” Forge writes a skill, an MCP server entry for Linear, a Sentry errors extension, a dev server launch and a prompt suggestion, then checks and reloads the project. The launch and the suggestion work at once; the skill, the MCP server and the extension wait in the notification bell under Waiting for your review until you trust them and allow the extension, which then gives agents a Sentry tool.`}
 >
   <div class="fd-chat" aria-hidden="true">
     <div class="fd-chat-head">
@@ -165,21 +160,17 @@ const glyph = {
         <div class="fd-icon-tabs">
           <svg class="fd-glyph" viewBox="0 0 24 24"><path d={glyph.branch} /></svg>
           <svg class="fd-glyph" viewBox="0 0 24 24"><path d={glyph.pr} /></svg>
-          <span class="fd-dock-tab">{extension.brand && <BrandIcon name={extension.brand} size={13} />}</span>
+          <span class="fd-dock-tab"><svg class="fd-glyph" viewBox="0 0 24 24"><path d={glyph.files} /></svg></span>
         </div>
         <div class="fd-dock-body">
           <div class="fd-slot"></div>
           <div class="fd-errors">
-            <span class="fd-title">{extension.name}</span>
-            {
-              errors.map((row) => (
-                <span class="fd-error">
-                  <span class={`fd-dot is-${row.tone}`} />
-                  <span class="fd-error-label">{row.label}</span>
-                  <span class={`fd-meta is-${row.tone}`}>{row.meta}</span>
-                </span>
-              ))
-            }
+            <span class="fd-title">Launches</span>
+            <span class="fd-error">
+              <span class="fd-dot is-success" />
+              <span class="fd-error-label">{launchLabel}</span>
+              <span class="fd-meta">running</span>
+            </span>
             <span class="fd-tag">Built by Forge</span>
           </div>
         </div>

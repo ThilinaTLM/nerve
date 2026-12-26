@@ -74,7 +74,7 @@ const pins: Pin[] = [
   { label: "Files and project search", x: 19.4, y: 21.2, side: "right" },
   { label: "Built-in editor", x: 60, y: 17, side: "right" },
   { label: "Repos, worktrees, PRs", x: 83.5, y: 17.2, side: "right" },
-  { label: "Forge's Sentry panel", x: 82, y: 57.5, side: "left", forge: "sentry" },
+  { label: "Forge's Sentry tool", x: 82, y: 57.5, side: "left", forge: "sentry" },
   { label: "Forge's dev launch", x: 60, y: 85, side: "left", forge: "launch" },
   { label: "Forge's triage prompt", x: 36, y: 61.2, side: "right", forge: "suggestion" },
 ];
@@ -128,7 +128,7 @@ const sentryIssues = [
     <div
       class="ws-window"
       role="img"
-      aria-label={`An illustration of the Nerve workbench on the ${forgeSetupProject} project: project tabs in the title bar, project search on the left, the conversation "${task}" with the ${suggestion.name} suggestion above the composer, the ${launchLabel} launch running in the Launches panel below it, the Git panel with repositories, a worktree on ${branch} and pull request #42, and two lifted tabs: the rate-limit.ts editor and the ${sentry.name} panel Forge built.`}
+      aria-label={`An illustration of the Nerve workbench on the ${forgeSetupProject} project: project tabs in the title bar, project search on the left, the conversation "${task}" with the ${suggestion.name} suggestion above the composer, the ${launchLabel} launch running in the Launches panel below it, the Git panel with repositories, a worktree on ${branch} and pull request #42, the rate-limit.ts editor, and the result of the ${sentry.name} tool Forge built.`}
     >
       <div class="ws-art" aria-hidden="true">
         <!-- Title bar: project tabs, bell, settings. -->
@@ -241,12 +241,11 @@ const sentryIssues = [
           </div>
         </div>
 
-        <!-- Right dock: Git Changes, with the Sentry tab lifted out. -->
+        <!-- Right dock: Git Changes. -->
         <div class="ws-panel ws-right">
           <div class="ws-icon-tabs">
             <svg class="ws-glyph is-active" viewBox="0 0 24 24"><path d={glyph.branch} /></svg>
             <svg class="ws-glyph" viewBox="0 0 24 24"><path d={glyph.pr} /></svg>
-            <span class="ws-tab-brand is-lifted"><BrandIcon name="sentry" size={12} /></span>
           </div>
           <span class="ws-title">Git Changes</span>
           <div class="ws-tree">
@@ -930,19 +929,7 @@ const sentryIssues = [
 
   /* Right dock: Git Changes ------------------------------------------------ */
 
-  .ws-tab-brand {
-    display: grid;
-    padding: 0.15cqw;
-    border-radius: 0.3cqw;
-    color: var(--signal);
-    outline: 1px dashed color-mix(in oklab, var(--signal) 60%, transparent);
-    outline-offset: 0.2cqw;
-  }
 
-  .ws-tab-brand :global(svg) {
-    width: 1.1cqw;
-    height: 1.1cqw;
-  }
 
   .ws-tree {
     display: grid;

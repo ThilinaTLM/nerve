@@ -7,7 +7,7 @@ sidebar:
 
 `NERVE_HOME` defaults to `~/.nerve`. A current home is identified by `manifest.json` with format `nerve-home`; new homes are written as version `2`, and version `1` is still read. Portable configuration lives under `config/`, credentials are encrypted under `secrets/`, and conversation identity, history and lifecycle live in `data/nerve.sqlite`. Agent settings and conversation prompt context are authoritative JSON, not SQLite configuration.
 
-Electron's active Chromium profile remains outside `NERVE_HOME`. A whole-home backup therefore excludes browser session and device-local profile state. Project configuration, including `.nerve/launches/definitions.json`, also lives outside the home: back up the project separately.
+A browser keeps its sign-in and layout itself, so a home backup doesn't include them. Project configuration, including `.nerve/launches/definitions.json`, also lives outside the home: back up the project separately.
 
 ## Conversation persistence
 
@@ -47,7 +47,9 @@ Conversation pruning protects active work. Review the cleanup result for skipped
 
 ## Startup upgrades
 
-Startup checks the home manifest and migration ledger before opening runtime storage. The current conversation-core upgrade converts the preceding recognized SQLite layout, configuration, and referenced assets, verifies the result, and records completion. It does not resume operating-system processes. Async Bash metadata and retained output are distinct from a live process; launch instances are memory-only.
+Nerve upgrades an older home when the server starts. It does not ask first, so back up before you update.
+
+Startup checks the home manifest and migration ledger before opening runtime storage. The current conversation storage upgrade converts the preceding recognized SQLite layout, configuration, and referenced assets, verifies the result, and records completion. It does not resume operating-system processes. Async Bash metadata and retained output are distinct from a live process; launch instances are memory-only.
 
 The upgrade also moves historical project process definitions to `.nerve/launches/definitions.json`. Existing launch configuration wins on a collision; inspect migration diagnostics and retained sources rather than overwriting them. Project files may be affected, so a home-only copy is not a fully isolated migration rehearsal unless its project paths also point at copies.
 

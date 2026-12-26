@@ -5,7 +5,7 @@
  * fly a chip naming it to where it lands (`data-fd-target`), live at once or
  * waiting for review; run the check and reload; reply. Then the bell counts
  * what waits, and the pointer reviews each item, allowing the extension on
- * its consent card, until its dock panel goes live. The figure's
+ * its consent card, until its launch shows in the dock. The figure's
  * `data-stage` (typing, building, review, live) and `data-overlay` (none,
  * bell, consent) drive what the CSS shows.
  *
@@ -206,6 +206,7 @@ function start(): void {
       let last: HTMLElement | undefined;
       for (const step of item.steps) last = await runStep(step);
       if (last) await fly(item, last);
+      if (item.kind === "launch") panel.dataset.state = "live";
     }
     for (const step of forgeSetupChecks) await runStep(step);
 
@@ -237,7 +238,6 @@ function start(): void {
         await wait(CONSENT_MS);
         await press(allow);
         demo.dataset.overlay = "none";
-        panel.dataset.state = "live";
       } else {
         row.classList.add("is-done");
       }

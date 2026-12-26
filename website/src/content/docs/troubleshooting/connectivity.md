@@ -7,13 +7,13 @@ sidebar:
 
 ## Local daemon does not become ready
 
-Check `<NERVE_HOME>/logs`, then confirm whether 3747 is already in use. The shell can adopt a healthy recorded daemon; an unrelated listener or stale daemon metadata can prevent readiness. Use an explicit `--port`/`NERVE_PORT` for isolation rather than killing an unknown process.
+Check `<NERVE_HOME>/logs`, then confirm whether 3747 is already in use. The desktop app uses a healthy running daemon; an unrelated listener or stale daemon metadata can prevent readiness. Use an explicit `--port`/`NERVE_PORT` for isolation rather than killing an unknown process.
 
-Owned readiness polls every 200 ms and defaults to a 60-second startup timeout. Health checks run every 5 seconds; three failures trigger bounded owned-daemon restart attempts. Existing and remote daemons are never restarted by the shell.
+The app waits up to 60 seconds for a daemon it starts (`NERVE_DAEMON_STARTUP_TIMEOUT_MS`). It checks the daemon every 5 seconds and restarts its own after three failed checks, a limited number of times. A daemon started elsewhere and a remote one are never restarted.
 
 ## Saved port appears ignored
 
-Configuration precedence is CLI → environment → saved settings → defaults. The source desktop launcher sets default port environment values when absent, which can outrank saved settings. Inspect launch environment and use an explicit override.
+Configuration precedence is CLI → environment → saved settings → defaults. Inspect the environment the app is started from, and use an explicit override.
 
 ## Browser shows unauthorized
 
@@ -25,7 +25,7 @@ Install the generated local CA on the device, not merely the leaf certificate (t
 
 ## Remote desktop reconnects forever
 
-Confirm the daemon independently, URL origin, certificate trust, and that this desktop is still paired (revoked devices need a new `--pair-code`). Remote mode is monitor-only; restart the daemon at its owner.
+Confirm the daemon independently, URL origin, certificate trust, and that this desktop is still paired (revoked devices need a new `--pair-code`). The app never restarts a remote daemon; restart it where it runs.
 
 :::danger
 Redact tokens from commands, URLs, screenshots, browser history, and logs before asking for help.

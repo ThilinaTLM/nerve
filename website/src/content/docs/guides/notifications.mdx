@@ -24,7 +24,7 @@ While anything needs you, the bell becomes a small **island**. A new item shows 
 - **Needs your review**: configuration waiting for your trust, in your settings or the project. It has a warning tint and always comes first. **Review** opens the review dialog; see [Configure Nerve by chat](/guides/configure-by-chat/#the-review-dialog).
 - **Conversations waiting**: conversations that need an answer.
 
-While configuration waits for review, a **Needs your review** marker also sits at the top of every conversation. It opens the island (on a phone, the review queue). Choose **Later** to hide the island and the marker until a new item needs review in this session; the bell keeps counting. Items already waiting when Nerve starts or you switch projects don't pop up as arrivals. Review items don't raise toasts, and the bell's own list shows them as one summary row that opens the island.
+While configuration waits for review, a **Needs your review** marker also sits at the top of every conversation. It opens the island (on a phone, the review queue). Choose **Later** to hide the island and the marker until a new item needs review in this session; the bell keeps counting. Items already waiting when Nerve starts or you switch projects don't pop up as arrivals. The bell's own list shows them as one summary row that opens the island.
 
 <DocsScreenshot
   light={notificationsLight}
@@ -38,16 +38,16 @@ While configuration waits for review, a **Needs your review** marker also sits a
 ## How Nerve decides how to tell you
 
 - **You're watching that conversation:** nothing pops up.
-- **You're elsewhere in Nerve:** a toast appears.
+- **You're elsewhere in Nerve:** the island above shows it.
 - **You're away** (the window is unfocused, or you haven't touched the keyboard or mouse for 60 seconds): you get an operating-system notification.
 
 ## Spot unseen results
 
-Conversations that finished or failed while you weren't looking show an indicator until you open them, and the bell dot stays on for an unseen failure. On the desktop app, the app icon shows a badge too.
+Conversations that finished or failed while you weren't looking show an indicator until you open them, and the bell dot stays on for an unseen failure. On Linux, the desktop app also puts a count on its icon where the dock supports it.
 
 ## Mute notifications for an hour
 
-Open the bell and choose **Mute 1 h** to silence sounds, toasts, and system notifications in this window for an hour. Entries still collect in the list. Choose **Unmute** to turn them back on early.
+Open the bell and choose **Mute 1 h** to silence sounds and system notifications in this window for an hour. Entries still collect in the list. Choose **Unmute** to turn them back on early.
 
 Adjust notification and sound preferences in **Settings → Notifications**.
 
@@ -63,7 +63,7 @@ The **System** section is where Nerve reports problems it recovered from:
 
 ## Good to know
 
-- Warnings and errors from actions you take, such as a refused file move or a launch that no longer exists, are also recorded in the bell's list, so you can read them after a message disappears.
+- Warnings and errors from actions you take, such as a refused file move or a launch that no longer exists, are also recorded in the bell's list, so you can read them later.
 - Background Git operations report progress and failures here, with Stop or Retry when they apply.
 - This bell is separate from the **Agents** and **Commands** island above the composer, which tracks the current conversation's sub-agents and background commands.
 - Mute applies to this window, not to your other devices.

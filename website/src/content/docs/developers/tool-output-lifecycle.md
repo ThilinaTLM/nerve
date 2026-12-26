@@ -9,7 +9,7 @@ Tool output crosses separate execution, storage, model and presentation boundari
 
 ## Execution lifecycle
 
-Conversation-core's `ToolCallService` creates unfinished calls from a persisted assistant message. Calls pass through `supervising`, optional `awaiting_approval`, `ready`, `running`, and optional `awaiting_input`. Draft arguments before persistence are memory-only.
+The core's tool-call service creates unfinished calls from a persisted assistant message. Calls pass through `supervising`, optional `awaiting_approval`, `ready`, `running`, and optional `awaiting_input`. Draft arguments before persistence are memory-only.
 
 The host permission port evaluates authority; core persists supervision and interactions. Execution uses a registered core handler or the host tool port. Settlement appends one `tool_call_response` event and deletes the unfinished row in the same transaction. Terminal outcomes are `completed`, `failed`, `denied`, `cancelled` or `indeterminate`; they are response outcomes, not retained active rows.
 
@@ -25,7 +25,7 @@ A running call has an execution claim. Recovery retries only tools declared safe
 | Agent projection      | Apply the catalog's semantic result policy and byte/line/item strategy.                             |
 | Transcript projection | Transfer at most six tool-appropriate lines/items; retrieve details on demand.                      |
 
-The contracts define the durable facts and live delta shapes. `crates/nerve-tools` owns semantic candidates, profiles and strategies; conversation-core owns settlement, asset references and history transfer. The app renders these projections rather than maintaining another execution lifecycle.
+The contracts define the durable facts and live delta shapes. `crates/nerve-tools` owns semantic candidates, profiles and strategies; `nerve-core` owns settlement, asset references and history transfer. The app renders these projections rather than maintaining another execution lifecycle.
 
 ## Final results and process logs
 

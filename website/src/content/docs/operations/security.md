@@ -9,9 +9,7 @@ Nerve is a powerful local coding harness, not a sandbox. It can read and write s
 
 ## Default boundary
 
-The desktop-owned daemon binds to loopback by default and requires a local token for API and WebSocket access. Electron uses context isolation, disables Node integration, enables renderer sandboxing, and restricts navigation to the selected daemon origin or safe external HTTP(S) handling.
-
-Application data travels directly between the renderer and daemon over HTTP/Nerve Protocol, not through broad Electron IPC.
+The daemon binds to loopback by default and requires a local token for API and WebSocket access. The desktop app is a native program that reads that token from your Nerve home; it talks to the daemon over HTTP and Nerve Protocol, as other clients do.
 
 ## Permission policy
 

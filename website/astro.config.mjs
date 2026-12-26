@@ -98,10 +98,6 @@ export default defineConfig({
             { label: "Connect a model", slug: "start/providers" },
             { label: "Open a project", slug: "start/first-project" },
             { label: "Your first task", slug: "start/first-task" },
-            {
-              label: "Discover and in-app guides",
-              slug: "start/learn-in-app",
-            },
           ],
         },
         {

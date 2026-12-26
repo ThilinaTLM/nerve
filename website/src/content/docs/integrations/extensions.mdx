@@ -60,19 +60,7 @@ A new extension shows as **Needs review** in **Settings → Extensions** with a 
 
 {/* screenshot: extension-consent */}
 
-Installed extensions run in a sandbox and can contribute:
-
-| Contribution                         | Where it appears                                                                              |
-| ------------------------------------ | --------------------------------------------------------------------------------------------- |
-| **Dock panel**                       | A panel beside the conversation, like Git or Files                                            |
-| **Page tab**                         | A tab in the center area, opened from the new-tab menu (the chevron next to +)                |
-| **File preview**                     | A viewer for chosen file types, in place of the source view; it can offer editing             |
-| **Theme**                            | A color theme you pick in **Settings → Appearance**; only user extensions can add themes      |
-| **Quick script namespace and tools** | Methods the agent calls in [Quick script](/guides/quick-script/), and optionally direct tools |
-
-Panels, pages, and previews are drawn in isolated frames with no network access of their own. They use Nerve's components, including floating toolbars for previews and canvas-like pages, and reach data only through the extension's backend and the host.
-
-{/* screenshot: extension-panel */}
+Installed extensions run in a sandbox and contribute Quick script namespaces, methods the agent calls in [Quick script](/guides/quick-script/), and optionally direct tools. They cannot add screens to Nerve: previews, pages, panels and themes from extensions are no longer shown.
 
 ## Accounts
 

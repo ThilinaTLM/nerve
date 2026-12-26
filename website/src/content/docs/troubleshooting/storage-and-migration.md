@@ -34,7 +34,7 @@ Unreadable conversations don't stop Nerve from starting. They're listed in **Not
 
 ## Migration aborts
 
-Read the reported stage and error before retrying. Startup upgrades check source records, schema checksums, referenced assets, and destination integrity. The current conversation-core conversion keeps resumable work until verification; do not delete its retained source database, sidecars, work directory, or ledger to bypass a failure.
+Read the reported stage and error before retrying. Startup upgrades check source records, schema checksums, referenced assets, and destination integrity. The current conversation storage conversion keeps resumable work until verification; do not delete its retained source database, sidecars, work directory, or ledger to bypass a failure.
 
 Back up the stopped home before an upgrade. The current conversion does not retain an automatic whole-home backup after success. Home upgrades touch only the Nerve home. Project configuration is upgraded separately when its feature loads it. A copied home can still point at real projects, so use copied projects when testing those features.
 

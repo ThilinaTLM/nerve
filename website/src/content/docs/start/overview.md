@@ -21,7 +21,7 @@ Nerve keeps your conversations, settings, and credentials on your computer, in `
 - **Sub-agent:** a teammate the agent can hand work to, such as Explore (read-only research) or Developer.
 - **Launch:** a saved command for a server or watcher, with its own status and logs.
 - **Background command:** a shell command the agent starts and keeps running while you continue.
-- **Extension:** an optional capability you switch on, such as Jira and Confluence, web search, diagrams, or image generation, or one you [build by chat](/guides/build-extensions/) with panels, tabs, previews, or themes. Extensions run sandboxed and load only after you allow them. The agent uses most through [Quick script](/guides/quick-script/), which also reaches your [MCP servers](/integrations/mcp/).
+- **Extension:** an optional capability you switch on, such as Jira and Confluence, web search, diagrams, or image generation, or one you [build by chat](/guides/build-extensions/).
 - **Anywhere:** a focused phone layout, private access through Tailscale, and push notifications. See [Phone and remote access](/operations/lan-mobile/).
 
 ## You decide how much the agent can do

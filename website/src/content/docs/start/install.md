@@ -5,7 +5,9 @@ sidebar:
   order: 2
 ---
 
-Nerve requires **Node.js 24 or newer**. The supported npm launcher runs on Linux, Windows 11, and macOS.
+Nerve requires **Node.js 24 or newer**. Nerve's server is a native program, but it uses Node to run the library that talks to model providers.
+
+`npx @nervekit/desktop` runs on Linux, macOS and Windows, on x64 and arm64. Linux needs glibc (Alpine and other musl systems are not supported) and the X11 or Wayland, xkbcommon, fontconfig, Vulkan and ALSA libraries. The macOS and Windows builds are tested far less than the Linux one.
 
 ## Launch from npm
 
@@ -23,18 +25,22 @@ npx @nervekit/desktop@latest
 pnpm dlx @nervekit/desktop@latest
 ```
 
-The first launch downloads Electron's platform binary and the native package for your operating system and CPU only (about 25 MB for Nerve itself). Later launches use the package manager cache. Nerve currently ships through npm; signed and notarized native installers are not part of the release path.
+The first launch downloads the desktop program and the server for your operating system and CPU. Later launches use the package manager cache. Nerve ships through npm; there are no native installers.
 
-On launch, the desktop app starts a local background service (the daemon) on `127.0.0.1:3747`, or reuses one that is already running, and then opens the workbench.
+On launch, the desktop app starts a local server (the daemon) on `127.0.0.1:3747`, or uses one that is already running for your Nerve home.
 
-Closing the window quits Nerve and stops the daemon it started. (To keep Nerve running in the tray instead, turn on **Close to system tray** in **Settings → Appearance → Desktop**.) A daemon that was already running, or a remote one, is left alone.
+Closing the window quits Nerve and stops the daemon it started. Nerve asks first when that would stop a running agent, command or launch. There is no tray icon and no background mode. A daemon that was already running, or a remote one, is left alone.
+
+## Update
+
+Quit Nerve, then run the `@latest` command again. **Settings → About** says when a newer release exists and has the command to copy.
 
 ## Where Nerve keeps your data
 
 Nerve stores settings, credentials, conversations, and logs in `~/.nerve`. Your code stays in your project folders. Set `NERVE_HOME` to use a separate home, for example when testing.
 
 :::note
-If Nerve finds a supported older Nerve home, it asks before migrating it. Read [Back up, move, and upgrade data](/operations/storage-migration/) first if you need your old conversations.
+Nerve upgrades an older home when it starts, without asking. Back it up first: read [Back up, move, and upgrade data](/operations/storage-migration/).
 :::
 
 ## Release channels
@@ -48,20 +54,19 @@ npx @nervekit/desktop@next
 `npm view @nervekit/desktop dist-tags` shows which version each channel points at.
 
 :::caution
-A home opened by a staging version may be migrated to a storage format that the current stable version cannot open, and there is no way back. Use a separate home for staging, with its own port and Electron profile so it can run next to stable:
+A home opened by a staging version may be migrated to a storage format that the current stable version cannot open, and there is no way back. Use a separate home for staging, with its own port so it can run next to stable:
 
 ```sh wrap
-NERVE_HOME="$HOME/.nerve-staging" NERVE_PORT=3757 NERVE_ELECTRON_USER_DATA="$HOME/.nerve-staging-electron" npx @nervekit/desktop@next
+NERVE_HOME="$HOME/.nerve-staging" NERVE_PORT=3757 npx @nervekit/desktop@next
 ```
 
-`NERVE_ELECTRON_USER_DATA` must be an absolute path outside `NERVE_HOME`.
 :::
 
 Want to run Nerve from source? See [Development setup](/developers/development/).
 
 ## If installation fails
 
-Behind a corporate proxy, see [Install and proxy troubleshooting](/troubleshooting/install-and-proxy/). Linux users who experience Wayland copy or drag freezes should see [Platform troubleshooting](/troubleshooting/platform/).
+Behind a corporate proxy, see [Install and proxy troubleshooting](/troubleshooting/install-and-proxy/). For window problems on Linux, see [Platform troubleshooting](/troubleshooting/platform/).
 
 ## Next steps
 

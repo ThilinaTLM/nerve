@@ -5,11 +5,11 @@ sidebar:
   order: 3
 ---
 
-Nerve separates the generic agent loop from the durable conversation runtime. `@nervekit/harness` supplies model/provider resolution, streaming, context and compaction primitives. `@nervekit/conversation-core` owns conversation history, queued inputs, tool-call lifecycle, execution scheduling, delegation and async Bash. The workbench server supplies environment ports for resources, permissions, profiles, model access and local execution.
+The durable conversation runtime is the `nerve-core` crate, part of the server. It owns conversation history, queued inputs, the tool-call lifecycle, execution scheduling, delegation and background Bash. Model streaming goes through `nerve-pi`, which runs the [pi-ai](https://github.com/earendil-works/pi) model library in a Node sidecar process. `nerve-server` supplies what the runtime needs from its host: resources, permissions, profiles, model access and local execution.
 
 ## A turn
 
-Core resolves turn resources through host ports and calls the harness. Assistant text, thinking, argument drafts and progress stream as ephemeral updates; completed messages become durable conversation events. Configuration changes take effect at subsequent turn/provider-request boundaries rather than rewriting an in-flight request.
+Core resolves turn resources through host ports and calls the model. Assistant text, thinking, argument drafts and progress stream as ephemeral updates; completed messages become durable conversation events. Configuration changes take effect at subsequent turn/provider-request boundaries rather than rewriting an in-flight request.
 
 Tool calls from a persisted assistant message become unfinished `TOOL_CALL` rows. Supervision, approval, execution and user-input suspension belong to core. Settlement appends a `tool_call_response` event and deletes the unfinished row transactionally. Independent calls can progress separately; the next model request waits for the turn's unfinished calls to settle.
 
@@ -21,7 +21,7 @@ Pause prevents automatic wakes without aborting current work. Stop pauses the co
 
 ## Context and compaction
 
-Selected-head history drives both transcript and model context; replay covers all branches in event-sequence order. Core reconstructs model context from those facts using harness primitives. Compaction fields resolve through user/project/conversation `config/agent.json` preferences and the applied profile contribution. Children use captured underlying preferences and requirements; reset removes an editable override and inherits. Compaction summaries are history events, not a separate checkpoint store.
+Selected-head history drives both transcript and model context; replay covers all branches in event-sequence order. Core reconstructs model context from those facts. Compaction fields resolve through user/project/conversation `config/agent.json` preferences and the applied profile contribution. Children use captured underlying preferences and requirements; reset removes an editable override and inherits. Compaction summaries are history events, not a separate checkpoint store.
 
 Context usage is an estimate, not a guarantee of an exact provider request-token count. Provider overhead and opaque reasoning can make local estimates differ from billed usage.
 
@@ -39,7 +39,7 @@ Launches are separate host-managed work: user-defined run configurations live in
 
 ## Recovery
 
-On restart, unfinished inputs and tool rows drive recovery. Suspended interactions remain available. Not-yet-started calls are re-captured and re-admitted under current configuration; changed targets need fresh approval. Invalid security configuration waits configuration-blocked with Retry/Cancel, never Baseline fallback. Running effects are replayed only when declared safe; uncertain outcomes settle as `indeterminate`. The workbench process adapter cannot reconstruct native handles after restart, so previously running async Bash records become `lost`; commands are not replayed. Launch instances are not recovered. Ephemeral streaming frames are not replayed.
+On restart, unfinished inputs and tool rows drive recovery. Suspended interactions remain available. Not-yet-started calls are re-captured and re-admitted under current configuration; changed targets need fresh approval. Invalid security configuration waits configuration-blocked with Retry/Cancel, never Baseline fallback. Running effects are replayed only when declared safe; uncertain outcomes settle as `indeterminate`. The server cannot reconstruct native handles after restart, so previously running async Bash records become `lost`; commands are not replayed. Launch instances are not recovered. Ephemeral streaming frames are not replayed.
 
 ## Next steps
 

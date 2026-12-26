@@ -5,7 +5,7 @@ sidebar:
   order: 9
 ---
 
-The canonical error registry is `nerveErrorCodeSchema` in `@nervekit/contracts`; it covers framing, version, authentication, target/catalog failures, conflicts, rate/queue limits, snapshot requirements, booting, service availability, timeout, and internal errors.
+The canonical error registry is the `NerveErrorCode` type in `nerve-contracts`; it covers framing, version, authentication, target/catalog failures, conflicts, rate/queue limits, snapshot requirements, booting, service availability, timeout, and internal errors.
 
 Errors expose a safe code, bounded message, retryability, and optional redacted details. They must not contain credentials, tokens, cookies, authorization headers, secret values, raw environment values, or unbounded command/log output. Envelope metadata rejects secret-like keys.
 

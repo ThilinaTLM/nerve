@@ -5,7 +5,7 @@ sidebar:
   order: 12
 ---
 
-Use `@nervekit/contracts` for transport-neutral envelopes, catalogs, routing, lifecycle tables, and operation types. Use `@nervekit/protocol` for message factories, client/server sessions, connection lifecycle, subscriptions, dense batching, notification delivery, and RPC.
+Use `nerve-contracts` for transport-neutral envelopes, catalogs, routing, lifecycle tables, and operation types. Use `nerve-protocol` for message factories, client/server sessions, connection lifecycle, subscriptions, dense batching, notification delivery, and RPC.
 
 A host composition supplies:
 
@@ -17,7 +17,7 @@ A host composition supplies:
 - an unsequenced notification publisher;
 - bounded buffers and redacted diagnostics.
 
-In Nerve's current host, `/ws/conversations` supplies stream reads directly from conversation-core SQLite and snapshots with `lastSequence`. `/ws/workbench` supplies ephemeral workbench notices and snapshot reloads, not durable streams. These mappings belong to the server adapter; generic sessions and replay machinery stay in `crates/nerve-protocol`, and domain schemas stay in `crates/nerve-contracts`.
+In Nerve's current host, `/ws/conversations` supplies stream reads directly from the SQLite database and snapshots with `lastSequence`. `/ws/workbench` supplies ephemeral workbench notices and snapshot reloads, not durable streams. These mappings belong to the server adapter; generic sessions and replay machinery stay in `crates/nerve-protocol`, and domain schemas stay in `crates/nerve-contracts`.
 
 Producers derive delivery and stream routing from the public-event catalog. They must not allocate sequences for ephemeral events. Persisted append operations validate lifecycle transitions before commit.
 

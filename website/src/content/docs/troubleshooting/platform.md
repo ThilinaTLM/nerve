@@ -5,17 +5,15 @@ sidebar:
   order: 5
 ---
 
-Nerve's npm launcher supports Linux, Windows 11, and macOS. This means the source/Electron runtime is supported; signed/notarized installers are not currently released.
+`npx @nervekit/desktop` runs on Linux, macOS and Windows. The macOS and Windows builds are tested far less than the Linux one, and there are no native installers.
 
-## Linux Wayland copy or drag freezes
+## Linux Wayland problems
 
-Chromium/Ozone can emit `Frame latency is negative` or `Invalid state when trying to start drag`. If native Wayland freezes during copy or drag, use XWayland:
+The desktop app uses Wayland when `WAYLAND_DISPLAY` is set. If it misbehaves there, run it through XWayland by clearing the variable:
 
 ```sh
-NERVE_ELECTRON_OZONE_PLATFORM=x11 npx @nervekit/desktop@latest
+WAYLAND_DISPLAY= npx @nervekit/desktop@latest
 ```
-
-Supported values are `x11`, `wayland`, and `auto`. Unset uses Electron's default.
 
 ## Processes do not recover after restart
 
@@ -25,9 +23,9 @@ Nerve does not reattach background processes after daemon restart on any support
 
 Windows Defender, indexing, sync clients, and briefly open handles can cause transient `EPERM`, `EACCES`, or `EBUSY`. Nerve retries bounded atomic replacements, but persistent locks still fail. Move a test profile away from aggressively synced directories when diagnosing state writes.
 
-## Electron profile versus Nerve home
+## Window state
 
-Resetting `NERVE_HOME` does not clear Electron/browser local storage, and clearing the browser profile does not erase Nerve conversations. Isolate both only when the test requires it.
+The desktop app keeps its layout, theme and unsent drafts in `<NERVE_HOME>/gpui/local-storage.json`; the browser client keeps them in the browser. Removing either resets the window only, not your conversations.
 
 ## Next steps
 

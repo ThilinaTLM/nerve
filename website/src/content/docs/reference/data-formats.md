@@ -30,7 +30,7 @@ All Nerve-home paths move with `NERVE_HOME`; default is `~/.nerve`.
 | Async Bash output             | Returned asset paths beneath `<NERVE_HOME>/data/conversations/<id>/`; physical layout depends on the asset owner                                                                                            |
 | Agent resources               | `<NERVE_HOME>/agent`                                                                                                                                                                                        |
 | Desktop/daemon/event logs     | `<NERVE_HOME>/logs`, JSONL                                                                                                                                                                                  |
-| Crash/Node reports            | `<NERVE_HOME>/crashes`; age-retained diagnostics                                                                                                                                                            |
+| Crash reports                 | `<NERVE_HOME>/crashes`; age-retained diagnostics                                                                                                                                                            |
 | Configuration and credentials | `<NERVE_HOME>/config` and encrypted `<NERVE_HOME>/secrets`                                                                                                                                                  |
 | TLS CA/leaf material          | `<NERVE_HOME>/tls` when mobile HTTPS is enabled                                                                                                                                                             |
 | Active daemon discovery/lease | `<NERVE_HOME>/daemon.json`; absent after clean shutdown                                                                                                                                                     |
@@ -42,9 +42,9 @@ All Nerve-home paths move with `NERVE_HOME`; default is `~/.nerve`.
 
 The current runtime does not expose conversation bundle import or JSON/Markdown/HTML export. Preserve history by backing up the complete stopped home, including SQLite sidecars and managed assets. Project source and `.nerve` configuration require a separate project backup; see [storage operations](/operations/storage-migration/).
 
-## Electron profile
+## Window state
 
-Electron browser cache, cookies, and local/session storage live in the platform Electron `userData` profile outside `NERVE_HOME`. Back up/isolate both only when browser state is required.
+The desktop app keeps its layout, theme and unsent drafts in `<NERVE_HOME>/gpui/local-storage.json`. The browser client keeps them in the browser.
 
 ## Sensitive data
 

@@ -13,19 +13,15 @@ Desktop and daemon application logs are JSONL under `<NERVE_HOME>/logs`, includi
 
 Launch tabs have separate streaming/backfilled terminal output and retention/truncation indicators. Launch logs are not controlled by `NERVE_LOGGING_ENABLED`.
 
-Desktop launches show sanitized startup stages in the loading window and, when launched from `pnpm`, `npx`, or a terminal-installed command, on stderr. These stages cover storage checks and upgrades without exposing record contents or paths. If startup reports that a different local daemon version is already running, quit the existing Nerve desktop or daemon and launch the new version again; the desktop will not attach to an incompatible local daemon or terminate a process it does not own.
+If the desktop app cannot start or reach the server, its window says why and what to do. It does not use a server of another Nerve version: quit that server, then start the new version again.
 
 ## Crash diagnostics
 
-Crash and Node diagnostic reports are under `<NERVE_HOME>/crashes` and remain enabled independently of application logging. The **Diagnostic retention** period under **Settings → Advanced → Diagnostics** prunes old reports at daemon startup, and **Settings → Storage → Clean up** can remove all retained reports on demand.
+Crash reports are under `<NERVE_HOME>/crashes` and remain enabled independently of application logging. The **Diagnostic retention** period under **Settings → Advanced → Diagnostics** prunes old reports at daemon startup, and **Settings → Storage → Clean up** can remove all retained reports on demand.
 
-The daemon writes structured reports for handled fatal errors, enables Node reports for runtime/native fatal conditions, and heartbeats its active root `daemon.json` lease. On the next start, a dead unclean lease can produce a fallback report.
+The daemon writes a report for a fatal error. When a run did not end cleanly, the next start can add one.
 
 There is no dedicated in-app crash-report list/download route. Inspect the directory directly and redact before sharing. Automatic retention is age-based; cache and temporary tool artifacts remain explicit manual cleanup targets to avoid disrupting linked or active work.
-
-## Restart the UI from the tray
-
-If the window turns black, flickers, or stops repainting, use **Restart UI** in the tray menu. It restarts Electron's GPU process and reloads the window without restarting the daemon, so running conversations and commands continue. The tray icon is available on desktop launches even when **Close to system tray** is off. The menu also has **Restart Daemon** (only for a daemon the desktop started) and **Open in Browser**. Mobile and share links are no longer in the tray; pair devices from **Settings → Devices**.
 
 ## Proxy diagnostics
 

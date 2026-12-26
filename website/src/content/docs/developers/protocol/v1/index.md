@@ -23,4 +23,4 @@ The link uses a strict envelope, catalog-validated RPC, subscription-based strea
 - [Examples](examples.md)
 - [Implementation guide](implementation-guide.md), [status](implementation-status.md), and [coverage](feature-coverage.md)
 
-The operation and event catalogs are exported by `@nervekit/contracts`; applications must not invent method aliases, event types, delivery classes, or stream routing.
+The operation and event catalogs are exported by `nerve-contracts`; applications must not invent method aliases, event types, delivery classes, or stream routing.

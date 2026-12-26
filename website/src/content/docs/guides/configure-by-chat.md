@@ -26,13 +26,10 @@ Forge is a built-in lead profile. It requires the built-in **configure-nerve** s
 | A second opinion, or a different way of working | A sub-agent or lead [profile](/reference/agent-profiles/)                                             |
 | Your dev server or watcher one click away       | A [launch](/guides/background-tasks/), written with `launches.*`                                      |
 | A service Nerve doesn't cover                   | An [MCP server](/integrations/mcp/) entry, or an [extension](/guides/build-extensions/)               |
-| To see or open something inside Nerve           | An extension with a file preview, page tab, dock panel, or theme                                      |
 
 The agent picks the cheapest mechanism that solves the problem. If you describe a goal instead of a precise change ("it keeps forgetting our conventions"), it lays out two or three options with their trade-offs and recommends one before building.
 
-An example that combines several parts: _"Add a side panel that shows whether this project's QA and production environments are up."_ The agent builds an extension with a dock panel and a backend method that checks the two URLs, declares the websites it needs, and tells you to review and allow it. See [Build an extension](/guides/build-extensions/).
-
-<!-- screenshot: extension-panel -->
+An example that combines several parts: _"Check whether this project's QA and production environments are up."_ The agent builds an extension with a method that checks the two URLs, declares the websites it needs, and tells you to review and allow it. See [Build an extension](/guides/build-extensions/).
 
 The agent doesn't configure model providers, accounts, credentials, extension settings, or appearance. It points you to the Settings page instead, and you add secrets there, never in chat.
 
