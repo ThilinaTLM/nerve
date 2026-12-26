@@ -66,6 +66,10 @@ test("a missing package, musl and another platform each say what to do", () => {
     () => plan({ ...base, entry: "desktop", arch: "ia32" }),
     /not available for linux-ia32/,
   );
+  assert.throws(
+    () => plan({ ...base, entry: "web", platform: "darwin" }),
+    /not available for darwin-.*Use npx @nervekit\/desktop@latest instead/,
+  );
 });
 
 test("a lost executable bit is restored, or the command to do it is given", () => {

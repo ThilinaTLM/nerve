@@ -82,8 +82,15 @@ export function plan({
   executable = ensureExecutable,
 }) {
   const found = platformBinaries(entry, platform, arch);
-  if (!found)
-    throw new LaunchError(`${name} is not available for ${platform}-${arch}.`);
+  if (!found) {
+    const instead =
+      entry === "web" && platform !== "linux"
+        ? " Use npx @nervekit/desktop@latest instead."
+        : "";
+    throw new LaunchError(
+      `${name} is not available for ${platform}-${arch}.${instead}`,
+    );
+  }
   if (platform === "linux" && !glibc)
     throw new LaunchError(
       `${name} needs glibc. Linux distributions with musl, such as Alpine, are not supported.`,

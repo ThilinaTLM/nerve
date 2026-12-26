@@ -42,6 +42,18 @@ async fn applies_a_signature_over_the_request() {
 }
 
 #[tokio::test]
+async fn names_the_digest_algorithm_it_refuses() {
+    let mut run = run(
+        r#"{ async apply(ctx) { await ctx.request.body.digest("md4"); return {}; } }"#,
+        "apply",
+    );
+    run.request = Some(json!({ "url": "https://a.test/", "bodySize": 1 }));
+    run.services.body = Some(Arc::new(b"a".to_vec()));
+    let error = SandboxCredentials.run(run).await.unwrap_err();
+    assert!(error.contains("Unsupported digest algorithm md4."), "{error}");
+}
+
+#[tokio::test]
 async fn refuses_services_an_operation_does_not_have() {
     let mut network = run(
         r#"{ async apply(ctx) { return { headers: { http: String(ctx.http) } }; } }"#,

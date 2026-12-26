@@ -209,6 +209,17 @@ async fn health_is_strict_scoped_redacted_and_isolated() {
         assert!(view.settings().is_some());
         assert!(view.diagnostics().iter().any(|i| i["scope"] == "project"));
     }
+    // A newer disk format is named by the kind of file and what a reset does.
+    put(
+        &f.project_agent(),
+        &json!({"version": 3, "schemaVersion": 1, "revision": 0, "overrides": {}}),
+    );
+    f.service.reload(&project, false, None).await.unwrap();
+    let health = f.service.health();
+    let issue = health.iter().find(|i| i["scope"] == "project").unwrap();
+    let message = issue["message"].as_str().unwrap_or_default();
+    assert!(message.contains("are unavailable; Remove"), "{issue}");
+
     let missing = f.service.effective("other").await.unwrap();
     assert!(missing.settings().is_none());
     assert!(

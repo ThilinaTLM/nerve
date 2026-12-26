@@ -240,6 +240,17 @@ impl Files {
         };
         self.migrations.register(kind.clone());
         let loaded = self.migrations.load(&project, kind.as_ref()).await;
+        let unavailable = |code: &str, pointer: String| {
+            let message = format!(
+                "{} are unavailable; {}",
+                kind.label(),
+                kind.reset_description()
+            );
+            vec![DocumentIssue {
+                message: Some(message),
+                ..DocumentIssue::new(code, pointer)
+            }]
+        };
         match loaded.classification {
             Classification::Corrupted
                 if loaded.source_digest.is_some()
@@ -247,11 +258,10 @@ impl Files {
             {
                 Vec::new()
             }
-            Classification::Corrupted => vec![DocumentIssue::new("invalid-value", "")],
-            Classification::Incompatible => vec![DocumentIssue::new(
-                "future-version",
-                format!("/{}", kind.version().0),
-            )],
+            Classification::Corrupted => unavailable("invalid-value", String::new()),
+            Classification::Incompatible => {
+                unavailable("future-version", format!("/{}", kind.version().0))
+            }
             _ => Vec::new(),
         }
     }

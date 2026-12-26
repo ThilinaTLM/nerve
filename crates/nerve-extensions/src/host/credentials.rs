@@ -134,7 +134,12 @@ impl Session {
                 if method == "body.bytes" {
                     return Ok(wire::bytes(body));
                 }
-                let algorithm = crypto::hash_algorithm(arg(0))?;
+                let algorithm = crypto::hash_algorithm(arg(0)).map_err(|_| {
+                    let named = arg(0).as_str().unwrap_or_default();
+                    ExtensionError::bad(format!(
+                        "Unsupported digest algorithm {named}. Use sha256, sha384, sha512, sha1 or md5."
+                    ))
+                })?;
                 Ok(wire::bytes(&crypto::digest(algorithm, body)))
             }
             _ if group == "ui" => self.ui(method, args).await,
