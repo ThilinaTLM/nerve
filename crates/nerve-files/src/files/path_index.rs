@@ -1,6 +1,7 @@
 use super::relative_slash;
 use crate::ignore_rules::{IgnoreMatcher, walk_builder};
 use ignore::{WalkBuilder, WalkState};
+use nerve_compat::path::RealPath as _;
 use nucleo_matcher::pattern::{AtomKind, CaseMatching, Normalization, Pattern};
 use nucleo_matcher::{Config, Matcher, Utf32Str};
 use std::collections::BTreeMap;
@@ -74,7 +75,7 @@ fn lock(state: &Mutex<State>) -> MutexGuard<'_, State> {
 impl PathIndex {
     pub fn new(root: PathBuf, max_entries: Option<usize>) -> Result<Self, String> {
         let root = root
-            .canonicalize()
+            .realpath()
             .map_err(|error| format!("Could not resolve project root: {error}"))?;
         if !root.is_dir() {
             return Err("Project root is not a directory".into());

@@ -51,7 +51,7 @@ impl EngineHost {
 }
 
 fn realpath(path: &Path) -> PortResult<PathBuf> {
-    exec::path::realpath(path).map_err(|error| {
+    nerve_compat::path::realpath(path).map_err(|error| {
         let shown = path.to_string_lossy();
         PortError::new(nerve_compat::fs_error::node_fs_error(
             &error,

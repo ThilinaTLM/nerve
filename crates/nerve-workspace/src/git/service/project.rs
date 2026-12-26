@@ -48,7 +48,7 @@ fn loader(reads: GitReads, root: String) -> Loader<ProjectRead> {
 impl GitService {
     async fn project_root(&self, project_id: &str) -> Result<PathBuf, Error> {
         let directory = self.project(project_id)?.directory;
-        blocking(move || std::fs::canonicalize(directory).map_err(other)).await
+        blocking(move || nerve_compat::path::realpath(directory).map_err(other)).await
     }
 
     async fn project_read(

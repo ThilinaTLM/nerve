@@ -10,7 +10,7 @@ use super::files::failed;
 use crate::ToolError;
 
 pub fn write(path: &Path, content: &[u8]) -> Result<(), ToolError> {
-    let target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let target = nerve_compat::path::realpath(path).unwrap_or_else(|_| path.to_path_buf());
     let permissions = std::fs::metadata(&target)
         .ok()
         .map(|info| info.permissions());

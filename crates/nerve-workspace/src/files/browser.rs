@@ -1,5 +1,6 @@
 //! The folder picker: places, drives, directory listings and new folders.
 
+use nerve_compat::path::RealPath as _;
 use std::path::{Path, PathBuf};
 
 use nerve_contracts::{
@@ -95,7 +96,7 @@ fn locations(home: &Path, platform: &str) -> Value {
         };
         let mut others = Vec::new();
         if platform == "macos" {
-            let canonical = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.into());
+            let canonical = |path: &Path| path.realpath().unwrap_or_else(|_| path.into());
             let root = canonical(Path::new("/"));
             for name in names(Path::new("/Volumes")) {
                 let path = Path::new("/Volumes").join(&name);

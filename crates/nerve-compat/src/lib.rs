@@ -35,6 +35,7 @@
 //! | `new URLSearchParams(..)`                   | [`url::serialize_search_params`], [`url::parse_search_params`] |
 //! | `new RegExp(p, f)` for a pattern in our source | [`regex::Regex`] |
 //! | `new RegExp(p, f)` for a user, model or file pattern | `regex::BoundedRegex` (feature `bounded-regex`) |
+//! | `realpath`                                  | [`path::realpath`], [`path::RealPath`] |
 //! | Node's file system error messages           | [`fs_error::node_fs_error`] |
 //!
 //! A Rust `String` cannot hold half of a surrogate pair. Wherever JavaScript would produce
@@ -47,6 +48,7 @@ pub mod fs_error;
 pub mod json;
 pub mod number;
 pub mod order;
+pub mod path;
 pub mod regex;
 pub mod text;
 pub mod url;

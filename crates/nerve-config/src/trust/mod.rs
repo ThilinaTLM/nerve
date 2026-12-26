@@ -6,6 +6,7 @@ mod digest;
 mod write;
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError, RwLock};
 
 use nerve_contracts::{
@@ -38,11 +39,22 @@ fn wire<T: serde::Serialize>(value: &T) -> String {
     }
 }
 
-fn key(kind: TrustedResourceKind, project_id: Option<&str>, resource_key: &str) -> Key {
+/// One spelling per path: on Windows `C:\a/b` and `C:\a\b` are the same file, and the
+/// second is what `path.join` of Node stored. Keys that are no absolute path stay.
+fn resource_key(key: &str) -> String {
+    let path = Path::new(key);
+    if cfg!(windows) && path.is_absolute() {
+        let path: PathBuf = path.components().collect();
+        return path.to_string_lossy().into_owned();
+    }
+    key.to_owned()
+}
+
+fn key(kind: TrustedResourceKind, project_id: Option<&str>, resource: &str) -> Key {
     (
         wire(&kind),
         project_id.map(str::to_owned),
-        resource_key.to_owned(),
+        resource_key(resource),
     )
 }
 
@@ -337,7 +349,7 @@ impl TrustStore {
                             .unwrap_or_else(|| crate::ids::create_id("trust")),
                         "kind": decision.kind,
                         "projectId": decision.project_id,
-                        "resourceKey": decision.resource_key,
+                        "resourceKey": key.2,
                         "name": decision.name,
                         "contentDigest": decision.content_digest,
                         "status": decision.status,

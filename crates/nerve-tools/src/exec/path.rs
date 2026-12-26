@@ -97,24 +97,12 @@ fn windows_drive(path: &str) -> Option<String> {
     Some(format!("{}:/{rest}", drive.to_ascii_uppercase()))
 }
 
-/// `realpathSync`, without the verbatim prefix Windows adds.
-pub(crate) fn realpath(path: &Path) -> std::io::Result<PathBuf> {
-    let real = std::fs::canonicalize(path)?;
-    if cfg!(windows)
-        && let Some(plain) = real.to_str().and_then(|p| p.strip_prefix(r"\\?\"))
-        && !plain.starts_with("UNC\\")
-    {
-        return Ok(PathBuf::from(plain));
-    }
-    Ok(real)
-}
-
 /// The real path of the deepest existing ancestor, with the missing tail appended.
 pub fn existing_realpath(path: &Path) -> std::io::Result<PathBuf> {
     let mut missing = Vec::new();
     let mut current = path;
     loop {
-        match realpath(current) {
+        match nerve_compat::path::realpath(current) {
             Ok(mut real) => {
                 real.extend(missing.iter().rev());
                 return Ok(real);

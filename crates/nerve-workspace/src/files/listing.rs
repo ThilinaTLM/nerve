@@ -1,5 +1,6 @@
 //! One directory of a project, paged.
 
+use nerve_compat::path::RealPath as _;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -193,7 +194,7 @@ impl ProjectListings {
         blocking(move || {
             let project = resolve(&directory, "");
             let root = project
-                .canonicalize()
+                .realpath()
                 .map_err(fs_failed("realpath", &project))?;
             let escaped =
                 || ServiceError::internal("Project directory path escapes the project root.");
@@ -202,7 +203,7 @@ impl ProjectListings {
                 return Err(escaped());
             }
             let resolved = requested
-                .canonicalize()
+                .realpath()
                 .map_err(fs_failed("realpath", &requested))?;
             if !is_inside(&root, &resolved) {
                 return Err(escaped());

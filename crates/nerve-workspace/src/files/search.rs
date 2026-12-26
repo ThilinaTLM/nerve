@@ -1,5 +1,6 @@
 //! Fuzzy path search over a per-project index, and content search.
 
+use nerve_compat::path::RealPath as _;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -37,9 +38,7 @@ pub struct PathIndexes {
 
 fn real_root(directory: &Path) -> Result<PathBuf, ServiceError> {
     let project = resolve(directory, "");
-    project
-        .canonicalize()
-        .map_err(fs_failed("realpath", &project))
+    project.realpath().map_err(fs_failed("realpath", &project))
 }
 
 impl PathIndexes {

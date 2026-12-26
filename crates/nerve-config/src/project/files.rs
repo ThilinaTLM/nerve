@@ -30,7 +30,10 @@ async fn resolve_existing(path: &Path) -> Result<PathBuf> {
     let mut missing = Vec::new();
     let mut current = path.to_path_buf();
     loop {
-        match tokio::fs::canonicalize(&current).await {
+        match tokio::fs::canonicalize(&current)
+            .await
+            .map(nerve_compat::path::plain)
+        {
             Ok(mut resolved) => {
                 resolved.extend(missing.iter().rev());
                 return Ok(resolved);

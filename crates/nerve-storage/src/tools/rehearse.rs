@@ -91,7 +91,7 @@ pub fn rehearse(
     if !(2..=100).contains(&slot) {
         return refuse("Expected a slot from 2 to 100.");
     }
-    let source = fs::canonicalize(&options.source)?;
+    let source = nerve_compat::path::realpath(&options.source)?;
     let data = paths::normalize(&std::path::absolute(&options.data)?);
     let home = data.join(format!("storage-{slot}"));
     let projects = data.join(format!("storage-{slot}-projects"));

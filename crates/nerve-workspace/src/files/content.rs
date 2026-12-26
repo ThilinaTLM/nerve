@@ -1,5 +1,6 @@
 //! Reading a file for the viewer, saving an edit and storing attachments.
 
+use nerve_compat::path::RealPath as _;
 use std::fs::{File, Metadata};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -120,10 +121,8 @@ fn read(directory: &Path, query: &FilesystemFileQuery) -> Result<Value, ServiceE
     let target = native_path(&root, &query.path);
     let info = std::fs::metadata(&target).map_err(fs_failed("stat", &target))?;
     let link = std::fs::symlink_metadata(&target).map_err(fs_failed("lstat", &target))?;
-    let real_root = root.canonicalize().map_err(fs_failed("realpath", &root))?;
-    let real_target = target
-        .canonicalize()
-        .map_err(fs_failed("realpath", &target))?;
+    let real_root = root.realpath().map_err(fs_failed("realpath", &root))?;
+    let real_target = target.realpath().map_err(fs_failed("realpath", &target))?;
     let shown = target.to_string_lossy().into_owned();
     if info.is_dir() {
         return Err(ServiceError::internal(format!("{shown} is a directory.")));
@@ -236,7 +235,7 @@ fn check_target(root: &Path, target: &Path, expected: &str) -> Result<WriteOptio
         return Err(not_editable("Symbolic links cannot be edited."));
     }
     let real = target
-        .canonicalize()
+        .realpath()
         .map_err(|e| save_failed(e, "realpath", target))?;
     if !is_inside(root, &real) {
         return Err(outside("File path escapes the project."));
@@ -299,7 +298,7 @@ pub async fn save_file_content(
     }
     let project = resolve(&directory, "");
     let root = project
-        .canonicalize()
+        .realpath()
         .map_err(|e| save_failed(e, "realpath", &project))?;
     let target = native_path(&root, &request.path);
     if !is_inside(&root, &target) {

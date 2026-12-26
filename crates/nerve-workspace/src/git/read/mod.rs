@@ -507,11 +507,11 @@ async fn identity(
     let path = repo_dir.to_path_buf();
     let (identity, actual, seen) = tokio::task::spawn_blocking(move || {
         let identity = canonical_git_identity(&path).map_err(lane_error)?;
-        let actual = std::fs::canonicalize(&path).map_err(io_error)?;
+        let actual = nerve_compat::path::realpath(&path).map_err(io_error)?;
         let seen = match work_dir {
             Some((git_dir, work_dir)) => Some((
-                std::fs::canonicalize(git_dir).map_err(io_error)?,
-                std::fs::canonicalize(work_dir).map_err(io_error)?,
+                nerve_compat::path::realpath(git_dir).map_err(io_error)?,
+                nerve_compat::path::realpath(work_dir).map_err(io_error)?,
             )),
             None => None,
         };

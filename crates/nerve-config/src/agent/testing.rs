@@ -1,5 +1,6 @@
 //! Fakes for the tests of this module and of those built on the service.
 
+use nerve_compat::path::RealPath as _;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -173,7 +174,7 @@ impl Fixture {
 
 pub(crate) async fn fixture() -> Fixture {
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().canonicalize().unwrap();
+    let root = dir.path().realpath().unwrap();
     let project = root.join("project");
     std::fs::create_dir_all(&project).unwrap();
     let db = Db::open(root.join("core.sqlite"), Arc::new(|_| {})).unwrap();

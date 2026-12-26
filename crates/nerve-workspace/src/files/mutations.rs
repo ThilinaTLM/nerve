@@ -2,6 +2,7 @@
 //! entries. Ancestors may not be symbolic links; the entry itself is operated on
 //! as a link and never followed.
 
+use nerve_compat::path::RealPath as _;
 use std::collections::HashSet;
 use std::fs::Metadata;
 use std::io::{ErrorKind, Write};
@@ -63,9 +64,7 @@ fn link_info(path: &Path) -> Result<Option<Metadata>, ServiceError> {
 
 fn project_root(directory: &Path) -> Result<PathBuf, ServiceError> {
     let project = resolve(directory, "");
-    project
-        .canonicalize()
-        .map_err(fs_failed("realpath", &project))
+    project.realpath().map_err(fs_failed("realpath", &project))
 }
 
 fn resolve_entry(root: &Path, relative: &str) -> Result<PathBuf, ServiceError> {
@@ -74,7 +73,7 @@ fn resolve_entry(root: &Path, relative: &str) -> Result<PathBuf, ServiceError> {
         return Err(outside("Path escapes the project root."));
     }
     let parent = resolve(&absolute, "..");
-    let real = match parent.canonicalize() {
+    let real = match parent.realpath() {
         Ok(real) => real,
         Err(error) if is_missing(&error) => {
             return Err(not_found("The parent folder does not exist."));
@@ -129,9 +128,7 @@ pub async fn create_entry(
                 "Project directory path escapes the project root.",
             ));
         }
-        let real = parent
-            .canonicalize()
-            .map_err(fs_failed("realpath", &parent))?;
+        let real = parent.realpath().map_err(fs_failed("realpath", &parent))?;
         if !is_inside(&root, &real) || real != parent {
             return Err(ServiceError::internal(
                 "Project entry parent cannot traverse a symbolic link.",
@@ -413,7 +410,7 @@ pub async fn upload_files(
         if !is_inside(&root, &base) {
             return Err(outside("Path escapes the project root."));
         }
-        if base.canonicalize().map_err(fs_failed("realpath", &base))? != base {
+        if base.realpath().map_err(fs_failed("realpath", &base))? != base {
             return Err(outside("Project paths cannot traverse a symbolic link."));
         }
         if !base.is_dir() {

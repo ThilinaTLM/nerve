@@ -2,6 +2,7 @@
 //! file names, which are scored by icon vocabulary, project name matches,
 //! location and variant hints. Git-ignored paths are not the project's identity.
 
+use nerve_compat::path::RealPath as _;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -41,7 +42,7 @@ pub(super) fn read_contained(root: &Path, candidate: &str, max_bytes: u64) -> Op
     if !is_inside(root, &path) {
         return None;
     }
-    let real = path.canonicalize().ok()?;
+    let real = path.realpath().ok()?;
     if !is_inside(root, &real) {
         return None;
     }

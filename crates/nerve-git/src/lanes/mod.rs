@@ -376,7 +376,7 @@ impl GitLanes {
             let (Some(parent), Some(name)) = (reserved.parent(), reserved.file_name()) else {
                 return Err("Repository destination has no parent".to_string());
             };
-            std::fs::canonicalize(parent)
+            nerve_compat::path::realpath(parent)
                 .map(|parent| parent.join(name).join(".git"))
                 .map_err(|error| error.to_string())
         });

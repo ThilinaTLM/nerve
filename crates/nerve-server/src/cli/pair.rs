@@ -24,8 +24,8 @@ pub(super) fn local_server(home: &Path) -> Option<LocalServer> {
     let text = std::fs::read(home.join("daemon.json")).ok()?;
     let daemon = DaemonFile::parse(&serde_json::from_slice(&text).ok()?)?;
     // A copied home still names the server of the home it came from.
-    let named = std::fs::canonicalize(&daemon.data_dir).ok()?;
-    if named != std::fs::canonicalize(home).ok()? {
+    let named = nerve_compat::path::realpath(&daemon.data_dir).ok()?;
+    if named != nerve_compat::path::realpath(home).ok()? {
         return None;
     }
     // Without a token the server cannot open the home, and answers only why.

@@ -68,7 +68,7 @@ fn read_metadata(path: &Path) -> Result<String, String> {
 }
 
 fn canonical(path: &Path) -> Result<PathBuf, String> {
-    fs::canonicalize(path).map_err(|error| error.to_string())
+    nerve_compat::path::realpath(path).map_err(|error| error.to_string())
 }
 
 pub fn canonical_git_identity(cwd: &Path) -> Result<GitIdentity, String> {

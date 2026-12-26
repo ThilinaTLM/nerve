@@ -282,7 +282,7 @@ impl GitService {
         let directory = self.project(project_id)?.directory;
         let relative = relative_path.to_string();
         blocking(move || {
-            let root = std::fs::canonicalize(directory).map_err(other)?;
+            let root = nerve_compat::path::realpath(directory).map_err(other)?;
             let target = lexical(&root, &relative);
             let mut existing = target.as_path();
             let mut suffix = Vec::new();
@@ -292,7 +292,7 @@ impl GitService {
                 suffix.push(name);
                 existing = parent;
             }
-            let mut resolved = std::fs::canonicalize(existing).map_err(other)?;
+            let mut resolved = nerve_compat::path::realpath(existing).map_err(other)?;
             resolved.extend(suffix.into_iter().rev());
             if !resolved.starts_with(&root) {
                 return Err(Error::workflow(
@@ -404,7 +404,7 @@ impl GitService {
         }
         // A removed project still invalidates its project read generation above.
         if let Ok(project) = self.project(project_id)
-            && let Ok(root) = std::fs::canonicalize(project.directory)
+            && let Ok(root) = nerve_compat::path::realpath(project.directory)
         {
             self.inner.metadata.invalidate_within(&root);
         }

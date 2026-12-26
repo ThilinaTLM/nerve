@@ -26,7 +26,7 @@ struct Group {
 
 /// The OS's own spelling of an existing path.
 fn canonical(path: &Path) -> Result<PathBuf, Error> {
-    std::fs::canonicalize(path).map_err(other)
+    nerve_compat::path::realpath(path).map_err(other)
 }
 
 /// Keeps `.worktrees/` out of the primary's status without touching tracked

@@ -21,7 +21,7 @@ const INCLUDED: [&str; 6] = ["manifest.json", "config", "secrets", "data", "agen
 ///
 /// The copy still holds every OAuth sign-in: the caller removes them before it is used.
 pub fn copy_home(source: &Path, destination: &Path) -> Result<(), StorageError> {
-    let source = fs::canonicalize(source)?;
+    let source = nerve_compat::path::realpath(source)?;
     if !source.is_dir() {
         return refuse("Source home must be a directory");
     }
@@ -35,7 +35,7 @@ pub fn copy_home(source: &Path, destination: &Path) -> Result<(), StorageError> 
         return refuse("Source and destination homes must not contain one another");
     }
     let live = paths::user_home().join(".nerve");
-    let live = fs::canonicalize(&live).unwrap_or(live);
+    let live = nerve_compat::path::realpath(&live).unwrap_or(live);
     if overlap(&live, &destination) {
         return refuse("Clone destination must not contain or be inside the real Nerve home");
     }
@@ -67,7 +67,7 @@ fn overlap(a: &Path, b: &Path) -> bool {
 
 /// The real path of `path`, whose last parts may not exist yet.
 fn canonical(path: &Path) -> io::Result<PathBuf> {
-    match fs::canonicalize(path) {
+    match nerve_compat::path::realpath(path) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             match (path.parent(), path.file_name()) {
                 (Some(parent), Some(name)) => Ok(canonical(parent)?.join(name)),

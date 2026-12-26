@@ -230,7 +230,7 @@ fn resolve(planned: &[Planned], not_found_hint: &str) -> Result<Vec<Loaded>, Sdk
 
 /// Replaces the file through a temporary file and a rename, keeping symlinks and mode.
 fn write_atomically(path: &Path, content: &[u8]) -> std::io::Result<()> {
-    let target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let target = nerve_compat::path::realpath(path).unwrap_or_else(|_| path.to_path_buf());
     let permissions = std::fs::metadata(&target).map(|info| info.permissions());
     let millis = SystemTime::now()
         .duration_since(UNIX_EPOCH)

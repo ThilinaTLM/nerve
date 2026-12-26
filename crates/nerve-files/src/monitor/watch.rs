@@ -1,3 +1,4 @@
+use nerve_compat::path::RealPath as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -69,7 +70,7 @@ fn filesystem_command(result: notify::Result<Event>) -> Option<Command> {
 
 pub fn canonical_directory(path: PathBuf) -> Result<PathBuf, String> {
     let canonical = path
-        .canonicalize()
+        .realpath()
         .map_err(|error| format!("Could not resolve {}: {error}", path.display()))?;
     if !canonical.is_dir() {
         return Err(format!(

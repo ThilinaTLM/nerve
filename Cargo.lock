@@ -6929,6 +6929,7 @@ dependencies = [
 name = "nerve-compat"
 version = "0.44.2"
 dependencies = [
+ "dunce",
  "icu_collator",
  "icu_normalizer",
  "libc",

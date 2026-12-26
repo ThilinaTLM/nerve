@@ -1,5 +1,6 @@
 use super::{relative_slash, resolve_relative};
 use crate::ignore_rules::{GIT_DIRECTORY, IgnoreMatcher};
+use nerve_compat::path::RealPath as _;
 use std::cmp::Ordering;
 use std::fs;
 use std::path::Path;
@@ -45,10 +46,10 @@ pub fn list_directory(
     include_hidden: bool,
 ) -> Result<Vec<DirectoryEntry>, String> {
     let root = root
-        .canonicalize()
+        .realpath()
         .map_err(|error| format!("Could not resolve project root: {error}"))?;
     let directory = resolve_relative(&root, relative)?
-        .canonicalize()
+        .realpath()
         .map_err(|error| format!("Could not read directory: {error}"))?;
     if !directory.starts_with(&root) {
         return Err("Project directory path escapes the project root.".into());
@@ -105,7 +106,7 @@ fn display(relative: &str) -> &str {
 }
 
 fn symlink_kind(root: &Path, path: &Path) -> EntryKind {
-    let Ok(target) = path.canonicalize() else {
+    let Ok(target) = path.realpath() else {
         return EntryKind::Other;
     };
     if !target.starts_with(root) {

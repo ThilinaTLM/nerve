@@ -1,4 +1,5 @@
 //! Bounded, ephemeral project reads. No N-API and no Git writes.
+use nerve_compat::path::RealPath as _;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -78,7 +79,7 @@ pub struct Discovery {
 fn identity(root: &Path, path: &Path) -> Result<Repository, GitReadError> {
     // Match discover(): compare canonical worktrees with a canonical root, even
     // when the fixture's temporary directory has a symlinked ancestor (macOS).
-    let root = root.canonicalize().map_err(io)?;
+    let root = root.realpath().map_err(io)?;
     identity_with_path_limit(&root, path, MAX_PATH)
 }
 fn identity_with_path_limit(
@@ -90,7 +91,7 @@ fn identity_with_path_limit(
     let work_dir = repo
         .workdir()
         .ok_or_else(|| GitReadError::new(ErrorKind::Unsupported, "bare repository"))?
-        .canonicalize()
+        .realpath()
         .map_err(io)?;
     if !work_dir.starts_with(root) {
         return Err(GitReadError::new(
@@ -106,8 +107,8 @@ fn identity_with_path_limit(
             text(relative)?.replace(std::path::MAIN_SEPARATOR, "/")
         },
         work_dir: text(&work_dir)?,
-        git_dir: text(&repo.git_dir().canonicalize().map_err(io)?)?,
-        common_dir: text(&repo.common_dir().canonicalize().map_err(io)?)?,
+        git_dir: text(&repo.git_dir().realpath().map_err(io)?)?,
+        common_dir: text(&repo.common_dir().realpath().map_err(io)?)?,
     };
     if [
         &identity.relative_path,
@@ -140,7 +141,7 @@ fn discover_with_path_limit(
     if root.len() > MAX_PATH {
         return Err(limit("path length"));
     }
-    let root = Path::new(root).canonicalize().map_err(io)?;
+    let root = Path::new(root).realpath().map_err(io)?;
     let mut repositories = Vec::new();
     let root_identity = identity_with_path_limit(&root, &root, path_limit);
     check(token)?;
@@ -183,7 +184,7 @@ fn discover_with_path_limit(
                 }
                 let path = entry.path();
                 // Canonical containment also catches a directory changed to a symlink after enumeration.
-                let canonical = path.canonicalize().map_err(io)?;
+                let canonical = path.realpath().map_err(io)?;
                 if !canonical.starts_with(&root) {
                     return Err(GitReadError::new(
                         ErrorKind::InvalidInput,
@@ -269,7 +270,7 @@ fn add_linked_worktrees(
         check(token)?;
         for checkout in registered_checkouts(Path::new(&common_dir)) {
             check(token)?;
-            let Ok(canonical) = checkout.canonicalize() else {
+            let Ok(canonical) = checkout.realpath() else {
                 continue;
             };
             if !canonical.starts_with(root) {
@@ -401,7 +402,7 @@ fn snapshot_with_modules(
         gix::open(&identity.work_dir).map_err(|e| GitReadError::from_gix("open repository", e))?;
     if repo
         .workdir()
-        .map(|path| path.canonicalize())
+        .map(|path| path.realpath())
         .transpose()
         .map_err(io)?
         .as_deref()
@@ -409,8 +410,8 @@ fn snapshot_with_modules(
         .transpose()?
         .as_deref()
         != Some(identity.work_dir.as_str())
-        || text(&repo.git_dir().canonicalize().map_err(io)?)? != identity.git_dir
-        || text(&repo.common_dir().canonicalize().map_err(io)?)? != identity.common_dir
+        || text(&repo.git_dir().realpath().map_err(io)?)? != identity.git_dir
+        || text(&repo.common_dir().realpath().map_err(io)?)? != identity.common_dir
     {
         return Err(GitReadError::new(
             ErrorKind::InvalidInput,

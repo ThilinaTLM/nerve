@@ -5,6 +5,7 @@ use grep_regex::{RegexMatcher, RegexMatcherBuilder};
 use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder, Sink, SinkMatch};
 use ignore::WalkState;
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
+use nerve_compat::path::RealPath as _;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -86,7 +87,7 @@ pub fn search_content(
         return Err("Search query must not be empty".into());
     }
     let root = root
-        .canonicalize()
+        .realpath()
         .map_err(|error| format!("Could not resolve project root: {error}"))?;
     let mut builder = RegexMatcherBuilder::new();
     builder

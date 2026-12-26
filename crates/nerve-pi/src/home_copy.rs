@@ -5,6 +5,7 @@
 //! Plan sections 4.8 and 4.9; the second replaces the `nerve-qa` script `copy-secrets.ts`.
 
 use crate::accounts::blob::{CredentialBlob, open_credential, seal_credential};
+use nerve_compat::path::RealPath as _;
 use nerve_compat::{json as compat_json, order};
 use nerve_storage::db::open_read_only;
 use nerve_storage::lock::HomeLock;
@@ -93,8 +94,8 @@ fn database(home: &Path) -> PathBuf {
 
 /// The resolved home, unless it is `forbidden`.
 fn writable(home: &Path, forbidden: &Path) -> Result<PathBuf, HomeCopyError> {
-    let home = home.canonicalize().map_err(failed)?;
-    if forbidden.canonicalize().is_ok_and(|real| real == home) {
+    let home = home.realpath().map_err(failed)?;
+    if forbidden.realpath().is_ok_and(|real| real == home) {
         return Err(HomeCopyError(format!(
             "Refusing to change the real Nerve home {}.",
             home.display()
@@ -333,7 +334,7 @@ async fn copy_into(
     access_tokens: bool,
     forbidden: &Path,
 ) -> Result<Copied, HomeCopyError> {
-    let source = source.canonicalize().map_err(failed)?;
+    let source = source.realpath().map_err(failed)?;
     let target = writable(target, forbidden)?;
     if source == target {
         return Err(HomeCopyError(

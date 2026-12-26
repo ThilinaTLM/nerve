@@ -1,6 +1,7 @@
 //! HTML previews: a draft served under a capability URL, with the project's
 //! assets beside it.
 
+use nerve_compat::path::RealPath as _;
 mod document;
 
 use std::collections::HashMap;
@@ -122,7 +123,7 @@ fn open_project_file(root: &Path, path: &str, mime: Option<&str>) -> Result<File
     let requested = resolve(root, path);
     let real = || {
         let real = requested
-            .canonicalize()
+            .realpath()
             .map_err(fs_failed("realpath", &requested))?;
         if !is_inside(root, &real) || mime.is_some_and(|mime| asset_mime(&real) != Some(mime)) {
             return Err(missing());
@@ -224,7 +225,7 @@ impl HtmlPreviews {
         }
         let directory = project_directory(self.projects.as_ref(), &request.project_id)?;
         let root = directory
-            .canonicalize()
+            .realpath()
             .map_err(|error| ServiceError::internal(error.to_string()))?;
         open_project_file(&root, &path, None)?;
         let mut random = [0u8; 32];
@@ -291,7 +292,7 @@ impl HtmlPreviews {
         };
         let current = project_directory(self.projects.as_ref(), &project_id);
         if current.ok().as_ref() != Some(&directory)
-            || directory.canonicalize().ok().as_ref() != Some(&root)
+            || directory.realpath().ok().as_ref() != Some(&root)
         {
             self.revoke(id);
             return Err(missing());

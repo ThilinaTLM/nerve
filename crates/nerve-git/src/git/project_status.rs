@@ -1,4 +1,5 @@
 //! Subordinate reads for the project snapshot. No subprocesses or detached work.
+use nerve_compat::path::RealPath as _;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -129,7 +130,7 @@ pub(super) fn submodule_statuses(
     let root = repo
         .workdir()
         .ok_or_else(|| GitReadError::new(ErrorKind::Unsupported, "bare repository"))?
-        .canonicalize()
+        .realpath()
         .map_err(io)?;
     for module in submodules {
         check(token)?;
@@ -161,7 +162,7 @@ pub(super) fn submodule_statuses(
                 "unsafe submodule path",
             ));
         }
-        match root.join(relative).canonicalize() {
+        match root.join(relative).realpath() {
             Ok(checkout) if !checkout.starts_with(&root) || checkout == root => {
                 return Err(GitReadError::new(
                     ErrorKind::InvalidInput,
@@ -202,7 +203,7 @@ pub(super) fn submodule_statuses(
             let child_root = child
                 .workdir()
                 .ok_or_else(|| GitReadError::new(ErrorKind::Unsupported, "bare submodule"))?
-                .canonicalize()
+                .realpath()
                 .map_err(io)?;
             if !child_root.starts_with(&root) || child_root == root {
                 return Err(GitReadError::new(

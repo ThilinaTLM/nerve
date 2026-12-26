@@ -2,6 +2,7 @@
 //! Port of `read-installed.ts`, `load-installed.ts` and `content-hash.ts`.
 
 use crate::host::Extension;
+use nerve_compat::path::RealPath as _;
 use nerve_config::skills::ignore::{IGNORE_FILE_NAMES, IgnoreRules};
 use nerve_contracts::{Diagnostic, InstalledExtensionManifest};
 use nerve_sandbox::{PersistentOptions, PersistentSandbox, SandboxLimits, runtime_slots};
@@ -90,11 +91,8 @@ pub(super) fn read_asset(dist: &Path, file: &str, max: u64) -> Result<String, St
     if relative.components().any(|c| c == Component::ParentDir) {
         return Err(outside());
     }
-    let root = dist.canonicalize().map_err(|e| e.to_string())?;
-    let path = root
-        .join(relative)
-        .canonicalize()
-        .map_err(|e| e.to_string())?;
+    let root = dist.realpath().map_err(|e| e.to_string())?;
+    let path = root.join(relative).realpath().map_err(|e| e.to_string())?;
     if !path.starts_with(&root) {
         return Err(outside());
     }

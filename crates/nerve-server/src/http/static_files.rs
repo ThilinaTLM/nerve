@@ -89,7 +89,10 @@ async fn find(root: &Path, path: &str, brotli: bool) -> Found {
     let Some(name) = path.strip_prefix('/').filter(|name| is_plain(name)) else {
         return Found::Missing;
     };
-    let Ok(root) = tokio::fs::canonicalize(root).await else {
+    let Ok(root) = tokio::fs::canonicalize(root)
+        .await
+        .map(nerve_compat::path::plain)
+    else {
         return Found::Missing;
     };
     let mut candidates = vec![(root.join(name), false)];
@@ -100,7 +103,10 @@ async fn find(root: &Path, path: &str, brotli: bool) -> Found {
     // can run the client accepts Brotli.
     candidates.push((root.join(format!("{name}.br")), true));
     for (file, compressed) in candidates {
-        let Ok(real) = tokio::fs::canonicalize(&file).await else {
+        let Ok(real) = tokio::fs::canonicalize(&file)
+            .await
+            .map(nerve_compat::path::plain)
+        else {
             continue;
         };
         if !real.starts_with(&root) {

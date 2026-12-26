@@ -1,8 +1,6 @@
 //! The isolated reader itself: the server binary runs [`run_reader_child`] under a
 //! hidden subcommand.
 
-use std::fs;
-
 use tokio::io::AsyncWriteExt;
 
 use super::protocol::{
@@ -53,7 +51,7 @@ fn read(input: &str) -> Result<Frame, GitReadError> {
     )?;
     let after = root_repository(&path, &cancel)?;
     let canonical = |path: &str| {
-        fs::canonicalize(path)
+        nerve_compat::path::realpath(path)
             .ok()
             .and_then(|path| path.to_str().map(str::to_string))
             .ok_or_else(|| failure(ErrorKind::InvalidInput))

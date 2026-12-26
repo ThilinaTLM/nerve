@@ -229,7 +229,7 @@ pub fn resolve_shell_config(
 pub fn resolve_shell_path(shell_path: Option<&str>) -> Option<String> {
     let config =
         resolve_shell_config(shell_path, &process_environment(), &ShellLookup::system()).ok()?;
-    std::fs::canonicalize(&config.shell)
+    nerve_compat::path::realpath(&config.shell)
         .ok()
         .map(|path| path.to_string_lossy().into_owned())
 }

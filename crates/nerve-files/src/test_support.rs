@@ -1,3 +1,4 @@
+use nerve_compat::path::RealPath as _;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -11,5 +12,5 @@ pub(crate) fn tempdir(name: &str) -> PathBuf {
         COUNTER.fetch_add(1, Ordering::Relaxed)
     ));
     std::fs::create_dir_all(&dir).unwrap();
-    dir.canonicalize().unwrap()
+    dir.realpath().unwrap()
 }

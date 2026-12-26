@@ -129,13 +129,16 @@ fn invalid(message: &str) -> ServiceError {
 }
 
 async fn canonical(path: PathBuf) -> Result<PathBuf, ServiceError> {
-    tokio::fs::canonicalize(&path).await.map_err(|_| {
-        ServiceError::new(
-            404,
-            "PROJECT_PATH_NOT_FOUND",
-            format!("Project launch path not found: {}", path.display()),
-        )
-    })
+    tokio::fs::canonicalize(&path)
+        .await
+        .map(nerve_compat::path::plain)
+        .map_err(|_| {
+            ServiceError::new(
+                404,
+                "PROJECT_PATH_NOT_FOUND",
+                format!("Project launch path not found: {}", path.display()),
+            )
+        })
 }
 
 fn project(

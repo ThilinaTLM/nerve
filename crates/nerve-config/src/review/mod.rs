@@ -132,16 +132,23 @@ pub trait Decided: Send + Sync {
     async fn decided(&self, target: &ReviewTarget, path: Option<&Path>) -> Result<()>;
 }
 
+/// With `/` on every system.
+fn shown(relative: &Path) -> String {
+    relative
+        .to_string_lossy()
+        .replace(std::path::MAIN_SEPARATOR, "/")
+}
+
 /// `~`-prefixed under the user's folder, relative to `base` when given.
 fn display_path(path: &Path, base: Option<&Path>) -> String {
     if let Some(inside) = base.and_then(|base| path.strip_prefix(base).ok())
         && !inside.as_os_str().is_empty()
     {
-        return inside.to_string_lossy().into_owned();
+        return shown(inside);
     }
     let home = std::env::home_dir();
     match home.and_then(|home| path.strip_prefix(home).ok().map(Path::to_path_buf)) {
-        Some(own) if !own.as_os_str().is_empty() => format!("~/{}", own.to_string_lossy()),
+        Some(own) if !own.as_os_str().is_empty() => format!("~/{}", shown(&own)),
         _ => path.to_string_lossy().into_owned(),
     }
 }

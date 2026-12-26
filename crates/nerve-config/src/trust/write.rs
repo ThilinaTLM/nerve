@@ -35,7 +35,7 @@ impl TrustCommit {
         }
         let digest = bytes_digest(output);
         let (mirror, generation) = (self.store.mirror.clone(), self.store.generation.clone());
-        let resource_key = self.path.to_string_lossy().into_owned();
+        let resource_key = super::resource_key(&self.path.to_string_lossy());
         let Self {
             kind,
             project_id,

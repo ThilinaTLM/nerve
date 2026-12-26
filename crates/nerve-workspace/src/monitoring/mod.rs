@@ -138,7 +138,7 @@ fn normalize_directories(
     project: &Path,
     directories: &[String],
 ) -> Result<(PathBuf, Vec<String>), ServiceError> {
-    let root = std::fs::canonicalize(project)?;
+    let root = nerve_compat::path::realpath(project)?;
     let mut result = vec![String::new()];
     for raw in directories {
         let value = raw.replace('\\', "/");
@@ -151,7 +151,7 @@ fn normalize_directories(
         if !target.starts_with(&root) {
             return Err(failed(ESCAPES.into()));
         }
-        let canonical = match std::fs::canonicalize(&target) {
+        let canonical = match nerve_compat::path::realpath(&target) {
             Ok(canonical) => canonical,
             Err(error) if is_missing(&error) => continue,
             Err(error) => return Err(error.into()),
@@ -289,7 +289,7 @@ impl WorkspaceMonitor {
                         Some(RepositoryDemand {
                             project_id: project_id.clone(),
                             repo,
-                            directory: std::fs::canonicalize(directory).ok()?,
+                            directory: nerve_compat::path::realpath(directory).ok()?,
                         })
                     })
                     .collect()

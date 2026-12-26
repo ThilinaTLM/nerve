@@ -128,6 +128,7 @@ impl ProjectDefinitionFiles {
             id: project.id,
             directory: tokio::fs::canonicalize(&project.directory)
                 .await
+                .map(nerve_compat::path::plain)
                 .map_err(|error| missing(&project.directory, error))?,
         })
     }

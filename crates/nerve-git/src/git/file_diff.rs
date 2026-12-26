@@ -1,3 +1,4 @@
+use nerve_compat::path::RealPath as _;
 use std::path::{Component, Path};
 
 use gix::bstr::ByteSlice;
@@ -82,11 +83,11 @@ fn read_source(
                 )
             })?;
             let root = workdir
-                .canonicalize()
+                .realpath()
                 .map_err(|error| GitReadError::from_gix("resolve worktree", error))?;
             let target = workdir
                 .join(&source.path)
-                .canonicalize()
+                .realpath()
                 .map_err(|error| GitReadError::from_gix("resolve worktree document", error))?;
             if !target.starts_with(&root) {
                 return Err(GitReadError::new(

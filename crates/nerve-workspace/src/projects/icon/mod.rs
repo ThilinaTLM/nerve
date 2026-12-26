@@ -94,7 +94,10 @@ async fn normalize((bytes, mime): (Vec<u8>, &'static str)) -> ProjectIcon {
 }
 
 async fn discover(directory: PathBuf) -> Option<Arc<ProjectIcon>> {
-    let root = tokio::fs::canonicalize(directory).await.ok()?;
+    let root = tokio::fs::canonicalize(directory)
+        .await
+        .map(nerve_compat::path::plain)
+        .ok()?;
     for path in OVERRIDES {
         if let Some(found) = loaded(&root, path).await {
             return Some(Arc::new(normalize(found).await));
