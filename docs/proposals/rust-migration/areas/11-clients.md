@@ -374,5 +374,8 @@ Desktop client on a test slot (Xvfb), 11.12:
 - File editor (edit, save, undo, external change, find), search in files, Files, Search, Launches, Conversations, Git changes and Notes panels, moving a panel to the bottom, tabs, layout and project after a restart, shortcuts, zoom, six themes; server stopped, restarted and replaced on another port while the client was open.
 - Scrolling a long conversation: GPUI (`profiling` build) frame draw p50 9.7 ms, p95 14.6 ms; the Svelte client in headless Chromium, frame interval p50 16.7 ms, p95 66.7 ms. Software rendering both, not the same measure.
 - Fixed: rename field focus; raw HTML shown in rendered Markdown (the web client left it out). The duplicate a11y node panic was the duplicate message fixed in `5d1384a9f`.
-- Not checked: window size and position after a restart, the Pull Requests panel, phone touch, background-tab presence, failed git, file and launch actions, settings with inherited values, each tool view beside Svelte; browser scenarios not moved.
+- Then checked: every built-in tool's result beside the Svelte client (same information); rejected push, checkout over local changes, save over an outside change, refused trash and a launch that exits at once (each shows an error, nothing stays loading); user, project and conversation settings with reset to inherited; the Pull Requests panel against a fake `gh` and GitHub; long press, tap, drag and back with touch emulation; a hidden tab reports inactive. Neither client saves window size or position.
+- Fixed: a touch drag could not leave the end of a transcript.
+- Open design questions: a failed action shows only in the notification list, with no sign on the bell (the web client toasts it); a rejected push shows the server's generic message, not the hook's text; a failed `grep` and a denied approval show no reason (both clients).
+- Not checked: browser scenarios not moved; real phones.
 
