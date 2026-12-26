@@ -16,22 +16,22 @@ flowchart TD
   R --> O[Text and details]
 ```
 
-| Tool           | Use for                        | Runs                                          |
-| -------------- | ------------------------------ | --------------------------------------------- |
+| Tool           | Use for                         | Runs                                         |
+| -------------- | ------------------------------- | -------------------------------------------- |
 | `quick_script` | Integrations and file utilities | Sandboxed JavaScript; effects via host calls |
-| `python_exec`  | General Python scripting       | Local Python; not a security boundary         |
-| `bash`         | Builds, git, processes         | Local shell                                   |
+| `python_exec`  | General Python scripting        | Local Python; not a security boundary        |
+| `bash`         | Builds, git, processes          | Local shell                                  |
 
 ## Where it lives
 
-| Concern                                  | Code                                                                                                        |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Sandbox engine                           | [`nerve-sandbox`](../../crates/nerve-sandbox/src/lib.rs)                                                    |
-| Registry, discovery, executor, limits    | [`quick/`](../../crates/nerve-extensions/src/quick/mod.rs)                                                  |
-| Runtime namespaces                       | [`runtime/`](../../crates/nerve-extensions/src/runtime/mod.rs), declared in `crates/nerve-extensions/js/sdk/` |
-| Script scan and risk scale               | [`script/`](../../crates/nerve-extensions/src/script/mod.rs)                                                |
-| Nested authorization                     | [`broker.rs`](../../crates/nerve-server/src/adapters/extensions/broker.rs)                                  |
-| Extensions and their `ctx`               | [extension platform](extension-platform.md)                                                                 |
+| Concern                               | Code                                                                                                          |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Sandbox engine                        | [`nerve-sandbox`](../../crates/nerve-sandbox/src/lib.rs)                                                      |
+| Registry, discovery, executor, limits | [`quick/`](../../crates/nerve-extensions/src/quick/mod.rs)                                                    |
+| Runtime namespaces                    | [`runtime/`](../../crates/nerve-extensions/src/runtime/mod.rs), declared in `crates/nerve-extensions/js/sdk/` |
+| Script scan and risk scale            | [`script/`](../../crates/nerve-extensions/src/script/mod.rs)                                                  |
+| Nested authorization                  | [`broker.rs`](../../crates/nerve-server/src/adapters/extensions/broker.rs)                                    |
+| Extensions and their `ctx`            | [extension platform](extension-platform.md)                                                                   |
 
 ## Sandbox
 
@@ -61,19 +61,19 @@ A method whose declared risk is below that of the check it runs fails, so a decl
 
 Each method has one declaration (signature, risk, authorization, parsing, implementation). The prelude, the scan, discovery and `sdk.describe` all read it ([`registry.rs`](../../crates/nerve-extensions/src/quick/registry.rs)). An undeclared risk is destructive.
 
-| Namespace                                     | What it does                                              |
-| --------------------------------------------- | --------------------------------------------------------- |
-| `files`                                       | Workspace files, including batch `edit`                   |
-| `artifacts`                                   | The conversation's own files; never checked by policy     |
-| `image`                                       | `image(handle)` chain: inspect, resize, save              |
-| `web`                                         | `web.fetch`                                               |
-| `extensions`                                  | Reload and report installed extensions                    |
-| `configuration`                               | Check, activate and explain configuration                 |
-| `launches`                                    | The project's launch catalog and runs                     |
-| `mcp`                                         | Tools and resources of configured MCP servers             |
-| `libraries`                                   | `XLSX`, `Papa`, `docx`, `mammoth`, `PptxGenJS`, `JSZip`   |
-| `sdk`                                         | Discovery                                                 |
-| `search`, `atlassian`, `jira`, `confluence`, `storage`, `diagram`, `imagegen` | From built-in extensions |
+| Namespace                                                                     | What it does                                            |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `files`                                                                       | Workspace files, including batch `edit`                 |
+| `artifacts`                                                                   | The conversation's own files; never checked by policy   |
+| `image`                                                                       | `image(handle)` chain: inspect, resize, save            |
+| `web`                                                                         | `web.fetch`                                             |
+| `extensions`                                                                  | Reload and report installed extensions                  |
+| `configuration`                                                               | Check, activate and explain configuration               |
+| `launches`                                                                    | The project's launch catalog and runs                   |
+| `mcp`                                                                         | Tools and resources of configured MCP servers           |
+| `libraries`                                                                   | `XLSX`, `Papa`, `docx`, `mammoth`, `PptxGenJS`, `JSZip` |
+| `sdk`                                                                         | Discovery                                               |
+| `search`, `atlassian`, `jira`, `confluence`, `storage`, `diagram`, `imagegen` | From built-in extensions                                |
 
 Installed extensions add their own namespaces, labelled with the extension so the agent knows whose text it reads.
 

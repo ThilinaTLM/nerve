@@ -23,10 +23,10 @@ flowchart LR
 
 ## Where it lives
 
-| Concern                          | Code                                                                        |
-| -------------------------------- | --------------------------------------------------------------------------- |
-| Contracts                        | [`git.rs`](../../crates/nerve-contracts/src/domains/git.rs)                 |
-| Git reading and commands         | [`nerve-git`](../../crates/nerve-git/src/lib.rs)                            |
-| Sync store and watch             | [`git/sync/`](../../crates/nerve-workspace/src/git/sync/mod.rs)             |
-| Change monitoring                | [`monitoring/`](../../crates/nerve-workspace/src/monitoring/mod.rs)         |
-| Git panel                        | [`panels/git/`](../../crates/nerve-app/src/panels/git/mod.rs)               |
+| Concern                  | Code                                                                |
+| ------------------------ | ------------------------------------------------------------------- |
+| Contracts                | [`git.rs`](../../crates/nerve-contracts/src/domains/git.rs)         |
+| Git reading and commands | [`nerve-git`](../../crates/nerve-git/src/lib.rs)                    |
+| Sync store and watch     | [`git/sync/`](../../crates/nerve-workspace/src/git/sync/mod.rs)     |
+| Change monitoring        | [`monitoring/`](../../crates/nerve-workspace/src/monitoring/mod.rs) |
+| Git panel                | [`panels/git/`](../../crates/nerve-app/src/panels/git/mod.rs)       |

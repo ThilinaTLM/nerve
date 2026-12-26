@@ -4,13 +4,13 @@ An **extension** is a unit of capability with its own settings, accounts and per
 
 Built-in extensions (Web Search, Atlassian, Diagrams, Image generation, Image explanation) live in `crates/nerve-extensions/js/extensions/` and are compiled into the program. Installed extensions are folders the user builds or receives. Both use [`@nervekit/extension-api`](../../js/extension-api/src/types.ts) and run in QuickJS. The doc comments of that package describe the API; this page covers design and security rules. Related: [code mode](code-mode.md), [permissions](permissions.md), [configuration](configuration.md#extension-settings).
 
-| Concern                                  | Code                                                             |
-| ---------------------------------------- | ---------------------------------------------------------------- |
+| Concern                                   | Code                                                             |
+| ----------------------------------------- | ---------------------------------------------------------------- |
 | Definition, runtimes, `ctx`, direct tools | [`host/`](../../crates/nerve-extensions/src/host/mod.rs)         |
-| Installed extensions and consent         | [`catalog/`](../../crates/nerve-extensions/src/catalog/mod.rs)   |
-| Accounts, credential vault, sign-in      | [`nerve-pi`](../../crates/nerve-pi/src/accounts/mod.rs)          |
-| Server adapters                          | [`adapters/extensions/`](../../crates/nerve-server/src/adapters) |
-| Build tool for installed extensions      | [`js/extension-sdk`](../../js/extension-sdk/README.md)           |
+| Installed extensions and consent          | [`catalog/`](../../crates/nerve-extensions/src/catalog/mod.rs)   |
+| Accounts, credential vault, sign-in       | [`nerve-pi`](../../crates/nerve-pi/src/accounts/mod.rs)          |
+| Server adapters                           | [`adapters/extensions/`](../../crates/nerve-server/src/adapters) |
+| Build tool for installed extensions       | [`js/extension-sdk`](../../js/extension-sdk/README.md)           |
 
 ## Rules
 
@@ -98,10 +98,10 @@ One sign-in service ([`signin/`](../../crates/nerve-pi/src/signin/mod.rs)) serve
 
 Credential code is built from `src/credentials.ts` into `dist/credentials.js`, and the manifest records its hash. Each operation runs in a fresh runtime that shares nothing with the extension's other code ([`credentials.rs`](../../crates/nerve-extensions/src/host/credentials.rs)).
 
-| Operation           | Has                                                          |
-| ------------------- | ------------------------------------------------------------ |
-| `signIn`            | `crypto`, `http` to the declared sign-in origins, `ui`       |
-| `refresh`, `revoke` | `crypto`, `http` to the declared sign-in origins             |
+| Operation           | Has                                                                     |
+| ------------------- | ----------------------------------------------------------------------- |
+| `signIn`            | `crypto`, `http` to the declared sign-in origins, `ui`                  |
+| `refresh`, `revoke` | `crypto`, `http` to the declared sign-in origins                        |
 | `apply`             | `crypto`, the request with `body.digest()` / `body.bytes()`, no network |
 
 `apply` can only add headers and query parameters, so whatever it sees can only go to the origin the request was already going to. The backend and agent never see provider errors in full. A service that echoes request headers can still leak what `apply` added; users accept the origins when they consent.
@@ -134,11 +134,11 @@ The built-in `configure-nerve` skill (`assets/skills/configure-nerve/`) scaffold
 
 ## Change risk
 
-| Change                                        | Risk                                                                   |
-| --------------------------------------------- | ---------------------------------------------------------------------- |
-| New `ctx` service or `http` option            | Security boundary: secrets stay on the host. Update the testing fakes. |
-| Credential injection, origins, redirects      | Credential leak. Test each hop.                                        |
-| Credential sandbox                            | Test each channel: results, network, errors.                           |
+| Change                                         | Risk                                                                   |
+| ---------------------------------------------- | ---------------------------------------------------------------------- |
+| New `ctx` service or `http` option             | Security boundary: secrets stay on the host. Update the testing fakes. |
+| Credential injection, origins, redirects       | Credential leak. Test each hop.                                        |
+| Credential sandbox                             | Test each channel: results, network, errors.                           |
 | Declared risk, `ctx.authorize`, `riskFromArgs` | Silent permission widening.                                            |
-| Model selection check                         | Credit spent on, or data sent to, a model the user did not choose.     |
-| Account kind, account id, credential format   | Needs a migration step ([storage](storage.md#secrets-and-accounts)).               |
+| Model selection check                          | Credit spent on, or data sent to, a model the user did not choose.     |
+| Account kind, account id, credential format    | Needs a migration step ([storage](storage.md#secrets-and-accounts)).   |

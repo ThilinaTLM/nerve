@@ -11,14 +11,14 @@ flowchart LR
   Server -->|changed notice| App
 ```
 
-| Concern                         | Code                                                                                              |
-| ------------------------------- | ------------------------------------------------------------------------------------------------- |
-| File shape                      | [`launch_definition.rs`](../../crates/nerve-contracts/src/domains/launch_definition.rs)           |
-| Changes and revision            | [`definitions.rs`](../../crates/nerve-workspace/src/launches/definitions.rs)                      |
-| Agent changes                   | [`agent.rs`](../../crates/nerve-workspace/src/launches/agent.rs)                                  |
-| Runs                            | [`runs.rs`](../../crates/nerve-workspace/src/launches/runs.rs)                                    |
-| Lock and atomic replacement     | [`files.rs`](../../crates/nerve-config/src/project/files.rs)                                      |
-| App cache and tree              | [`launches/`](../../crates/nerve-app/src/launches/mod.rs)                                         |
+| Concern                     | Code                                                                                    |
+| --------------------------- | --------------------------------------------------------------------------------------- |
+| File shape                  | [`launch_definition.rs`](../../crates/nerve-contracts/src/domains/launch_definition.rs) |
+| Changes and revision        | [`definitions.rs`](../../crates/nerve-workspace/src/launches/definitions.rs)            |
+| Agent changes               | [`agent.rs`](../../crates/nerve-workspace/src/launches/agent.rs)                        |
+| Runs                        | [`runs.rs`](../../crates/nerve-workspace/src/launches/runs.rs)                          |
+| Lock and atomic replacement | [`files.rs`](../../crates/nerve-config/src/project/files.rs)                            |
+| App cache and tree          | [`launches/`](../../crates/nerve-app/src/launches/mod.rs)                               |
 
 ## Catalog and runs
 

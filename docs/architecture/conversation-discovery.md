@@ -27,12 +27,12 @@ Each root conversation is in one section: **Pinned**, **Needs you** (a pending r
 
 ## Code
 
-| Concern                          | Code                                                                                    |
-| -------------------------------- | --------------------------------------------------------------------------------------- |
-| Local title and AI title rules   | [`title/`](../../crates/nerve-core/src/conversations/title/mod.rs)                      |
-| Applying titles                  | [`auto_title.rs`](../../crates/nerve-core/src/conversations/auto_title.rs)              |
-| Title model and limits           | [`titles.rs`](../../crates/nerve-server/src/adapters/titles.rs)                         |
-| Reference extraction             | [`references/`](../../crates/nerve-core/src/conversations/references/mod.rs)            |
-| Sections, search and tags        | [`conversation_list.rs`](../../crates/nerve-app/src/conversation_list.rs)               |
+| Concern                        | Code                                                                         |
+| ------------------------------ | ---------------------------------------------------------------------------- |
+| Local title and AI title rules | [`title/`](../../crates/nerve-core/src/conversations/title/mod.rs)           |
+| Applying titles                | [`auto_title.rs`](../../crates/nerve-core/src/conversations/auto_title.rs)   |
+| Title model and limits         | [`titles.rs`](../../crates/nerve-server/src/adapters/titles.rs)              |
+| Reference extraction           | [`references/`](../../crates/nerve-core/src/conversations/references/mod.rs) |
+| Sections, search and tags      | [`conversation_list.rs`](../../crates/nerve-app/src/conversation_list.rs)    |
 
 See [status and summaries](conversation-state-and-attention.md#summaries-across-the-tree).

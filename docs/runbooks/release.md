@@ -28,7 +28,7 @@ Version numbers are plain SemVer (`0.45.0`) with no pre-release suffix; a stagin
 
 ## Release: Cut
 
-**Actions → Release: Cut → Run workflow** from `main` (or `release/0.44` or `rust-migration`, see [Release branches](#release-branches)), with `version` (`X.Y.Z`, no `v`) and `dry_run`. With GitHub CLI:
+**Actions → Release: Cut → Run workflow** from `main` (or `release/0.44`, see [Release branches](#release-branches)), with `version` (`X.Y.Z`, no `v`) and `dry_run`. With GitHub CLI:
 
 ```sh
 gh workflow run release-cut.yml --ref main -f version=X.Y.Z            # real cut
@@ -41,7 +41,7 @@ gh workflow run release-cut.yml --ref <branch> -f version=X.Y.Z -f dry_run=true
 4. **Finalize**, only when everything passed and `dry_run` is false: fast-forward the branch the cut was started from to the release commit (fails when the branch moved during the run; rerun the cut), create the lightweight tag `vX.Y.Z` with the `nervekit-release` app token, and create a **draft** GitHub release with the eighteen tarballs and `SHA256SUMS`.
 5. **Clean up.** `release/vX.Y.Z` is deleted whether the run passed, failed or was a dry run.
 
-A dry run may start from any branch; it tests the release commit built on that branch and stops before finalize. Real cuts must start from `main`, `release/0.44` or `rust-migration`.
+A dry run may start from any branch; it tests the release commit built on that branch and stops before finalize. Real cuts must start from `main` or `release/0.44`.
 
 Finalize is idempotent: when it fails partway (for example after moving `main`), use **Re-run failed jobs** on the same run. A fresh cut of the same version would fail, because `main` already carries it. The fast-forwarded `main` commit gets no `push` CI run of its own; it already passed the same jobs.
 
@@ -85,16 +85,15 @@ Fix an urgent bug on `main`, cut a new staging version and promote it (or publis
 
 The TypeScript line has its own workflows and package list on `release/0.44`; there this runbook's `xtask` commands do not exist.
 
-While the Rust migration is under way, two other branches can be released from. A workflow run uses the files of the branch or tag it starts from.
+A workflow run uses the files of the branch or tag it starts from.
 
-| Branch           | For                                                                                                                 |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `rust-migration` | `next` releases of the Rust stack before it is merged                                                               |
-| `release/0.44`   | Fixes for, and rollback to, the last TypeScript line once `main` has moved on. Run Cut, Publish and Promote from it |
+| Branch         | For                                                                                                                 |
+| -------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `release/0.44` | Fixes for, and rollback to, the last TypeScript line once `main` has moved on. Run Cut, Publish and Promote from it |
 
 Publishing never moves a dist-tag back. A 0.44 fix published while `next` or `latest` is newer goes to `staging-0.44` or `stable-0.44`; run Promote with `rollback` to move `latest` to it.
 
-The repository must allow this: the `release` and `github-pages` environments and the branch rules have to accept `release/0.44` and `rust-migration`.
+The repository must allow this: the `release` and `github-pages` environments and the branch rules have to accept `release/0.44`.
 
 ## Storage migrations
 

@@ -25,9 +25,9 @@ GitHub is called over HTTP with the token `gh` holds ([`api.rs`](../../crates/ne
 
 ## Where it lives
 
-| Concern                     | Code                                                                      |
-| --------------------------- | ------------------------------------------------------------------------- |
-| Contracts                   | [`git.rs`](../../crates/nerve-contracts/src/domains/git.rs)               |
-| Sync service                | [`git/pr_sync/`](../../crates/nerve-workspace/src/git/pr_sync/mod.rs)     |
-| GitHub requests             | [`github/`](../../crates/nerve-workspace/src/github/mod.rs)               |
-| Pull request views          | [`github/`](../../crates/nerve-app/src/github/mod.rs)                     |
+| Concern            | Code                                                                  |
+| ------------------ | --------------------------------------------------------------------- |
+| Contracts          | [`git.rs`](../../crates/nerve-contracts/src/domains/git.rs)           |
+| Sync service       | [`git/pr_sync/`](../../crates/nerve-workspace/src/git/pr_sync/mod.rs) |
+| GitHub requests    | [`github/`](../../crates/nerve-workspace/src/github/mod.rs)           |
+| Pull request views | [`github/`](../../crates/nerve-app/src/github/mod.rs)                 |

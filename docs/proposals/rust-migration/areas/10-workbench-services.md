@@ -469,12 +469,12 @@ No open questions for the user. Orphan processes after a crash stay as today and
 
 Latency on this repository (release build of `97eff6a9c`, both servers running, queries alternated A B B A, the project watched as by a UI). Wall p50 in ms, reference / Rust, then the median paired difference; idle is 1200 pairs, directly after a change 1000:
 
-| Query | Idle | After a change |
-|---|---|---|
-| completion `file:` | 7.60 / 7.25 (-0.41) | 5.10 / 5.12 (0.00) |
-| completion, all | 9.05 / 7.65 (-1.25) | 5.43 / 0.62 (-2.80) |
+| Query                        | Idle                | After a change      |
+| ---------------------------- | ------------------- | ------------------- |
+| completion `file:`           | 7.60 / 7.25 (-0.41) | 5.10 / 5.12 (0.00)  |
+| completion, all              | 9.05 / 7.65 (-1.25) | 5.43 / 0.62 (-2.80) |
 | completion in a conversation | 9.07 / 7.77 (-1.23) | 6.55 / 5.48 (-1.01) |
-| path search | 1.62 / 1.56 (-0.09) | 0.82 / 0.77 (-0.05) |
+| path search                  | 1.62 / 1.56 (-0.09) | 0.82 / 0.77 (-0.05) |
 
 Identical servers on both sides differ by at most 0.14 ms. A created file is listed after 316 ms (reference 327). Two things had made Rust slower: a new thread per database read, and one blocking-pool handoff per index query of a completion request.
 

@@ -40,15 +40,15 @@ jobs:
       sha: ${{ steps.commit.outputs.sha }}
 
     steps:
-      # Real cuts start from the HEAD of a release branch: main, release/0.44
-      # (fixes and rollback for the TypeScript line) or rust-migration. Dry runs
+      # Real cuts start from the HEAD of a release branch: main or
+      # release/0.44 (fixes and rollback for the TypeScript line). Dry runs
       # may start from any branch, to test a candidate or changes to this workflow.
       - name: Require a release branch for a real release
         if: >-
           ${{ !inputs.dry_run &&
-          !contains(fromJSON('["refs/heads/main", "refs/heads/release/0.44", "refs/heads/rust-migration"]'), github.ref) }}
+          !contains(fromJSON('["refs/heads/main", "refs/heads/release/0.44"]'), github.ref) }}
         run: |
-          echo "Releases are cut from main, release/0.44 or rust-migration; run from one of them or set dry_run." >&2
+          echo "Releases are cut from main or release/0.44; run from one of them or set dry_run." >&2
           exit 1
 
       - name: Check out release base

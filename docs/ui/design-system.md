@@ -14,11 +14,11 @@ A title bar, three docks (left, right, bottom) around the centre tabs, and a sta
 
 The values are in the code; do not copy them here.
 
-| Token                        | File                             |
-| ---------------------------- | -------------------------------- |
-| Colours of the six themes    | `crates/nerve-ui/src/theme.rs`   |
-| Type roles, sizes, elevation | `crates/nerve-ui/src/style.rs`   |
-| Motion                       | `crates/nerve-ui/src/motion`     |
+| Token                        | File                           |
+| ---------------------------- | ------------------------------ |
+| Colours of the six themes    | `crates/nerve-ui/src/theme.rs` |
+| Type roles, sizes, elevation | `crates/nerve-ui/src/style.rs` |
+| Motion                       | `crates/nerve-ui/src/motion`   |
 
 - Take colours from the theme's semantic groups (`surface`, `element`, `ghost`, `border`, `text`, `solid`, status tones). No literal colours in views.
 - Sizes are in rem, so the UI size setting and zoom scale everything. Use `px` only for 1px borders, hairlines and resize handles.

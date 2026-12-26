@@ -2,15 +2,15 @@
 
 Configuration exists at three scopes: user files under `NERVE_HOME`, project files under `.nerve/`, and files in a conversation's data directory. `crates/nerve-config` loads, resolves and saves them; the shapes are in `crates/nerve-contracts`. SQLite owns conversation identity, history and working directory, and credentials stay with their own owners ([storage](storage.md)).
 
-| Setting                 | Stored in                                                         | How scopes combine                                                               |
-| ----------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Agent preferences       | `config/agent.json` at each scope                                 | Fields inherit; profiles add recommendations and requirements                    |
-| Creation preferences    | `config/conversation-defaults.json`, user and project             | Chooses the starting profile only                                                |
-| Extension settings      | `config/extensions.json` at each scope                            | Manifest default, user, project, profile, conversation                           |
-| Agent profiles          | `agent/agent-profiles/`, `.nerve/agent-profiles/`                 | A project profile replaces one of the same name; applying it saves a snapshot    |
-| Permissions             | Built-in and `config/rule-sets/`, `config/permissions.json`       | One rule set plus its overlays ([permissions](permissions.md))                   |
-| MCP servers             | `config/mcp.json`, user and project                               | An approved project entry replaces a user entry of the same name                 |
-| Launch definitions      | `.nerve/launches/definitions.json`                                | Project only ([launch catalog](launch-definitions.md))                           |
+| Setting              | Stored in                                                   | How scopes combine                                                            |
+| -------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Agent preferences    | `config/agent.json` at each scope                           | Fields inherit; profiles add recommendations and requirements                 |
+| Creation preferences | `config/conversation-defaults.json`, user and project       | Chooses the starting profile only                                             |
+| Extension settings   | `config/extensions.json` at each scope                      | Manifest default, user, project, profile, conversation                        |
+| Agent profiles       | `agent/agent-profiles/`, `.nerve/agent-profiles/`           | A project profile replaces one of the same name; applying it saves a snapshot |
+| Permissions          | Built-in and `config/rule-sets/`, `config/permissions.json` | One rule set plus its overlays ([permissions](permissions.md))                |
+| MCP servers          | `config/mcp.json`, user and project                         | An approved project entry replaces a user entry of the same name              |
+| Launch definitions   | `.nerve/launches/definitions.json`                          | Project only ([launch catalog](launch-definitions.md))                        |
 
 The `configure-nerve` skill carries a JSON schema for each file; a test (`crates/nerve-contracts/tests/skill_schemas.rs`) keeps them equal to the types.
 
@@ -20,12 +20,12 @@ The `configure-nerve` skill carries a JSON schema for each file; a test (`crates
 - A missing optional file means inheritance. A missing conversation document blocks that conversation, because defaults would discard its choices.
 - There are no file watchers. A hand edit applies on reload, on restart or when the file is next loaded. A reload never replaces a valid loaded version with an invalid file.
 
-| Change                                   | Takes effect at                                         |
-| ---------------------------------------- | ------------------------------------------------------- |
-| Model, prompt, tools, request options    | The next provider request                               |
-| Profile switch                           | The next request after the conversation document commits |
-| Sub-agent launch choices                 | When the child is created; existing children keep theirs |
-| Permissions                              | Each tool call, also after an approval wait             |
+| Change                                | Takes effect at                                          |
+| ------------------------------------- | -------------------------------------------------------- |
+| Model, prompt, tools, request options | The next provider request                                |
+| Profile switch                        | The next request after the conversation document commits |
+| Sub-agent launch choices              | When the child is created; existing children keep theirs |
+| Permissions                           | Each tool call, also after an approval wait              |
 
 Running tools and requests in flight are not changed.
 
@@ -33,12 +33,12 @@ Running tools and requests in flight are not changed.
 
 Home upgrades never touch project files. Each project file type has a version and is converted when it is loaded (`crates/nerve-config/src/project`):
 
-| File                                  | Result                                                                        |
-| ------------------------------------- | ----------------------------------------------------------------------------- |
-| Current and valid                     | Used                                                                          |
-| Older                                 | Converted, written back; the original goes to quarantine in the home          |
-| Invalid, or conversion failed         | Left unchanged; a safe fallback applies and writes are refused until reset    |
-| Newer than this installation          | Read only, never reset                                                        |
+| File                          | Result                                                                     |
+| ----------------------------- | -------------------------------------------------------------------------- |
+| Current and valid             | Used                                                                       |
+| Older                         | Converted, written back; the original goes to quarantine in the home       |
+| Invalid, or conversion failed | Left unchanged; a safe fallback applies and writes are refused until reset |
+| Newer than this installation  | Read only, never reset                                                     |
 
 A conversion keeps an approval only when the exact original bytes were approved.
 

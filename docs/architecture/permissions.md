@@ -2,13 +2,13 @@
 
 Permissions decide whether a tool call runs, needs the user's approval or is denied. Policy is data; tools only say what they touch. It controls what is admitted and is not a sandbox.
 
-| Term      | Meaning                                                                                        |
-| --------- | ---------------------------------------------------------------------------------------------- |
-| Baseline  | Built-in rules added to every lead conversation                                                |
-| Rule set  | The selected policy (`crates/nerve-tools/assets/rule-sets/` and `config/rule-sets/`)           |
-| Overlay   | Extra rules for one rule set, at user, project or conversation scope                           |
-| Guardrail | A prompt or deny rule that outranks ordinary rules and later grants                            |
-| Target    | A normalized path, command or resource the call affects                                        |
+| Term      | Meaning                                                                              |
+| --------- | ------------------------------------------------------------------------------------ |
+| Baseline  | Built-in rules added to every lead conversation                                      |
+| Rule set  | The selected policy (`crates/nerve-tools/assets/rule-sets/` and `config/rule-sets/`) |
+| Overlay   | Extra rules for one rule set, at user, project or conversation scope                 |
+| Guardrail | A prompt or deny rule that outranks ordinary rules and later grants                  |
+| Target    | A normalized path, command or resource the call affects                              |
 
 ## Flow
 

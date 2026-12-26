@@ -2,13 +2,13 @@
 
 The daemon runs two voice features: read aloud (text to speech) and dictation (speech to text). Local models run on ONNX Runtime, load on demand and are each controlled by an `enabled` setting. User behaviour is in the [images and voice guide](../../website/src/content/docs/guides/images-and-voice.md).
 
-| Concern                               | Code                                                                        |
-| ------------------------------------- | --------------------------------------------------------------------------- |
-| Engine lifecycle, readiness, requests | [`voice/`](../../crates/nerve-workspace/src/voice/mod.rs)                   |
-| Local engines                         | [`nerve-media`](../../crates/nerve-media/src/lib.rs) (`speech`, `transcription`) |
+| Concern                               | Code                                                                                                                                    |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Engine lifecycle, readiness, requests | [`voice/`](../../crates/nerve-workspace/src/voice/mod.rs)                                                                               |
+| Local engines                         | [`nerve-media`](../../crates/nerve-media/src/lib.rs) (`speech`, `transcription`)                                                        |
 | Model packs                           | [`pack-catalog.json`](../../crates/nerve-workspace/assets/pack-catalog.json), [`packs/`](../../crates/nerve-workspace/src/packs/mod.rs) |
-| Read aloud in the app                 | [`read_aloud/`](../../crates/nerve-app/src/read_aloud/mod.rs)               |
-| Recording                             | [`voice/`](../../crates/nerve-app/src/voice.rs)                             |
+| Read aloud in the app                 | [`read_aloud/`](../../crates/nerve-app/src/read_aloud/mod.rs)                                                                           |
+| Recording                             | [`voice/`](../../crates/nerve-app/src/voice.rs)                                                                                         |
 
 Packs (the ONNX Runtime, the Kokoro speech model and two Parakeet transcription models) are downloaded on demand into the Nerve home ([storage](storage.md)), pinned by URL, size and sha256. The ONNX Runtime pack exists for Linux and Windows on x64 and arm64 and for macOS on arm64, so local models do not work on macOS x64.
 
@@ -35,9 +35,9 @@ The app records 16 kHz mono WAV, trims silence and stops at 8 minutes. The daemo
 
 ## Change risk
 
-| Area                                 | Why                                                             |
-| ------------------------------------ | --------------------------------------------------------------- |
-| ONNX Runtime and engines             | A crash inside the runtime takes the daemon down                |
-| Pack catalog                         | A wrong pin fails every install; verify the real files          |
-| Text blocks against rendered blocks  | Highlight and "read from here" land on the wrong block          |
-| Dictation readiness and Automatic    | Mic, settings and server disagree, or another provider is used  |
+| Area                                | Why                                                            |
+| ----------------------------------- | -------------------------------------------------------------- |
+| ONNX Runtime and engines            | A crash inside the runtime takes the daemon down               |
+| Pack catalog                        | A wrong pin fails every install; verify the real files         |
+| Text blocks against rendered blocks | Highlight and "read from here" land on the wrong block         |
+| Dictation readiness and Automatic   | Mic, settings and server disagree, or another provider is used |

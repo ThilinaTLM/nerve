@@ -15,26 +15,26 @@ Limit: the decisions are in `data/nerve.sqlite`, which an agent with an unrestri
 
 ## States
 
-| State          | Meaning                                   | Used | Asks for attention |
-| -------------- | ----------------------------------------- | ---- | ------------------ |
-| `needs_review` | No decision for this content              | No   | Yes                |
-| `trusted`      | The user trusted exactly this content     | Yes  | No                 |
-| `declined`     | The user declined it, whatever it is now  | No   | No                 |
+| State          | Meaning                                  | Used | Asks for attention |
+| -------------- | ---------------------------------------- | ---- | ------------------ |
+| `needs_review` | No decision for this content             | No   | Yes                |
+| `trusted`      | The user trusted exactly this content    | Yes  | No                 |
+| `declined`     | The user declined it, whatever it is now | No   | No                 |
 
 `crates/nerve-config/src/trust` owns the mapping from a row to a state. A decline does not depend on the content, so a `git pull` does not ask again.
 
 ## Kinds
 
-| Kind                  | Resource and what the digest covers                                                  |
-| --------------------- | ------------------------------------------------------------------------------------ |
-| `permissions`         | A permission overlay file                                                            |
-| `permission_rule_set` | A user rule set file                                                                 |
-| `capabilities`        | `agent.json`, and a project's `extensions.json` and `prompt-suggestions.json`        |
-| `agent_profile`       | A profile file                                                                       |
-| `prompt_suggestion`   | A suggestion file                                                                    |
-| `skill`               | Every file of a skill folder, since a skill can tell the agent to run its scripts    |
-| `extension`           | An installed extension's built files, with a snapshot of what was granted            |
-| `mcp_server`          | One entry of an `mcp.json` as written; variables and secrets are not expanded        |
+| Kind                  | Resource and what the digest covers                                               |
+| --------------------- | --------------------------------------------------------------------------------- |
+| `permissions`         | A permission overlay file                                                         |
+| `permission_rule_set` | A user rule set file                                                              |
+| `capabilities`        | `agent.json`, and a project's `extensions.json` and `prompt-suggestions.json`     |
+| `agent_profile`       | A profile file                                                                    |
+| `prompt_suggestion`   | A suggestion file                                                                 |
+| `skill`               | Every file of a skill folder, since a skill can tell the agent to run its scripts |
+| `extension`           | An installed extension's built files, with a snapshot of what was granted         |
+| `mcp_server`          | One entry of an `mcp.json` as written; variables and secrets are not expanded     |
 
 The kinds are `TrustedResourceKind` in `nerve-contracts`; the column is checked in code, so a new kind needs no table change.
 

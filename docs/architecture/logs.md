@@ -2,14 +2,14 @@
 
 Launch runs and background commands (`async_bash`) show line-oriented output through one viewer and one paging model.
 
-| Concern                          | Code                                                                                  |
-| -------------------------------- | ------------------------------------------------------------------------------------- |
-| Paging rules                     | [`log_window.rs`](../../crates/nerve-ui/src/components/log_window.rs)                 |
-| Loading, catch-up and polling    | [`window.rs`](../../crates/nerve-app/src/views/log_view/window.rs)                    |
-| View                             | [`log_view/`](../../crates/nerve-app/src/views/log_view/mod.rs)                       |
-| Launch source                    | [`launch_output/source.rs`](../../crates/nerve-app/src/launch_output/source.rs)       |
-| Background command source        | [`command_output/source.rs`](../../crates/nerve-app/src/command_output/source.rs)     |
-| Launch log storage               | [`launches/logs/`](../../crates/nerve-workspace/src/launches/logs/mod.rs)             |
+| Concern                       | Code                                                                              |
+| ----------------------------- | --------------------------------------------------------------------------------- |
+| Paging rules                  | [`log_window.rs`](../../crates/nerve-ui/src/components/log_window.rs)             |
+| Loading, catch-up and polling | [`window.rs`](../../crates/nerve-app/src/views/log_view/window.rs)                |
+| View                          | [`log_view/`](../../crates/nerve-app/src/views/log_view/mod.rs)                   |
+| Launch source                 | [`launch_output/source.rs`](../../crates/nerve-app/src/launch_output/source.rs)   |
+| Background command source     | [`command_output/source.rs`](../../crates/nerve-app/src/command_output/source.rs) |
+| Launch log storage            | [`launches/logs/`](../../crates/nerve-workspace/src/launches/logs/mod.rs)         |
 
 ## Window and sources
 

@@ -6,14 +6,14 @@ A Nerve home holds everything the server keeps. It is `NERVE_HOME`, else `~/.ner
 
 A file belongs to one area, chosen by who writes it:
 
-| Area                                                                            | Holds                                                                                     | Written by            |
-| ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | --------------------- |
-| `agent/`                                                                        | Authored resources that can be copied between homes and projects                          | User, agent, Settings |
-| `config/`                                                                       | Settings documents (JSON)                                                                 | Settings, by hand     |
-| `data/`                                                                         | Nerve's own state: SQLite, conversation files, images, plans                              | Nerve only            |
-| `secrets/`, `tls/`                                                              | Credentials and TLS material                                                              | Nerve only            |
-| `packs/`                                                                        | Downloaded models and runtimes (`packs/<id>/<version>/`), verified by hash. Not cache.    | Nerve only            |
-| `cache/`, `tmp/`, `logs/`, `crashes/`, `backups/`, `migrations/`, `quarantine/` | Operational and recovery files                                                            | Nerve only            |
+| Area                                                                            | Holds                                                                                  | Written by            |
+| ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | --------------------- |
+| `agent/`                                                                        | Authored resources that can be copied between homes and projects                       | User, agent, Settings |
+| `config/`                                                                       | Settings documents (JSON)                                                              | Settings, by hand     |
+| `data/`                                                                         | Nerve's own state: SQLite, conversation files, images, plans                           | Nerve only            |
+| `secrets/`, `tls/`                                                              | Credentials and TLS material                                                           | Nerve only            |
+| `packs/`                                                                        | Downloaded models and runtimes (`packs/<id>/<version>/`), verified by hash. Not cache. | Nerve only            |
+| `cache/`, `tmp/`, `logs/`, `crashes/`, `backups/`, `migrations/`, `quarantine/` | Operational and recovery files                                                         | Nerve only            |
 
 `manifest.json` names the storage format and the applied home steps. `daemon.json` describes the running server, and `<home>.startup.lock` beside the home excludes a second writer.
 
