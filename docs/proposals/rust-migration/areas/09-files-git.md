@@ -410,16 +410,15 @@ Taken while implementing; they stand unless changed here.
 ## Status
 
 - Written: N0, S1–S7 and W1–W10. All 54 `filesystem.*`, `git.*` and `github.*` operations, `project.openEditor`/`openTerminal`, the file, preview and icon routes and the status of editors and terminals are registered. The server composes them in `nerve-server/src/files_git/`.
-- `nerve-workspace` and `nerve-server` passed `cargo check`. The calls into `files_git` from `services.rs`, `wiring.rs`, `lib.rs`, `effects.rs`, `ws/hub.rs` and `Cargo.toml` were still uncommitted, mixed with other areas' wiring.
-- The TypeScript native addon can no longer be built from this branch. `packages/native` scripts, `scripts/impact`, their tests and `.github/workflows/ci.yml` still name `crates/nerve-native`.
+- Verified: unit tests of the area's crates, `reads/{git,files,github}` and `09/*` comparisons; real reads of this repository answer as the reference's, in comparable time and CPU (release build); monitor subscribe/clear and dropped-connection rounds leave no watch behind.
+- Workbench sockets receive `filesystem.project.changed`, `git.workspace.changed` and `github.pr.changed` only for what they asked for (`ws/demand.rs`).
 
 ## To verify
 
-- No test run, Clippy, server start or comparison run yet since W6 (18 `pr_sync` and 71 git tests passed then); the `files` tests have never run.
-- The reference's cases for files, uploads, previews, icons, launches and most of git and GitHub are ported; they compile and have never run. The pull request checkout cases use a stand-in for `ssh` and are the likeliest to fail.
-- `nerve-process`, `nerve-files`, `nerve-git` and `nerve-workspace` pass `cargo check --tests` for `x86_64-pc-windows-gnu` and `aarch64-apple-darwin` with a stand-in C compiler (and, for macOS, a stub `netstat2`): Rust only, no C dependency was built or linked.
-- Comparison scenarios `09/git-changes` and `09/files-changes` have never run; monitor, worktrees, operations, pull requests and preview documents have none.
-- Untested by hand: editor and terminal launch, the upload route (multipart), media ranges, icon discovery and resizing, preview origin behind the tunnel.
+- Comparison scenarios drop `activity.updated` of git operations (the reference reports and retracts a read error around mutations; progress lines depend on timing). They were compared by hand once.
+- Untested by hand: editor and terminal launch, the upload route (multipart), icon discovery, preview origin behind the tunnel.
+- `nerve-process`, `nerve-files`, `nerve-git` and `nerve-workspace` were cross-checked (`cargo check --tests`, Windows and macOS) before stage 2 only.
+- The TypeScript native addon can no longer be built from this branch. `packages/native` scripts, `scripts/impact`, their tests and `.github/workflows/ci.yml` still name `crates/nerve-native`.
 - Git reads keep the reference's stripping of a leading dot (`.github` loses its dot).
 - The macOS and Windows launch and trash paths have never run.
 - Activity `fail` has no error category, and `GitNotice.scope` is lost in the `activity::Notice` conversion (area 10).
