@@ -272,21 +272,64 @@ fn theme_colours_cannot_carry_css() {
     }
 }
 
-/// Rows of older releases are read with serde, without the contract's checks.
+/// What a stored value of an older release reads as. Rows are read with serde alone,
+/// settings and project files through their contract.
 #[test]
 fn stored_values_of_older_releases_decode() {
-    let supervision: nerve_contracts::Supervision = serde_json::from_value(serde_json::json!({
-        "decision": "allow", "effectiveRisk": "network", "suggestedRules": [], "authority": {},
-    }))
-    .unwrap();
-    assert_eq!(
-        supervision.effective_risk,
-        Some(nerve_contracts::ToolRisk::ExternalRead)
-    );
-    let interaction: nerve_contracts::Interaction = serde_json::from_value(serde_json::json!({
-        "kind": "user_input", "request": { "question": "Which?" },
-    }))
-    .unwrap();
-    let value = serde_json::to_value(interaction).unwrap();
-    assert_eq!(value["request"]["questions"][0]["id"], "answer");
+    use nerve_contracts::shape::{Contract, decode};
+    use serde::Serialize;
+    use serde::de::DeserializeOwned;
+    use serde_json::{Value, json};
+
+    fn row<T: Contract + DeserializeOwned + Serialize>(stored: &Value) -> Value {
+        serde_json::to_value(serde_json::from_value::<T>(stored.clone()).unwrap()).unwrap()
+    }
+    fn file<T: Contract + DeserializeOwned + Serialize>(stored: &Value) -> Value {
+        serde_json::to_value(decode::<T>(stored).unwrap()).unwrap()
+    }
+    type Read = fn(&Value) -> Value;
+    let time = "2026-01-01T00:00:00.000Z";
+    let cases: [(Read, Value, &str, Value); 5] = [
+        (
+            row::<nerve_contracts::Supervision>,
+            json!({ "decision": "allow", "effectiveRisk": "network", "suggestedRules": [], "authority": {} }),
+            "/effectiveRisk",
+            json!("external_read"),
+        ),
+        (
+            row::<nerve_contracts::Interaction>,
+            json!({ "kind": "user_input", "request": { "question": "Which?" } }),
+            "/request/questions/0/id",
+            json!("answer"),
+        ),
+        (
+            row::<nerve_contracts::Interaction>,
+            json!({ "kind": "user_input", "request": { "questions": [{ "question": "Which?" }] } }),
+            "/request/questions/0/id",
+            json!("q1"),
+        ),
+        (
+            file::<nerve_contracts::SettingsTools>,
+            json!({
+                "disabled": ["explore", "subagent_new"],
+                "bash": { "autoPromotion": { "enabled": true, "afterMs": 1 } },
+                "pythonExec": {},
+                "planPresent": { "approvalProfile": "developer" },
+            }),
+            "/disabled",
+            json!(["subagent_prompt", "subagent_status", "subagent_stop"]),
+        ),
+        (
+            file::<nerve_contracts::LaunchDefinitionV1File>,
+            json!({ "version": 1, "definitions": [{
+                "id": "launchdef_a", "label": "a", "command": "true", "createdAt": time, "updatedAt": time,
+                "scope": { "kind": "project", "projectId": "proj_a" },
+            }] }),
+            "/definitions/0/scope",
+            json!({ "kind": "project" }),
+        ),
+    ];
+    for (read, stored, pointer, expected) in cases {
+        assert_eq!(read(&stored).pointer(pointer), Some(&expected), "{stored}");
+    }
 }

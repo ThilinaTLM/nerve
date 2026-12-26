@@ -84,7 +84,7 @@ fn map_row(row: &Row<'_>) -> rusqlite::Result<(Key, String, Option<Entry>)> {
         "updatedAt": row.get::<_, String>("updated_at")?,
     });
     if let Some(grants) = grants {
-        raw["grants"] = serde_json::from_str(&grants).unwrap_or(Value::String(grants));
+        raw["grants"] = nerve_compat::json::parse(&grants).unwrap_or(Value::String(grants));
     }
     let entry = match parse_row(&raw) {
         Ok(parsed) => Some(Ok(parsed)),

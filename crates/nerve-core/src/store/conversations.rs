@@ -255,7 +255,7 @@ fn map_summary(row: &Row<'_>) -> rusqlite::Result<Value> {
     let conversation = map(row)?;
     let pending_input: Option<String> = row.get("pending_input")?;
     let pending_input: Value = match pending_input {
-        Some(text) => serde_json::from_str(&text).map_err(column_error)?,
+        Some(text) => nerve_compat::json::parse(&text).map_err(column_error)?,
         None => Value::Null,
     };
     Ok(json!({

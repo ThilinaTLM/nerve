@@ -71,7 +71,7 @@ impl Snapshot {
 }
 
 pub(crate) fn line_seq(line: &[u8]) -> Option<u64> {
-    let value: serde_json::Value = serde_json::from_slice(line).ok()?;
+    let value = nerve_compat::json::parse(&nerve_compat::text::decode_utf8(line)).ok()?;
     let seq = value.get("seq")?.as_f64()?;
     (seq.fract() == 0.0 && seq >= 0.0).then_some(seq as u64)
 }

@@ -54,7 +54,7 @@ async fn read_stored(file: &Path) -> Result<Option<Value>, ExtensionError> {
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(io(error)),
     };
-    let parsed: Option<Value> = serde_json::from_slice(&text).ok();
+    let parsed: Option<Value> = nerve_compat::json::parse(&nerve_compat::text::decode_utf8(&text)).ok();
     Ok(parsed.filter(|p| p["revision"].whole_u64().is_some() && p.get("value").is_some()))
 }
 

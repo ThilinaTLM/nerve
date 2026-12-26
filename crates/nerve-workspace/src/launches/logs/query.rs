@@ -118,7 +118,8 @@ pub(crate) fn query_events(
 }
 
 fn parse_event(line: &[u8]) -> Option<LaunchLogEvent> {
-    serde_json::from_slice::<LaunchLogEvent>(line)
+    let text = nerve_compat::text::decode_utf8(line);
+    serde_json::from_str::<LaunchLogEvent>(&nerve_compat::json::replace_lone_surrogates(&text))
         .ok()
         .filter(|event| event.seq > 0)
 }
