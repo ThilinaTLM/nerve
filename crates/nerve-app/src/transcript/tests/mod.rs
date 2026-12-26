@@ -681,3 +681,13 @@ fn a_model_result_without_its_call_on_the_path_has_no_row() {
             .any(|r| matches!(r.kind, RowKind::Tool(_)))
     );
 }
+
+#[test]
+fn an_event_the_history_already_holds_is_not_added_again() {
+    let first = user("evt_1", 1, None, "Hello");
+    // Newest first; the snapshot's head is older than the history.
+    let mut transcript = Transcript::loaded(vec![first.clone()], None, Vec::new());
+    assert!(transcript.append(first).is_empty());
+    assert_eq!(transcript.len(), 1);
+    assert_eq!(transcript.head(), Some("evt_1"));
+}

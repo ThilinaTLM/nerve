@@ -193,6 +193,11 @@ impl Transcript {
         }
     }
 
+    /// Whether the stored event is already applied.
+    pub(super) fn has_event(&self, id: &str) -> bool {
+        self.msg.path.contains(id)
+    }
+
     pub(super) fn user_rows(
         &mut self,
         id: &str,

@@ -222,6 +222,12 @@ impl Transcript {
         if previous.as_deref() != self.head.as_deref() {
             return Vec::new();
         }
+        // The history is read after the snapshot, so it can already hold
+        // events that the stream replays from the snapshot's sequence.
+        if self.has_event(&id) {
+            self.head = Some(id);
+            return Vec::new();
+        }
         let start = self.pending.len();
         self.ingest(event, true);
         self.head = Some(id);
