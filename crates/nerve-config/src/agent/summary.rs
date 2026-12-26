@@ -80,15 +80,18 @@ impl SummaryCache {
         let changed = state.entries.get(id) != Some(&entry);
         state.mutations += 1;
         state.entries.insert(id.to_owned(), entry);
-        state.dirty = true;
+        // An entry already held is on disk or pending; writing it again could undo
+        // what happens to the file after a flush.
+        state.dirty |= changed;
         changed
     }
 
     pub fn remove(&self, id: &str) -> bool {
         let mut state = self.state();
         state.mutations += 1;
-        state.dirty = true;
-        state.entries.shift_remove(id).is_some()
+        let removed = state.entries.shift_remove(id).is_some();
+        state.dirty |= removed;
+        removed
     }
 
     /// Writes all pending changes; false leaves them pending.
