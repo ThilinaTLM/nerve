@@ -669,12 +669,10 @@ Every other case of the files above has a Rust test in `nerve-config` (or in `rp
 
 ## To verify
 
-Nothing here has run since the server wiring; only `cargo check`.
+Verified against the reference: the system prompt and provider requests (`04/prompt`, `reads/system-prompt`: profiles, nested `AGENTS.md`, extensions, sub-agents, plan mode), profiles and settings operations (`04/profiles`, `04/settings`), skills and completion items (`reads/skills`), and a settings round trip on a copied real home. The unit tests of `nerve-config` pass. Built-in skill paths differ (`<assets>/skills` against `dist/builtin-skills/builtin`).
 
-- System prompt byte-equal to the reference for the same home and project (fake provider), per profile, with skills, `AGENTS.md` and extensions on and off. Skill paths differ (`<assets>/skills` against `dist/builtin-skills/builtin`) and need normalizing.
-- Every configuration operation and notice against the reference (comparison scenarios still to write).
+Not yet compared:
+
 - `configuration.describe/tools/explain/list/check/reload` from quick_script.
-- Startup: saved host, port, remote access, mobile HTTPS, logging, public URL, proxy peers and log retention; a migrated home.
+- Startup: saved host, port, remote access, mobile HTTPS, logging, public URL, proxy peers and log retention.
 - `/api/settings/health` reset and reload, including `providers.json` and `permissions.json`.
-- Generated skill references equal the reference build (checked once by hand: only `nerve-version.json` differed, which `xtask` writes).
-- The ported tests (see "Reference cases without a Rust counterpart") have been compiled, never run.
