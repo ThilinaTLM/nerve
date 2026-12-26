@@ -10,8 +10,8 @@ use nerve_contracts::LiveDelta;
 use tokio::time::Instant;
 
 const INTERVAL: Duration = Duration::from_millis(50);
-const MAX_ITEMS: usize = 256;
-const MAX_BYTES: usize = 16 * 1024 * 1024;
+pub(super) const MAX_ITEMS: usize = 256;
+pub(super) const MAX_BYTES: usize = 16 * 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct Key {

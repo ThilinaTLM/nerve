@@ -4,7 +4,7 @@
 //! subscription covered is read from storage first, and later events pass if
 //! they are newer than the last one sent.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -12,13 +12,14 @@ use nerve_contracts::{
     ApiError, EventEnvelope, LiveDelta, conversation_stream, parse_conversation_stream,
 };
 use nerve_core::{Change, Engine, Event, ToolCallChange};
+use nerve_protocol::RESYNC_REQUIRED_CLOSE_REASON;
 use nerve_protocol::ports::StreamSource;
 use nerve_protocol::server::SessionSender;
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
 use super::hub::{Hub, notice};
-use super::previews::{Preview, Previews};
+use super::previews::{MAX_BYTES, MAX_ITEMS, Preview, Previews};
 
 pub enum Message {
     Change(Arc<Change>),
@@ -118,6 +119,12 @@ struct Delivery {
     owners: HashMap<String, String>,
     summaries: HashMap<String, String>,
     previews: Previews,
+    messages: UnboundedReceiver<Message>,
+    /// What arrived while a flush was awaited, with its size.
+    waiting: VecDeque<(Message, usize)>,
+    waiting_bytes: usize,
+    /// More waited than a session may hold: nothing further is delivered.
+    overflowed: bool,
 }
 
 pub async fn deliver(
@@ -125,47 +132,139 @@ pub async fn deliver(
     hub: Arc<Hub>,
     session: SessionSender,
     bounds: Bounds,
-    mut messages: UnboundedReceiver<Message>,
+    messages: UnboundedReceiver<Message>,
 ) {
-    let mut delivery = Delivery {
-        engine,
-        hub,
-        session,
-        bounds,
-        sent: HashMap::new(),
-        projects: HashSet::new(),
-        owners: HashMap::new(),
-        summaries: HashMap::new(),
-        previews: Previews::default(),
+    Delivery::new(engine, hub, session, bounds, messages)
+        .run()
+        .await;
+}
+
+/// The argument snapshot a message carries: a later one of the same call
+/// replaces it.
+fn snapshot_of(message: &Message) -> Option<(&str, &str, u64, &str)> {
+    let Message::Change(change) = message else {
+        return None;
     };
-    delivery.load_owners().await;
-    let closed = delivery.session.clone();
-    let closed = closed.closed();
-    tokio::pin!(closed);
-    loop {
-        let due = delivery.previews.deadline();
-        let message = tokio::select! {
-            () = &mut closed => return,
-            message = messages.recv() => message,
-            () = sleep_until(due), if due.is_some() => {
-                let previews = delivery.previews.due();
-                delivery.send_previews(previews).await;
-                continue;
-            }
-        };
-        match message {
-            None => return,
-            Some(Message::Watch(project)) => {
-                delivery.projects.insert(project);
-            }
-            Some(Message::CatchUp(streams)) => delivery.catch_up(streams).await,
-            Some(Message::Change(change)) => delivery.change(&change).await,
-            Some(Message::Notice(event_type, data)) => delivery.notify(&event_type, data),
-        }
+    match change.as_ref() {
+        Change::Live {
+            conversation_id,
+            delta:
+                LiveDelta::ToolCallArguments {
+                    turn_id,
+                    content_index,
+                    provider_call_id,
+                    ..
+                },
+        } => Some((conversation_id, turn_id, *content_index, provider_call_id)),
+        _ => None,
     }
 }
 
+fn size(message: &Message) -> usize {
+    let text = match message {
+        Message::Change(change) => format!("{change:?}").len(),
+        Message::Watch(project) => project.len(),
+        Message::CatchUp(streams) => streams.iter().map(String::len).sum(),
+        Message::Notice(event_type, data) => event_type.len() + data.to_string().len(),
+    };
+    2 * text
+}
+
 impl Delivery {
+    fn new(
+        engine: Engine,
+        hub: Arc<Hub>,
+        session: SessionSender,
+        bounds: Bounds,
+        messages: UnboundedReceiver<Message>,
+    ) -> Self {
+        Self {
+            engine,
+            hub,
+            session,
+            bounds,
+            sent: HashMap::new(),
+            projects: HashSet::new(),
+            owners: HashMap::new(),
+            summaries: HashMap::new(),
+            previews: Previews::default(),
+            messages,
+            waiting: VecDeque::new(),
+            waiting_bytes: 0,
+            overflowed: false,
+        }
+    }
+
+    async fn run(mut self) {
+        self.load_owners().await;
+        let closed = self.session.clone();
+        let closed = closed.closed();
+        tokio::pin!(closed);
+        while !self.overflowed {
+            let message = if let Some((message, size)) = self.waiting.pop_front() {
+                self.waiting_bytes -= size;
+                Some(message)
+            } else {
+                let due = self.previews.deadline();
+                tokio::select! {
+                    () = &mut closed => return,
+                    message = self.messages.recv() => message,
+                    () = sleep_until(due), if due.is_some() => {
+                        let previews = self.previews.due();
+                        self.send_previews(previews).await;
+                        continue;
+                    }
+                }
+            };
+            match message {
+                None => return,
+                Some(Message::Watch(project)) => {
+                    self.projects.insert(project);
+                }
+                Some(Message::CatchUp(streams)) => self.catch_up(streams).await,
+                Some(Message::Change(change)) => self.change(&change).await,
+                Some(Message::Notice(event_type, data)) => self.notify(&event_type, data),
+            }
+        }
+    }
+
+    /// Waits until what was sent is queued for the socket. What arrives
+    /// meanwhile is held within the reference's limits of a session.
+    async fn flush(&mut self) {
+        let session = self.session.clone();
+        let flushed = session.flush();
+        tokio::pin!(flushed);
+        while !self.overflowed {
+            tokio::select! {
+                biased;
+                () = &mut flushed => return,
+                Some(message) = self.messages.recv() => self.hold(message),
+            }
+        }
+    }
+
+    fn hold(&mut self, message: Message) {
+        let bytes = size(&message);
+        let replaced = snapshot_of(&message).and_then(|key| {
+            let held = self.waiting.iter().enumerate().rev();
+            held.map_while(|(at, (held, _))| snapshot_of(held).map(|other| (at, other)))
+                .find_map(|(at, other)| (other == key).then_some(at))
+        });
+        self.waiting_bytes += bytes;
+        match replaced {
+            Some(at) => {
+                self.waiting_bytes -= self.waiting[at].1;
+                self.waiting[at] = (message, bytes);
+            }
+            None => self.waiting.push_back((message, bytes)),
+        }
+        if self.waiting.len() > MAX_ITEMS || self.waiting_bytes > MAX_BYTES {
+            self.overflowed = true;
+            self.waiting.clear();
+            self.session.close(1013, RESYNC_REQUIRED_CLOSE_REASON);
+        }
+    }
+
     fn notify(&self, event_type: &str, data: Value) {
         self.session.notify(notice(event_type, data));
     }
@@ -239,7 +338,7 @@ impl Delivery {
 
     /// Sends previews and waits for them to be written: events would otherwise
     /// overtake them.
-    async fn send_previews(&self, previews: Vec<Preview>) {
+    async fn send_previews(&mut self, previews: Vec<Preview>) {
         let mut sent = false;
         for preview in previews {
             if self.is_live(&preview.conversation_id) {
@@ -252,7 +351,7 @@ impl Delivery {
             }
         }
         if sent {
-            self.session.flush().await;
+            self.flush().await;
         }
     }
 
@@ -279,14 +378,6 @@ impl Delivery {
             }
             _ => {}
         }
-    }
-
-    /// Sends a state notice and waits until it is written: the session would
-    /// otherwise replace it with the next one of its scope, also when the two
-    /// were apart in the engine.
-    async fn notify_state(&self, event_type: &str, data: Value) {
-        self.notify(event_type, data);
-        self.session.flush().await;
     }
 
     async fn change(&mut self, change: &Change) {
@@ -347,11 +438,10 @@ impl Delivery {
                 compaction,
             } => {
                 if self.is_live(conversation_id) {
-                    self.notify_state(
+                    self.notify(
                         "conversation.compaction",
                         json!({ "conversationId": conversation_id, "compaction": compaction }),
-                    )
-                    .await;
+                    );
                 }
             }
             Change::HeadChanged {
@@ -361,11 +451,10 @@ impl Delivery {
                 // Another branch: nothing of the turn being written belongs here.
                 let active = self.is_live(conversation_id);
                 self.previews.invalidate(conversation_id, true, active);
-                self.notify_state(
+                self.notify(
                     "conversation.head",
                     json!({ "conversationId": conversation_id, "headEventId": head_event_id }),
-                )
-                .await;
+                );
             }
             Change::ConfigChanged {
                 conversation_id,
@@ -373,11 +462,10 @@ impl Delivery {
             } => {
                 let mut config = config.clone();
                 self.hub.cached_config(&mut config);
-                self.notify_state(
+                self.notify(
                     "conversation.config",
                     json!({ "conversationId": conversation_id, "config": config }),
-                )
-                .await;
+                );
             }
             Change::ToolCallChanged {
                 conversation_id,
@@ -387,31 +475,28 @@ impl Delivery {
                     ToolCallChange::Updated(call) => json!(call),
                     ToolCallChange::Removed { id } => json!({ "id": id, "removed": true }),
                 };
-                self.notify_state(
+                self.notify(
                     "conversation.toolCall",
                     json!({ "conversationId": conversation_id, "toolCall": tool_call }),
-                )
-                .await;
+                );
             }
             Change::QueueChanged {
                 conversation_id,
                 queue,
             } => {
-                self.notify_state(
+                self.notify(
                     "conversation.queue",
                     json!({ "conversationId": conversation_id, "queue": queue }),
-                )
-                .await;
+                );
             }
             Change::AsyncBashChanged {
                 conversation_id,
                 async_bash,
             } => {
-                self.notify_state(
+                self.notify(
                     "conversation.asyncBash",
                     json!({ "conversationId": conversation_id, "asyncBash": async_bash }),
-                )
-                .await;
+                );
             }
             Change::Live {
                 conversation_id,
@@ -425,7 +510,7 @@ impl Delivery {
                     LiveDelta::ToolCallArguments { .. } => {
                         let kept = self.previews.snapshot(conversation_id, delta.clone());
                         if kept.is_err() {
-                            self.session.close(1013, "resync_required");
+                            self.session.close(1013, RESYNC_REQUIRED_CLOSE_REASON);
                         }
                         // The first of an interval goes out at once, before what is queued.
                         let due = self.previews.deadline();
@@ -438,7 +523,7 @@ impl Delivery {
                     LiveDelta::AssistantReset { .. } => {
                         self.previews.invalidate(conversation_id, false, true);
                         self.notify("conversation.live", data);
-                        self.session.flush().await;
+                        self.flush().await;
                     }
                     _ => self.notify("conversation.live", data),
                 }
