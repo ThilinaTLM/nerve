@@ -1,7 +1,6 @@
 //! The host side of an extension's `ctx`: every method the sandbox may call. Port of
 //! `tools/src/extension-host/{runtime,sandbox-adapter}.ts`.
 
-use nerve_compat::json::WholeNumber as _;
 use super::definition::Extension;
 use super::error::{ErrorCode, ExtensionError};
 use super::ports::{AccountSelection, HostPorts};
@@ -12,6 +11,7 @@ use crate::quick::{
 };
 use crate::runtime::{WebServices, artifacts};
 use crate::script::MethodRisk;
+use nerve_compat::json::WholeNumber as _;
 use nerve_contracts::AccountKind;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashSet};

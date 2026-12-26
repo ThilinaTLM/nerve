@@ -5,7 +5,9 @@ use std::path::{Path, PathBuf};
 use nerve_contracts::{TrustedResourceKind, TrustedResourceStatus};
 use serde_json::json;
 
-use super::{TrustStore, bytes_digest, key, now_iso, parse_row, publish, readable, replace_row, update_row};
+use super::{
+    TrustStore, bytes_digest, key, now_iso, parse_row, publish, readable, replace_row, update_row,
+};
 use crate::error::{ConfigError, Result};
 use crate::store::TrustCommit as StoreCommit;
 

@@ -2,11 +2,10 @@
 //! SSRF guard on every hop, the credential only to its own origins. Port of
 //! `tools/src/extension-host/http.ts`.
 
-use tokio::time::Instant;
-use nerve_compat::json::WholeNumber as _;
 use super::error::{ErrorCode, ExtensionError};
 use super::ports::{Application, ApplyInput, CredentialState, RequestBody};
 use super::{Context, wire};
+use nerve_compat::json::WholeNumber as _;
 use nerve_contracts::{AccountAuth, AccountKind, AccountKindAuth, AccountKindProvider};
 use nerve_pi::accounts::extension::{fill_template, origin_matches};
 use reqwest::header::{CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue, LOCATION};
@@ -16,6 +15,7 @@ use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::time::Instant;
 use url::Url;
 
 const MAX_REDIRECTS: usize = 5;
@@ -502,13 +502,10 @@ async fn perform(
                                 (k.to_string(), value)
                             })
                             .collect::<BTreeMap<_, _>>(),
-                        body: data
-                            .clone()
-                            .filter(|_| !bodiless)
-                            .map(|bytes| RequestBody {
-                                bytes,
-                                streamed: encoded.streamed,
-                            }),
+                        body: data.clone().filter(|_| !bodiless).map(|bytes| RequestBody {
+                            bytes,
+                            streamed: encoded.streamed,
+                        }),
                     };
                     let applied = context
                         .ports
@@ -714,7 +711,12 @@ async fn respond(
     {
         mode = "text";
     }
-    let limit = |ceiling: u64| request["maxBytes"].whole_u64().unwrap_or(ceiling).min(ceiling);
+    let limit = |ceiling: u64| {
+        request["maxBytes"]
+            .whole_u64()
+            .unwrap_or(ceiling)
+            .min(ceiling)
+    };
     let mebibytes = |bytes: u64| (bytes as f64 / 1024.0 / 1024.0).round();
     if mode == "artifact" {
         if !status.is_success() {

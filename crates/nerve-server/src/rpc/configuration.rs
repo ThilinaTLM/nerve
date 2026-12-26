@@ -37,7 +37,7 @@ use nerve_contracts::{
 use nerve_core::Engine;
 use nerve_protocol::ports::{NoticeSink, OperationRegistry, RegisterError, read_params};
 use nerve_tools::catalog::Catalog;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use crate::adapters::accounts::ProviderSettings;
 use crate::adapters::configuration::AgentConfiguration;

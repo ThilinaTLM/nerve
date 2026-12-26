@@ -13,8 +13,8 @@ use nerve_config::agent::service::AgentService;
 use nerve_config::paths::ConfigPaths;
 use nerve_config::permissions::PermissionDependencies;
 use nerve_config::ports::{
-    ConversationFacts, ConversationRef, ModelChoice, PortResult as ConfigPortResult,
-    ProjectLookup, ProjectRef,
+    ConversationFacts, ConversationRef, ModelChoice, PortResult as ConfigPortResult, ProjectLookup,
+    ProjectRef,
 };
 use nerve_config::project::ProjectMigration;
 use nerve_config::trust::TrustStore;
@@ -210,7 +210,11 @@ async fn decides_random_rules_as_the_reference() {
                 "permissionRuleSetId": case["selected"],
             },
         });
-        let agent = files.paths.conversation_config_dir("c").unwrap().join("agent.json");
+        let agent = files
+            .paths
+            .conversation_config_dir("c")
+            .unwrap()
+            .join("agent.json");
         std::fs::write(agent, document.to_string()).unwrap();
         let source = PermissionSource::new(PermissionDependencies {
             files,

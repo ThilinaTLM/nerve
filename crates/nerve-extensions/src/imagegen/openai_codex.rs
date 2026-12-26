@@ -2,7 +2,7 @@
 //! `openai-codex-image-generation.provider.ts`.
 
 use super::CodexAuth;
-use crate::host::{ErrorCode, ExtensionError, GeneratedImage, ImageRequest, ImageResponse};
+use crate::host::{ExtensionError, GeneratedImage, ImageRequest, ImageResponse};
 use nerve_compat::{base64, json as compat_json, text, utf16};
 use nerve_net::NetworkSettings;
 use serde_json::{Value, json};

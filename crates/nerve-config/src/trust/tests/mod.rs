@@ -95,7 +95,11 @@ async fn a_repeated_decision_keeps_the_row_position() {
     let last = db
         .call(|session| {
             let sql = "SELECT resource_key FROM trusted_resource ORDER BY rowid DESC LIMIT 1";
-            Ok::<_, ConfigError>(session.conn().query_row(sql, [], |row| row.get::<_, String>(0))?)
+            Ok::<_, ConfigError>(
+                session
+                    .conn()
+                    .query_row(sql, [], |row| row.get::<_, String>(0))?,
+            )
         })
         .await
         .unwrap();

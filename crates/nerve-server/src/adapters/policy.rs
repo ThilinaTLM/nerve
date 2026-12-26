@@ -31,7 +31,9 @@ impl PolicyEngine for ToolsPolicy {
     fn check(&self, call: PolicyCall<'_>) -> PortResult<()> {
         // Which rule set composes does not change how a call is derived.
         let rules = policy::built_in_rule_sets();
-        let selected = rules.first().ok_or_else(|| failed("no built-in rule set"))?;
+        let selected = rules
+            .first()
+            .ok_or_else(|| failed("no built-in rule set"))?;
         let composed = Composed {
             catalog: self.catalog.clone(),
             host: self.host.clone(),

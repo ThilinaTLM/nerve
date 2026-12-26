@@ -311,7 +311,16 @@ async fn a_request_without_a_response_is_worded_as_node_does() {
         (silent.as_str(), "socket hang up"),
     ] {
         let url = Url::parse(url).unwrap();
-        let sent = send(&context, &url, Method::GET, HeaderMap::new(), None, false, later).await;
+        let sent = send(
+            &context,
+            &url,
+            Method::GET,
+            HeaderMap::new(),
+            None,
+            false,
+            later,
+        )
+        .await;
         assert_eq!(sent.unwrap_err().message, message);
     }
 }
