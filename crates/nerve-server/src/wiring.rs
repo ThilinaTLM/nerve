@@ -1,6 +1,7 @@
 //! The composition root: builds the services once storage is ready and returns
 //! the full router.
 
+use crate::shutdown::Steps;
 use crate::ws::hub::Hub;
 use nerve_config::home::HomeSettings;
 use std::path::PathBuf;
@@ -189,17 +190,17 @@ impl Shell {
         }
     }
 
-    pub async fn shutdown(&self) {
+    pub async fn shutdown(&self, steps: &Steps) {
         if let Some(services) = self.services.get() {
-            services.shutdown().await;
+            services.shutdown(steps).await;
         }
         self.changes.close();
-        self.changes.wait().await;
+        steps.run("changes", self.changes.wait()).await;
         if let Some(store) = self.logs.as_ref().and_then(|sink| sink.get()) {
-            store.flush().await;
+            steps.run("logs", store.flush()).await;
         }
         if let Some(db) = self.storage.get() {
-            db.close();
+            steps.run("database", async { db.close() }).await;
         }
     }
 }

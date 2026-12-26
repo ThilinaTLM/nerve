@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use crate::shutdown::Steps;
 use anyhow::Context;
 use nerve_config::home::HomeSettings;
 use nerve_config::permissions::PermissionSource;
@@ -417,25 +418,26 @@ impl Services {
     }
 
     /// Clients hear first; then what produces changes stops, before storage.
-    pub async fn shutdown(&self) {
-        self.hub.shutdown().await;
+    pub async fn shutdown(&self, steps: &Steps) {
+        steps.run("hub", self.hub.shutdown()).await;
         // Jobs and maintenance stop before anything they use.
-        self.jobs.stop().await;
-        self.workbench.shutdown().await;
-        self.maintenance.shutdown().await;
-        self.files_git.shutdown().await;
-        if let Err(error) = self.engine.close().await {
+        steps.run("jobs", self.jobs.stop()).await;
+        steps.run("workbench", self.workbench.shutdown()).await;
+        steps.run("maintenance", self.maintenance.shutdown()).await;
+        steps.run("files and git", self.files_git.shutdown()).await;
+        if let Err(error) = steps.run("engine", self.engine.close()).await {
             tracing::warn!(%error, "the engine did not close cleanly");
         }
         // After the engine: a running MCP call would otherwise fail and be settled,
         // instead of being left for recovery.
-        self.effects.close_extensions().await;
+        let extensions = self.effects.close_extensions();
+        steps.run("extensions", extensions).await;
         // Last of the producers: the ones above settle their activities first.
         self.workbench.dispose_activities();
         self.configuration.skills.agent_browser.close();
         self.configuration.skills.browser_valet.close();
-        self.accounts.usage.stop().await;
-        self.sidecar.shutdown().await;
+        steps.run("usage", self.accounts.usage.stop()).await;
+        steps.run("sidecar", self.sidecar.shutdown()).await;
     }
 }
 

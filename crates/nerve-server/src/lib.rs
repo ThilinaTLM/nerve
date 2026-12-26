@@ -18,6 +18,7 @@ pub mod lifecycle;
 pub mod network;
 pub mod rpc;
 pub mod services;
+mod shutdown;
 pub mod status;
 pub mod tls;
 pub mod tunnel;

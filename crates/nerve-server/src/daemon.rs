@@ -41,6 +41,7 @@ use crate::lifecycle::startup::{Phases, Progress, Startup};
 use crate::lifecycle::{Lifecycle, VERSION};
 use crate::network::Network;
 use crate::services::Environment;
+use crate::shutdown::Steps;
 use crate::tls;
 use crate::tunnel::{self, TunnelService, host::ServerTunnel};
 use crate::wiring;
@@ -566,12 +567,17 @@ pub async fn run(options: Options) -> anyhow::Result<Ended> {
 
     // A blocked runtime cannot defeat the cap.
     let failed = stop.fatal.get().is_some();
-    std::thread::spawn(move || {
-        std::thread::sleep(SHUTDOWN_CAP);
-        std::process::exit(i32::from(failed));
+    let steps = Steps::default();
+    std::thread::spawn({
+        let (stop, lease, steps) = (stop.clone(), lease.clone(), steps.clone());
+        move || {
+            std::thread::sleep(SHUTDOWN_CAP);
+            release_at_cap(&stop, &lease, &steps);
+            std::process::exit(i32::from(failed));
+        }
     });
-    let _ = starting.await;
-    let _ = serving.await;
+    let _ = steps.run("startup", starting).await;
+    let _ = steps.run("listener", serving).await;
     let https = startup
         .phases()
         .https
@@ -579,14 +585,14 @@ pub async fn run(options: Options) -> anyhow::Result<Ended> {
         .unwrap_or_else(|e| e.into_inner())
         .take();
     if let Some(https) = https {
-        let _ = https.await;
+        let _ = steps.run("HTTPS listener", https).await;
     }
     if let Some(tunnel) = startup.phases().tunnel.get() {
-        tunnel.close().await;
+        steps.run("tunnel", tunnel.close()).await;
     }
-    startup.phases().wiring.shutdown().await;
+    startup.phases().wiring.shutdown(&steps).await;
     if let Some(access) = &access
-        && let Err(error) = access.devices.flush().await
+        && let Err(error) = steps.run("devices", access.devices.flush()).await
     {
         tracing::warn!(%error, "could not write devices.json");
     }
@@ -604,6 +610,21 @@ pub async fn run(options: Options) -> anyhow::Result<Ended> {
         lease.mark_crash_reported(&path.display().to_string())?;
     }
     Ok(Ended::Crashed)
+}
+
+/// A stop that was asked for and outlasted the cap is no crash: without a lease
+/// the next start reports none. After a fatal error the lease stays.
+fn release_at_cap(stop: &Stop, lease: &DaemonLease, steps: &Steps) {
+    if stop.fatal.get().is_some() {
+        return;
+    }
+    tracing::warn!(
+        step = steps.current(),
+        "the stop took too long; ending the process"
+    );
+    if let Err(error) = lease.close() {
+        tracing::warn!(%error, "could not remove daemon.json");
+    }
 }
 
 pub enum Ended {
@@ -675,3 +696,7 @@ fn watch_stop_requests(stop: Stop, stdin: bool) -> std::io::Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "tests/daemon.rs"]
+mod tests;

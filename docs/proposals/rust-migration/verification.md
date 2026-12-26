@@ -67,6 +67,7 @@ Area 12 builds the runner and the fake provider in phase 0b; each area writes it
 - text of operating system errors beyond the codes `nerve-compat` covers
 - a broken half of a surrogate pair in text, which Rust replaces with U+FFFD when it decodes a value
 - HTML conversion that finishes where the old one timed out
+- a stop that was asked for and takes longer than 2 s ends the process and removes `daemon.json`, so the next start reports no crash; the log names the step that was running. The old server reports a previous unclean exit after such a stop. A stop after a fatal error is unchanged
 - `storage.info` answers. The old server fails to validate its own reply, so the request never worked
 - a crash report of an unclean stop has no `previousRuntime.argv` script path and `runtime.node` is `n/a`: the Rust server is not a Node program
 - after a Git mutation the old server raises a "Couldn't read <repository>" notice and retracts it at the next read; the Rust server raises none. The `revision` counters of the Git workspace run higher on the old server for the same reason. The scenarios drop the `activity.updated` notices and compare the final activity list instead
