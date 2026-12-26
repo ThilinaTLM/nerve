@@ -52,7 +52,9 @@ impl SummaryCache {
         let document = tokio::fs::read(&self.path)
             .await
             .ok()
-            .and_then(|bytes| nerve_compat::json::parse(&nerve_compat::text::decode_utf8(&bytes)).ok())
+            .and_then(|bytes| {
+                nerve_compat::json::parse(&nerve_compat::text::decode_utf8(&bytes)).ok()
+            })
             .and_then(|value| schema::normalize::<ConversationAgentSummaries>(&value).ok());
         let mut state = self.state();
         // Entries set while the disk read was in flight are never replaced.

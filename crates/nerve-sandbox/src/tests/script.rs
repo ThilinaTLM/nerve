@@ -146,7 +146,12 @@ async fn calls_start_in_the_order_the_script_made_them() {
                 outcome => break outcome.unwrap(),
             }
         };
-        assert_eq!(outcome.status, ScriptStatus::Completed, "{:?}", outcome.error);
+        assert_eq!(
+            outcome.status,
+            ScriptStatus::Completed,
+            "{:?}",
+            outcome.error
+        );
         assert_eq!(*host.0.lock().unwrap(), expected);
     }
 }

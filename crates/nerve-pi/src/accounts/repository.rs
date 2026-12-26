@@ -67,9 +67,10 @@ const COLUMNS: &str = "id, kind, project_id, name, fields, credential IS NOT NUL
 
 fn map(row: &Row<'_>) -> rusqlite::Result<AccountRow> {
     let fields: String = row.get(4)?;
-    let fields = serde_json::from_str(&nerve_compat::json::replace_lone_surrogates(&fields)).map_err(|error| {
-        rusqlite::Error::FromSqlConversionFailure(4, rusqlite::types::Type::Text, error.into())
-    })?;
+    let fields = serde_json::from_str(&nerve_compat::json::replace_lone_surrogates(&fields))
+        .map_err(|error| {
+            rusqlite::Error::FromSqlConversionFailure(4, rusqlite::types::Type::Text, error.into())
+        })?;
     let status: String = row.get(6)?;
     Ok(AccountRow {
         id: row.get(0)?,
