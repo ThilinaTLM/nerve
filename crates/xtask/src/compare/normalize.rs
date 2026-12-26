@@ -22,6 +22,8 @@ pub struct Normalizer {
 /// Ids (`conv_<ulid>`), UUIDs, secrets, ISO times and temporary names.
 const PATTERN: &str = concat!(
     r"(?P<id>\b(?P<kind>[a-z][a-zA-Z]*)_[0-9A-HJKMNP-TV-Z]{26}\b)",
+    // Prefixed UUIDs (`activity_<uuid>`, `git_<uuid>`).
+    r"|(?P<prefixed>\b(?P<prefix>[a-z]+)_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b)",
     r"|(?P<uuid>\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b)",
     // Launches: `launch_<milliseconds>_<random>`.
     r"|(?P<launch>\blaunch_\d{13}_[a-z0-9]+)",
@@ -91,6 +93,7 @@ impl Normalizer {
                 }
                 let kind = match found.name("kind") {
                     Some(kind) => kind.as_str().to_owned(),
+                    None if found.name("prefixed").is_some() => found["prefix"].to_owned(),
                     None if found.name("uuid").is_some() => "uuid".to_owned(),
                     None if found.name("launch").is_some() => "launch".to_owned(),
                     None if found.name("device").is_some() => "dev".to_owned(),
