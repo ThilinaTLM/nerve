@@ -93,7 +93,13 @@ async fn setup() -> Context {
     .expect("project");
     let trust = TrustStore::load(db).await.expect("trust");
     let facts = Arc::new(Facts {
-        directory: dir.path().join("work").to_string_lossy().into_owned(),
+        // The real path, as an opened project has: the temporary folder can be a link or,
+        // on Windows, a short name.
+        directory: nerve_compat::path::realpath(dir.path())
+            .expect("real path")
+            .join("work")
+            .to_string_lossy()
+            .into_owned(),
         repo: Mutex::new(json!({
             "relativePath": ".", "absDir": "/w", "name": "project", "worktreeGroup": "/w/.git",
             "primaryWorktree": true, "isRepo": true, "currentBranch": "feature/x",

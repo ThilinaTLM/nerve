@@ -56,6 +56,8 @@ fn options(root: &Path, corrupt: Option<Corruption>) -> RehearseOptions {
     }
 }
 
+// A checksum file cannot name a path with a backslash, so this is refused on Windows.
+#[cfg(unix)]
 #[test]
 fn redirects_projects_damages_and_records_checksums() {
     let root = tempdir().unwrap();

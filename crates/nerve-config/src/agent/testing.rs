@@ -137,7 +137,10 @@ impl Fixture {
     }
 
     pub fn project_agent(&self) -> PathBuf {
-        self.project.join(".nerve/config/agent.json")
+        self.project
+            .join(".nerve")
+            .join("config")
+            .join("agent.json")
     }
 
     /// A second service over the same files: what a restart sees.

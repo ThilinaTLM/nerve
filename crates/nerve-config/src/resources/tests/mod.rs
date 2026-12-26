@@ -149,7 +149,10 @@ impl Port {
     }
 
     fn profile(&self, name: &str) -> PathBuf {
-        self.home.join(format!("agent/agent-profiles/{name}.json"))
+        self.home
+            .join("agent")
+            .join("agent-profiles")
+            .join(format!("{name}.json"))
     }
 
     /// Writes a user file as one the user has approved.

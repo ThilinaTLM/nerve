@@ -137,7 +137,13 @@ fn port_over(files: Arc<dyn DefinitionFiles>) -> Port {
             conversation_id: "conv_1".to_owned(),
             origin: ToolCallOrigin::Model,
         },
-        shell_path: cfg!(unix).then(|| "/bin/sh".to_owned()),
+        // The processes are fake: any program that exists will do.
+        shell_path: Some(
+            std::env::current_exe()
+                .expect("this test")
+                .to_string_lossy()
+                .into_owned(),
+        ),
     };
     Port { agent, told, fake }
 }

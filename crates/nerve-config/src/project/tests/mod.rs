@@ -441,7 +441,9 @@ async fn a_failed_quarantine_preserves_every_old_file_and_the_notice() {
 }
 
 fn put(f: &Fixture, path: &str, text: &str) -> PathBuf {
-    let path = f.project.directory.join(".nerve").join(path);
+    let path = path
+        .split('/')
+        .fold(f.project.directory.join(".nerve"), |at, part| at.join(part));
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, text).unwrap();
     path

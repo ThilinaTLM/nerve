@@ -11,7 +11,9 @@ use nerve_contracts::{
     AgentPreferences, AppliedProfile, ChildConversationAgent, ConversationDefaults,
     LeadConversationAgent, ProfileDefinition,
 };
-use nerve_storage::files::{DirectorySync, Durability, WriteOptions, atomic_write, with_path_lock};
+use nerve_storage::files::{
+    DirectorySync, Durability, WriteOptions, atomic_write, synchronize_directory, with_path_lock,
+};
 use serde_json::{Value, json};
 
 use super::documents::{DocumentTarget, Target, without_transition};
@@ -321,7 +323,25 @@ impl AgentService {
             if proof != record {
                 return Err(ConfigError::Conflict);
             }
+            let written: Vec<PathBuf> = [Some(&receipt), backup.as_ref()]
+                .into_iter()
+                .flatten()
+                .cloned()
+                .chain([file.to_path_buf()])
+                .collect();
+            durable = tokio::task::spawn_blocking(move || {
+                let mut durable = true;
+                for path in written {
+                    durable &= synchronize_directory(&path)? != DirectorySync::Unsupported;
+                }
+                Ok::<_, std::io::Error>(durable)
+            })
+            .await
+            .map_err(|error| ConfigError::msg(error.to_string()))??;
             self.reload_repaired(&input.target).await?;
+            if file_digest(file).await? != input.candidate_digest {
+                return Err(ConfigError::Conflict);
+            }
             return Ok(saved_result(
                 &input.candidate_digest,
                 &record,
