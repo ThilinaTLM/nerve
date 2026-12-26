@@ -445,7 +445,7 @@ pub(super) fn entries(
                     let title = plain_title(&conv.title);
                     let this = this.clone();
                     let _ = this.update(cx, |workspace, cx| {
-                        workspace.start_tab_rename(id, &title, anchor, window, cx)
+                        workspace.start_tab_rename(id, &title, anchor, cx)
                     });
                 }
             }
@@ -564,10 +564,9 @@ impl Workspace {
         conversation_id: String,
         title: &str,
         anchor: Point<Pixels>,
-        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let form = cx.new(|cx| RenameForm::new(title, window, cx));
+        let form = cx.new(|cx| RenameForm::new(title, cx));
         let subscription = cx.subscribe(&form, move |workspace, _, event: &RenameEvent, cx| {
             if let RenameEvent::Save(title) = event {
                 let id = conversation_id.clone();

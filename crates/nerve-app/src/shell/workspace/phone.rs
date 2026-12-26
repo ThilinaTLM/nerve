@@ -1015,7 +1015,7 @@ fn rename_dialog(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let form = cx.new(|cx| RenameForm::new(title, window, cx));
+    let form = cx.new(|cx| RenameForm::new(title, cx));
     let (hub, id) = (hub.clone(), id.to_string());
     let handle = window.window_handle();
     cx.subscribe(&form, move |_, event: &RenameEvent, cx| {

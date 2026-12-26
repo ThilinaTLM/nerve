@@ -26,13 +26,17 @@ pub enum RenameEvent {
 pub struct RenameForm {
     input: Entity<TextArea>,
     initial: String,
+    /// The field takes focus when it first renders: the popover waits for
+    /// its row's bounds, and the workspace takes focus back from a field
+    /// that is not on screen.
+    focused: bool,
     _subscription: Subscription,
 }
 
 impl EventEmitter<RenameEvent> for RenameForm {}
 
 impl RenameForm {
-    pub fn new(title: &str, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(title: &str, cx: &mut Context<Self>) -> Self {
         let initial = model::plain_title(title);
         let input = cx.new(|cx| {
             let mut area = TextArea::new(cx)
@@ -43,7 +47,6 @@ impl RenameForm {
             area.select_all_text(cx);
             area
         });
-        window.focus(&input.focus_handle(cx), cx);
         let subscription = cx.subscribe(&input, |this, _, e: &TextAreaEvent, cx| match e {
             TextAreaEvent::Changed => cx.notify(),
             TextAreaEvent::Navigate(NavKey::Enter) | TextAreaEvent::Submit => this.save(cx),
@@ -53,6 +56,7 @@ impl RenameForm {
         Self {
             input,
             initial,
+            focused: false,
             _subscription: subscription,
         }
     }
@@ -83,8 +87,13 @@ impl Focusable for RenameForm {
 }
 
 impl Render for RenameForm {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         nerve_ui::perf_rendered!();
+        if !self.focused {
+            self.focused = true;
+            let input = self.input.focus_handle(cx);
+            window.defer(cx, move |window, cx| window.focus(&input, cx));
+        }
         let value = self.value(cx);
         let error = value.as_ref().err().copied().flatten();
         v_flex()

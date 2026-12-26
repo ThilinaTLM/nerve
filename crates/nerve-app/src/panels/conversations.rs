@@ -425,13 +425,8 @@ impl ConversationsPanel {
             .into_any_element()
     }
 
-    fn start_rename(
-        &mut self,
-        conv: &ConversationSummary,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let form = cx.new(|cx| RenameForm::new(&conv.title, window, cx));
+    fn start_rename(&mut self, conv: &ConversationSummary, cx: &mut Context<Self>) {
+        let form = cx.new(|cx| RenameForm::new(&conv.title, cx));
         let id = conv.id.clone();
         let subscription = cx.subscribe(&form, move |this, _, e: &RenameEvent, cx| {
             if let RenameEvent::Save(title) = e {
@@ -485,8 +480,8 @@ impl ConversationsPanel {
         let (conv, position) = self.menu.clone()?;
         let panel = cx.entity().downgrade();
         let renamed = conv.clone();
-        let rename = move |window: &mut Window, cx: &mut App| {
-            let _ = panel.update(cx, |p, cx| p.start_rename(&renamed, window, cx));
+        let rename = move |_: &mut Window, cx: &mut App| {
+            let _ = panel.update(cx, |p, cx| p.start_rename(&renamed, cx));
         };
         let entries = conversation_entries(&self.hub, &conv, rename);
         let this = cx.entity().downgrade();
