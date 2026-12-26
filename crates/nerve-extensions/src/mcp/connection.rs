@@ -178,6 +178,10 @@ fn transport_message(error: &(dyn std::error::Error + Send + Sync + 'static)) ->
         format!("MCP HTTP request failed with status {status}{colon}{body}")
     };
     match error.downcast_ref::<StreamableHttpError<reqwest::Error>>() {
+        // `fetch` says `terminated` when the connection drops inside a body.
+        Some(StreamableHttpError::Client(error)) if error.is_body() || error.is_decode() => {
+            "terminated".to_owned()
+        }
         Some(StreamableHttpError::Client(_)) => "fetch failed".to_owned(),
         Some(StreamableHttpError::HttpStatus(status)) => failed(status.status, ""),
         Some(StreamableHttpError::AuthRequired(_)) => {

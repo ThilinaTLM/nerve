@@ -272,3 +272,46 @@ async fn an_origin_the_manifest_does_not_list_is_refused() {
     );
     assert!(seen.lock().unwrap().is_empty());
 }
+
+/// A server that reads a request, writes `answer` and hangs up.
+async fn hang_up(answer: &'static str) -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            let _ = socket.read(&mut [0u8; 4096]).await;
+            let _ = socket.write_all(answer.as_bytes()).await;
+            let _ = socket.shutdown().await;
+        }
+    });
+    base
+}
+
+#[tokio::test]
+async fn a_request_without_a_response_is_worded_as_node_does() {
+    let closed = "http://127.0.0.1:1";
+    let cut = hang_up("HTTP/1.1 200 OK\r\ncontent-length: 9\r\n\r\nab").await;
+    let silent = hang_up("").await;
+    for (url, message) in [
+        (closed, "fetch failed"),
+        (silent.as_str(), "fetch failed"),
+        (cut.as_str(), "terminated"),
+    ] {
+        let context = context(&[url], url, Arc::new(Accounts::default()));
+        let error = request(&context, &call(url.to_owned())).await.unwrap_err();
+        assert_eq!(error.message, message);
+        let error = crate::quick::SdkError::from(error);
+        assert_eq!(error.code, crate::quick::HostErrorCode::BadRequest);
+    }
+    // A guarded request is made with `node:http`.
+    let later = tokio::time::Instant::now() + std::time::Duration::from_secs(9);
+    let context = context(&[closed], closed, Arc::new(Accounts::default()));
+    for (url, message) in [
+        (closed, "connect ECONNREFUSED 127.0.0.1:1"),
+        (silent.as_str(), "socket hang up"),
+    ] {
+        let url = Url::parse(url).unwrap();
+        let sent = send(&context, &url, Method::GET, HeaderMap::new(), None, false, later).await;
+        assert_eq!(sent.unwrap_err().message, message);
+    }
+}

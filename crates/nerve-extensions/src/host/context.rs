@@ -54,13 +54,16 @@ impl From<SdkError> for ExtensionError {
 
 impl From<ExtensionError> for SdkError {
     fn from(error: ExtensionError) -> Self {
-        let code = error.code.map_or(HostErrorCode::ServerError, |code| {
-            let known = HostErrorCode::ALL.into_iter();
-            known
-                .into_iter()
-                .find(|known| known.as_str() == code.as_str())
-                .unwrap_or(HostErrorCode::ServerError)
-        });
+        // As the reference reads a thrown value: anything without a known code is the
+        // call's fault.
+        let code = error
+            .code
+            .and_then(|code| {
+                HostErrorCode::ALL
+                    .into_iter()
+                    .find(|known| known.as_str() == code.as_str())
+            })
+            .unwrap_or(HostErrorCode::BadRequest);
         let message = match &error.fix {
             Some(fix) => format!("{} {fix}", error.message),
             None => error.message,

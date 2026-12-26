@@ -168,9 +168,8 @@ pub(super) async fn generate(
         "background": options.background,
         "n": 1,
     }));
-    let failed = |error: reqwest::Error| {
-        ExtensionError::new(ErrorCode::ServerError, format!("fetch failed: {error}"))
-    };
+    // As `fetch` words it; the cause is not part of the message.
+    let failed = |_: reqwest::Error| ExtensionError::plain("fetch failed");
     let client = nerve_net::builder_with(network.clone())
         .map_err(|error| ExtensionError::plain(error.to_string()))?
         .build()

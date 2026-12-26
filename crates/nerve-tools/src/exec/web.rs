@@ -61,6 +61,15 @@ fn guard_error(error: GuardError) -> ToolError {
     }
 }
 
+/// A connection that drops inside the body, as `node:http` and `fetch` word it.
+fn body_error(allow_private: bool) -> ToolError {
+    ToolError::message(if allow_private {
+        "terminated"
+    } else {
+        "aborted"
+    })
+}
+
 /// Node's wording of a failed request. With the private network allowed the reference uses
 /// `fetch`, which only says that it failed.
 fn request_error(
@@ -95,6 +104,14 @@ fn request_error(
         }
         source = cause.source();
     }
+    // The connection closed before the response.
+    let mut source = error.source();
+    while let Some(cause) = source {
+        if cause.to_string().starts_with("connection closed before") {
+            return ToolError::message("socket hang up");
+        }
+        source = cause.source();
+    }
     let mut message = error.to_string();
     if let Some(cause) = error.source() {
         message = format!("{message}: {cause}");
@@ -103,7 +120,11 @@ fn request_error(
 }
 
 /// One hop. The connection goes only to addresses the guard just approved.
-async fn get(context: &WebContext, url: &Url) -> Result<Response, ToolError> {
+async fn get(
+    context: &WebContext,
+    url: &Url,
+    deadline: tokio::time::Instant,
+) -> Result<Response, ToolError> {
     let allow_private = context.allow_private_network;
     let proxied = context.network.proxy_for(url).is_some();
     let mut builder = nerve_net::builder_with(context.network.clone())
@@ -131,13 +152,20 @@ async fn get(context: &WebContext, url: &Url) -> Result<Response, ToolError> {
     let client = builder
         .build()
         .map_err(|error| ToolError::message(error.to_string()))?;
-    client
+    let request = client
         .get(url.clone())
         .header(header::USER_AGENT, "nerve/1.0")
         .header(header::ACCEPT, "text/html,application/json,text/plain,*/*")
-        .send()
-        .await
-        .map_err(|error| request_error(&error, url, address, allow_private))
+        .send();
+    let sent = if allow_private {
+        request.await
+    } else {
+        // `node:http` words a time-out before the response its own way.
+        tokio::time::timeout_at(deadline, request)
+            .await
+            .map_err(|_| ToolError::message("The operation was aborted"))?
+    };
+    sent.map_err(|error| request_error(&error, url, address, allow_private))
 }
 
 /// Node reads header bytes as Latin-1.
@@ -158,7 +186,11 @@ fn too_large() -> ToolError {
     )
 }
 
-async fn follow(context: &WebContext, raw: &str) -> Result<Download, ToolError> {
+async fn follow(
+    context: &WebContext,
+    raw: &str,
+    deadline: tokio::time::Instant,
+) -> Result<Download, ToolError> {
     let check = async |raw: &str| {
         context
             .guard
@@ -169,7 +201,7 @@ async fn follow(context: &WebContext, raw: &str) -> Result<Download, ToolError> 
     let mut url = check(raw).await?;
     let mut redirects = 0;
     let mut response = loop {
-        let response = get(context, &url).await?;
+        let response = get(context, &url, deadline).await?;
         if !matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
             break response;
         }
@@ -201,7 +233,7 @@ async fn follow(context: &WebContext, raw: &str) -> Result<Download, ToolError> 
     while let Some(chunk) = response
         .chunk()
         .await
-        .map_err(|error| request_error(&error, &url, None, context.allow_private_network))?
+        .map_err(|_| body_error(context.allow_private_network))?
     {
         if body.len() + chunk.len() > MAX_RESPONSE_BYTES {
             return Err(too_large());
@@ -219,11 +251,12 @@ async fn follow(context: &WebContext, raw: &str) -> Result<Download, ToolError> 
 /// One policy-checked GET: address guard, at most five redirects, at most 8 MiB, 60 s.
 /// Also used by `quick_script`'s `web.fetch`.
 pub async fn download(context: &WebContext, raw: &str) -> Result<Download, ToolError> {
+    let deadline = tokio::time::Instant::now() + DEADLINE;
     tokio::select! {
         biased;
         () = context.cancel.cancelled() => Err(ToolError::cancelled()),
-        outcome = follow(context, raw) => outcome,
-        () = tokio::time::sleep(DEADLINE) => Err(ToolError::message(
+        outcome = follow(context, raw, deadline) => outcome,
+        () = tokio::time::sleep_until(deadline) => Err(ToolError::message(
             "The operation was aborted due to timeout",
         )),
     }

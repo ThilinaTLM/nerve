@@ -2,6 +2,7 @@
 //! SSRF guard on every hop, the credential only to its own origins. Port of
 //! `tools/src/extension-host/http.ts`.
 
+use tokio::time::Instant;
 use nerve_compat::json::WholeNumber as _;
 use super::error::{ErrorCode, ExtensionError};
 use super::ports::{Application, ApplyInput, CredentialState, RequestBody};
@@ -270,11 +271,10 @@ async fn send(
     headers: HeaderMap,
     body: Option<Vec<u8>>,
     allow_private: bool,
+    deadline: Instant,
 ) -> Result<Response, ExtensionError> {
     let web = &context.web;
-    let failed = |error: reqwest::Error| {
-        ExtensionError::plain(format!("fetch failed: {}", error.without_url()))
-    };
+    let mut address = None;
     let mut builder = nerve_net::builder_with(web.network.clone())
         .map_err(|e| ExtensionError::plain(e.to_string()))?
         .redirect(redirect::Policy::none());
@@ -291,14 +291,61 @@ async fn send(
             .into_iter()
             .map(|ip| SocketAddr::new(ip, 0))
             .collect();
+        address = addresses.first().copied();
         builder = builder.resolve_to_addrs(domain, &addresses);
     }
-    let client = builder.build().map_err(failed)?;
+    let client = builder
+        .build()
+        .map_err(|e| ExtensionError::plain(e.to_string()))?;
     let mut request = client.request(method, url.clone()).headers(headers);
     if let Some(body) = body {
         request = request.body(body);
     }
-    request.send().await.map_err(failed)
+    let sent = if allow_private {
+        request.send().await
+    } else {
+        // `node:http` words a time-out before the response its own way.
+        tokio::time::timeout_at(deadline, request.send())
+            .await
+            .map_err(|_| ExtensionError::plain("The operation was aborted"))?
+    };
+    sent.map_err(|error| {
+        if allow_private {
+            return ExtensionError::plain("fetch failed");
+        }
+        ExtensionError::plain(node_failure(&error, url, address))
+    })
+}
+
+/// How Node words a request that got no response. A guarded request is made with
+/// `node:http`; the others with `fetch`, which only says that it failed.
+fn node_failure(error: &reqwest::Error, url: &Url, address: Option<SocketAddr>) -> String {
+    let port = url.port_or_known_default().unwrap_or_default();
+    let host = url.host_str().unwrap_or_default().trim_matches(['[', ']']);
+    let target = match address {
+        Some(address) => format!("{}:{port}", address.ip()),
+        None => format!("{host}:{port}"),
+    };
+    let mut cause = std::error::Error::source(error);
+    let mut last = None;
+    while let Some(source) = cause {
+        if let Some(io) = source.downcast_ref::<std::io::Error>() {
+            use std::io::ErrorKind as K;
+            match io.kind() {
+                K::ConnectionRefused => return format!("connect ECONNREFUSED {target}"),
+                K::TimedOut => return format!("connect ETIMEDOUT {target}"),
+                K::ConnectionReset => return "read ECONNRESET".to_owned(),
+                _ => {}
+            }
+        }
+        // The connection closed before the response.
+        if source.to_string().starts_with("connection closed before") {
+            return "socket hang up".to_owned();
+        }
+        last = Some(source.to_string());
+        cause = source.source();
+    }
+    last.unwrap_or_else(|| "fetch failed".to_owned())
 }
 
 fn set_header(headers: &mut HeaderMap, name: &str, value: &str) -> Result<(), ExtensionError> {
@@ -313,6 +360,7 @@ fn set_header(headers: &mut HeaderMap, name: &str, value: &str) -> Result<(), Ex
 async fn read_bounded(
     mut response: Response,
     limit: u64,
+    broke: &str,
     message: impl Fn() -> String,
 ) -> Result<Vec<u8>, ExtensionError> {
     if response.content_length().is_some_and(|n| n > limit) {
@@ -322,7 +370,7 @@ async fn read_bounded(
     while let Some(chunk) = response
         .chunk()
         .await
-        .map_err(|e| ExtensionError::plain(e.without_url().to_string()))?
+        .map_err(|_| ExtensionError::plain(broke))?
     {
         bytes.extend_from_slice(&chunk);
         if bytes.len() as u64 > limit {
@@ -369,7 +417,7 @@ pub(super) async fn request(context: &Context, request: &Value) -> Result<Value,
         () = context.env.cancel.cancelled() => {
             Err(ExtensionError::plain("This operation was aborted"))
         }
-        result = tokio::time::timeout(deadline, perform(context, request)) => {
+        result = tokio::time::timeout(deadline, perform(context, request, Instant::now() + deadline)) => {
             result.unwrap_or_else(|_| {
                 Err(ExtensionError::plain("The operation was aborted due to timeout"))
             })
@@ -377,7 +425,11 @@ pub(super) async fn request(context: &Context, request: &Value) -> Result<Value,
     }
 }
 
-async fn perform(context: &Context, request: &Value) -> Result<Value, ExtensionError> {
+async fn perform(
+    context: &Context,
+    request: &Value,
+    deadline: Instant,
+) -> Result<Value, ExtensionError> {
     let raw = request["url"].as_str().unwrap_or_default();
     let mut url =
         Url::parse(raw).map_err(|_| ExtensionError::bad(format!("Invalid URL: {raw}")))?;
@@ -405,6 +457,7 @@ async fn perform(context: &Context, request: &Value) -> Result<Value, ExtensionE
     set_header(&mut headers, "user-agent", "nerve/1.0")?;
     let mut credential_sent;
     let mut hop = 0;
+    let mut direct;
     let response = loop {
         let from_user = patterns
             .iter()
@@ -417,6 +470,7 @@ async fn perform(context: &Context, request: &Value) -> Result<Value, ExtensionE
             )));
         };
         let allow_private = context.web.allow_private_network || from_user;
+        direct = !allow_private;
         let safe = context
             .web
             .guard
@@ -528,6 +582,7 @@ async fn perform(context: &Context, request: &Value) -> Result<Value, ExtensionE
                 hop_headers,
                 body,
                 allow_private,
+                deadline,
             )
             .await
             .map_err(|mut error| {
@@ -602,7 +657,9 @@ async fn perform(context: &Context, request: &Value) -> Result<Value, ExtensionE
         ));
         return Err(error);
     }
-    respond(context, request, response, &url).await
+    // What Node says when the connection drops inside the body.
+    let broke = if direct { "aborted" } else { "terminated" };
+    respond(context, request, response, &url, broke).await
 }
 
 async fn respond(
@@ -610,6 +667,7 @@ async fn respond(
     request: &Value,
     response: Response,
     url: &Url,
+    broke: &str,
 ) -> Result<Value, ExtensionError> {
     let status = response.status();
     let mut headers = Map::new();
@@ -663,7 +721,7 @@ async fn respond(
             return Ok(answer(None));
         }
         let limit = limit(MAX_ARTIFACT_RESPONSE_BYTES);
-        let bytes = read_bounded(response, limit, || {
+        let bytes = read_bounded(response, limit, broke, || {
             format!("The download is larger than {} MiB.", mebibytes(limit))
         })
         .await?;
@@ -681,7 +739,7 @@ async fn respond(
         return Ok(answer(Some(reference)));
     }
     let limit = limit(MAX_MEMORY_RESPONSE_BYTES);
-    let bytes = read_bounded(response, limit, || {
+    let bytes = read_bounded(response, limit, broke, || {
         format!(
             "The response is larger than {} MiB; use response: {{ artifact }} to save it as a file.",
             mebibytes(limit)

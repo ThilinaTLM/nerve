@@ -168,3 +168,31 @@ async fn a_guarded_fetch_goes_through_a_proxy_on_this_machine() {
         "{request}"
     );
 }
+
+#[tokio::test]
+async fn a_dropped_connection_is_worded_as_node_does() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}/", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        let mut answers = ["", "HTTP/1.1 200 OK\r\ncontent-length: 9\r\n\r\nab"].into_iter();
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let _ = stream.read(&mut [0; 1024]).await;
+            let answer = answers.next().unwrap_or_default();
+            let _ = stream.write_all(answer.as_bytes()).await;
+            let _ = stream.shutdown().await;
+        }
+    });
+    let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
+    let context = WebContext {
+        guard: UrlGuard::default(),
+        network: NetworkSettings::default(),
+        html: HtmlHost::new(CompatBundle::load(&assets).unwrap()),
+        artifact_dir: None,
+        allow_private_network: true,
+        cancel: CancellationToken::new(),
+    };
+    for message in ["fetch failed", "terminated"] {
+        let error = download(&context, &origin).await.unwrap_err();
+        assert_eq!(error.to_string(), message);
+    }
+}
