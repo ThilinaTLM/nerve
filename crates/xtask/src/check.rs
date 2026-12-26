@@ -119,7 +119,7 @@ fn packages() -> Result<(), String> {
     ])
 }
 
-/// Format of every crate and Clippy of the default members.
+/// Generated TypeScript types, format of every crate and Clippy of the default members.
 fn rust() -> Result<(), String> {
     crate::gen_ts::run_gen_ts(&["--check".to_owned()])?;
     run(cargo(["fmt", "--all", "--check"]))?;
