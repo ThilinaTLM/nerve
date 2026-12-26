@@ -2414,12 +2414,6 @@
     "area": "12"
   },
   {
-    "text": "). Until it is fixed, the project has no launch definitions.",
-    "source": "packages/workbench-server/src/core-host/configuration/providers/launch-provider.ts",
-    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
-    "area": "12"
-  },
-  {
     "text": "Asks before ",
     "source": "packages/workbench-server/src/core-host/configuration/review/summarize-permissions.ts",
     "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
