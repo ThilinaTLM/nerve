@@ -1,0 +1,4 @@
+{"type":"ToolCallOrigin"}
+{"in":"model","ok":true}
+{"in":"user","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["model","user"],"path":[],"message":"Invalid option: expected one of \"model\"|\"user\""}]}

@@ -1,0 +1,11 @@
+{"type":"ConfigurationResourceKind"}
+{"in":"agent-preferences","ok":true}
+{"in":"agent-profile","ok":true}
+{"in":"rule-set","ok":true}
+{"in":"permission-overlay","ok":true}
+{"in":"launch-catalog","ok":true}
+{"in":"mcp-servers","ok":true}
+{"in":"skill","ok":true}
+{"in":"prompt-suggestion","ok":true}
+{"in":"extension","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["agent-preferences","agent-profile","rule-set","permission-overlay","launch-catalog","mcp-servers","skill","prompt-suggestion","extension"],"path":[],"message":"Invalid option: expected one of \"agent-preferences\"|\"agent-profile\"|\"rule-set\"|\"permission-overlay\"|\"launch-catalog\"|\"mcp-servers\"|\"skill\"|\"prompt-suggestion\"|\"extension\""}]}

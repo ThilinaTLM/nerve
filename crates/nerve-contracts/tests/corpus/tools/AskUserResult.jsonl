@@ -1,0 +1,31 @@
+{"type":"AskUserResult"}
+{"in":{"questions":[]},"ok":true}
+{"in":{"questions":[{"id":"read","question":"read","answer":{"option":"read","text":"read"},"skipped":true}],"dismissed":true},"ok":true}
+{"in":{"questions":[{"id":"read","question":"read"}],"dismissed":true},"ok":true}
+{"in":{"questions":[{"id":"read","question":"read","skipped":true}],"dismissed":true},"ok":true}
+{"in":{"questions":[{"id":"read","question":"read","skipped":true}],"dismissed":false},"ok":true}
+{"in":{"questions":[],"dismissed":true},"ok":true}
+{"in":{"questions":[{"id":"read","question":"read","answer":{"option":"read","text":"read"},"skipped":true}],"dismissed":false},"ok":true}
+{"in":{"questions":[{"id":"read","question":"read","answer":{"option":"read","text":"read"},"skipped":true}]},"ok":true}
+{"in":{"questions":[],"dismissed":false},"ok":true}
+{"in":{"questions":[{"id":"read","question":"read","answer":{"text":"read"},"skipped":true}]},"ok":true}
+{"in":{"questions":[{"id":"read","question":"read","answer":{"option":"read"},"skipped":true}],"dismissed":true},"ok":true}
+{"in":{"questions":[{"id":"read","question":"read","answer":{},"skipped":true}]},"ok":true}
+{"in":{"questions":[{"id":"read","question":"read","answer":{"option":"read"},"skipped":true}]},"ok":true}
+{"in":{"questions":[{"id":"read","question":"read","answer":{},"skipped":true}],"dismissed":true},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"dismissed":true},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["questions"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"questions":null,"dismissed":true},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["questions"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"questions":{},"dismissed":true},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["questions"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"questions":[{"id":"read","question":"read","answer":{"option":"read","text":"read"},"skipped":true}],"dismissed":null},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["dismissed"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"questions":[{"id":"read","question":"read","answer":{"option":"read","text":"read"},"skipped":true}],"dismissed":"true"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["dismissed"],"message":"Invalid input: expected boolean, received string"}]}
+{"in":{"questions":[null],"dismissed":true},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["questions",0],"message":"Invalid input: expected object, received null"}]}
+{"in":{"questions":["x"],"dismissed":true},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["questions",0],"message":"Invalid input: expected object, received string"}]}
+{"in":{"questions":[{"question":"read","answer":{"option":"read","text":"read"},"skipped":true}],"dismissed":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["questions",0,"id"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"questions":[{"id":null,"question":"read","answer":{"option":"read","text":"read"},"skipped":true}],"dismissed":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["questions",0,"id"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"questions":[{"id":7,"question":"read","answer":{"option":"read","text":"read"},"skipped":true}],"dismissed":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["questions",0,"id"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"questions":[{"id":"read","answer":{"option":"read","text":"read"},"skipped":true}],"dismissed":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["questions",0,"question"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"questions":[{"id":"read","question":null,"answer":{"option":"read","text":"read"},"skipped":true}],"dismissed":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["questions",0,"question"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"questions":[{"id":"read","question":7,"answer":{"option":"read","text":"read"},"skipped":true}],"dismissed":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["questions",0,"question"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"questions":[{"id":"read","question":"read","answer":null,"skipped":true}],"dismissed":true},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["questions",0,"answer"],"message":"Invalid input: expected object, received null"}]}

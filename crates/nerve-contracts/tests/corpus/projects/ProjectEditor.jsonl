@@ -1,0 +1,4 @@
+{"type":"ProjectEditor"}
+{"in":"vscode","ok":true}
+{"in":"zed","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["vscode","zed"],"path":[],"message":"Invalid option: expected one of \"vscode\"|\"zed\""}]}

@@ -1,0 +1,23 @@
+{"type":"ApprovalRequest"}
+{"in":{"reason":"read","suggestedRules":[]},"ok":true}
+{"in":{"reason":"read","suggestedRules":["read"]},"ok":true}
+{"in":{"reason":"read","suggestedRules":[1]},"ok":true}
+{"in":{"reason":"read","suggestedRules":[true]},"ok":true}
+{"in":{"reason":"read","suggestedRules":[null]},"ok":true}
+{"in":{"reason":"read","suggestedRules":[[[[[null]]]]]},"ok":true}
+{"in":{"reason":"read","suggestedRules":[{"key":{"key":{"key":{"key":null}}}}]},"ok":true}
+{"in":{"reason":"read","suggestedRules":[{"key":true}]},"ok":true}
+{"in":{"reason":"read","suggestedRules":[{}]},"ok":true}
+{"in":{"reason":"read","suggestedRules":[{"key":null}]},"ok":true}
+{"in":{"reason":"read","suggestedRules":[[]]},"ok":true}
+{"in":{"reason":"read","suggestedRules":[[[null]]]},"ok":true}
+{"in":{"reason":"read","suggestedRules":[[[true]]]},"ok":true}
+{"in":{"reason":"read","suggestedRules":[[[[]]]]},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"suggestedRules":["read"]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["reason"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"reason":null,"suggestedRules":["read"]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["reason"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"reason":7,"suggestedRules":["read"]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["reason"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"reason":"read"},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["suggestedRules"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"reason":"read","suggestedRules":null},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["suggestedRules"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"reason":"read","suggestedRules":{}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["suggestedRules"],"message":"Invalid input: expected array, received object"}]}

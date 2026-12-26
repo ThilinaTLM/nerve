@@ -1,0 +1,31 @@
+{"type":"TranscriptionChangedNotice"}
+{"in":{"dictation":{"ready":true,"model":{"provider":"chatgpt","id":"gpt-transcribe"}},"engine":{"state":"idle"}},"ok":true}
+{"in":{"dictation":{"ready":true,"model":{"provider":"chatgpt","id":"gpt-transcribe"}},"engine":{"state":"idle","packId":"read","reason":"read"}},"ok":true}
+{"in":{"dictation":{"ready":false,"reason":"chatgpt_not_connected","model":{"provider":"local","pack":"read"}},"engine":{"state":"loading"}},"ok":true}
+{"in":{"dictation":{"ready":false,"reason":"chatgpt_not_connected","model":{"provider":"local","pack":"read"}},"engine":{"state":"loading","packId":"read","reason":"read"}},"ok":true}
+{"in":{"dictation":{"ready":true,"model":{"provider":"chatgpt","id":"gpt-4o-mini-transcribe"}},"engine":{"state":"ready"}},"ok":true}
+{"in":{"dictation":{"ready":true,"model":{"provider":"chatgpt","id":"gpt-4o-mini-transcribe"}},"engine":{"state":"ready","packId":"read","reason":"read"}},"ok":true}
+{"in":{"dictation":{"ready":false,"reason":"model_downloading","model":{"provider":"local","pack":"read"}},"engine":{"state":"failed"}},"ok":true}
+{"in":{"dictation":{"ready":false,"reason":"model_downloading","model":{"provider":"local","pack":"read"}},"engine":{"state":"failed","packId":"read","reason":"read"}},"ok":true}
+{"in":{"dictation":{"ready":true,"model":{"provider":"chatgpt","id":"gpt-4o-transcribe"}},"engine":{"state":"idle"}},"ok":true}
+{"in":{"dictation":{"ready":true,"model":{"provider":"chatgpt","id":"gpt-4o-transcribe"}},"engine":{"state":"idle","packId":"read","reason":"read"}},"ok":true}
+{"in":{"dictation":{"ready":true,"model":{"provider":"local","pack":"read"}},"engine":{"state":"failed","packId":"read"}},"ok":true}
+{"in":{"dictation":{"ready":true,"model":{"provider":"chatgpt","id":"gpt-4o-transcribe"}},"engine":{"state":"idle","reason":"read"}},"ok":true}
+{"in":{"dictation":{"ready":false,"reason":"unsupported_platform","model":{"provider":"local","pack":"read"}},"engine":{"state":"failed","packId":"read"}},"ok":true}
+{"in":{"dictation":{"ready":false,"reason":"unsupported_platform","model":{"provider":"local","pack":"read"}},"engine":{"state":"ready","packId":"read"}},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"dictation":{"ready":true,"model":{"provider":"chatgpt","id":"gpt-transcribe"}},"engine":{"state":"idle","packId":"read","reason":"read"},"unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"engine":{"state":"idle","packId":"read","reason":"read"}},"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":["dictation"],"message":"Invalid input: expected object, received undefined"}]}
+{"in":{"dictation":null,"engine":{"state":"idle","packId":"read","reason":"read"}},"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":["dictation"],"message":"Invalid input: expected object, received null"}]}
+{"in":{"dictation":"x","engine":{"state":"idle","packId":"read","reason":"read"}},"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":["dictation"],"message":"Invalid input: expected object, received string"}]}
+{"in":{"dictation":{"ready":true,"model":{"provider":"chatgpt","id":"gpt-transcribe"}}},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["engine"],"message":"Invalid input: expected object, received undefined"}]}
+{"in":{"dictation":{"ready":true,"model":{"provider":"chatgpt","id":"gpt-transcribe"}},"engine":null},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["engine"],"message":"Invalid input: expected object, received null"}]}
+{"in":{"dictation":{"ready":true,"model":{"provider":"chatgpt","id":"gpt-transcribe"}},"engine":{"state":"idle","packId":"read","reason":"read","unknownKey":1}},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":["engine"],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":{"dictation":{"ready":true,"model":{"provider":"chatgpt","id":"gpt-transcribe"}},"engine":"x"},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["engine"],"message":"Invalid input: expected object, received string"}]}
+{"in":{"dictation":{"model":{"provider":"chatgpt","id":"gpt-transcribe"}},"engine":{"state":"idle","packId":"read","reason":"read"}},"ok":false,"issues":[{"code":"invalid_union","errors":[],"note":"No matching discriminator","discriminator":"ready","options":[true,false],"path":["dictation","ready"],"message":"Invalid discriminator value. Expected 'true' | 'false'"}]}
+{"in":{"dictation":{"ready":true},"engine":{"state":"idle","packId":"read","reason":"read"}},"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":["dictation","model"],"message":"Invalid input: expected object, received undefined"}]}
+{"in":{"dictation":{"ready":true,"model":null},"engine":{"state":"idle","packId":"read","reason":"read"}},"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":["dictation","model"],"message":"Invalid input: expected object, received null"}]}
+{"in":{"dictation":{"ready":true,"model":{"provider":"chatgpt","id":"gpt-transcribe","unknownKey":1}},"engine":{"state":"idle","packId":"read","reason":"read"}},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":["dictation","model"],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":{"dictation":{"ready":true,"model":"x"},"engine":{"state":"idle","packId":"read","reason":"read"}},"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":["dictation","model"],"message":"Invalid input: expected object, received string"}]}
+{"in":{"dictation":{"ready":true,"model":{"provider":"chatgpt","id":"gpt-transcribe"}},"engine":{"packId":"read","reason":"read"}},"ok":false,"issues":[{"code":"invalid_value","values":["idle","loading","ready","failed"],"path":["engine","state"],"message":"Invalid option: expected one of \"idle\"|\"loading\"|\"ready\"|\"failed\""}]}

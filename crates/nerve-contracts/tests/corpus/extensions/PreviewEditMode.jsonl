@@ -1,0 +1,5 @@
+{"type":"PreviewEditMode"}
+{"in":"source","ok":true}
+{"in":"custom","ok":true}
+{"in":"none","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["source","custom","none"],"path":[],"message":"Invalid option: expected one of \"source\"|\"custom\"|\"none\""}]}

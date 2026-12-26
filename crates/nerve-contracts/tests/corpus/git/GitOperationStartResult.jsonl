@@ -1,0 +1,11 @@
+{"type":"GitOperationStartResult"}
+{"in":{"operationId":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"operationId":"read","unknownKey":1},"ok":true,"out":{"operationId":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["operationId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"operationId":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["operationId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"operationId":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["operationId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"operationId":""},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["operationId"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"operationId":"  padded  "},"ok":true}
+{"in":{"operationId":"not valid!"},"ok":true}

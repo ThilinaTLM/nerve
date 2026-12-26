@@ -24,13 +24,13 @@ Execution transitions are written directly as durable lifecycle facts; notices a
 
 ## Projection to provider requests
 
-Projection converts the selected path into model messages. The harness converts application notices and summaries, and the provider adapter builds the wire request. The current system prompt is supplied separately, so provider switching rebuilds a request without rewriting history.
+Projection converts the selected path into model messages. The engine converts application notices and summaries, and the model sidecar builds the wire request. The current system prompt is supplied separately, so provider switching rebuilds a request without rewriting history.
 
 Tool results follow the originating assistant's blocks in content order, even when responses persisted in completion order. Missing or mismatched responses produce synthetic interrupted results so the provider receives valid assistant/result pairs. Direct user-command results included in context become user content because they have no model-issued tool request to answer. Image files are resolved during request preparation to keep binary content out of event payloads.
 
 ## Prompt cache warming
 
-Provider prompt caches expire after a few minutes. A long tool, async bash command, sub-agent wait or reply pause would otherwise make the next request rewrite the whole prefix at the cache-write price. After each successful request, `CacheWarmer` keeps that request's exact context and options in memory. Shortly before the cache expires it replays the request with a one-token cap, through pi's warming policy: lifetime, delay, replayability and the warm-or-stop cost decision.
+Provider prompt caches expire after a few minutes. A long tool, async bash command, sub-agent wait or reply pause would otherwise make the next request rewrite the whole prefix at the cache-write price. After each successful request, the engine keeps that request's exact context and options in memory. Shortly before the cache expires it replays the request with a one-token cap, through pi's warming policy: lifetime, delay, replayability and the warm-or-stop cost decision.
 
 The phase is re-read when a refresh is due. A conversation is `streaming` while its execution is open, while its async bash commands still run, or while any of its sub-agents is still working (a lead whose turn ended after delegating keeps warming). It is `idle` once the run settles or while it waits on an approval or question. A finished sub-agent never warms. The agent setting `cacheWarming` (`{ enabled, mode }`, on with `streaming` by default; `idle` also warms idle phases) chooses which phases warm. Like compaction, projects can override it; the request records the mode it ran with, and the conversation's current mode is re-read when a refresh is due. Warming stops when a real request starts (an in-flight refresh is aborted first), when the conversation is paused, deleted, compacted or its head changes, when its model changes, or at daemon shutdown. A failed refresh only drops the entry.
 
@@ -42,7 +42,7 @@ Tool output stays in model context until compaction, so every later request pays
 
 Rewriting an earlier message invalidates the cached prompt prefix from that point, so clearing happens in batches. The newest tool output always stays intact. Older results above a minimum size become prunable, and a batch clears all of them once they would free enough tokens. The plan is a pure function of the selected path and the policy: it replays this decision at every earlier request, so results cleared before stay cleared and the prefix changes only when a new batch fires. User answers, sub-agent reports and results with images are never cleared. Compaction restarts the plan from its retained history.
 
-The setting's modes keep about 20k (conservative), 10k (balanced) or 5k (aggressive) tokens of recent output. Replaying about 1,000 recorded conversations estimated input-cost savings of roughly 12%, 18% and 25%, with a few batches per conversation that clears.
+The setting's modes keep about 20k (conservative), 10k (balanced) or 5k (aggressive) tokens of recent output.
 
 ## Compaction
 
@@ -54,7 +54,7 @@ The next request holds the current system prompt, a summary of the events before
 
 Each append links to the selected head, the event currently ending the active branch. Walking predecessor links defines the transcript; event sequence order defines replay across all branches. Selecting a head changes future context while leaving configuration and performed effects intact, because browsing old facts must not execute them again.
 
-A branch can append a compaction to summarize context it leaves behind. Head selection requires a quiescent runner, no unfinished calls and no unfinished prompt-command preparation, so in-flight work cannot land on an unexpectedly changed branch. Parent and child histories branch independently; selecting a parent head does not rewind child effects.
+Head selection requires that nothing is running or compacting and that no call is unfinished, so in-flight work cannot land on an unexpectedly changed branch. Parent and child histories branch independently; selecting a parent head does not rewind child effects.
 
 ## Forking
 
@@ -64,15 +64,14 @@ Files are copied before the rows commit in one transaction; a crash in between l
 
 ## Where it lives
 
-| Concern                                | Owner                                                                                                                  |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Event shapes and valid representations | [`conversationEventSchema`](../../../packages/contracts/src/domains/core/event.ts)                                     |
-| Context selection and projection       | [`selectContextEvents`, `projectModelMessages`](../../../packages/conversation-core/src/context/context-projection.ts) |
-| Harness message conversion             | [`convertToLlm`](../../../packages/harness/src/messages/messages.ts)                                                   |
-| Clearing old tool output               | [`planToolOutputClearing`](../../../packages/conversation-core/src/context/tool-output-clearing.ts)                    |
-| Compaction planning and settings       | [`prepareCompaction`, `runCompaction`](../../../packages/conversation-core/src/context/compaction.ts)                  |
-| Append order and branch reads          | [`ConversationEventRepository`](../../../packages/conversation-core/src/storage/conversation-event.repository.ts)      |
-| Head-selection safety                  | [`ConversationService.selectHead`](../../../packages/conversation-core/src/conversations/conversation.service.ts)      |
-| Forking                                | [`ConversationForker`](../../../packages/conversation-core/src/conversations/conversation-fork.ts)                     |
-| Execution transitions                  | [`StatusService`](../../../packages/conversation-core/src/runtime/status.ts)                                           |
-| Prompt cache warming                   | [`CacheWarmer`](../../../packages/conversation-core/src/runtime/cache-warmer.ts)                                       |
+| Concern                          | Owner                                                                   |
+| -------------------------------- | ----------------------------------------------------------------------- |
+| Stored events                    | [`event.rs`](../../../crates/nerve-core/src/event.rs)                   |
+| Context selection and projection | [`projection.rs`](../../../crates/nerve-core/src/context/projection.rs) |
+| Clearing old tool output         | [`clearing.rs`](../../../crates/nerve-core/src/context/clearing.rs)     |
+| Compaction                       | [`compaction/`](../../../crates/nerve-core/src/compaction/mod.rs)       |
+| Append order and branch reads    | [`store/events.rs`](../../../crates/nerve-core/src/store/events.rs)     |
+| Head selection                   | [`manage.rs`](../../../crates/nerve-core/src/conversations/manage.rs)   |
+| Forking                          | [`fork.rs`](../../../crates/nerve-core/src/conversations/fork.rs)       |
+| Execution transitions            | [`status.rs`](../../../crates/nerve-core/src/status.rs)                 |
+| Prompt cache warming             | [`warming.rs`](../../../crates/nerve-core/src/warming.rs)               |

@@ -1,0 +1,29 @@
+{"type":"QuickScriptLiveCall"}
+{"in":{"phase":"started","seq":1,"method":"read"},"ok":true}
+{"in":{"phase":"started","seq":1,"method":"read","summary":"read"},"ok":true}
+{"in":{"phase":"finished","seq":1,"method":"read","outcome":"failed","durationMs":1},"ok":true}
+{"in":{"phase":"finished","seq":1,"method":"read","summary":"read","outcome":"failed","error":"read","durationMs":1},"ok":true}
+{"in":{"phase":"finished","seq":1,"method":"read","outcome":"completed","durationMs":1},"ok":true}
+{"in":{"phase":"finished","seq":1,"method":"read","summary":"read","outcome":"completed","error":"read","durationMs":1},"ok":true}
+{"in":{"phase":"finished","seq":1,"method":"read","outcome":"denied","durationMs":1},"ok":true}
+{"in":{"phase":"finished","seq":1,"method":"read","summary":"read","outcome":"denied","error":"read","durationMs":1},"ok":true}
+{"in":{"phase":"finished","seq":1,"method":"read","outcome":"failed","error":"read","durationMs":1},"ok":true}
+{"in":{"phase":"finished","seq":1,"method":"read","outcome":"denied","error":"read","durationMs":1},"ok":true}
+{"in":{"phase":"finished","seq":1,"method":"read","outcome":"completed","error":"read","durationMs":1},"ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"phase":"started","seq":1,"method":"read","summary":"read","unknownKey":1},"ok":true,"out":{"phase":"started","seq":1,"method":"read","summary":"read"}}
+{"in":"x","ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"seq":1,"method":"read","summary":"read"},"ok":false,"issues":[{"code":"invalid_union","errors":[],"note":"No matching discriminator","discriminator":"phase","options":["started","finished"],"path":["phase"],"message":"Invalid discriminator value. Expected 'started' | 'finished'"}]}
+{"in":{"phase":"started","method":"read","summary":"read"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["seq"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"phase":"started","seq":null,"method":"read","summary":"read"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["seq"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"phase":"started","seq":"1","method":"read","summary":"read"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["seq"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"phase":"started","seq":-1,"method":"read","summary":"read"},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["seq"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"phase":"started","seq":1.5,"method":"read","summary":"read"},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["seq"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"phase":"started","seq":9007199254740992,"method":"read","summary":"read"},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["seq"],"message":"Too big: expected int to be <=9007199254740991"}]}
+{"in":{"phase":"started","seq":1,"summary":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["method"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"phase":"started","seq":1,"method":null,"summary":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["method"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"phase":"started","seq":1,"method":7,"summary":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["method"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"phase":"started","seq":1,"method":"read","summary":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["summary"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"phase":"started","seq":1,"method":"read","summary":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["summary"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"phase":"finished","seq":1,"method":"read","summary":"read","error":"read","durationMs":1},"ok":false,"issues":[{"code":"invalid_value","values":["completed","failed","denied"],"path":["outcome"],"message":"Invalid option: expected one of \"completed\"|\"failed\"|\"denied\""}]}
+{"in":{"phase":"finished","seq":1,"method":"read","summary":"read","outcome":"failed","error":null,"durationMs":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["error"],"message":"Invalid input: expected string, received null"}]}

@@ -1,0 +1,31 @@
+{"type":"SpeechSettingsPatch"}
+{"in":{},"ok":true}
+{"in":{"enabled":true,"engine":{"kind":"local","pack":"read"},"voice":"read","speed":1,"highlight":true},"ok":true}
+{"in":{"enabled":false,"voice":"read","speed":1,"highlight":true},"ok":true}
+{"in":{"enabled":false,"engine":{"kind":"local","pack":"read"},"speed":1,"highlight":false},"ok":true}
+{"in":{"voice":"read","speed":1},"ok":true}
+{"in":{"enabled":false,"voice":"read","speed":1,"highlight":false},"ok":true}
+{"in":{"speed":1,"highlight":true},"ok":true}
+{"in":{"enabled":false,"engine":{"kind":"local","pack":"read"},"voice":null,"speed":1},"ok":true}
+{"in":{"enabled":false,"engine":{"kind":"local","pack":"read"},"speed":1,"highlight":true},"ok":true}
+{"in":{"voice":"read","speed":1,"highlight":true},"ok":true}
+{"in":{"enabled":false,"voice":"read","speed":1},"ok":true}
+{"in":{"engine":{"kind":"local","pack":"read"},"voice":null,"speed":1},"ok":true}
+{"in":{"enabled":true,"engine":{"kind":"local","pack":"read"},"voice":null,"speed":1,"highlight":false},"ok":true}
+{"in":{"enabled":true,"engine":{"kind":"local","pack":"read"},"speed":1,"highlight":false},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"enabled":true,"engine":{"kind":"local","pack":"read"},"voice":"read","speed":1,"highlight":true,"unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"enabled":null,"engine":{"kind":"local","pack":"read"},"voice":"read","speed":1,"highlight":true},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["enabled"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"enabled":"true","engine":{"kind":"local","pack":"read"},"voice":"read","speed":1,"highlight":true},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["enabled"],"message":"Invalid input: expected boolean, received string"}]}
+{"in":{"enabled":true,"engine":{"kind":"local","pack":"read","unknownKey":1},"voice":"read","speed":1,"highlight":true},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":["engine"],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":{"enabled":true,"engine":"x","voice":"read","speed":1,"highlight":true},"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":["engine"],"message":"Invalid input: expected object, received string"}]}
+{"in":{"enabled":true,"engine":{"kind":"local","pack":"read"},"voice":7,"speed":1,"highlight":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["voice"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"enabled":true,"engine":{"kind":"local","pack":"read"},"voice":"","speed":1,"highlight":true},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["voice"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"enabled":true,"engine":{"kind":"local","pack":"read"},"voice":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","speed":1,"highlight":true},"ok":false,"issues":[{"origin":"string","code":"too_big","maximum":64,"inclusive":true,"path":["voice"],"message":"Too big: expected string to have <=64 characters"}]}
+{"in":{"enabled":true,"engine":{"kind":"local","pack":"read"},"voice":"read","speed":null,"highlight":true},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["speed"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"enabled":true,"engine":{"kind":"local","pack":"read"},"voice":"read","speed":"1","highlight":true},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["speed"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"enabled":true,"engine":{"kind":"local","pack":"read"},"voice":"read","speed":-1,"highlight":true},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0.5,"inclusive":true,"path":["speed"],"message":"Too small: expected number to be >=0.5"}]}
+{"in":{"enabled":true,"engine":{"kind":"local","pack":"read"},"voice":"read","speed":9007199254740992,"highlight":true},"ok":false,"issues":[{"origin":"number","code":"too_big","maximum":2,"inclusive":true,"path":["speed"],"message":"Too big: expected number to be <=2"}]}
+{"in":{"enabled":true,"engine":{"kind":"local","pack":"read"},"voice":"read","speed":1,"highlight":null},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["highlight"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"enabled":true,"engine":{"kind":"local","pack":"read"},"voice":"read","speed":1,"highlight":"true"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["highlight"],"message":"Invalid input: expected boolean, received string"}]}

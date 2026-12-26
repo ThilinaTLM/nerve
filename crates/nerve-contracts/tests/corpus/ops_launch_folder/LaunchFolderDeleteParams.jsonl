@@ -1,0 +1,19 @@
+{"type":"LaunchFolderDeleteParams"}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","expectedRevision":"read","folderId":"launchfolder_a"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","expectedRevision":"read","folderId":"launchfolder_a","unknownKey":1},"ok":true,"out":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","expectedRevision":"read","folderId":"launchfolder_a"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"expectedRevision":"read","folderId":"launchfolder_a"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"projectId":null,"expectedRevision":"read","folderId":"launchfolder_a"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"projectId":7,"expectedRevision":"read","folderId":"launchfolder_a"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"projectId":"","expectedRevision":"read","folderId":"launchfolder_a"},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"starts_with","prefix":"proj_","path":["projectId"],"message":"Invalid string: must start with \"proj_\""}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","folderId":"launchfolder_a"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["expectedRevision"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","expectedRevision":null,"folderId":"launchfolder_a"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["expectedRevision"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","expectedRevision":7,"folderId":"launchfolder_a"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["expectedRevision"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","expectedRevision":"","folderId":"launchfolder_a"},"ok":true}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","expectedRevision":"  padded  ","folderId":"launchfolder_a"},"ok":true}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","expectedRevision":"not valid!","folderId":"launchfolder_a"},"ok":true}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","expectedRevision":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["folderId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","expectedRevision":"read","folderId":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["folderId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","expectedRevision":"read","folderId":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["folderId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","expectedRevision":"read","folderId":""},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"starts_with","prefix":"launchfolder_","path":["folderId"],"message":"Invalid string: must start with \"launchfolder_\""}]}

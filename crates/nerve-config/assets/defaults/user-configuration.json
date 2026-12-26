@@ -1,0 +1,77 @@
+{
+  "daemon": {
+    "version": 1,
+    "network": {
+      "host": "127.0.0.1",
+      "port": 3747,
+      "allowRemote": false,
+      "mobileHttps": false,
+      "httpsPort": 3748
+    },
+    "diagnostics": {
+      "loggingEnabled": false,
+      "performanceEnabled": false
+    },
+    "process": {
+      "startupTimeoutMs": 60000,
+      "maxOldSpaceMb": 4096
+    },
+    "logging": {
+      "level": "info",
+      "retentionDays": 14,
+      "maxBufferedLogs": 2000
+    },
+    "electron": {
+      "ozonePlatform": "auto",
+      "fontRenderHinting": "slight"
+    }
+  },
+  "ui": {
+    "version": 1,
+    "appearance": {
+      "zoomLevel": 0
+    },
+    "desktop": {
+      "closeToTray": false,
+      "headerType": "auto"
+    },
+    "notifications": {
+      "systemEnabled": true,
+      "soundsEnabled": true,
+      "events": {
+        "question": "bell",
+        "planReview": "chime",
+        "approval": "bell",
+        "completed": "success",
+        "failed": "alert"
+      }
+    },
+    "conversationTitles": {
+      "enabled": false,
+      "model": null
+    },
+    "transcription": {
+      "enabled": false,
+      "model": null,
+      "languages": [],
+      "vocabulary": []
+    },
+    "speech": {
+      "enabled": false,
+      "engine": null,
+      "voice": null,
+      "speed": 1,
+      "highlight": true
+    }
+  },
+  "permissions": {
+    "schemaVersion": 2,
+    "overlays": []
+  },
+  "providers": {
+    "version": 1,
+    "providers": [],
+    "models": [],
+    "authentication": []
+  }
+}

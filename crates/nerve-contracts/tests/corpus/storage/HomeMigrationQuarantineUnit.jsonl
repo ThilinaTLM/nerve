@@ -1,0 +1,6 @@
+{"type":"HomeMigrationQuarantineUnit"}
+{"in":"record","ok":true}
+{"in":"conversation","ok":true}
+{"in":"config","ok":true}
+{"in":"file","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["record","conversation","config","file"],"path":[],"message":"Invalid option: expected one of \"record\"|\"conversation\"|\"config\"|\"file\""}]}

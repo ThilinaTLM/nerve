@@ -1,0 +1,6 @@
+{"type":"TranscriptionEngineState"}
+{"in":"idle","ok":true}
+{"in":"loading","ok":true}
+{"in":"ready","ok":true}
+{"in":"failed","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["idle","loading","ready","failed"],"path":[],"message":"Invalid option: expected one of \"idle\"|\"loading\"|\"ready\"|\"failed\""}]}

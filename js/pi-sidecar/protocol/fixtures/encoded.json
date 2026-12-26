@@ -1,0 +1,54 @@
+[
+  {
+    "name": "image block",
+    "frame": {
+      "k": "req",
+      "id": 1,
+      "m": "stream",
+      "p": {
+        "context": {
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "é \ud83d"
+                },
+                {
+                  "type": "image",
+                  "data": "aGVsbG8=",
+                  "mimeType": "image/png"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "base64": "AAAA+AAAAAh7ImsiOiJyZXEiLCJpZCI6MSwibSI6InN0cmVhbSIsInAiOnsiY29udGV4dCI6eyJtZXNzYWdlcyI6W3sicm9sZSI6InVzZXIiLCJjb250ZW50IjpbeyJ0eXBlIjoidGV4dCIsInRleHQiOiLDqSBcdWQ4M2QifSx7InR5cGUiOiJpbWFnZSIsImRhdGEiOm51bGwsIm1pbWVUeXBlIjoiaW1hZ2UvcG5nIn1dfV19fSwiYXR0IjpbeyJhdCI6WyJwIiwiY29udGV4dCIsIm1lc3NhZ2VzIiwwLCJjb250ZW50IiwxLCJkYXRhIl0sImxlbiI6OH1dfWFHVnNiRzg9"
+  },
+  {
+    "name": "binary audio",
+    "frame": {
+      "k": "req",
+      "id": 2,
+      "m": "chatgpt.transcribe",
+      "p": {
+        "fileName": "whisper.wav",
+        "audio": {
+          "$base64": "AAEC/w=="
+        }
+      }
+    },
+    "base64": "AAAAhwAAAAR7ImsiOiJyZXEiLCJpZCI6MiwibSI6ImNoYXRncHQudHJhbnNjcmliZSIsInAiOnsiZmlsZU5hbWUiOiJ3aGlzcGVyLndhdiIsImF1ZGlvIjpudWxsfSwiYXR0IjpbeyJhdCI6WyJwIiwiYXVkaW8iXSwibGVuIjo0LCJyYXciOnRydWV9XX0AAQL/"
+  },
+  {
+    "name": "no attachment",
+    "frame": {
+      "k": "cancel",
+      "id": 2
+    },
+    "base64": "AAAAFQAAAAB7ImsiOiJjYW5jZWwiLCJpZCI6Mn0="
+  }
+]

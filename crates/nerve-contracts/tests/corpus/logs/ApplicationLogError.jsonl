@@ -1,0 +1,24 @@
+{"type":"ApplicationLogError"}
+{"in":{"message":"read"},"ok":true}
+{"in":{"name":"read","message":"read","stack":"read","cause":"read"},"ok":true}
+{"in":{"name":"read","message":"read"},"ok":true}
+{"in":{"name":"read","message":"read","cause":"read"},"ok":true}
+{"in":{"message":"read","cause":"read"},"ok":true}
+{"in":{"message":"read","stack":"read","cause":"read"},"ok":true}
+{"in":{"message":"read","stack":"read"},"ok":true}
+{"in":{"name":"read","message":"read","stack":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"name":"read","message":"read","stack":"read","cause":"read","unknownKey":1},"ok":true,"out":{"name":"read","message":"read","stack":"read","cause":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"name":null,"message":"read","stack":"read","cause":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"name":7,"message":"read","stack":"read","cause":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"name":"","message":"read","stack":"read","cause":"read"},"ok":true}
+{"in":{"name":"  padded  ","message":"read","stack":"read","cause":"read"},"ok":true}
+{"in":{"name":"not valid!","message":"read","stack":"read","cause":"read"},"ok":true}
+{"in":{"name":"read","stack":"read","cause":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["message"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"name":"read","message":null,"stack":"read","cause":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["message"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"name":"read","message":7,"stack":"read","cause":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["message"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"name":"read","message":"read","stack":null,"cause":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["stack"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"name":"read","message":"read","stack":7,"cause":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["stack"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"name":"read","message":"read","stack":"read","cause":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["cause"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"name":"read","message":"read","stack":"read","cause":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["cause"],"message":"Invalid input: expected string, received number"}]}

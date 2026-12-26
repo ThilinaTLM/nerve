@@ -1,0 +1,12 @@
+{"type":"RotateLocalTokenResponse"}
+{"in":{"rotatedAt":1},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"rotatedAt":1,"unknownKey":1},"ok":true,"out":{"rotatedAt":1}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["rotatedAt"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"rotatedAt":null},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["rotatedAt"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"rotatedAt":"1"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["rotatedAt"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"rotatedAt":-1},"ok":true}
+{"in":{"rotatedAt":1.5},"ok":true}
+{"in":{"rotatedAt":0},"ok":true}
+{"in":{"rotatedAt":9007199254740992},"ok":true}

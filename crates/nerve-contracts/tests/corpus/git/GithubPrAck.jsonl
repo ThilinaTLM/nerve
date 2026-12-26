@@ -1,0 +1,9 @@
+{"type":"GithubPrAck"}
+{"in":{"accepted":false},"ok":true}
+{"in":{"accepted":true},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"accepted":true,"unknownKey":1},"ok":true,"out":{"accepted":true}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["accepted"],"message":"Invalid input: expected boolean, received undefined"}]}
+{"in":{"accepted":null},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["accepted"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"accepted":"true"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["accepted"],"message":"Invalid input: expected boolean, received string"}]}

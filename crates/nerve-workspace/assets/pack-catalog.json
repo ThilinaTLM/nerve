@@ -1,0 +1,614 @@
+[
+  {
+    "id": "onnxruntime",
+    "kind": "runtime",
+    "version": "1.31.0",
+    "title": "ONNX Runtime",
+    "description": "Microsoft's inference runtime, which runs speech models on the CPU.",
+    "license": "MIT",
+    "source": "pypi.org/project/onnxruntime",
+    "requires": [],
+    "variants": [
+      {
+        "platform": "linux-x64",
+        "library": "libonnxruntime.so.1.31.0",
+        "files": [
+          {
+            "path": "libonnxruntime.so.1.31.0",
+            "url": "https://files.pythonhosted.org/packages/6c/44/1e9e762b95b7da0a8424913a1ed7c38cdaf88624a3c41ddba24ebac88bc9/onnxruntime-1.31.0-cp312-cp312-manylinux_2_28_x86_64.whl",
+            "sha256": "5e129d6c56abd53e659cb70f00a108d6824086470ff99c2e47a82e5786563db3",
+            "size": 23760984,
+            "extract": {
+              "format": "zip",
+              "entry": "onnxruntime/capi/libonnxruntime.so.1.31.0"
+            }
+          }
+        ]
+      },
+      {
+        "platform": "linux-arm64",
+        "library": "libonnxruntime.so.1.31.0",
+        "files": [
+          {
+            "path": "libonnxruntime.so.1.31.0",
+            "url": "https://files.pythonhosted.org/packages/53/1a/561b43ca1536d9e81d1785bb8a1a260a9e314ef6d04976ba0411c652bda1/onnxruntime-1.31.0-cp312-cp312-manylinux_2_28_aarch64.whl",
+            "sha256": "35758d7606d578ec5b9d65f6e8a1f488013194c3f6097038a3223cb26d35ef9a",
+            "size": 21420804,
+            "extract": {
+              "format": "zip",
+              "entry": "onnxruntime/capi/libonnxruntime.so.1.31.0"
+            }
+          }
+        ]
+      },
+      {
+        "platform": "darwin-arm64",
+        "library": "libonnxruntime.1.31.0.dylib",
+        "files": [
+          {
+            "path": "libonnxruntime.1.31.0.dylib",
+            "url": "https://files.pythonhosted.org/packages/b3/bd/2ac094311163b803e3626c3937461d6900934bd56cca7601f6150ff860c3/onnxruntime-1.31.0-cp312-cp312-macosx_14_0_arm64.whl",
+            "sha256": "aaab9b3af536b06ca27ab5e35e3d429c97457ce76cf298af103f687e8b9975c0",
+            "size": 20882054,
+            "extract": {
+              "format": "zip",
+              "entry": "onnxruntime/capi/libonnxruntime.1.31.0.dylib"
+            }
+          }
+        ]
+      },
+      {
+        "platform": "win32-x64",
+        "library": "onnxruntime.dll",
+        "files": [
+          {
+            "path": "onnxruntime.dll",
+            "url": "https://files.pythonhosted.org/packages/be/ed/b12cea136ccd7b03d924f46b8393faf7ceac21115c0c50e729faa248cf23/onnxruntime-1.31.0-cp312-cp312-win_amd64.whl",
+            "sha256": "09d56445c1753e66e0912de69d3f0184016ad9a191dcd6925bf5dd570d2bfbe5",
+            "size": 14888841,
+            "extract": {
+              "format": "zip",
+              "entry": "onnxruntime/capi/onnxruntime.dll"
+            }
+          }
+        ]
+      },
+      {
+        "platform": "win32-arm64",
+        "library": "onnxruntime.dll",
+        "files": [
+          {
+            "path": "onnxruntime.dll",
+            "url": "https://files.pythonhosted.org/packages/02/ad/37bbc51dcb5cd105c5b2fe98f122b23e90171c2719516964edc65bb1d4cc/onnxruntime-1.31.0-cp312-cp312-win_arm64.whl",
+            "sha256": "5c54a0eb7b2b4eef3eb9dcfaf82f5ce880db07288dc309574f6657e9da5cc754",
+            "size": 14740604,
+            "extract": {
+              "format": "zip",
+              "entry": "onnxruntime/capi/onnxruntime.dll"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "kokoro-v1-en",
+    "kind": "speech-model",
+    "version": "1.0",
+    "title": "Kokoro v1.0 (English)",
+    "description": "Natural-sounding English voices that run on this computer. US and British accents.",
+    "license": "Apache-2.0",
+    "source": "huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX",
+    "requires": [
+      "onnxruntime"
+    ],
+    "speech": {
+      "engine": "kokoro",
+      "sampleRate": 24000,
+      "model": "model_quantized.onnx",
+      "voicesDir": "voices",
+      "voices": [
+        {
+          "id": "af",
+          "label": "Default",
+          "language": "en-US",
+          "gender": "female"
+        },
+        {
+          "id": "af_alloy",
+          "label": "Alloy",
+          "language": "en-US",
+          "gender": "female"
+        },
+        {
+          "id": "af_aoede",
+          "label": "Aoede",
+          "language": "en-US",
+          "gender": "female"
+        },
+        {
+          "id": "af_bella",
+          "label": "Bella",
+          "language": "en-US",
+          "gender": "female"
+        },
+        {
+          "id": "af_heart",
+          "label": "Heart",
+          "language": "en-US",
+          "gender": "female"
+        },
+        {
+          "id": "af_jessica",
+          "label": "Jessica",
+          "language": "en-US",
+          "gender": "female"
+        },
+        {
+          "id": "af_kore",
+          "label": "Kore",
+          "language": "en-US",
+          "gender": "female"
+        },
+        {
+          "id": "af_nicole",
+          "label": "Nicole",
+          "language": "en-US",
+          "gender": "female"
+        },
+        {
+          "id": "af_nova",
+          "label": "Nova",
+          "language": "en-US",
+          "gender": "female"
+        },
+        {
+          "id": "af_river",
+          "label": "River",
+          "language": "en-US",
+          "gender": "female"
+        },
+        {
+          "id": "af_sarah",
+          "label": "Sarah",
+          "language": "en-US",
+          "gender": "female"
+        },
+        {
+          "id": "af_sky",
+          "label": "Sky",
+          "language": "en-US",
+          "gender": "female"
+        },
+        {
+          "id": "am_adam",
+          "label": "Adam",
+          "language": "en-US",
+          "gender": "male"
+        },
+        {
+          "id": "am_echo",
+          "label": "Echo",
+          "language": "en-US",
+          "gender": "male"
+        },
+        {
+          "id": "am_eric",
+          "label": "Eric",
+          "language": "en-US",
+          "gender": "male"
+        },
+        {
+          "id": "am_fenrir",
+          "label": "Fenrir",
+          "language": "en-US",
+          "gender": "male"
+        },
+        {
+          "id": "am_liam",
+          "label": "Liam",
+          "language": "en-US",
+          "gender": "male"
+        },
+        {
+          "id": "am_michael",
+          "label": "Michael",
+          "language": "en-US",
+          "gender": "male"
+        },
+        {
+          "id": "am_onyx",
+          "label": "Onyx",
+          "language": "en-US",
+          "gender": "male"
+        },
+        {
+          "id": "am_puck",
+          "label": "Puck",
+          "language": "en-US",
+          "gender": "male"
+        },
+        {
+          "id": "am_santa",
+          "label": "Santa",
+          "language": "en-US",
+          "gender": "male"
+        },
+        {
+          "id": "bf_alice",
+          "label": "Alice",
+          "language": "en-GB",
+          "gender": "female"
+        },
+        {
+          "id": "bf_emma",
+          "label": "Emma",
+          "language": "en-GB",
+          "gender": "female"
+        },
+        {
+          "id": "bf_isabella",
+          "label": "Isabella",
+          "language": "en-GB",
+          "gender": "female"
+        },
+        {
+          "id": "bf_lily",
+          "label": "Lily",
+          "language": "en-GB",
+          "gender": "female"
+        },
+        {
+          "id": "bm_daniel",
+          "label": "Daniel",
+          "language": "en-GB",
+          "gender": "male"
+        },
+        {
+          "id": "bm_fable",
+          "label": "Fable",
+          "language": "en-GB",
+          "gender": "male"
+        },
+        {
+          "id": "bm_george",
+          "label": "George",
+          "language": "en-GB",
+          "gender": "male"
+        },
+        {
+          "id": "bm_lewis",
+          "label": "Lewis",
+          "language": "en-GB",
+          "gender": "male"
+        }
+      ],
+      "defaultVoice": "af_heart"
+    },
+    "variants": [
+      {
+        "platform": "any",
+        "files": [
+          {
+            "path": "model_quantized.onnx",
+            "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/onnx/model_quantized.onnx",
+            "sha256": "fbae9257e1e05ffc727e951ef9b9c98418e6d79f1c9b6b13bd59f5c9028a1478",
+            "size": 92361116
+          },
+          {
+            "path": "voices/af.bin",
+            "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/af.bin",
+            "sha256": "a4f11d9d055a12bfa0db2668a3e4f0ef8fd1f1ccca69494479718e44dbf9e41a",
+            "size": 524288
+          },
+          {
+            "path": "voices/af_alloy.bin",
+            "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/af_alloy.bin",
+            "sha256": "c4a6b876047fd7fb472edf4ebd63cfac7c3b958a7cae7c106e8f038ca6308c45",
+            "size": 522240
+          },
+          {
+            "path": "voices/af_aoede.bin",
+            "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/af_aoede.bin",
+            "sha256": "4a004c33430762e2461eedb2013fad808ef4ab3121f5300f554476caf58d8361",
+            "size": 522240
+          },
+          {
+            "path": "voices/af_bella.bin",
+            "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/af_bella.bin",
+            "sha256": "f69d836209b78eb8c66e75e3cda491e26ea838a3674257e9d4e5703cbaf55c8b",
+            "size": 522240
+          },
+          {
+            "path": "voices/af_heart.bin",
+            "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/af_heart.bin",
+            "sha256": "d583ccff3cdca2f7fae535cb998ac07e9fcb90f09737b9a41fa2734ec44a8f0b",
+            "size": 522240
+          },
+          {
+            "path": "voices/af_jessica.bin",
+            "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/af_jessica.bin",
+            "sha256": "a240a5e3c15b43563d6e923bdca8ef5613a23471d9b77653694012435df23bd8",
+            "size": 522240
+          },
+          {
+            "path": "voices/af_kore.bin",
+            "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/af_kore.bin",
+            "sha256": "9be5221b6a941c04b561959b8ff0b06e809444dcc4ab7e75a7b23606f691819e",
+            "size": 522240
+          },
+          {
+            "path": "voices/af_nicole.bin",
+            "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/af_nicole.bin",
+            "sha256": "cd2191ab31b914ed7b318416b0e4440fdf392ddad9106a060819aa600a64f59a",
+            "size": 522240
+          },
+          {
+            "path": "voices/af_nova.bin",
+            "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/af_nova.bin",
+            "sha256": "18778272caa0d0eebaea251c35fd635f038434f9eee5e691d02a174bd328414f",
+            "size": 522240
+          },
+          {
+            "path": "voices/af_river.bin",
+            "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/af_river.bin",
+            "sha256": "00a2bcf82b1d86e8f19902ede58c65ccf6c0e43b44b7d74fad54e5d8933c9c30",
+            "size": 522240
+          },
+          {
+            "path": "voices/af_sarah.bin",
+            "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/af_sarah.bin",
+            "sha256": "4409fbc125afabacc615d94db5398d847006a737b0247d6892b7a9a0007a2f0a",
+            "size": 522240
+          },
+          {
+            "path": "voices/af_sky.bin",
+            "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/af_sky.bin",
+            "sha256": "4435255c9744f3f31659e0d714ab7689bf65d9e77ec1cce060f083912614f0b9",
+            "size": 522240
+          },
+          {
+            "path": "voices/am_adam.bin",
+            "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/am_adam.bin",
+            "sha256": "162b035ed91cfc48b6046982184c645f72edcdd1b82843347f605d7bf7b15716",
+            "size": 522240
+          },
+          {
+            "path": "voices/am_echo.bin",
+            "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/am_echo.bin",
+            "sha256": "3968b92c3c4cd1c4416dbded36c13eaa388a90d5788d02a13e4d781f5f8cf3c3",
+            "size": 522240
+          },
+          {
+            "path": "voices/am_eric.bin",
+            "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/am_eric.bin",
+            "sha256": "e8b5be17edd1e3636901ce7598baafe2dc8dd8ff707a0c23bf9e461add7e2832",
+            "size": 522240
+          },
+          {
+            "path": "voices/am_fenrir.bin",
+            "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/am_fenrir.bin",
+            "sha256": "c27989f741f7ee34d273a39d8a595cc0837d35f5ced9a29b7cc162614616df43",
+            "size": 522240
+          },
+          {
+            "path": "voices/am_liam.bin",
+            "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/am_liam.bin",
+            "sha256": "52403be32fd047c6a44517cb0bcd6b134f2a18baa73e70ef41651e0eab921ade",
+            "size": 522240
+          },
+          {
+            "path": "voices/am_michael.bin",
+            "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/am_michael.bin",
+            "sha256": "1d1f21dd8da39c30705cd4c75d039d265e9bc4a2a93ed09bc9e1b1225eb95ba1",
+            "size": 522240
+          },
+          {
+            "path": "voices/am_onyx.bin",
+            "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/am_onyx.bin",
+            "sha256": "da5d135b424164916d75a68ffb4c2abce3d7d5ccc82dd1ee6cf447ce286145e6",
+            "size": 522240
+          },
+          {
+            "path": "voices/am_puck.bin",
+            "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/am_puck.bin",
+            "sha256": "fcf73c989033e9233e0b98713eca600c8c74dcc1614b37009d5450ff4a2274a0",
+            "size": 522240
+          },
+          {
+            "path": "voices/am_santa.bin",
+            "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/am_santa.bin",
+            "sha256": "61150cf726ab6c5ed7a99f90a304f91f5a72c00c592e89ec94e5df11c319227a",
+            "size": 522240
+          },
+          {
+            "path": "voices/bf_alice.bin",
+            "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/bf_alice.bin",
+            "sha256": "08afa6ba24da61ea5e8efa139e5aadc938d83f0a6da5a900adaf763ac1da5573",
+            "size": 522240
+          },
+          {
+            "path": "voices/bf_emma.bin",
+            "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/bf_emma.bin",
+            "sha256": "669fe0647f9dd04fcab92f1439a40eeb4c8b4ab1f82e4996fe3d918ce4a63b73",
+            "size": 522240
+          },
+          {
+            "path": "voices/bf_isabella.bin",
+            "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/bf_isabella.bin",
+            "sha256": "3754352c4aaa46d17f27654ab7518d65b62ad6163a0f55a5f4330c2da2c4e94f",
+            "size": 522240
+          },
+          {
+            "path": "voices/bf_lily.bin",
+            "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/bf_lily.bin",
+            "sha256": "5e0ee32ebe64a467124976b14e69590746f1c4ce41a12b587a50c862edfea335",
+            "size": 522240
+          },
+          {
+            "path": "voices/bm_daniel.bin",
+            "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/bm_daniel.bin",
+            "sha256": "6b3194bbceffb746733cbc22c8f593dd44e401a71d53895a2dca891bc595a1e8",
+            "size": 522240
+          },
+          {
+            "path": "voices/bm_fable.bin",
+            "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/bm_fable.bin",
+            "sha256": "f889083196807b4adb15e9204252165f503b8d33d3982e681c52443c49d798f1",
+            "size": 522240
+          },
+          {
+            "path": "voices/bm_george.bin",
+            "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/bm_george.bin",
+            "sha256": "c4b235a4c1f2cd3b939fed08b899ce9385638b763f7b73a59616c4fc9bd6c9bc",
+            "size": 522240
+          },
+          {
+            "path": "voices/bm_lewis.bin",
+            "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/bm_lewis.bin",
+            "sha256": "b8f671cef828c30e66fdf0b0756a76bba58f6bb3398cbbf27058642acbcedb97",
+            "size": 522240
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "parakeet-tdt-110m-en",
+    "kind": "transcription-model",
+    "version": "1.0",
+    "title": "Parakeet TDT 110M (English)",
+    "description": "NVIDIA's small, fast English speech-to-text model with punctuation and capitals. Runs on this computer and uses about 0.7 GB of memory while loaded.",
+    "license": "CC-BY-4.0",
+    "source": "huggingface.co/OpenVoiceOS/nvidia-parakeet-tdt_ctc-110m-onnx",
+    "requires": [
+      "onnxruntime"
+    ],
+    "transcription": {
+      "engine": "parakeet-tdt",
+      "files": {
+        "encoder": "encoder-model.int8.onnx",
+        "decoderJoint": "decoder_joint-model.int8.onnx",
+        "preprocessor": "nemo80.onnx",
+        "vocab": "vocab.txt"
+      },
+      "languages": [
+        "en"
+      ]
+    },
+    "variants": [
+      {
+        "platform": "any",
+        "files": [
+          {
+            "path": "encoder-model.int8.onnx",
+            "url": "https://huggingface.co/OpenVoiceOS/nvidia-parakeet-tdt_ctc-110m-onnx/resolve/40cd0e28e787fc8a2635abf5258e0f886b5304a9/encoder-model.int8.onnx",
+            "sha256": "5a7f8c7dcba5b224b967b7b42ce4f1c84e91bc623d0cc76d954c6e0317f1325e",
+            "size": 131112569
+          },
+          {
+            "path": "decoder_joint-model.int8.onnx",
+            "url": "https://huggingface.co/OpenVoiceOS/nvidia-parakeet-tdt_ctc-110m-onnx/resolve/40cd0e28e787fc8a2635abf5258e0f886b5304a9/decoder_joint-model.int8.onnx",
+            "sha256": "e1b261a5888667e38d8f700d55ea51171117e14b1e2ee5ebd22f2957dc4fe4c8",
+            "size": 5367901
+          },
+          {
+            "path": "vocab.txt",
+            "url": "https://huggingface.co/OpenVoiceOS/nvidia-parakeet-tdt_ctc-110m-onnx/resolve/40cd0e28e787fc8a2635abf5258e0f886b5304a9/vocab.txt",
+            "sha256": "450e56bd2f036fe5b6aa821865838cc5aa9d8b0106134ce9a9ba0664abe6cd10",
+            "size": 9953
+          },
+          {
+            "path": "nemo80.onnx",
+            "url": "https://files.pythonhosted.org/packages/6a/60/2fa469a2ee674c35ab48821a1039762ae7b9d0b88188ac1012e779477f76/onnx_asr-0.12.0-py3-none-any.whl",
+            "sha256": "5e7ceca454609819ea7833f61e2302e0c8f6ece4f8a78b66c5daba53cb51de4a",
+            "size": 3980006,
+            "extract": {
+              "format": "zip",
+              "entry": "onnx_asr/preprocessors/data/nemo80.onnx"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "parakeet-tdt-0.6b-v3",
+    "kind": "transcription-model",
+    "version": "1.0",
+    "title": "Parakeet TDT 0.6B v3 (25 languages)",
+    "description": "NVIDIA's most accurate speech-to-text model; detects 25 European languages by itself. Runs on this computer and uses about 1.6 GB of memory while loaded.",
+    "license": "CC-BY-4.0",
+    "source": "huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx",
+    "requires": [
+      "onnxruntime"
+    ],
+    "transcription": {
+      "engine": "parakeet-tdt",
+      "files": {
+        "encoder": "encoder-model.int8.onnx",
+        "decoderJoint": "decoder_joint-model.int8.onnx",
+        "preprocessor": "nemo128.onnx",
+        "vocab": "vocab.txt"
+      },
+      "languages": [
+        "bg",
+        "hr",
+        "cs",
+        "da",
+        "nl",
+        "en",
+        "et",
+        "fi",
+        "fr",
+        "de",
+        "el",
+        "hu",
+        "it",
+        "lv",
+        "lt",
+        "mt",
+        "pl",
+        "pt",
+        "ro",
+        "sk",
+        "sl",
+        "es",
+        "sv",
+        "ru",
+        "uk"
+      ]
+    },
+    "variants": [
+      {
+        "platform": "any",
+        "files": [
+          {
+            "path": "encoder-model.int8.onnx",
+            "url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce/encoder-model.int8.onnx",
+            "sha256": "6139d2fa7e1b086097b277c7149725edbab89cc7c7ae64b23c741be4055aff09",
+            "size": 652183999
+          },
+          {
+            "path": "decoder_joint-model.int8.onnx",
+            "url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce/decoder_joint-model.int8.onnx",
+            "sha256": "eea7483ee3d1a30375daedc8ed83e3960c91b098812127a0d99d1c8977667a70",
+            "size": 18202004
+          },
+          {
+            "path": "nemo128.onnx",
+            "url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce/nemo128.onnx",
+            "sha256": "a9fde1486ebfcc08f328d75ad4610c67835fea58c73ba57e3209a6f6cf019e9f",
+            "size": 139764
+          },
+          {
+            "path": "vocab.txt",
+            "url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce/vocab.txt",
+            "sha256": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",
+            "size": 93939
+          }
+        ]
+      }
+    ]
+  }
+]

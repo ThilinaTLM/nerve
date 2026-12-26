@@ -1,10 +1,10 @@
 # Repository documentation
 
-Root `docs/` is for maintainers working across package boundaries. Public product and developer documentation lives in [`packages/website/src/content/docs/`](../packages/website/src/content/docs/) and is published at [nerve.tlmtech.dev](https://nerve.tlmtech.dev).
+Root `docs/` is for maintainers working across package boundaries. Public product and developer documentation lives in [`website/src/content/docs`](../website/src/content/docs) and is published at [nerve.tlmtech.dev](https://nerve.tlmtech.dev).
 
 ## Guidelines
 
-- [Prompt engineering](../packages/workbench-server/src/builtin-skills/builtin/prompt-engineering/SKILL.md) — rules for anything a model reads: prompts, tools, results, errors, skills and `AGENTS.md` files. It is a built-in skill, so users' agents follow the same rules; Nerve's own additions are in [system prompt and tool descriptions](architecture/system-prompt.md).
+- [Prompt engineering](../assets/skills/prompt-engineering/SKILL.md) — rules for anything a model reads: prompts, tools, results, errors, skills and `AGENTS.md` files. It is a built-in skill, so users' agents follow the same rules; Nerve's own additions are in [system prompt and tool descriptions](architecture/system-prompt.md).
 
 ## Current architecture
 
@@ -27,39 +27,39 @@ Start with the codebase overview, then the conversation core.
 - [Permissions](architecture/permissions.md) — rule sets, overlays, guardrails and tool-call authorization.
 - [System prompt and tool descriptions](architecture/system-prompt.md) — prompt assembly and tool-writing rules.
 - [Tool-result projection](architecture/tool-result-projection.md) — complete payload, agent projection and user projection.
-- [Extension platform](architecture/extension-platform.md) — extension API contract, `ctx` security rules, accounts (levels, platforms, credential vault, credential providers), direct tools, display kinds and the naming rule.
-- [Code mode (`quick_script`)](architecture/code-mode.md) — sandboxed TypeScript scripts with integration SDKs, nested authorization, artifacts and results.
+- [Extension platform](architecture/extension-platform.md) — extension code and its `ctx` security rules, accounts and the credential vault, direct tools, installed extensions and consent.
+- [Code mode (`quick_script`)](architecture/code-mode.md) — sandboxed scripts with SDK namespaces, script and call authorization, artifacts and results.
 - [Conversation state and attention](architecture/conversation-state-and-attention.md) — composer and drafts, execution status, summary activity and notifications.
 - [Conversation discovery](architecture/conversation-discovery.md) — local and AI titles, PR/issue references, list sections, stable ordering and smart search.
 
 **Workbench**
 
-- [Background jobs](architecture/background-jobs.md) — the daemon's periodic work: scheduler, limits, Settings and bell reporting, credential refresh.
+- [Background jobs](architecture/background-jobs.md) — the daemon's periodic work: rules, timing, Settings and bell reporting, credential refresh.
 - [Launch catalog](architecture/launch-definitions.md) — saved project commands, folders, safe shared editing and client cache.
-- [Log output and the log viewer](architecture/logs.md) — the shared log window and view, launch and async bash sources, launch output storage and reads.
+- [Log output and the log viewer](architecture/logs.md) — the log window and view, launch and background command sources, launch output storage.
 - [Git workspace sync](architecture/git-workspace-sync.md) — server-owned repository and worktree state, demand-driven reads and background fetch.
-- [Pull request sync](architecture/pull-request-sync.md) — server-owned PR snapshots, rate-limit-free change detection and the shared client store.
-- [Media preview](architecture/media-preview.md) — video and audio in file tabs and artifacts: range streaming, the shared format list, the player chrome and the clipboard path.
+- [Pull request sync](architecture/pull-request-sync.md) — server-owned PR snapshots, rate-limit-free change detection and polling demand.
+- [Media preview](architecture/media-preview.md) — video and audio in file tabs: range streaming and client-side decoding.
 - [Voice](architecture/voice.md) — read aloud and dictation: where each part runs, on-demand engines, speakable text and playback, dictation readiness, Automatic model resolution, packs and vocabulary correction.
 
-**UI design system**
+**Client UI**
 
-- [Styling](ui/styling.md) — tokens, surfaces, themes, type scale, controls, scoped styles and global CSS.
-- [Settings UI](ui/settings.md) — headings, navigation, sections, lists, the Accounts and Jobs pages, entity cards and provenance.
-- [Transcript notices](ui/transcript-notices.md) — notice cards and their shared anatomy with tool calls.
-- [Panel views](ui/panels.md) — dock panel primitives and layout rules.
+- [Design system](ui/design-system.md) — layout, tokens and shared components.
+- [Floating toolbars](ui/floating-toolbars.md) — actions floating over a pane.
+- [Settings UI](ui/settings.md) — layers, provenance and page building.
+- [Transcript notices](ui/transcript-notices.md) — system events drawn with the tool card.
+- [Panel views](ui/panels.md) — the dock panels and the components to build them from.
 
 ## Maintainer runbooks
 
 - [Storage migration](runbooks/storage-migration.md) — add or extend a home migration step.
-- [Performance diagnostics](runbooks/performance-diagnostics.md) — analyze source-desktop performance samples.
 - [Release](runbooks/release.md) — validate, tag, package, and publish a release.
 
 ## Where documentation belongs
 
 | Content                                                                     | Canonical location                                                                               |
 | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Public behavior, guides, operations, protocol, and developer reference      | [`packages/website/src/content/docs/`](../packages/website/src/content/docs/)                    |
+| Public behavior, guides, operations, protocol, and developer reference      | [`website/src/content/docs`](../website/src/content/docs)                                        |
 | Cross-package architecture, its design rationale, and maintainer procedures | Root `docs/`                                                                                     |
 | Designs in active development                                               | `docs/proposals/` (create when needed; delete when implemented)                                  |
 | Backlog designs (planned for later)                                         | GitHub issues, labeled as described in [`CONTRIBUTING.md`](../CONTRIBUTING.md#issues-and-labels) |

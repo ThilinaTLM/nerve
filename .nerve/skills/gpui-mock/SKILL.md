@@ -1,11 +1,11 @@
 ---
 name: gpui-mock
-description: Use when the user wants to see or choose a design for the native GPUI client (`packages/nerve-gpui`) before it is built, such as a mock, a wireframe, a prototype, layout options or "how could this look". Builds clickable options with the real theme in the mock lab and presents them for feedback. For checking or screenshotting the real client use gpui-qa; for the Svelte app use its Design Lab.
+description: Use when the user wants to see or choose a design for the native GPUI client (`crates/nerve-app`) before it is built, such as a mock, a wireframe, a prototype, layout options or "how could this look". Builds clickable options with the real theme in the mock lab and presents them for feedback. For checking or screenshotting the real client use gpui-qa.
 ---
 
 # GPUI mocks
 
-The user is choosing a design. Your result is two to four working options in the mock lab (`packages/nerve-gpui/crates/nerve-lab`), shown side by side with honest trade-offs, then a written decision. The lab uses the real `nerve-ui` components and themes with made-up data, and needs no daemon.
+The user is choosing a design. Your result is two to four working options in the mock lab (`crates/nerve-lab`), shown side by side with honest trade-offs, then a written decision. The lab uses the real `nerve-ui` components and themes with made-up data, and needs no daemon.
 
 An approved mock settles the design. It is not a request to build the feature, so stop there and wait to be asked.
 
@@ -54,7 +54,7 @@ Look at every state side by side, then at each option in a dark and a light them
 
 ## Present
 
-1. **Open the lab on the user's screen** with your background shell tool, so they can click through the options while they decide: `pnpm gpui:lab <name> --option all --size panel` (`--size laptop` for a page). Read its output and confirm that the process is still running before you say it is open. Leave it running while you revise: it rebuilds and reopens on each save. If the user closed the window, start it again.
+1. **Open the lab on the user's screen** with your background shell tool, so they can click through the options while they decide: `cargo xtask lab <name> --option all --size panel` (`--size laptop` for a page). Read its output and confirm that the process is still running before you say it is open. Leave it running while you revise: it rebuilds and reopens on each save. If the user closed the window, start it again.
 2. **Describe the options** in your message: one line each, with what it is best for and what it costs, then your recommendation and its reason. Name any component `nerve-ui` lacks, because building it is part of that option's cost. Say which states show the differences best.
 3. **Ask which one to pick** with your question tool, as the last step: one choice per option, plus one for combining or changing them.
 

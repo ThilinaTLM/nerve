@@ -1,0 +1,17 @@
+{"type":"ResolveProjectConfiguration"}
+{"in":{"action":"reload","type":"read"},"ok":true}
+{"in":{"action":"remove-legacy","type":"legacy-files","confirmed":true},"ok":true}
+{"in":{"action":"reset","type":"read","confirmed":true},"ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"action":"reload","type":"read","unknownKey":1},"ok":true,"out":{"action":"reload","type":"read"}}
+{"in":"x","ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"type":"read"},"ok":false,"issues":[{"code":"invalid_union","errors":[],"note":"No matching discriminator","discriminator":"action","options":["reload","remove-legacy","reset"],"path":["action"],"message":"Invalid discriminator value. Expected 'reload' | 'remove-legacy' | 'reset'"}]}
+{"in":{"action":"reload"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["type"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"action":"reload","type":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["type"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"action":"reload","type":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["type"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"action":"reload","type":""},"ok":true}
+{"in":{"action":"reload","type":"  padded  "},"ok":true}
+{"in":{"action":"reload","type":"not valid!"},"ok":true}
+{"in":{"action":"remove-legacy","type":"legacy-files","confirmed":true,"unknownKey":1},"ok":true,"out":{"action":"remove-legacy","type":"legacy-files","confirmed":true}}
+{"in":{"action":"remove-legacy","confirmed":true},"ok":false,"issues":[{"code":"invalid_value","values":["legacy-files"],"path":["type"],"message":"Invalid input: expected \"legacy-files\""}]}
+{"in":{"action":"remove-legacy","type":"legacy-files"},"ok":false,"issues":[{"code":"invalid_value","values":[true],"path":["confirmed"],"message":"Invalid input: expected true"}]}

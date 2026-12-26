@@ -1,0 +1,27 @@
+{"type":"FieldProvenance"}
+{"in":{"source":"builtin"},"ok":true}
+{"in":{"source":"builtin","profile":"read","adjusted":true},"ok":true}
+{"in":{"source":"user"},"ok":true}
+{"in":{"source":"user","profile":"read","adjusted":true},"ok":true}
+{"in":{"source":"project"},"ok":true}
+{"in":{"source":"project","profile":"read","adjusted":true},"ok":true}
+{"in":{"source":"process"},"ok":true}
+{"in":{"source":"process","profile":"read","adjusted":true},"ok":true}
+{"in":{"source":"recommendation"},"ok":false,"issues":[{"code":"custom","path":["profile"],"message":"Profile contributions must identify the controlling profile"}]}
+{"in":{"source":"recommendation","profile":"read","adjusted":true},"ok":true}
+{"in":{"source":"conversation"},"ok":true}
+{"in":{"source":"launch","adjusted":true},"ok":true}
+{"in":{"source":"process","adjusted":true},"ok":true}
+{"in":{"source":"frozen","adjusted":true},"ok":true}
+{"in":{"source":"user","adjusted":true},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"source":"builtin","profile":"read","adjusted":true,"unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"profile":"read","adjusted":true},"ok":false,"issues":[{"code":"invalid_value","values":["builtin","user","project","process","recommendation","conversation","requirement","frozen","launch"],"path":["source"],"message":"Invalid option: expected one of \"builtin\"|\"user\"|\"project\"|\"process\"|\"recommendation\"|\"conversation\"|\"requirement\"|\"frozen\"|\"launch\""}]}
+{"in":{"source":"builtin","profile":null,"adjusted":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["profile"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"source":"builtin","profile":7,"adjusted":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["profile"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"source":"builtin","profile":"","adjusted":true},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["profile"],"message":"Too small: expected string to have >=1 characters"},{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^[a-z0-9]+(-[a-z0-9]+)*$/","path":["profile"],"message":"Name must use lowercase letters, numbers, and single hyphens"}]}
+{"in":{"source":"builtin","profile":"  padded  ","adjusted":true},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^[a-z0-9]+(-[a-z0-9]+)*$/","path":["profile"],"message":"Name must use lowercase letters, numbers, and single hyphens"}]}
+{"in":{"source":"builtin","profile":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","adjusted":true},"ok":false,"issues":[{"origin":"string","code":"too_big","maximum":32,"inclusive":true,"path":["profile"],"message":"Too big: expected string to have <=32 characters"}]}
+{"in":{"source":"builtin","profile":"read","adjusted":null},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["adjusted"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"source":"builtin","profile":"read","adjusted":"true"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["adjusted"],"message":"Invalid input: expected boolean, received string"}]}

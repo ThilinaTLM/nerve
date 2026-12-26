@@ -1,0 +1,12 @@
+{"type":"ActivityDismissResult"}
+{"in":{"removed":1},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"removed":1,"unknownKey":1},"ok":true,"out":{"removed":1}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["removed"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"removed":null},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["removed"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"removed":"1"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["removed"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"removed":-1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["removed"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"removed":1.5},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["removed"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"removed":0},"ok":true}
+{"in":{"removed":9007199254740992},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["removed"],"message":"Too big: expected int to be <=9007199254740991"}]}

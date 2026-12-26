@@ -1,0 +1,13 @@
+{"type":"GitProjectFilesStatusGetParams"}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0"},"ok":true,"out":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","refresh":false}}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","refresh":true},"ok":true}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","refresh":false},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","refresh":true,"unknownKey":1},"ok":true,"out":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","refresh":true}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"refresh":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"projectId":null,"refresh":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"projectId":7,"refresh":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"projectId":"","refresh":true},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"starts_with","prefix":"proj_","path":["projectId"],"message":"Invalid string: must start with \"proj_\""}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","refresh":null},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["refresh"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","refresh":"true"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["refresh"],"message":"Invalid input: expected boolean, received string"}]}

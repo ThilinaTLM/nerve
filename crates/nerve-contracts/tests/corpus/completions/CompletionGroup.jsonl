@@ -1,0 +1,9 @@
+{"type":"CompletionGroup"}
+{"in":"files","ok":true}
+{"in":"pull_requests","ok":true}
+{"in":"issues","ok":true}
+{"in":"skills","ok":true}
+{"in":"tools","ok":true}
+{"in":"agents","ok":true}
+{"in":"launches","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["files","pull_requests","issues","skills","tools","agents","launches"],"path":[],"message":"Invalid option: expected one of \"files\"|\"pull_requests\"|\"issues\"|\"skills\"|\"tools\"|\"agents\"|\"launches\""}]}

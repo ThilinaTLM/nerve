@@ -1,0 +1,701 @@
+{
+ "directories": [
+  "project/src",
+  "project/.hidden",
+  "outside",
+  "home/data/plans"
+ ],
+ "files": [
+  "project/src/a.ts",
+  "project/README.md",
+  "outside/secret.txt",
+  "home/data/plans/p.md",
+  "home/data/x.db"
+ ],
+ "links": [
+  [
+   "project/link",
+   "outside"
+  ],
+  [
+   "project/inner",
+   "project/src"
+  ]
+ ],
+ "roots": {
+  "project": "project",
+  "nerve_home": "home",
+  "nerve_data": "home/data",
+  "plans": "home/data/plans"
+ },
+ "calls": [
+  [
+   "read",
+   {
+    "path": "src/a.ts"
+   }
+  ],
+  [
+   "read",
+   {
+    "path": "@src/a.ts"
+   }
+  ],
+  [
+   "read",
+   {
+    "path": "$ROOT/outside/secret.txt"
+   }
+  ],
+  [
+   "read",
+   {
+    "path": "link/secret.txt"
+   }
+  ],
+  [
+   "read",
+   {
+    "path": "inner/a.ts"
+   }
+  ],
+  [
+   "read",
+   {
+    "path": "../outside/new/file"
+   }
+  ],
+  [
+   "read",
+   {
+    "path": "$ROOT/home/data/x.db"
+   }
+  ],
+  [
+   "read",
+   {
+    "path": "$ROOT/home/settings.json"
+   }
+  ],
+  [
+   "read",
+   {}
+  ],
+  [
+   "write",
+   {
+    "path": "src/[id]?.ts",
+    "content": "x"
+   }
+  ],
+  [
+   "write",
+   {
+    "path": "$ROOT/home/data/plans/p.md",
+    "content": "x"
+   }
+  ],
+  [
+   "write",
+   {
+    "path": "link/x",
+    "content": "x"
+   }
+  ],
+  [
+   "edit",
+   {
+    "path": "README.md",
+    "edits": [
+     {
+      "oldText": "a",
+      "newText": "b"
+     }
+    ]
+   }
+  ],
+  [
+   "grep",
+   {
+    "pattern": "x"
+   }
+  ],
+  [
+   "grep",
+   {
+    "pattern": "x",
+    "path": "  "
+   }
+  ],
+  [
+   "grep",
+   {
+    "pattern": "x",
+    "paths": [
+     "src",
+     "link"
+    ]
+   }
+  ],
+  [
+   "grep",
+   {
+    "pattern": "x",
+    "paths": []
+   }
+  ],
+  [
+   "find",
+   {
+    "pattern": "*.ts",
+    "path": "src"
+   }
+  ],
+  [
+   "ls",
+   {}
+  ],
+  [
+   "ls",
+   {
+    "path": "$ROOT"
+   }
+  ],
+  [
+   "bash",
+   {
+    "command": "ls -la"
+   }
+  ],
+  [
+   "bash",
+   {
+    "command": "git push origin main"
+   }
+  ],
+  [
+   "bash",
+   {
+    "command": "rm -rf /"
+   }
+  ],
+  [
+   "bash",
+   {
+    "command": ""
+   }
+  ],
+  [
+   "python_exec",
+   {
+    "code": "print(1)"
+   }
+  ],
+  [
+   "ask_user",
+   {
+    "question": "q?"
+   }
+  ],
+  [
+   "web_fetch",
+   {
+    "url": "https://EXAMPLE.com"
+   }
+  ],
+  [
+   "web_fetch",
+   {
+    "url": "https://docs.example.com/a b"
+   }
+  ],
+  [
+   "web_fetch",
+   {
+    "url": "https://example.com/?token=1"
+   }
+  ],
+  [
+   "web_fetch",
+   {
+    "url": "https://u:p@example.com/"
+   }
+  ],
+  [
+   "web_fetch",
+   {
+    "url": "https://example.com/?"
+   }
+  ],
+  [
+   "web_fetch",
+   {
+    "url": "nope"
+   }
+  ],
+  [
+   "async_bash",
+   {
+    "action": "list"
+   }
+  ],
+  [
+   "async_bash",
+   {
+    "action": "stop",
+    "id": "x"
+   }
+  ],
+  [
+   "subagent_prompt",
+   {
+    "assignments": [
+     {
+      "name": "a",
+      "prompt": "b"
+     }
+    ]
+   }
+  ],
+  [
+   "subagent_prompt",
+   {
+    "assignments": [
+     {
+      "name": "a",
+      "assignment": "b"
+     }
+    ]
+   }
+  ],
+  [
+   "subagent_status",
+   {}
+  ],
+  [
+   "subagent_stop",
+   {
+    "names": [
+     "a"
+    ]
+   }
+  ],
+  [
+   "plan_present",
+   {
+    "file_path": "p.md"
+   }
+  ]
+ ],
+ "userRules": [
+  {
+   "id": "allow-git-status",
+   "enabled": true,
+   "priority": 10,
+   "enforcement": "overridable",
+   "when": {
+    "toolNames": [
+     "bash"
+    ],
+    "primaryArgument": {
+     "operator": "glob",
+     "value": "git *"
+    }
+   },
+   "decision": "allow"
+  },
+  {
+   "id": "deny-push",
+   "enabled": true,
+   "priority": 10,
+   "enforcement": "overridable",
+   "when": {
+    "toolNames": [
+     "bash"
+    ],
+    "arguments": [
+     {
+      "path": "args.command",
+      "operator": "glob",
+      "value": "git push *"
+     }
+    ]
+   },
+   "decision": "deny"
+  },
+  {
+   "id": "allow-src",
+   "enabled": true,
+   "priority": 20,
+   "enforcement": "overridable",
+   "when": {
+    "toolKinds": [
+     "filesystem"
+    ],
+    "targets": {
+     "quantifier": "all",
+     "matcher": {
+      "kind": "path",
+      "root": "project",
+      "pattern": "src/**"
+     }
+    }
+   },
+   "decision": "allow"
+  },
+  {
+   "id": "deny-hidden-data",
+   "enabled": true,
+   "priority": 0,
+   "enforcement": "guardrail",
+   "when": {
+    "targets": {
+     "quantifier": "any",
+     "matcher": {
+      "kind": "path",
+      "root": "nerve_data"
+     }
+    }
+   },
+   "decision": "deny",
+   "description": "Data is private."
+  },
+  {
+   "id": "prompt-web",
+   "enabled": true,
+   "priority": 5,
+   "enforcement": "overridable",
+   "when": {
+    "primaryTarget": {
+     "kind": "url",
+     "pattern": "https://*.example.com/**"
+    }
+   },
+   "decision": "prompt"
+  },
+  {
+   "id": "allow-example",
+   "enabled": true,
+   "priority": 5,
+   "enforcement": "overridable",
+   "when": {
+    "toolGroups": [
+     "web"
+    ],
+    "primaryTarget": {
+     "kind": "url",
+     "pattern": "https://example.com/**"
+    }
+   },
+   "decision": "allow"
+  },
+  {
+   "id": "allow-grep-primary",
+   "enabled": true,
+   "priority": 30,
+   "enforcement": "overridable",
+   "when": {
+    "toolNames": [
+     "grep"
+    ],
+    "primaryTarget": {
+     "kind": "path",
+     "root": "project"
+    }
+   },
+   "decision": "allow"
+  },
+  {
+   "id": "a-eq",
+   "enabled": true,
+   "priority": 40,
+   "enforcement": "overridable",
+   "when": {
+    "arguments": [
+     {
+      "path": "args.action",
+      "operator": "equals",
+      "value": "stop"
+     }
+    ]
+   },
+   "decision": "prompt"
+  },
+  {
+   "id": "a-in",
+   "enabled": true,
+   "priority": 1,
+   "enforcement": "overridable",
+   "when": {
+    "arguments": [
+     {
+      "path": "args.path",
+      "operator": "in",
+      "value": [
+       "README.md",
+       1,
+       true
+      ]
+     }
+    ]
+   },
+   "decision": "deny"
+  },
+  {
+   "id": "a-ne",
+   "enabled": true,
+   "priority": 60,
+   "enforcement": "overridable",
+   "when": {
+    "toolNames": [
+     "find"
+    ],
+    "arguments": [
+     {
+      "path": "args.pattern",
+      "operator": "not_equals",
+      "value": "x"
+     }
+    ]
+   },
+   "decision": "prompt"
+  },
+  {
+   "id": "a-exists",
+   "enabled": true,
+   "priority": 60,
+   "enforcement": "overridable",
+   "when": {
+    "toolNames": [
+     "ls"
+    ],
+    "arguments": [
+     {
+      "path": "args.path",
+      "operator": "exists",
+      "value": false
+     }
+    ]
+   },
+   "decision": "prompt"
+  }
+ ],
+ "projectRules": [
+  {
+   "id": "allow-push",
+   "enabled": true,
+   "priority": 0,
+   "enforcement": "overridable",
+   "when": {
+    "toolNames": [
+     "bash"
+    ],
+    "primaryArgument": {
+     "operator": "equals",
+     "value": "git push origin main"
+    }
+   },
+   "decision": "allow"
+  },
+  {
+   "id": "disabled",
+   "enabled": false,
+   "priority": 999,
+   "enforcement": "overridable",
+   "when": {},
+   "decision": "deny"
+  }
+ ],
+ "ignored": [
+  {
+   "origin": "project",
+   "path": "/x/permissions.json",
+   "reason": "untrusted"
+  }
+ ],
+ "scriptRules": [
+  {
+   "id": "ops-read",
+   "enabled": true,
+   "priority": 100,
+   "enforcement": "overridable",
+   "when": {
+    "toolNames": [
+     "quick_script"
+    ],
+    "primaryArgument": {
+     "operator": "glob",
+     "value": "jira.*.get"
+    }
+   },
+   "decision": "allow"
+  },
+  {
+   "id": "ops-create",
+   "enabled": true,
+   "priority": 100,
+   "enforcement": "overridable",
+   "when": {
+    "toolNames": [
+     "quick_script"
+    ],
+    "primaryArgument": {
+     "operator": "equals",
+     "value": "jira.issues.create"
+    },
+    "targets": {
+     "quantifier": "all",
+     "matcher": {
+      "kind": "resource",
+      "pattern": "jira:project/*"
+     }
+    }
+   },
+   "decision": "allow"
+  },
+  {
+   "id": "ops-delete",
+   "enabled": true,
+   "priority": 1,
+   "enforcement": "overridable",
+   "when": {
+    "toolNames": [
+     "quick_script"
+    ],
+    "primaryArgument": {
+     "operator": "glob",
+     "value": "*.delete"
+    }
+   },
+   "decision": "deny"
+  },
+  {
+   "id": "group",
+   "enabled": true,
+   "priority": 200,
+   "enforcement": "overridable",
+   "when": {
+    "toolGroups": [
+     "atlassian"
+    ]
+   },
+   "decision": "allow"
+  }
+ ],
+ "scripts": [
+  [],
+  [
+   {
+    "operation": "jira.issues.get",
+    "risk": "external_read"
+   }
+  ],
+  [
+   {
+    "operation": "jira.issues.create",
+    "risk": "external_write",
+    "targets": [
+     "jira:project/APP"
+    ]
+   },
+   {
+    "operation": "jira.issues.get",
+    "risk": "external_read",
+    "targets": [
+     "b",
+     "a",
+     "a,{x}"
+    ]
+   }
+  ],
+  [
+   {
+    "operation": "files.delete",
+    "risk": "destructive",
+    "targets": [
+     "x"
+    ]
+   }
+  ],
+  [
+   {
+    "operation": "mail.send",
+    "risk": "write"
+   },
+   {
+    "operation": "jira.issues.get",
+    "risk": "none"
+   }
+  ],
+  [
+   {
+    "operation": "a.op0",
+    "risk": "read"
+   },
+   {
+    "operation": "a.op1",
+    "risk": "read"
+   },
+   {
+    "operation": "a.op2",
+    "risk": "read"
+   },
+   {
+    "operation": "a.op3",
+    "risk": "read"
+   },
+   {
+    "operation": "a.op4",
+    "risk": "read"
+   },
+   {
+    "operation": "a.op5",
+    "risk": "read"
+   },
+   {
+    "operation": "a.op6",
+    "risk": "read"
+   },
+   {
+    "operation": "a.op7",
+    "risk": "read"
+   },
+   {
+    "operation": "a.op8",
+    "risk": "read"
+   },
+   {
+    "operation": "a.op9",
+    "risk": "read"
+   },
+   {
+    "operation": "a.op10",
+    "risk": "read"
+   },
+   {
+    "operation": "a.op11",
+    "risk": "read"
+   },
+   {
+    "operation": "a.op12",
+    "risk": "read"
+   },
+   {
+    "operation": "a.op13",
+    "risk": "read"
+   },
+   {
+    "operation": "a.op14",
+    "risk": "read"
+   },
+   {
+    "operation": "a.op15",
+    "risk": "read"
+   },
+   {
+    "operation": "a.op16",
+    "risk": "read"
+   }
+  ]
+ ]
+}

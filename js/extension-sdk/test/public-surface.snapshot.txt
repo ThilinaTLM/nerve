@@ -1,0 +1,3166 @@
+===== declarations js/extension-api/src/authorization.d.ts =====
+export type Risk = "none" | "read" | "external_read" | "write" | "external_write" | "destructive";
+export type OperationTarget = {
+    kind: "resource";
+    value: string;
+};
+export type OperationCheck = {
+    operation?: string;
+    targets: readonly (OperationTarget | string)[];
+    risk?: Risk;
+};
+export type OperationAuthorization = OperationCheck & {
+    summary: string;
+};
+export type ToolAuthorization = {
+    toolName: string;
+    args: Record<string, unknown>;
+    summary: string;
+};
+export type Authorization = OperationAuthorization | ToolAuthorization;
+export type AuthorizeResult = Authorization | readonly Authorization[] | undefined;
+
+===== declarations js/extension-api/src/credentials.d.ts =====
+export type CredentialAccount = {
+    id: string;
+    kind: string;
+    fields: Record<string, unknown>;
+};
+export type CredentialCrypto = {
+    hash(algorithm: CredentialHashAlgorithm, data: Uint8Array | string): Promise<Uint8Array>;
+    hmac(algorithm: CredentialHashAlgorithm, key: Uint8Array | string, data: Uint8Array | string): Promise<Uint8Array>;
+    randomBytes(length: number): Promise<Uint8Array>;
+    sign(input: {
+        algorithm: CredentialSignAlgorithm;
+        privateKey: string;
+        data: Uint8Array | string;
+    }): Promise<Uint8Array>;
+};
+export type CredentialHashAlgorithm = "sha256" | "sha384" | "sha512" | "sha1" | "md5";
+export type CredentialSignAlgorithm = "RS256" | "RS384" | "RS512" | "PS256" | "ES256" | "ES384" | "ES512" | "EdDSA";
+export type CredentialHttpRequest = {
+    url: string;
+    method?: string;
+    headers?: Record<string, string>;
+    body?: string | {
+        json: unknown;
+    } | {
+        form: Record<string, string>;
+    };
+};
+export type CredentialHttpResponse = {
+    status: number;
+    ok: boolean;
+    headers: Record<string, string>;
+    body: unknown;
+};
+export type CredentialHttp = {
+    request(request: CredentialHttpRequest): Promise<CredentialHttpResponse>;
+};
+export type CredentialChoice = {
+    id: string;
+    label: string;
+    description?: string;
+};
+export type CredentialLoopbackOptions = {
+    path?: string;
+};
+export type CredentialLoopback = {
+    redirectUri: string;
+    state: string;
+    wait(): Promise<CredentialLoopbackResult>;
+};
+export type CredentialLoopbackResult = {
+    code: string;
+};
+export type CredentialUi = {
+    showLink(url: string, instructions?: string): void;
+    showDeviceCode(input: {
+        userCode: string;
+        verificationUri: string;
+        intervalSeconds?: number;
+        expiresInSeconds?: number;
+    }): void;
+    choose(message: string, options: CredentialChoice[]): Promise<string>;
+    askText(message: string, options?: {
+        secret?: boolean;
+        placeholder?: string;
+    }): Promise<string>;
+    progress(message: string): void;
+    loopback(options?: CredentialLoopbackOptions): Promise<CredentialLoopback>;
+};
+export type CredentialResult = {
+    state: unknown;
+    expiresAt?: string | number;
+    identity?: Record<string, string>;
+    grantedScopes?: string[];
+};
+export type CredentialRefreshResult = CredentialResult | CredentialNeedsSignIn;
+export type CredentialNeedsSignIn = {
+    needsSignIn: true;
+    message?: string;
+};
+export type CredentialContextBase = {
+    account: CredentialAccount;
+    secrets: Record<string, string>;
+    crypto: CredentialCrypto;
+};
+export type CredentialSignInContext = CredentialContextBase & {
+    http: CredentialHttp;
+    ui: CredentialUi;
+    state: unknown;
+    signal: AbortSignal;
+};
+export type CredentialRefreshContext = CredentialContextBase & {
+    http: CredentialHttp;
+    state: unknown;
+    signal: AbortSignal;
+};
+export type CredentialRequestBody = {
+    size: number | undefined;
+    digest(algorithm: CredentialHashAlgorithm): Promise<Uint8Array>;
+    bytes(): Promise<Uint8Array>;
+};
+export type CredentialRequest = {
+    method: string;
+    url: string;
+    host: string;
+    path: string;
+    query: [name: string, value: string][];
+    headers: Record<string, string>;
+    body: CredentialRequestBody | undefined;
+};
+export type CredentialApplyContext = CredentialContextBase & {
+    state: unknown;
+    request: CredentialRequest;
+};
+export type CredentialRevokeContext = CredentialContextBase & {
+    http: CredentialHttp;
+    state: unknown;
+    signal: AbortSignal;
+};
+export type CredentialApplyResult = {
+    headers?: Record<string, string>;
+    query?: Record<string, string>;
+};
+export type CredentialProviderDefinition = {
+    signIn(ctx: CredentialSignInContext): Promise<CredentialResult>;
+    refresh?(ctx: CredentialRefreshContext): Promise<CredentialRefreshResult>;
+    apply(ctx: CredentialApplyContext): Promise<CredentialApplyResult> | CredentialApplyResult;
+    revoke?(ctx: CredentialRevokeContext): Promise<void>;
+};
+export declare function defineCredentialProvider(definition: CredentialProviderDefinition): CredentialProviderDefinition;
+export declare function credentialOperations(definition: CredentialProviderDefinition): ("signIn" | "refresh" | "apply" | "revoke")[];
+
+===== declarations js/extension-api/src/define.d.ts =====
+import type { ExtensionDefinition, MethodDefinition, NamespaceDefinition, ToolDefinition } from "./definition.js";
+export declare function defineExtension(definition: ExtensionDefinition): ExtensionDefinition;
+export declare function defineNamespace<Session = undefined>(definition: NamespaceDefinition<Session>): NamespaceDefinition<Session>;
+export declare function method<Input, Output = unknown, Session = any>(definition: MethodDefinition<Session, Input, Output>): MethodDefinition<Session, Input, Output>;
+export declare function defineTool<const T extends ToolDefinition>(definition: T): T;
+
+===== declarations js/extension-api/src/definition.d.ts =====
+import type { AuthorizeResult, Risk } from "./authorization.js";
+import type { AccountKind, ExtensionSettings, PlatformUse } from "./settings.js";
+import type { ExtensionContext, ExtensionHookContext } from "./types.js";
+export type MethodDefinition<Session = unknown, Input = unknown, Output = unknown> = {
+    risk: Risk;
+    riskFromArgs?: boolean;
+    signature: string;
+    parse(args: readonly unknown[]): Input;
+    authorize?(input: Input): AuthorizeResult;
+    resource?(input: Input): string;
+    run(session: Session, input: Input, ctx: ExtensionContext): Promise<Output> | Output;
+};
+export type Availability = {
+    available: true;
+} | {
+    available: false;
+    reason: string;
+    fix: string;
+};
+export type DocTopic = {
+    id: string;
+    whenToRead: string;
+    file: string;
+};
+export type Requires = {
+    account?: string;
+};
+export type NamespaceDefinition<Session = unknown> = {
+    id: string;
+    label?: string;
+    enabledBy?: string | readonly string[];
+    requires?: Requires;
+    helper?: boolean;
+    summary: string;
+    rules?: readonly string[];
+    types: string;
+    docs?: readonly DocTopic[];
+    session?: (ctx: ExtensionContext) => Promise<Session> | Session;
+    methods: Readonly<Record<string, MethodDefinition<Session, any, any>>>;
+    configuration?: (ctx: ExtensionHookContext) => string | undefined;
+    availability?: (ctx: ExtensionHookContext) => Promise<Availability> | Availability;
+};
+export type ViewSectionType = "text" | "markdown" | "links" | "table" | "artifacts";
+export declare const VIEW_SECTION_TYPES: readonly ViewSectionType[];
+export declare const VIEW_SECTION_ID: RegExp;
+export type ViewSection = {
+    id: string;
+    type: ViewSectionType;
+    label?: string;
+    live?: "stream" | "transient";
+};
+export type ToolView = {
+    header?: {
+        argument: string;
+        format?: "text" | "path";
+    };
+    meta?: readonly string[];
+    sections: readonly ViewSection[];
+};
+export declare const DEFAULT_TOOL_VIEW: ToolView;
+export type JsonSchemaObject = {
+    type: "object";
+    properties?: Record<string, unknown>;
+    required?: readonly string[];
+    additionalProperties?: boolean;
+    [key: string]: unknown;
+};
+type ToolBase<Output = unknown> = {
+    name: string;
+    label?: string;
+    description: string;
+    parameters: JsonSchemaObject;
+    view?: ToolView;
+    enabledBy?: string | readonly string[];
+    requires?: Requires;
+    availability?: (ctx: ExtensionHookContext) => Promise<Availability> | Availability;
+    present?(output: Output): {
+        text: string;
+        sections?: Record<string, unknown>;
+        details?: {
+            query?: string;
+            answer?: string;
+        };
+    };
+};
+export type MethodToolDefinition = ToolBase<unknown> & {
+    method: string;
+};
+export type OwnToolDefinition<Input = any, Output = unknown> = ToolBase<Output> & {
+    risk: Risk;
+    parse(args: Record<string, unknown>): Input;
+    authorize?(input: Input): AuthorizeResult;
+    run(input: Input, ctx: ExtensionContext): Promise<Output> | Output;
+};
+export type ToolDefinition = MethodToolDefinition | OwnToolDefinition;
+export declare function isMethodTool(tool: ToolDefinition): tool is MethodToolDefinition;
+export type ModelGrant = "image" | "vision" | "text";
+export type FrameGrant = "chat.startConversation";
+export type ExtensionPermissions = {
+    network?: string[];
+    models?: ModelGrant[];
+    frame?: FrameGrant[];
+};
+export type PreviewEditMode = "source" | "custom" | "none";
+export type PreviewContribution = {
+    id: string;
+    label: string;
+    match: {
+        extensions: readonly string[];
+    };
+    entry: string;
+    edit?: PreviewEditMode;
+};
+export type PageContribution = {
+    id: string;
+    label: string;
+    icon: string;
+    newMenu?: boolean;
+    entry: string;
+};
+export type PanelContribution = {
+    id: string;
+    label: string;
+    icon: string;
+    entry: string;
+};
+export type ThemeContribution = {
+    id: string;
+    label: string;
+    file: string;
+};
+export type ExtensionUi = {
+    previews?: readonly PreviewContribution[];
+    pages?: readonly PageContribution[];
+    panels?: readonly PanelContribution[];
+    themes?: readonly ThemeContribution[];
+};
+export type ExtensionDefinition = {
+    id: string;
+    name: string;
+    description: string;
+    icon: string;
+    enabledByDefault: boolean;
+    settings: ExtensionSettings;
+    accounts?: Readonly<Record<string, AccountKind>>;
+    uses?: readonly PlatformUse[];
+    permissions?: ExtensionPermissions;
+    namespaces: readonly NamespaceDefinition<any>[];
+    tools?: readonly ToolDefinition[];
+    ui?: ExtensionUi;
+};
+export {};
+
+===== declarations js/extension-api/src/errors.d.ts =====
+export declare function isArtifactName(name: string): boolean;
+export declare const EXTENSION_ERROR_CODES: readonly ["BAD_REQUEST", "NOT_FOUND", "CONFLICT", "FORBIDDEN", "DENIED", "RATE_LIMITED", "UNAUTHORIZED", "SERVER_ERROR"];
+export type ExtensionErrorCode = (typeof EXTENSION_ERROR_CODES)[number];
+export declare class ExtensionError extends Error {
+    readonly code: ExtensionErrorCode;
+    readonly fix?: string;
+    constructor(code: ExtensionErrorCode, message: string, options?: {
+        fix?: string;
+        cause?: unknown;
+    });
+}
+
+===== declarations js/extension-api/src/index.d.ts =====
+export type { Risk, OperationTarget, OperationCheck, OperationAuthorization, ToolAuthorization, Authorization, AuthorizeResult, } from "./authorization.js";
+export type { SettingScope, AccountField, SettingField, SettingsSchema, ExtensionSettings, AccountAuth, AccountOAuth2Provider, AccountSecretField, AccountInfo, AccountTestResult, AccountKindData, AccountKind, PlatformUse, } from "./settings.js";
+export type { ArtifactRef, ArtifactInfo, FormPart, HttpRequest, HttpArtifactOptions, HttpResponse, HttpBody, ReasoningLevel, ModelSelection, ImageModelSelection, ModelProgress, ImageRequest, ImageResult, VisionRequest, VisionResult, TextRequest, TextResult, ExtensionModels, ExtensionContext, ExtensionHookContext, AccountTestContext, } from "./types.js";
+export type { CredentialAccount, CredentialApplyContext, CredentialApplyResult, CredentialChoice, CredentialContextBase, CredentialCrypto, CredentialHashAlgorithm, CredentialHttp, CredentialHttpRequest, CredentialHttpResponse, CredentialLoopback, CredentialLoopbackOptions, CredentialLoopbackResult, CredentialNeedsSignIn, CredentialProviderDefinition, CredentialRefreshContext, CredentialRefreshResult, CredentialRequest, CredentialRequestBody, CredentialResult, CredentialRevokeContext, CredentialSignAlgorithm, CredentialSignInContext, CredentialUi, } from "./credentials.js";
+export { defineCredentialProvider } from "./credentials.js";
+export { ExtensionError } from "./errors.js";
+export type { ExtensionErrorCode } from "./errors.js";
+export type { MethodDefinition, Availability, DocTopic, Requires, NamespaceDefinition, ViewSectionType, ViewSection, ToolView, JsonSchemaObject, MethodToolDefinition, OwnToolDefinition, ToolDefinition, FrameGrant, ModelGrant, ExtensionPermissions, PreviewEditMode, PreviewContribution, PageContribution, PanelContribution, ThemeContribution, ExtensionUi, ExtensionDefinition, } from "./definition.js";
+export { defineExtension, defineNamespace, method, defineTool, } from "./define.js";
+
+===== declarations js/extension-api/src/settings.d.ts =====
+import type { AccountTestContext } from "./types.js";
+export type SettingScope = "user" | "project" | "conversation";
+type FieldBase = {
+    label: string;
+    description?: string;
+    section?: string;
+    scopes?: SettingScope[];
+    visibleWhen?: {
+        field: string;
+        equals: string | boolean;
+    };
+    advanced?: boolean;
+};
+export type AccountField = (FieldBase & {
+    type: "boolean";
+    default: boolean;
+}) | (FieldBase & {
+    type: "string";
+    default?: string;
+    format?: "url" | "text";
+    placeholder?: string;
+    maxLength?: number;
+}) | (FieldBase & {
+    type: "number";
+    default?: number;
+    min?: number;
+    max?: number;
+    step?: number;
+    unit?: string;
+}) | (FieldBase & {
+    type: "enum";
+    default: string;
+    options: {
+        value: string;
+        label: string;
+        description?: string;
+    }[];
+});
+export type SettingField = AccountField | (FieldBase & {
+    type: "account";
+    kind: string | string[];
+    platform?: never;
+}) | (FieldBase & {
+    type: "account";
+    platform: string;
+    kind?: never;
+}) | (FieldBase & {
+    type: "model";
+    capability?: "vision";
+    reasoning?: boolean;
+}) | (FieldBase & {
+    type: "imageModel";
+    default?: never;
+}) | (FieldBase & {
+    type: "agentProfile";
+    default?: never;
+}) | (FieldBase & {
+    type: "permissionRuleSet";
+    default?: never;
+});
+export type SettingsSchema = {
+    sections?: {
+        id: string;
+        title: string;
+        description?: string;
+    }[];
+    fields: Record<string, SettingField>;
+};
+export type ExtensionSettings = SettingsSchema & {
+    version: number;
+    migrations?: Readonly<Record<number, (settings: Record<string, unknown>) => Record<string, unknown>>>;
+};
+export type AccountAuth = {
+    scheme: "basic";
+    user: string;
+    secret?: string;
+} | {
+    scheme: "bearer";
+    secret?: string;
+} | {
+    scheme: "header";
+    name: string;
+    secret?: string;
+} | {
+    scheme: "query";
+    name: string;
+    secret?: string;
+};
+export type AccountSecretField = {
+    label: string;
+    help?: string;
+    multiline?: boolean;
+};
+export type AccountInfo = {
+    id: string;
+    name: string;
+    kind: string;
+    fields: Record<string, unknown>;
+    level: "user" | "project";
+    identity?: Record<string, string>;
+};
+export type AccountTestResult = {
+    ok: true;
+    message?: string;
+} | {
+    ok: false;
+    message: string;
+    fix?: string;
+    reason?: "rejected" | "restricted" | "unavailable" | "unreachable";
+};
+export type AccountOAuth2Provider = {
+    type: "oauth2";
+    flows?: ("authorization_code" | "device_code")[];
+    discovery?: string;
+    authorizationUrl?: string;
+    tokenUrl?: string;
+    deviceAuthorizationUrl?: string;
+    revocationUrl?: string;
+    scopes?: string[];
+    clientIdField?: string;
+    clientSecret?: string;
+    authorizationParams?: Record<string, string>;
+    redirectPath?: string;
+    userinfo?: {
+        url: string;
+        identity: Record<string, string>;
+    };
+};
+export type AccountKindData = {
+    label: string;
+    platform?: string;
+    fields: Record<string, AccountField>;
+    secret?: AccountSecretField;
+    secrets?: Record<string, AccountSecretField>;
+    auth?: AccountAuth | AccountAuth[];
+    provider?: AccountOAuth2Provider | "extension";
+    signInOrigins?: string[];
+    origins?: string[];
+};
+export type PlatformUse = {
+    platform: string;
+    scopes?: string[];
+    origins?: string[];
+};
+export type AccountKind = AccountKindData & {
+    test?: (account: AccountInfo, ctx: AccountTestContext) => Promise<AccountTestResult>;
+};
+export {};
+
+===== declarations js/extension-api/src/testing.d.ts =====
+import type { CredentialAccount, CredentialApplyContext, CredentialHttpRequest, CredentialHttpResponse, CredentialRefreshContext, CredentialRevokeContext, CredentialSignInContext } from "./credentials.js";
+import type { ExtensionContext, HttpRequest, HttpResponse, ImageRequest, ModelSelection, VisionRequest, VisionResult, TextRequest, TextResult } from "./types.js";
+import type { OperationCheck } from "./authorization.js";
+import type { AccountInfo } from "./settings.js";
+export type FakeContextRecord = {
+    requests: HttpRequest[];
+    authorized: OperationCheck[];
+    created: string[];
+    updated: string[];
+    deleted: string[];
+    notes: string[];
+    logs: {
+        level: "debug" | "warn";
+        message: string;
+        data?: unknown;
+    }[];
+    progress: {
+        section: string;
+        chunk: string;
+    }[];
+    store: Map<string, {
+        value: unknown;
+        revision: number;
+    }>;
+    artifacts: Map<string, {
+        bytes: Uint8Array;
+        mediaType: string;
+        name: string;
+    }>;
+};
+export type FakeContextOptions = {
+    settings?: Record<string, unknown>;
+    accounts?: Record<string, AccountInfo>;
+    authorize?: (check: FakeContextRecord["authorized"][number]) => void | Promise<void>;
+    http?: (request: HttpRequest) => HttpResponse | Promise<HttpResponse>;
+    image?: {
+        generate: (request: ImageRequest) => FakeImageOutput | Promise<FakeImageOutput>;
+        ready?: boolean;
+    };
+    vision?: {
+        explain: (request: VisionRequest, progress: (section: string, chunk: string) => void) => VisionResult | Promise<VisionResult>;
+        ready?: boolean;
+    };
+    text?: {
+        complete: (request: TextRequest, progress: (section: string, chunk: string) => void) => TextResult | Promise<TextResult>;
+        ready?: boolean;
+    };
+    defaultModel?: ModelSelection;
+    htmlToMarkdown?: (html: string) => string | Promise<string>;
+    store?: Record<string, unknown>;
+};
+export type FakeImageOutput = {
+    model?: string;
+    images: {
+        bytes: Uint8Array;
+        mediaType: string;
+        revisedPrompt?: string;
+    }[];
+};
+export declare function createFakeContext(options?: FakeContextOptions): {
+    ctx: ExtensionContext;
+    record: FakeContextRecord;
+};
+export type FakeCredentialRecord = {
+    requests: CredentialHttpRequest[];
+    shown: {
+        kind: "link" | "deviceCode" | "progress";
+        value: unknown;
+    }[];
+};
+export type FakeCredentialContextOptions = {
+    account?: Partial<CredentialAccount>;
+    secrets?: Record<string, string>;
+    state?: unknown;
+    http?: (request: CredentialHttpRequest) => Partial<CredentialHttpResponse> | Promise<Partial<CredentialHttpResponse>>;
+    answers?: string[];
+    request?: {
+        method?: string;
+        url: string;
+        headers?: Record<string, string>;
+        body?: Uint8Array | string;
+    };
+};
+export declare function createFakeCredentialContext(options?: FakeCredentialContextOptions): {
+    signIn: CredentialSignInContext;
+    refresh: CredentialRefreshContext;
+    apply: CredentialApplyContext;
+    revoke: CredentialRevokeContext;
+    record: FakeCredentialRecord;
+};
+
+===== declarations js/extension-api/src/types.d.ts =====
+import type { OperationCheck } from "./authorization.js";
+import type { AccountInfo } from "./settings.js";
+export type ArtifactRef = {
+    handle: string;
+    name: string;
+    bytes: number;
+    mediaType: string;
+};
+export type ArtifactInfo = ArtifactRef & {
+    width?: number;
+    height?: number;
+};
+export type FormPart = {
+    name: string;
+    value: string;
+} | {
+    name: string;
+    filename: string;
+    mediaType?: string;
+    data: Uint8Array | {
+        handle: string;
+    };
+};
+export type HttpRequest = {
+    url: string;
+    method?: string;
+    headers?: Record<string, string>;
+    body?: string | Uint8Array | {
+        json: unknown;
+    } | {
+        form: readonly FormPart[];
+    };
+    auth?: {
+        account: string;
+    };
+    timeoutMs?: number;
+    maxBytes?: number;
+    response?: "json" | "text" | "bytes" | "artifact";
+    artifact?: HttpArtifactOptions;
+};
+export type HttpArtifactOptions = {
+    name?: string;
+    baseName?: string;
+    extension?: string;
+    inlineText?: boolean;
+};
+export type HttpBody<Mode> = Mode extends "artifact" ? ArtifactRef | undefined : Mode extends "bytes" ? Uint8Array : Mode extends "text" ? string : unknown;
+export type HttpResponse<Body = unknown> = {
+    status: number;
+    ok: boolean;
+    headers: Record<string, string>;
+    url: string;
+    body: Body;
+};
+export type ReasoningLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+export type ModelSelection = {
+    provider: string;
+    modelId: string;
+    reasoningLevel?: ReasoningLevel;
+};
+export type ImageModelSelection = {
+    provider: string;
+    modelId: string;
+};
+export type ModelProgress = {
+    thinking?: string;
+    text?: string;
+};
+export type ImageRequest = {
+    model: ImageModelSelection;
+    prompt: string;
+    inputs?: readonly string[];
+    size?: string;
+    quality?: string;
+    background?: string;
+    artifact?: {
+        name?: string;
+        baseName?: string;
+    };
+};
+export type ImageResult = {
+    model: string;
+    images: readonly {
+        artifact: ArtifactRef;
+        revisedPrompt?: string;
+    }[];
+};
+export type VisionRequest = {
+    model: ModelSelection;
+    image: string;
+    prompt?: string;
+    progress?: ModelProgress;
+};
+export type VisionResult = {
+    text: string;
+    model: string;
+};
+export type TextRequest = {
+    model: ModelSelection;
+    system?: string;
+    prompt: string;
+    maxTokens?: number;
+    progress?: ModelProgress;
+};
+export type TextResult = {
+    text: string;
+    model: string;
+};
+export type ExtensionModels = {
+    image?: {
+        generate(request: ImageRequest): Promise<ImageResult>;
+        ready(request?: {
+            model?: ImageModelSelection;
+        }): Promise<boolean>;
+    };
+    vision?: {
+        explain(request: VisionRequest): Promise<VisionResult>;
+        ready(request?: {
+            model?: ModelSelection;
+        }): Promise<boolean>;
+    };
+    text?: {
+        complete(request: TextRequest): Promise<TextResult>;
+        ready(request?: {
+            model?: ModelSelection;
+        }): Promise<boolean>;
+    };
+    defaultModel?(): Promise<ModelSelection>;
+};
+export interface ExtensionContext {
+    settings: {
+        get<T = unknown>(key: string): T | undefined;
+    };
+    accounts: {
+        selected(field: string): Promise<AccountInfo | undefined>;
+    };
+    http: {
+        request<Request extends HttpRequest>(request: Request): Promise<HttpResponse<HttpBody<Request["response"]>>>;
+    };
+    artifacts: {
+        write(name: string, data: Uint8Array | string, mediaType?: string): Promise<ArtifactRef>;
+        read(handle: string): Promise<{
+            bytes: Uint8Array;
+            mediaType: string;
+            name: string;
+        }>;
+        info(handle: string): Promise<ArtifactInfo>;
+        freshName(base: string, extension: string): Promise<string>;
+    };
+    store: {
+        get(key: string): Promise<{
+            value: unknown;
+            revision: number;
+        } | undefined>;
+        set(key: string, value: unknown, options?: {
+            ifRevision?: number;
+        }): Promise<{
+            revision: number;
+        }>;
+        delete(key: string, options?: {
+            ifRevision?: number;
+        }): Promise<void>;
+        keys(options?: {
+            prefix?: string;
+        }): Promise<{
+            key: string;
+            revision: number;
+            size: number;
+        }[]>;
+    };
+    text: {
+        htmlToMarkdown(html: string): Promise<string>;
+    };
+    authorize(check: OperationCheck): Promise<void>;
+    report: {
+        created(entry: string): void;
+        updated(entry: string): void;
+        deleted(entry: string): void;
+        note(text: string): void;
+    };
+    models: ExtensionModels;
+    progress(section: string, chunk: string): void;
+    log: {
+        debug(message: string, data?: unknown): void;
+        warn(message: string, data?: unknown): void;
+    };
+}
+export type ExtensionHookContext = Pick<ExtensionContext, "settings" | "accounts" | "log"> & {
+    models: {
+        image?: Pick<NonNullable<ExtensionModels["image"]>, "ready">;
+        vision?: Pick<NonNullable<ExtensionModels["vision"]>, "ready">;
+        text?: Pick<NonNullable<ExtensionModels["text"]>, "ready">;
+        defaultModel?: ExtensionModels["defaultModel"];
+    };
+};
+export type AccountTestContext = Pick<ExtensionContext, "accounts" | "http" | "log">;
+
+===== declarations js/extension-sdk/src/index.d.ts =====
+export * from "@nervekit/extension-api";
+
+===== declarations js/extension-sdk/src/testing.d.ts =====
+export * from "@nervekit/extension-api/testing";
+export { afterEach, beforeEach, describe, expect, it, test, vi } from "vitest";
+
+===== installed manifest schema =====
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string"
+    },
+    "icon": {
+      "type": "string",
+      "minLength": 1
+    },
+    "enabledByDefault": {
+      "type": "boolean"
+    },
+    "settings": {
+      "type": "object",
+      "properties": {
+        "sections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "title"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "fields": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z][A-Za-z0-9]*$"
+          },
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "section": {
+                    "type": "string"
+                  },
+                  "scopes": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "user",
+                        "project",
+                        "conversation"
+                      ]
+                    }
+                  },
+                  "visibleWhen": {
+                    "type": "object",
+                    "properties": {
+                      "field": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "pattern": "^[a-z][A-Za-z0-9]*$"
+                      },
+                      "equals": {
+                        "type": [
+                          "string",
+                          "boolean"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "field",
+                      "equals"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "advanced": {
+                    "type": "boolean"
+                  },
+                  "type": {
+                    "type": "string",
+                    "const": "boolean"
+                  },
+                  "default": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "label",
+                  "type",
+                  "default"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "section": {
+                    "type": "string"
+                  },
+                  "scopes": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "user",
+                        "project",
+                        "conversation"
+                      ]
+                    }
+                  },
+                  "visibleWhen": {
+                    "type": "object",
+                    "properties": {
+                      "field": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "pattern": "^[a-z][A-Za-z0-9]*$"
+                      },
+                      "equals": {
+                        "type": [
+                          "string",
+                          "boolean"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "field",
+                      "equals"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "advanced": {
+                    "type": "boolean"
+                  },
+                  "type": {
+                    "type": "string",
+                    "const": "string"
+                  },
+                  "default": {
+                    "type": "string"
+                  },
+                  "format": {
+                    "type": "string",
+                    "enum": [
+                      "url",
+                      "text"
+                    ]
+                  },
+                  "placeholder": {
+                    "type": "string"
+                  },
+                  "maxLength": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "label",
+                  "type"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "section": {
+                    "type": "string"
+                  },
+                  "scopes": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "user",
+                        "project",
+                        "conversation"
+                      ]
+                    }
+                  },
+                  "visibleWhen": {
+                    "type": "object",
+                    "properties": {
+                      "field": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "pattern": "^[a-z][A-Za-z0-9]*$"
+                      },
+                      "equals": {
+                        "type": [
+                          "string",
+                          "boolean"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "field",
+                      "equals"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "advanced": {
+                    "type": "boolean"
+                  },
+                  "type": {
+                    "type": "string",
+                    "const": "number"
+                  },
+                  "default": {
+                    "type": "number"
+                  },
+                  "min": {
+                    "type": "number"
+                  },
+                  "max": {
+                    "type": "number"
+                  },
+                  "step": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "unit": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "label",
+                  "type"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "section": {
+                    "type": "string"
+                  },
+                  "scopes": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "user",
+                        "project",
+                        "conversation"
+                      ]
+                    }
+                  },
+                  "visibleWhen": {
+                    "type": "object",
+                    "properties": {
+                      "field": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "pattern": "^[a-z][A-Za-z0-9]*$"
+                      },
+                      "equals": {
+                        "type": [
+                          "string",
+                          "boolean"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "field",
+                      "equals"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "advanced": {
+                    "type": "boolean"
+                  },
+                  "type": {
+                    "type": "string",
+                    "const": "enum"
+                  },
+                  "default": {
+                    "type": "string"
+                  },
+                  "options": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "value": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "description": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "value",
+                        "label"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "label",
+                  "type",
+                  "default",
+                  "options"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "section": {
+                    "type": "string"
+                  },
+                  "scopes": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "user",
+                        "project",
+                        "conversation"
+                      ]
+                    }
+                  },
+                  "visibleWhen": {
+                    "type": "object",
+                    "properties": {
+                      "field": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "pattern": "^[a-z][A-Za-z0-9]*$"
+                      },
+                      "equals": {
+                        "type": [
+                          "string",
+                          "boolean"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "field",
+                      "equals"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "advanced": {
+                    "type": "boolean"
+                  },
+                  "type": {
+                    "type": "string",
+                    "const": "account"
+                  },
+                  "kind": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "minItems": 1,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
+                    ]
+                  },
+                  "platform": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+                  }
+                },
+                "required": [
+                  "label",
+                  "type"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "section": {
+                    "type": "string"
+                  },
+                  "scopes": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "user",
+                        "project",
+                        "conversation"
+                      ]
+                    }
+                  },
+                  "visibleWhen": {
+                    "type": "object",
+                    "properties": {
+                      "field": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "pattern": "^[a-z][A-Za-z0-9]*$"
+                      },
+                      "equals": {
+                        "type": [
+                          "string",
+                          "boolean"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "field",
+                      "equals"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "advanced": {
+                    "type": "boolean"
+                  },
+                  "type": {
+                    "type": "string",
+                    "const": "model"
+                  },
+                  "capability": {
+                    "type": "string",
+                    "const": "vision"
+                  },
+                  "reasoning": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "label",
+                  "type"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "section": {
+                    "type": "string"
+                  },
+                  "scopes": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "user",
+                        "project",
+                        "conversation"
+                      ]
+                    }
+                  },
+                  "visibleWhen": {
+                    "type": "object",
+                    "properties": {
+                      "field": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "pattern": "^[a-z][A-Za-z0-9]*$"
+                      },
+                      "equals": {
+                        "type": [
+                          "string",
+                          "boolean"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "field",
+                      "equals"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "advanced": {
+                    "type": "boolean"
+                  },
+                  "type": {
+                    "type": "string",
+                    "const": "imageModel"
+                  }
+                },
+                "required": [
+                  "label",
+                  "type"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "section": {
+                    "type": "string"
+                  },
+                  "scopes": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "user",
+                        "project",
+                        "conversation"
+                      ]
+                    }
+                  },
+                  "visibleWhen": {
+                    "type": "object",
+                    "properties": {
+                      "field": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "pattern": "^[a-z][A-Za-z0-9]*$"
+                      },
+                      "equals": {
+                        "type": [
+                          "string",
+                          "boolean"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "field",
+                      "equals"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "advanced": {
+                    "type": "boolean"
+                  },
+                  "type": {
+                    "type": "string",
+                    "const": "agentProfile"
+                  }
+                },
+                "required": [
+                  "label",
+                  "type"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "section": {
+                    "type": "string"
+                  },
+                  "scopes": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "user",
+                        "project",
+                        "conversation"
+                      ]
+                    }
+                  },
+                  "visibleWhen": {
+                    "type": "object",
+                    "properties": {
+                      "field": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "pattern": "^[a-z][A-Za-z0-9]*$"
+                      },
+                      "equals": {
+                        "type": [
+                          "string",
+                          "boolean"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "field",
+                      "equals"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "advanced": {
+                    "type": "boolean"
+                  },
+                  "type": {
+                    "type": "string",
+                    "const": "permissionRuleSet"
+                  }
+                },
+                "required": [
+                  "label",
+                  "type"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "version": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "fields",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "accounts": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "platform": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+          },
+          "fields": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[a-z][A-Za-z0-9]*$"
+            },
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "section": {
+                      "type": "string"
+                    },
+                    "scopes": {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "user",
+                          "project",
+                          "conversation"
+                        ]
+                      }
+                    },
+                    "visibleWhen": {
+                      "type": "object",
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "maxLength": 64,
+                          "pattern": "^[a-z][A-Za-z0-9]*$"
+                        },
+                        "equals": {
+                          "type": [
+                            "string",
+                            "boolean"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "equals"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "advanced": {
+                      "type": "boolean"
+                    },
+                    "type": {
+                      "type": "string",
+                      "const": "boolean"
+                    },
+                    "default": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "type",
+                    "default"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "section": {
+                      "type": "string"
+                    },
+                    "scopes": {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "user",
+                          "project",
+                          "conversation"
+                        ]
+                      }
+                    },
+                    "visibleWhen": {
+                      "type": "object",
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "maxLength": 64,
+                          "pattern": "^[a-z][A-Za-z0-9]*$"
+                        },
+                        "equals": {
+                          "type": [
+                            "string",
+                            "boolean"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "equals"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "advanced": {
+                      "type": "boolean"
+                    },
+                    "type": {
+                      "type": "string",
+                      "const": "string"
+                    },
+                    "default": {
+                      "type": "string"
+                    },
+                    "format": {
+                      "type": "string",
+                      "enum": [
+                        "url",
+                        "text"
+                      ]
+                    },
+                    "placeholder": {
+                      "type": "string"
+                    },
+                    "maxLength": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "type"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "section": {
+                      "type": "string"
+                    },
+                    "scopes": {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "user",
+                          "project",
+                          "conversation"
+                        ]
+                      }
+                    },
+                    "visibleWhen": {
+                      "type": "object",
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "maxLength": 64,
+                          "pattern": "^[a-z][A-Za-z0-9]*$"
+                        },
+                        "equals": {
+                          "type": [
+                            "string",
+                            "boolean"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "equals"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "advanced": {
+                      "type": "boolean"
+                    },
+                    "type": {
+                      "type": "string",
+                      "const": "number"
+                    },
+                    "default": {
+                      "type": "number"
+                    },
+                    "min": {
+                      "type": "number"
+                    },
+                    "max": {
+                      "type": "number"
+                    },
+                    "step": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "unit": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "type"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "section": {
+                      "type": "string"
+                    },
+                    "scopes": {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "user",
+                          "project",
+                          "conversation"
+                        ]
+                      }
+                    },
+                    "visibleWhen": {
+                      "type": "object",
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "maxLength": 64,
+                          "pattern": "^[a-z][A-Za-z0-9]*$"
+                        },
+                        "equals": {
+                          "type": [
+                            "string",
+                            "boolean"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "equals"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "advanced": {
+                      "type": "boolean"
+                    },
+                    "type": {
+                      "type": "string",
+                      "const": "enum"
+                    },
+                    "default": {
+                      "type": "string"
+                    },
+                    "options": {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "value": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "value",
+                          "label"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "type",
+                    "default",
+                    "options"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "section": {
+                      "type": "string"
+                    },
+                    "scopes": {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "user",
+                          "project",
+                          "conversation"
+                        ]
+                      }
+                    },
+                    "visibleWhen": {
+                      "type": "object",
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "maxLength": 64,
+                          "pattern": "^[a-z][A-Za-z0-9]*$"
+                        },
+                        "equals": {
+                          "type": [
+                            "string",
+                            "boolean"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "equals"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "advanced": {
+                      "type": "boolean"
+                    },
+                    "type": {
+                      "type": "string",
+                      "const": "account"
+                    },
+                    "kind": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "minItems": 1,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        }
+                      ]
+                    },
+                    "platform": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "type"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "section": {
+                      "type": "string"
+                    },
+                    "scopes": {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "user",
+                          "project",
+                          "conversation"
+                        ]
+                      }
+                    },
+                    "visibleWhen": {
+                      "type": "object",
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "maxLength": 64,
+                          "pattern": "^[a-z][A-Za-z0-9]*$"
+                        },
+                        "equals": {
+                          "type": [
+                            "string",
+                            "boolean"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "equals"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "advanced": {
+                      "type": "boolean"
+                    },
+                    "type": {
+                      "type": "string",
+                      "const": "model"
+                    },
+                    "capability": {
+                      "type": "string",
+                      "const": "vision"
+                    },
+                    "reasoning": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "type"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "section": {
+                      "type": "string"
+                    },
+                    "scopes": {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "user",
+                          "project",
+                          "conversation"
+                        ]
+                      }
+                    },
+                    "visibleWhen": {
+                      "type": "object",
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "maxLength": 64,
+                          "pattern": "^[a-z][A-Za-z0-9]*$"
+                        },
+                        "equals": {
+                          "type": [
+                            "string",
+                            "boolean"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "equals"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "advanced": {
+                      "type": "boolean"
+                    },
+                    "type": {
+                      "type": "string",
+                      "const": "imageModel"
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "type"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "section": {
+                      "type": "string"
+                    },
+                    "scopes": {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "user",
+                          "project",
+                          "conversation"
+                        ]
+                      }
+                    },
+                    "visibleWhen": {
+                      "type": "object",
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "maxLength": 64,
+                          "pattern": "^[a-z][A-Za-z0-9]*$"
+                        },
+                        "equals": {
+                          "type": [
+                            "string",
+                            "boolean"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "equals"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "advanced": {
+                      "type": "boolean"
+                    },
+                    "type": {
+                      "type": "string",
+                      "const": "agentProfile"
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "type"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "section": {
+                      "type": "string"
+                    },
+                    "scopes": {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "user",
+                          "project",
+                          "conversation"
+                        ]
+                      }
+                    },
+                    "visibleWhen": {
+                      "type": "object",
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "maxLength": 64,
+                          "pattern": "^[a-z][A-Za-z0-9]*$"
+                        },
+                        "equals": {
+                          "type": [
+                            "string",
+                            "boolean"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "equals"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "advanced": {
+                      "type": "boolean"
+                    },
+                    "type": {
+                      "type": "string",
+                      "const": "permissionRuleSet"
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "type"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "secret": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "help": {
+                "type": "string"
+              },
+              "multiline": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "label"
+            ],
+            "additionalProperties": false
+          },
+          "secrets": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[a-z][A-Za-z0-9]*$"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "help": {
+                  "type": "string"
+                },
+                "multiline": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "auth": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "scheme": {
+                        "type": "string",
+                        "const": "basic"
+                      },
+                      "user": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "pattern": "^[a-z][A-Za-z0-9]*$"
+                      },
+                      "secret": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "pattern": "^[a-z][A-Za-z0-9]*$"
+                      }
+                    },
+                    "required": [
+                      "scheme",
+                      "user"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "scheme": {
+                        "type": "string",
+                        "const": "bearer"
+                      },
+                      "secret": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "pattern": "^[a-z][A-Za-z0-9]*$"
+                      }
+                    },
+                    "required": [
+                      "scheme"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "scheme": {
+                        "type": "string",
+                        "const": "header"
+                      },
+                      "name": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9-]+$"
+                      },
+                      "secret": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "pattern": "^[a-z][A-Za-z0-9]*$"
+                      }
+                    },
+                    "required": [
+                      "scheme",
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "scheme": {
+                        "type": "string",
+                        "const": "query"
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "secret": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "pattern": "^[a-z][A-Za-z0-9]*$"
+                      }
+                    },
+                    "required": [
+                      "scheme",
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "scheme": {
+                          "type": "string",
+                          "const": "basic"
+                        },
+                        "user": {
+                          "type": "string",
+                          "maxLength": 64,
+                          "pattern": "^[a-z][A-Za-z0-9]*$"
+                        },
+                        "secret": {
+                          "type": "string",
+                          "maxLength": 64,
+                          "pattern": "^[a-z][A-Za-z0-9]*$"
+                        }
+                      },
+                      "required": [
+                        "scheme",
+                        "user"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "scheme": {
+                          "type": "string",
+                          "const": "bearer"
+                        },
+                        "secret": {
+                          "type": "string",
+                          "maxLength": 64,
+                          "pattern": "^[a-z][A-Za-z0-9]*$"
+                        }
+                      },
+                      "required": [
+                        "scheme"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "scheme": {
+                          "type": "string",
+                          "const": "header"
+                        },
+                        "name": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9-]+$"
+                        },
+                        "secret": {
+                          "type": "string",
+                          "maxLength": 64,
+                          "pattern": "^[a-z][A-Za-z0-9]*$"
+                        }
+                      },
+                      "required": [
+                        "scheme",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "scheme": {
+                          "type": "string",
+                          "const": "query"
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "secret": {
+                          "type": "string",
+                          "maxLength": 64,
+                          "pattern": "^[a-z][A-Za-z0-9]*$"
+                        }
+                      },
+                      "required": [
+                        "scheme",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "oauth2"
+                  },
+                  "flows": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "authorization_code",
+                        "device_code"
+                      ]
+                    }
+                  },
+                  "discovery": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048
+                  },
+                  "authorizationUrl": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048
+                  },
+                  "tokenUrl": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048
+                  },
+                  "deviceAuthorizationUrl": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048
+                  },
+                  "revocationUrl": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048
+                  },
+                  "scopes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "clientIdField": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^[a-z][A-Za-z0-9]*$"
+                  },
+                  "clientSecret": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^[a-z][A-Za-z0-9]*$"
+                  },
+                  "authorizationParams": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "redirectPath": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "pattern": "^\\/(?:[A-Za-z0-9._~-]+\\/)*[A-Za-z0-9._~-]*$"
+                  },
+                  "userinfo": {
+                    "type": "object",
+                    "properties": {
+                      "url": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2048
+                      },
+                      "identity": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "maxLength": 64,
+                          "pattern": "^[a-z][A-Za-z0-9]*$"
+                        },
+                        "additionalProperties": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
+                    },
+                    "required": [
+                      "url",
+                      "identity"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "string",
+                "const": "extension"
+              }
+            ]
+          },
+          "signInOrigins": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "origins": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "test": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "label",
+          "fields"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "uses": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "platform": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "origins": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "platform"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "permissions": {
+      "type": "object",
+      "properties": {
+        "network": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "image",
+              "vision",
+              "text"
+            ]
+          }
+        },
+        "frame": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "chat.startConversation"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "namespaces": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][A-Za-z0-9]{0,31}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "enabledBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            ]
+          },
+          "requires": {
+            "type": "object",
+            "properties": {
+              "account": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          "helper": {
+            "type": "boolean"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "rules": {
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "types": {
+            "type": "string"
+          },
+          "docs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9_/-]*$"
+                },
+                "whenToRead": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "file": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "id",
+                "whenToRead",
+                "file"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "session": {
+            "type": "boolean",
+            "const": true
+          },
+          "methods": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[a-z][A-Za-z0-9]*(?:\\.[a-z][A-Za-z0-9]*)*$"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "risk": {
+                  "type": "string",
+                  "enum": [
+                    "none",
+                    "read",
+                    "external_read",
+                    "write",
+                    "external_write",
+                    "destructive"
+                  ]
+                },
+                "riskFromArgs": {
+                  "type": "boolean"
+                },
+                "signature": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "parse": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "authorize": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "resource": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "run": {
+                  "type": "boolean",
+                  "const": true
+                }
+              },
+              "required": [
+                "risk",
+                "signature",
+                "parse",
+                "run"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "configuration": {
+            "type": "boolean",
+            "const": true
+          },
+          "availability": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "id",
+          "summary",
+          "types",
+          "methods"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,63}$"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1
+              },
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "object"
+                  },
+                  "properties": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "required": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "additionalProperties": {}
+              },
+              "view": {
+                "type": "object",
+                "properties": {
+                  "header": {
+                    "type": "object",
+                    "properties": {
+                      "argument": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "format": {
+                        "type": "string",
+                        "enum": [
+                          "text",
+                          "path"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "argument"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "meta": {
+                    "maxItems": 3,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "sections": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+                        },
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "text",
+                            "markdown",
+                            "links",
+                            "table",
+                            "artifacts"
+                          ]
+                        },
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "live": {
+                          "type": "string",
+                          "enum": [
+                            "stream",
+                            "transient"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "type"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "sections"
+                ],
+                "additionalProperties": false
+              },
+              "enabledBy": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                ]
+              },
+              "requires": {
+                "type": "object",
+                "properties": {
+                  "account": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false
+              },
+              "availability": {
+                "type": "boolean",
+                "const": true
+              },
+              "method": {
+                "type": "string",
+                "minLength": 1
+              },
+              "present": {
+                "type": "boolean",
+                "const": true
+              }
+            },
+            "required": [
+              "name",
+              "description",
+              "parameters",
+              "method"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,63}$"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1
+              },
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "object"
+                  },
+                  "properties": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "required": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "additionalProperties": {}
+              },
+              "view": {
+                "type": "object",
+                "properties": {
+                  "header": {
+                    "type": "object",
+                    "properties": {
+                      "argument": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "format": {
+                        "type": "string",
+                        "enum": [
+                          "text",
+                          "path"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "argument"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "meta": {
+                    "maxItems": 3,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "sections": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+                        },
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "text",
+                            "markdown",
+                            "links",
+                            "table",
+                            "artifacts"
+                          ]
+                        },
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "live": {
+                          "type": "string",
+                          "enum": [
+                            "stream",
+                            "transient"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "type"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "sections"
+                ],
+                "additionalProperties": false
+              },
+              "enabledBy": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                ]
+              },
+              "requires": {
+                "type": "object",
+                "properties": {
+                  "account": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false
+              },
+              "availability": {
+                "type": "boolean",
+                "const": true
+              },
+              "risk": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "read",
+                  "external_read",
+                  "write",
+                  "external_write",
+                  "destructive"
+                ]
+              },
+              "parse": {
+                "type": "boolean",
+                "const": true
+              },
+              "authorize": {
+                "type": "boolean",
+                "const": true
+              },
+              "run": {
+                "type": "boolean",
+                "const": true
+              },
+              "present": {
+                "type": "boolean",
+                "const": true
+              }
+            },
+            "required": [
+              "name",
+              "description",
+              "parameters",
+              "risk",
+              "parse",
+              "run"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$"
+    },
+    "sdkVersion": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$"
+    },
+    "ui": {},
+    "credentials": {
+      "type": "object",
+      "properties": {
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "operations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "signIn",
+              "refresh",
+              "apply",
+              "revoke"
+            ]
+          }
+        }
+      },
+      "required": [
+        "sha256",
+        "operations"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "description",
+    "icon",
+    "enabledByDefault",
+    "settings",
+    "namespaces",
+    "version",
+    "sdkVersion"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,19 @@
+{"type":"AnchorOverflow"}
+{"in":{"sourceEntryId":"read","kind":"request"},"ok":true}
+{"in":{"sourceEntryId":"read","kind":"assignment"},"ok":true}
+{"in":{"sourceEntryId":"read","kind":"steering"},"ok":true}
+{"in":{"sourceEntryId":"read","kind":"plan"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"sourceEntryId":"read","kind":"request","unknownKey":1},"ok":true,"out":{"sourceEntryId":"read","kind":"request"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"kind":"request"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["sourceEntryId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"sourceEntryId":null,"kind":"request"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["sourceEntryId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"sourceEntryId":7,"kind":"request"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["sourceEntryId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"sourceEntryId":"","kind":"request"},"ok":true}
+{"in":{"sourceEntryId":"  padded  ","kind":"request"},"ok":true}
+{"in":{"sourceEntryId":"not valid!","kind":"request"},"ok":true}
+{"in":{"sourceEntryId":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["request","assignment","steering","plan"],"path":["kind"],"message":"Invalid option: expected one of \"request\"|\"assignment\"|\"steering\"|\"plan\""}]}
+{"in":{"sourceEntryId":"read","kind":"assignment","unknownKey":1},"ok":true,"out":{"sourceEntryId":"read","kind":"assignment"}}
+{"in":{"sourceEntryId":"","kind":"assignment"},"ok":true}
+{"in":{"sourceEntryId":"  padded  ","kind":"assignment"},"ok":true}
+{"in":{"sourceEntryId":"not valid!","kind":"assignment"},"ok":true}

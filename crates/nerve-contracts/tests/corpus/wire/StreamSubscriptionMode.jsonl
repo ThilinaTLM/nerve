@@ -1,0 +1,6 @@
+{"type":"StreamSubscriptionMode"}
+{"in":"live","ok":true}
+{"in":"replay","ok":true}
+{"in":"snapshot_required","ok":true}
+{"in":"unavailable","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["live","replay","snapshot_required","unavailable"],"path":[],"message":"Invalid option: expected one of \"live\"|\"replay\"|\"snapshot_required\"|\"unavailable\""}]}

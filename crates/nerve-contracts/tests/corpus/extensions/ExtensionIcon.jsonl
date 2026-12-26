@@ -1,0 +1,16 @@
+{"type":"ExtensionIcon"}
+{"in":{"type":"lucide","name":"blocks"},"ok":true}
+{"in":{"type":"svg","src":"data:image/svg+xml,a"},"ok":true}
+{"in":{"type":"lucide","name":"globe"},"ok":true}
+{"in":{"type":"lucide","name":"layers"},"ok":true}
+{"in":{"type":"lucide","name":"workflow"},"ok":true}
+{"in":{"type":"lucide","name":"image-plus"},"ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"type":"lucide","name":"blocks","unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"name":"blocks"},"ok":false,"issues":[{"code":"invalid_union","errors":[],"note":"No matching discriminator","discriminator":"type","options":["lucide","svg"],"path":["type"],"message":"Invalid discriminator value. Expected 'lucide' | 'svg'"}]}
+{"in":{"type":"lucide"},"ok":false,"issues":[{"code":"invalid_value","values":["blocks","eye","globe","image-plus","layers","workflow"],"path":["name"],"message":"Invalid option: expected one of \"blocks\"|\"eye\"|\"globe\"|\"image-plus\"|\"layers\"|\"workflow\""}]}
+{"in":{"type":"svg"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["src"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"type":"svg","src":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["src"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"type":"svg","src":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["src"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"type":"svg","src":""},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"starts_with","prefix":"data:image/svg+xml,","path":["src"],"message":"Invalid string: must start with \"data:image/svg+xml,\""}]}

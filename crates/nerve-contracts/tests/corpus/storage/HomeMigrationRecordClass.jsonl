@@ -1,0 +1,4 @@
+{"type":"HomeMigrationRecordClass"}
+{"in":"derived","ok":true}
+{"in":"user-content","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["derived","user-content"],"path":[],"message":"Invalid option: expected one of \"derived\"|\"user-content\""}]}

@@ -1,0 +1,23 @@
+{"type":"GitStashCreateRequest"}
+{"in":{"area":"staged"},"ok":true,"out":{"repo":".","area":"staged"}}
+{"in":{"repo":"read","area":"staged","paths":["read"]},"ok":true}
+{"in":{"area":"unstaged"},"ok":true,"out":{"repo":".","area":"unstaged"}}
+{"in":{"repo":"read","area":"unstaged","paths":["read"]},"ok":true}
+{"in":{"repo":"read","area":"staged"},"ok":true}
+{"in":{"area":"staged","paths":["read"]},"ok":true,"out":{"repo":".","area":"staged","paths":["read"]}}
+{"in":{"area":"unstaged","paths":["read"]},"ok":true,"out":{"repo":".","area":"unstaged","paths":["read"]}}
+{"in":{"repo":"read","area":"unstaged"},"ok":true}
+{"in":{"repo":"read","area":"unstaged","paths":[]},"ok":true}
+{"in":{"area":"staged","paths":[]},"ok":true,"out":{"repo":".","area":"staged","paths":[]}}
+{"in":{"repo":"read","area":"staged","paths":[]},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"repo":"read","area":"staged","paths":["read"],"unknownKey":1},"ok":true,"out":{"repo":"read","area":"staged","paths":["read"]}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"repo":null,"area":"staged","paths":["read"]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["repo"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"repo":7,"area":"staged","paths":["read"]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["repo"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"repo":"read","paths":["read"]},"ok":false,"issues":[{"code":"invalid_value","values":["staged","unstaged"],"path":["area"],"message":"Invalid option: expected one of \"staged\"|\"unstaged\""}]}
+{"in":{"repo":"read","area":"staged","paths":null},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["paths"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"repo":"read","area":"staged","paths":{}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["paths"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"repo":"read","area":"staged","paths":[null]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["paths",0],"message":"Invalid input: expected string, received null"}]}
+{"in":{"repo":"read","area":"staged","paths":[7]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["paths",0],"message":"Invalid input: expected string, received number"}]}
+{"in":{"repo":"read","area":"staged","paths":[""]},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["paths",0],"message":"Too small: expected string to have >=1 characters"}]}

@@ -1,0 +1,9 @@
+{"type":"GithubPrFileStatus"}
+{"in":"added","ok":true}
+{"in":"changed","ok":true}
+{"in":"copied","ok":true}
+{"in":"modified","ok":true}
+{"in":"removed","ok":true}
+{"in":"renamed","ok":true}
+{"in":"unchanged","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["added","changed","copied","modified","removed","renamed","unchanged"],"path":[],"message":"Invalid option: expected one of \"added\"|\"changed\"|\"copied\"|\"modified\"|\"removed\"|\"renamed\"|\"unchanged\""}]}

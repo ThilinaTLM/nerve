@@ -1,0 +1,26 @@
+{"type":"BatchPreferences"}
+{"in":{},"ok":true}
+{"in":{"maxEvents":1,"maxBytes":1,"maxDelayMs":1},"ok":true}
+{"in":{"maxEvents":1},"ok":true}
+{"in":{"maxEvents":1,"maxDelayMs":1},"ok":true}
+{"in":{"maxDelayMs":1},"ok":true}
+{"in":{"maxBytes":1,"maxDelayMs":1},"ok":true}
+{"in":{"maxBytes":1},"ok":true}
+{"in":{"maxEvents":1,"maxBytes":1},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"maxEvents":1,"maxBytes":1,"maxDelayMs":1,"unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"maxEvents":null,"maxBytes":1,"maxDelayMs":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["maxEvents"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"maxEvents":"1","maxBytes":1,"maxDelayMs":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["maxEvents"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"maxEvents":-1,"maxBytes":1,"maxDelayMs":1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":false,"path":["maxEvents"],"message":"Too small: expected number to be >0"}]}
+{"in":{"maxEvents":1.5,"maxBytes":1,"maxDelayMs":1},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["maxEvents"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"maxEvents":9007199254740992,"maxBytes":1,"maxDelayMs":1},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["maxEvents"],"message":"Too big: expected int to be <=9007199254740991"},{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["maxEvents"],"message":"Too big: expected int to be <=9007199254740991"}]}
+{"in":{"maxEvents":1,"maxBytes":null,"maxDelayMs":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["maxBytes"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"maxEvents":1,"maxBytes":"1","maxDelayMs":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["maxBytes"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"maxEvents":1,"maxBytes":-1,"maxDelayMs":1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":false,"path":["maxBytes"],"message":"Too small: expected number to be >0"}]}
+{"in":{"maxEvents":1,"maxBytes":1.5,"maxDelayMs":1},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["maxBytes"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"maxEvents":1,"maxBytes":9007199254740992,"maxDelayMs":1},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["maxBytes"],"message":"Too big: expected int to be <=9007199254740991"},{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["maxBytes"],"message":"Too big: expected int to be <=9007199254740991"}]}
+{"in":{"maxEvents":1,"maxBytes":1,"maxDelayMs":null},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["maxDelayMs"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"maxEvents":1,"maxBytes":1,"maxDelayMs":"1"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["maxDelayMs"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"maxEvents":1,"maxBytes":1,"maxDelayMs":-1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["maxDelayMs"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"maxEvents":1,"maxBytes":1,"maxDelayMs":0},"ok":true}

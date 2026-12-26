@@ -97,13 +97,13 @@ SELECT 'delivered', input_id, created_at FROM conversation_event WHERE input_id 
 ## 8. Provider failures
 
 - In the timeline, look for `assistant_message` `stop=error` with `errorMessage`, `execution retrying` (`attempt/max`, `exhausted`), and `execution failed` with `failure[category]`.
-- Model and credential resolution are host concerns (`packages/workbench-server/src/core-host/model.adapter.ts`). Check `logs --since <time> --level warn,error`.
+- Model and credential resolution are host concerns (`crates/nerve-server/src/adapters/models.rs`, `crates/nerve-pi/src/`). Check `logs --since <time> --level warn,error`.
 - The status remains `failed` until a new execution starts or the user clears it (`status_cleared_at`).
 
 ## 9. Unreadable conversations and upgrades
 
 - "N conversations couldn't be loaded": a row or event fails the current contracts. Find it with `logs --level warn` and the message `Conversation read failed; skipped` (`context.operation` = `get`, `recovery`, `status.refresh` …). Use `timeline` with `--preview 0` on that conversation, then look for the invalid payload with bounded SQL (`json_valid(payload)` is enforced, so it is a shape problem). Never edit the row; the supported fix is Delete or a code fix.
-- Daemon does not start after an upgrade: read `<home>/migrations/last-failure.json`, `migrations/reports/*.json`, and `manifest.json` (applied home steps; compare with the step table in data-model.md). Compare core SQL with `SELECT version, name FROM schema_migrations`. To reproduce, copy the closest `data/snapshot-x-y-z` (or the stopped failing home) to a disposable slot and start it there. Set-aside data is under `<home>/quarantine/` (managed files under `<home>/data/quarantine/files/`). See `docs/architecture/migrations.md`.
+- Daemon does not start after an upgrade: read `<home>/migrations/last-failure.json`, `migrations/reports/*.json`, and `manifest.json` (applied home steps; compare with the step table in data-model.md). Compare core SQL with `SELECT version, name FROM schema_migrations`. To reproduce, copy the closest `data/snapshots/vx-y-z` (or the stopped failing home) to a disposable slot and start it there. Set-aside data is under `<home>/quarantine/` (managed files under `<home>/data/quarantine/files/`). See `docs/architecture/migrations.md`.
 - Accounts missing or `needs_sign_in` after an upgrade: home step 0006 moved `config/accounts.json` into the `account` table and reports dropped or renamed entries as loss notices in `migrations/reports/`. Query `SELECT id, kind, project_id, name, status, expires_at FROM account` (never `credential`).
 - Project resource suddenly asks for trust again: compare its digest with `trusted_resource` (`kind`, `project_id`, `resource_key`, `content_digest`, `status`); step 0007 renamed `project_*` kinds and dropped trusted project suggestion rows by design.
 - Invalid settings: the settings-health notice applies; preserved bytes are in `quarantine/`. See `docs/architecture/storage.md#settings-health`.

@@ -1,0 +1,7 @@
+{"type":"PromptSuggestionTrustStatus"}
+{"in":"needs_review","ok":true}
+{"in":"trusted","ok":true}
+{"in":"declined","ok":true}
+{"in":"not_required","ok":true}
+{"in":"stale","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["needs_review","trusted","declined","not_required","stale"],"path":[],"message":"Invalid option: expected one of \"needs_review\"|\"trusted\"|\"declined\"|\"not_required\"|\"stale\""}]}

@@ -1,0 +1,24 @@
+{"type":"CompletionChanged"}
+{"in":{"projectId":"read","revision":1},"ok":true}
+{"in":{"projectId":"read","conversationId":"read","revision":1},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"projectId":"read","conversationId":"read","revision":1,"unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"conversationId":"read","revision":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"projectId":null,"conversationId":"read","revision":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"projectId":7,"conversationId":"read","revision":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"projectId":"","conversationId":"read","revision":1},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["projectId"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"projectId":"  padded  ","conversationId":"read","revision":1},"ok":true}
+{"in":{"projectId":"not valid!","conversationId":"read","revision":1},"ok":true}
+{"in":{"projectId":"read","conversationId":null,"revision":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["conversationId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"projectId":"read","conversationId":7,"revision":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["conversationId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"projectId":"read","conversationId":"","revision":1},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["conversationId"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"projectId":"read","conversationId":"  padded  ","revision":1},"ok":true}
+{"in":{"projectId":"read","conversationId":"not valid!","revision":1},"ok":true}
+{"in":{"projectId":"read","conversationId":"read"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["revision"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"projectId":"read","conversationId":"read","revision":null},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["revision"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"projectId":"read","conversationId":"read","revision":"1"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["revision"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"projectId":"read","conversationId":"read","revision":-1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["revision"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"projectId":"read","conversationId":"read","revision":1.5},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["revision"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"projectId":"read","conversationId":"read","revision":0},"ok":true}
+{"in":{"projectId":"read","conversationId":"read","revision":9007199254740992},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["revision"],"message":"Too big: expected int to be <=9007199254740991"}]}

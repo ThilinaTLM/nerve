@@ -1,7 +1,0 @@
-/* Cross-component contracts of the workbench panel primitives.
- * Everything here spans two or more components: the hover tint is used by
- * PanelRow (standalone rows); PanelRowCard paints its own via ItemSurface. */
-
-.panel-row-hoverable:hover {
-  background: var(--hover);
-}

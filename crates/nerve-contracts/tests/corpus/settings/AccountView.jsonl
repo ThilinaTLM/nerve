@@ -1,0 +1,31 @@
+{"type":"AccountView"}
+{"in":{"kind":"read","id":"read","name":"read","fields":{},"level":"user","state":"ready"},"ok":true}
+{"in":{"kind":"read","id":"read","name":"read","fields":{"key":{"k":[1,null,"x"]}},"level":"user","projectId":"read","state":"ready","error":"read"},"ok":true}
+{"in":{"kind":"read","id":"read","name":"read","fields":{},"level":"project","state":"needs_sign_in"},"ok":true}
+{"in":{"kind":"read","id":"read","name":"read","fields":{"key":{"k":[1,null,"x"]}},"level":"project","projectId":"read","state":"needs_sign_in","error":"read"},"ok":true}
+{"in":{"kind":"read","id":"read","name":"read","fields":{},"level":"user","state":"failed"},"ok":true}
+{"in":{"kind":"read","id":"read","name":"read","fields":{"key":{"k":[1,null,"x"]}},"level":"user","projectId":"read","state":"failed","error":"read"},"ok":true}
+{"in":{"kind":"read","id":"read","name":"read","fields":{},"level":"project","state":"unavailable"},"ok":true}
+{"in":{"kind":"read","id":"read","name":"read","fields":{"key":{"k":[1,null,"x"]}},"level":"project","projectId":"read","state":"unavailable","error":"read"},"ok":true}
+{"in":{"kind":"read","id":"read","name":"read","fields":{"key":"x"},"level":"user","projectId":"read","state":"needs_sign_in","error":"read"},"ok":true}
+{"in":{"kind":"read","id":"read","name":"read","fields":{"key":"x"},"level":"project","projectId":"read","state":"unavailable","error":"read"},"ok":true}
+{"in":{"kind":"read","id":"read","name":"read","fields":{},"level":"user","projectId":"read","state":"needs_sign_in","error":"read"},"ok":true}
+{"in":{"kind":"read","id":"read","name":"read","fields":{"key":"x"},"level":"user","projectId":"read","state":"unavailable","error":"read"},"ok":true}
+{"in":{"kind":"read","id":"read","name":"read","fields":{"key":"x"},"level":"project","projectId":"read","state":"needs_sign_in","error":"read"},"ok":true}
+{"in":{"kind":"read","id":"read","name":"read","fields":{},"level":"user","state":"unavailable","error":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"id":"read","name":"read","fields":{"key":{"k":[1,null,"x"]}},"level":"user","projectId":"read","state":"ready","error":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["kind"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"kind":null,"id":"read","name":"read","fields":{"key":{"k":[1,null,"x"]}},"level":"user","projectId":"read","state":"ready","error":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["kind"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"kind":7,"id":"read","name":"read","fields":{"key":{"k":[1,null,"x"]}},"level":"user","projectId":"read","state":"ready","error":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["kind"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"kind":"","id":"read","name":"read","fields":{"key":{"k":[1,null,"x"]}},"level":"user","projectId":"read","state":"ready","error":"read"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["kind"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"kind":"read","name":"read","fields":{"key":{"k":[1,null,"x"]}},"level":"user","projectId":"read","state":"ready","error":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"kind":"read","id":null,"name":"read","fields":{"key":{"k":[1,null,"x"]}},"level":"user","projectId":"read","state":"ready","error":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"kind":"read","id":7,"name":"read","fields":{"key":{"k":[1,null,"x"]}},"level":"user","projectId":"read","state":"ready","error":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"kind":"read","id":"","name":"read","fields":{"key":{"k":[1,null,"x"]}},"level":"user","projectId":"read","state":"ready","error":"read"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["id"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"kind":"read","id":"read","fields":{"key":{"k":[1,null,"x"]}},"level":"user","projectId":"read","state":"ready","error":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"kind":"read","id":"read","name":null,"fields":{"key":{"k":[1,null,"x"]}},"level":"user","projectId":"read","state":"ready","error":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"kind":"read","id":"read","name":7,"fields":{"key":{"k":[1,null,"x"]}},"level":"user","projectId":"read","state":"ready","error":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"kind":"read","id":"read","name":"","fields":{"key":{"k":[1,null,"x"]}},"level":"user","projectId":"read","state":"ready","error":"read"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["name"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"kind":"read","id":"read","name":"read","level":"user","projectId":"read","state":"ready","error":"read"},"ok":false,"issues":[{"expected":"record","code":"invalid_type","path":["fields"],"message":"Invalid input: expected record, received undefined"}]}
+{"in":{"kind":"read","id":"read","name":"read","fields":null,"level":"user","projectId":"read","state":"ready","error":"read"},"ok":false,"issues":[{"expected":"record","code":"invalid_type","path":["fields"],"message":"Invalid input: expected record, received null"}]}

@@ -1,0 +1,8 @@
+{"type":"PromptSuggestionProjectFileTrustResult"}
+{"in":{"status":"saved"},"ok":true}
+{"in":{"status":"conflict"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"status":"saved","unknownKey":1},"ok":true,"out":{"status":"saved"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"code":"invalid_value","values":["saved","conflict"],"path":["status"],"message":"Invalid option: expected one of \"saved\"|\"conflict\""}]}
+{"in":{"status":"conflict","unknownKey":1},"ok":true,"out":{"status":"conflict"}}

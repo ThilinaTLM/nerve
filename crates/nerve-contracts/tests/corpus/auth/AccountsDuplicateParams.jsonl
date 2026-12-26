@@ -1,0 +1,29 @@
+{"type":"AccountsDuplicateParams"}
+{"in":{"kind":"read","id":"read","projectId":null},"ok":true}
+{"in":{"kind":"read","id":"read","projectId":"read","name":"read"},"ok":true}
+{"in":{"kind":"read","id":"read","projectId":"read"},"ok":true}
+{"in":{"kind":"read","id":"read","projectId":null,"name":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"kind":"read","id":"read","projectId":"read","name":"read","unknownKey":1},"ok":true,"out":{"kind":"read","id":"read","projectId":"read","name":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"id":"read","projectId":"read","name":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["kind"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"kind":null,"id":"read","projectId":"read","name":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["kind"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"kind":7,"id":"read","projectId":"read","name":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["kind"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"kind":"","id":"read","projectId":"read","name":"read"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["kind"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"kind":"  padded  ","id":"read","projectId":"read","name":"read"},"ok":true}
+{"in":{"kind":"not valid!","id":"read","projectId":"read","name":"read"},"ok":true}
+{"in":{"kind":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","id":"read","projectId":"read","name":"read"},"ok":false,"issues":[{"origin":"string","code":"too_big","maximum":64,"inclusive":true,"path":["kind"],"message":"Too big: expected string to have <=64 characters"}]}
+{"in":{"kind":"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé","id":"read","projectId":"read","name":"read"},"ok":true}
+{"in":{"kind":"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀","id":"read","projectId":"read","name":"read"},"ok":true}
+{"in":{"kind":"read","projectId":"read","name":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"kind":"read","id":null,"projectId":"read","name":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"kind":"read","id":7,"projectId":"read","name":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"kind":"read","id":"","projectId":"read","name":"read"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["id"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"kind":"read","id":"  padded  ","projectId":"read","name":"read"},"ok":true}
+{"in":{"kind":"read","id":"not valid!","projectId":"read","name":"read"},"ok":true}
+{"in":{"kind":"read","id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","projectId":"read","name":"read"},"ok":false,"issues":[{"origin":"string","code":"too_big","maximum":256,"inclusive":true,"path":["id"],"message":"Too big: expected string to have <=256 characters"}]}
+{"in":{"kind":"read","id":"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé","projectId":"read","name":"read"},"ok":true}
+{"in":{"kind":"read","id":"read","name":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"kind":"read","id":"read","projectId":7,"name":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"kind":"read","id":"read","projectId":"","name":"read"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["projectId"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"kind":"read","id":"read","projectId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","name":"read"},"ok":false,"issues":[{"origin":"string","code":"too_big","maximum":256,"inclusive":true,"path":["projectId"],"message":"Too big: expected string to have <=256 characters"}]}

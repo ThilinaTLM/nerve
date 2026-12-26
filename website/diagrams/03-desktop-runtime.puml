@@ -1,0 +1,44 @@
+@startuml
+!pragma layout smetana
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+skinparam defaultTextAlignment center
+left to right direction
+
+title Desktop runtime: the app, the browser client and daemon ownership
+
+actor "User" as user
+component "Desktop app (nerve-gpui)\nnerve-app views + nerve-client\nand its daemon supervisor" as desktop
+component "Browser client\nnerve-app built for the browser" as browser
+
+node "nerve-server\n(owned: started by the app)" as owned {
+  component "HTTP routes and access" as http
+  component "Protocol v1 channels\n/ws/conversations + /ws/workbench" as ws
+  component "Agent runtime, tools,\nGit, files, launches" as runtime
+}
+node "Existing local daemon\n(not owned)" as existing
+cloud "Remote daemon\n(paired device, not owned)" as remote
+component "Node child processes\nmodel sidecar, migrator" as sidecar
+folder "NERVE_HOME\nSQLite, files, secrets, logs" as home
+cloud "Model providers,\nGit remotes" as external
+
+user --> desktop
+user --> browser
+desktop --> owned : start, health check,\nrestart, stop
+desktop ..> existing : use; never stop
+desktop ..> remote : --connect <url>\nnever stop
+browser --> http
+browser <--> ws
+http --> runtime
+ws --> runtime
+runtime --> home
+runtime --> sidecar
+sidecar --> external
+runtime --> external
+
+legend bottom
+  | solid arrow | process, network or storage use |
+  | dotted arrow | a daemon the app did not start |
+endlegend
+@enduml

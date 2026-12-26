@@ -1,0 +1,12 @@
+{"type":"SpeechEngineSelection"}
+{"in":{"kind":"local","pack":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"kind":"local","pack":"read","unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"pack":"read"},"ok":false,"issues":[{"code":"invalid_union","errors":[],"note":"No matching discriminator","discriminator":"kind","options":["local"],"path":["kind"],"message":"Invalid discriminator value. Expected 'local'"}]}
+{"in":{"kind":"local"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["pack"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"kind":"local","pack":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["pack"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"kind":"local","pack":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["pack"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"kind":"local","pack":""},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["pack"],"message":"Too small: expected string to have >=1 characters"},{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^[a-z0-9][a-z0-9.-]*$/","path":["pack"],"message":"Invalid string: must match pattern /^[a-z0-9][a-z0-9.-]*$/"}]}
+{"in":{"kind":"local","pack":"  padded  "},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^[a-z0-9][a-z0-9.-]*$/","path":["pack"],"message":"Invalid string: must match pattern /^[a-z0-9][a-z0-9.-]*$/"}]}
+{"in":{"kind":"local","pack":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"ok":false,"issues":[{"origin":"string","code":"too_big","maximum":64,"inclusive":true,"path":["pack"],"message":"Too big: expected string to have <=64 characters"}]}

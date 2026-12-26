@@ -1,0 +1,25 @@
+{"type":"TargetMatcher"}
+{"in":{},"ok":true}
+{"in":{"kind":"path","access":"read","scope":"exact","root":"project","pattern":"read"},"ok":true}
+{"in":{"kind":"url","access":"write","scope":"tree","root":"nerve_home","pattern":"read"},"ok":false,"issues":[{"code":"custom","message":"Path scope and root require a path target matcher.","path":[]}]}
+{"in":{"kind":"path","access":"write","scope":"tree","root":"nerve_home","pattern":"read"},"ok":true}
+{"in":{"kind":"path","access":"read","scope":"exact","root":"nerve_data","pattern":"read"},"ok":true}
+{"in":{"scope":"tree","root":"nerve_home","pattern":"read"},"ok":true}
+{"in":{"kind":"path","scope":"tree","root":"plans"},"ok":true}
+{"in":{"root":"plans","pattern":"read"},"ok":true}
+{"in":{"scope":"tree","root":"project","pattern":"read"},"ok":true}
+{"in":{"kind":"path","scope":"tree","root":"plans","pattern":"read"},"ok":true}
+{"in":{"access":"write","scope":"tree","root":"nerve_data","pattern":"read"},"ok":true}
+{"in":{"kind":"path","access":"read","scope":"tree","root":"nerve_data","pattern":"read"},"ok":true}
+{"in":{"access":"read","scope":"tree"},"ok":true}
+{"in":{"access":"read","root":"nerve_data","pattern":"read"},"ok":true}
+{"in":{"kind":"path","access":"write","scope":"tree","root":"project","pattern":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"kind":"path","access":"read","scope":"exact","root":"project","pattern":"read","unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"kind":null,"access":"read","scope":"exact","root":"project","pattern":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["path","url","agent","resource","whole_tool"],"path":["kind"],"message":"Invalid option: expected one of \"path\"|\"url\"|\"agent\"|\"resource\"|\"whole_tool\""}]}
+{"in":{"kind":"path","access":null,"scope":"exact","root":"project","pattern":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["read","write"],"path":["access"],"message":"Invalid option: expected one of \"read\"|\"write\""}]}
+{"in":{"kind":"path","access":"read","scope":null,"root":"project","pattern":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["exact","tree"],"path":["scope"],"message":"Invalid option: expected one of \"exact\"|\"tree\""}]}
+{"in":{"kind":"path","access":"read","scope":"exact","root":null,"pattern":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["project","nerve_home","nerve_data","plans"],"path":["root"],"message":"Invalid option: expected one of \"project\"|\"nerve_home\"|\"nerve_data\"|\"plans\""}]}
+{"in":{"kind":"path","access":"read","scope":"exact","root":"project","pattern":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["pattern"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"kind":"path","access":"read","scope":"exact","root":"project","pattern":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["pattern"],"message":"Invalid input: expected string, received number"}]}

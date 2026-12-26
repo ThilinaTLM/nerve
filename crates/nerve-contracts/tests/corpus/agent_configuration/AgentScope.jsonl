@@ -1,0 +1,14 @@
+{"type":"AgentScope"}
+{"in":{"scope":"user"},"ok":true}
+{"in":{"scope":"project","projectId":"read"},"ok":true}
+{"in":{"scope":"conversation","conversationId":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"scope":"user","unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"code":"invalid_union","errors":[],"note":"No matching discriminator","discriminator":"scope","options":["user","project","conversation"],"path":["scope"],"message":"Invalid discriminator value. Expected 'user' | 'project' | 'conversation'"}]}
+{"in":{"scope":"project"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"scope":"project","projectId":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"scope":"project","projectId":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"scope":"project","projectId":""},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["projectId"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"scope":"project","projectId":"  padded  "},"ok":true}
+{"in":{"scope":"project","projectId":"not valid!"},"ok":true}

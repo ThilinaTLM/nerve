@@ -1,0 +1,7 @@
+{"type":"PackInstallStatus"}
+{"in":"unsupported","ok":true}
+{"in":"not_installed","ok":true}
+{"in":"downloading","ok":true}
+{"in":"installed","ok":true}
+{"in":"failed","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["unsupported","not_installed","downloading","installed","failed"],"path":[],"message":"Invalid option: expected one of \"unsupported\"|\"not_installed\"|\"downloading\"|\"installed\"|\"failed\""}]}

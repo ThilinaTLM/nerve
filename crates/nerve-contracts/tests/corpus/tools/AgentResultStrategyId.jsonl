@@ -1,0 +1,10 @@
+{"type":"AgentResultStrategyId"}
+{"in":"unchanged","ok":true}
+{"in":"head","ok":true}
+{"in":"tail","ok":true}
+{"in":"head_tail","ok":true}
+{"in":"item_aware","ok":true}
+{"in":"continuation_aware","ok":true}
+{"in":"artifact_index","ok":true}
+{"in":"terminal_outcome","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["unchanged","head","tail","head_tail","item_aware","continuation_aware","artifact_index","terminal_outcome"],"path":[],"message":"Invalid option: expected one of \"unchanged\"|\"head\"|\"tail\"|\"head_tail\"|\"item_aware\"|\"continuation_aware\"|\"artifact_index\"|\"terminal_outcome\""}]}

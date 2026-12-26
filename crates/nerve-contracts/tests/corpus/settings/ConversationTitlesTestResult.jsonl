@@ -1,0 +1,22 @@
+{"type":"ConversationTitlesTestResult"}
+{"in":{"category":"success","title":"read","latencyMs":1},"ok":true}
+{"in":{"category":"auth"},"ok":true}
+{"in":{"category":"invalid output"},"ok":true}
+{"in":{"category":"timeout"},"ok":true}
+{"in":{"category":"rate limit"},"ok":true}
+{"in":{"category":"unavailable"},"ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"category":"success","title":"read","latencyMs":1,"unknownKey":1},"ok":true,"out":{"category":"success","title":"read","latencyMs":1}}
+{"in":"x","ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"title":"read","latencyMs":1},"ok":false,"issues":[{"code":"invalid_union","errors":[],"note":"No matching discriminator","discriminator":"category","options":["success","timeout","auth","rate limit","invalid output","unavailable"],"path":["category"],"message":"Invalid discriminator value. Expected 'success' | 'timeout' | 'auth' | 'rate limit' | 'invalid output' | 'unavailable'"}]}
+{"in":{"category":"success","latencyMs":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["title"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"category":"success","title":null,"latencyMs":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["title"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"category":"success","title":7,"latencyMs":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["title"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"category":"success","title":"","latencyMs":1},"ok":true}
+{"in":{"category":"success","title":"  padded  ","latencyMs":1},"ok":true}
+{"in":{"category":"success","title":"not valid!","latencyMs":1},"ok":true}
+{"in":{"category":"success","title":"read"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["latencyMs"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"category":"success","title":"read","latencyMs":null},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["latencyMs"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"category":"success","title":"read","latencyMs":"1"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["latencyMs"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"category":"success","title":"read","latencyMs":-1},"ok":true}
+{"in":{"category":"success","title":"read","latencyMs":1.5},"ok":true}

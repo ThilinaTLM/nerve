@@ -1,0 +1,13 @@
+{"type":"LaunchCatalogEntryRef"}
+{"in":{"kind":"folder","id":"launchfolder_a"},"ok":true}
+{"in":{"kind":"definition","id":"launchdef_a"},"ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"kind":"folder","id":"launchfolder_a","unknownKey":1},"ok":true,"out":{"kind":"folder","id":"launchfolder_a"}}
+{"in":"x","ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"id":"launchfolder_a"},"ok":false,"issues":[{"code":"invalid_union","errors":[],"note":"No matching discriminator","discriminator":"kind","options":["folder","definition"],"path":["kind"],"message":"Invalid discriminator value. Expected 'folder' | 'definition'"}]}
+{"in":{"kind":"folder"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"kind":"folder","id":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"kind":"folder","id":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"kind":"folder","id":""},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"starts_with","prefix":"launchfolder_","path":["id"],"message":"Invalid string: must start with \"launchfolder_\""}]}
+{"in":{"kind":"definition","id":"launchdef_a","unknownKey":1},"ok":true,"out":{"kind":"definition","id":"launchdef_a"}}
+{"in":{"kind":"definition","id":""},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"starts_with","prefix":"launchdef_","path":["id"],"message":"Invalid string: must start with \"launchdef_\""}]}

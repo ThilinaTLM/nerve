@@ -1,0 +1,5 @@
+{"type":"PruneStrategy"}
+{"in":"olderThanDays","ok":true}
+{"in":"keepLatest","ok":true}
+{"in":"completed","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["olderThanDays","keepLatest","completed"],"path":[],"message":"Invalid option: expected one of \"olderThanDays\"|\"keepLatest\"|\"completed\""}]}

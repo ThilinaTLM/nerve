@@ -1,9 +1,0 @@
-# Lints for the browser build (`pnpm gpui:check-web`, through CLIPPY_CONF_DIR).
-# These compile for wasm32-unknown-unknown but panic or fail when called.
-disallowed-methods = [
-  { path = "std::time::Instant::now", reason = "panics in a browser; use web_time::Instant" },
-  { path = "std::time::SystemTime::now", reason = "panics in a browser; use web_time::SystemTime" },
-  { path = "std::thread::spawn", reason = "fails in a browser; use a platform module" },
-  { path = "std::thread::Builder::spawn", reason = "fails in a browser; use a platform module" },
-  { path = "std::thread::sleep", reason = "panics in a browser; use an async timer" },
-]

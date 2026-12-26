@@ -1,0 +1,53 @@
+[package]
+name = "nerve-protocol"
+description = "Protocol v1: codec, sessions, dispatch, subscriptions and the ports services use."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+# The server session, the dispatcher and the service ports. Needs Tokio, so not
+# for the browser.
+server = [
+  "dep:async-trait",
+  "dep:futures",
+  "dep:log",
+  "dep:tokio",
+  "dep:tokio-util",
+]
+
+[dependencies]
+async-trait = { workspace = true, optional = true }
+futures = { workspace = true, optional = true }
+log = { workspace = true, optional = true }
+nerve-compat = { path = "../nerve-compat" }
+nerve-contracts.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["preserve_order"] }
+thiserror.workspace = true
+tokio = { workspace = true, features = [
+  "macros",
+  "rt",
+  "sync",
+  "time",
+], optional = true }
+tokio-util = { workspace = true, optional = true }
+uuid.workspace = true
+web-time.workspace = true
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+uuid = { workspace = true, features = ["js"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = [
+  "macros",
+  "rt",
+  "sync",
+  "time",
+  "test-util",
+] }
+
+[lints]
+workspace = true

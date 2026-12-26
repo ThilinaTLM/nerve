@@ -1,0 +1,9 @@
+{"type":"ColorTheme"}
+{"in":"nerve-light","ok":true}
+{"in":"aaa","ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^ext:[a-z][a-z0-9]*(?:-[a-z0-9]+)*\\/[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/","path":[],"message":"must look like ext:<extension-id>/<theme-id>"}]}
+{"in":"melange-light","ok":true}
+{"in":"graphite","ok":true}
+{"in":"indigo","ok":true}
+{"in":"melange-dark","ok":true}
+{"in":"nerve-dark","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_union","errors":[[{"code":"invalid_value","values":["nerve-light","nerve-dark","melange-light","melange-dark","graphite","indigo"],"path":[],"message":"Invalid option: expected one of \"nerve-light\"|\"nerve-dark\"|\"melange-light\"|\"melange-dark\"|\"graphite\"|\"indigo\""}],[{"expected":"string","code":"invalid_type","path":[],"message":"Invalid input: expected string, received null"}]],"path":[],"message":"Invalid input"}]}

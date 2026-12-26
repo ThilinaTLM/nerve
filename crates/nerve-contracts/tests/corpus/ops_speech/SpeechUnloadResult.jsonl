@@ -1,0 +1,29 @@
+{"type":"SpeechUnloadResult"}
+{"in":{"status":{"state":"unavailable"}},"ok":true}
+{"in":{"status":{"state":"unavailable","packId":"read","reason":"read"}},"ok":true}
+{"in":{"status":{"state":"not_loaded"}},"ok":true}
+{"in":{"status":{"state":"not_loaded","packId":"read","reason":"read"}},"ok":true}
+{"in":{"status":{"state":"loading"}},"ok":true}
+{"in":{"status":{"state":"loading","packId":"read","reason":"read"}},"ok":true}
+{"in":{"status":{"state":"ready"}},"ok":true}
+{"in":{"status":{"state":"ready","packId":"read","reason":"read"}},"ok":true}
+{"in":{"status":{"state":"failed"}},"ok":true}
+{"in":{"status":{"state":"failed","packId":"read","reason":"read"}},"ok":true}
+{"in":{"status":{"state":"loading","reason":"read"}},"ok":true}
+{"in":{"status":{"state":"ready","reason":"read"}},"ok":true}
+{"in":{"status":{"state":"failed","reason":"read"}},"ok":true}
+{"in":{"status":{"state":"unavailable","packId":"read"}},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["status"],"message":"Invalid input: expected object, received undefined"}]}
+{"in":{"status":null},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["status"],"message":"Invalid input: expected object, received null"}]}
+{"in":{"status":{"state":"unavailable","packId":"read","reason":"read","unknownKey":1}},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":["status"],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":{"status":"x"},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["status"],"message":"Invalid input: expected object, received string"}]}
+{"in":{"status":{"packId":"read","reason":"read"}},"ok":false,"issues":[{"code":"invalid_value","values":["unavailable","not_loaded","loading","ready","failed"],"path":["status","state"],"message":"Invalid option: expected one of \"unavailable\"|\"not_loaded\"|\"loading\"|\"ready\"|\"failed\""}]}
+{"in":{"status":{"state":"unavailable","packId":null,"reason":"read"}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["status","packId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"status":{"state":"unavailable","packId":7,"reason":"read"}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["status","packId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"status":{"state":"unavailable","packId":"","reason":"read"}},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["status","packId"],"message":"Too small: expected string to have >=1 characters"},{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^[a-z0-9][a-z0-9.-]*$/","path":["status","packId"],"message":"Invalid string: must match pattern /^[a-z0-9][a-z0-9.-]*$/"}]}
+{"in":{"status":{"state":"unavailable","packId":"  padded  ","reason":"read"}},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^[a-z0-9][a-z0-9.-]*$/","path":["status","packId"],"message":"Invalid string: must match pattern /^[a-z0-9][a-z0-9.-]*$/"}]}
+{"in":{"status":{"state":"unavailable","packId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","reason":"read"}},"ok":false,"issues":[{"origin":"string","code":"too_big","maximum":64,"inclusive":true,"path":["status","packId"],"message":"Too big: expected string to have <=64 characters"}]}
+{"in":{"status":{"state":"unavailable","packId":"read","reason":null}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["status","reason"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"status":{"state":"unavailable","packId":"read","reason":7}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["status","reason"],"message":"Invalid input: expected string, received number"}]}

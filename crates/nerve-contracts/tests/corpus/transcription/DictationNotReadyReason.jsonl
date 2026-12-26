@@ -1,0 +1,7 @@
+{"type":"DictationNotReadyReason"}
+{"in":"off","ok":true}
+{"in":"chatgpt_not_connected","ok":true}
+{"in":"model_not_installed","ok":true}
+{"in":"model_downloading","ok":true}
+{"in":"unsupported_platform","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["off","chatgpt_not_connected","model_not_installed","model_downloading","unsupported_platform"],"path":[],"message":"Invalid option: expected one of \"off\"|\"chatgpt_not_connected\"|\"model_not_installed\"|\"model_downloading\"|\"unsupported_platform\""}]}

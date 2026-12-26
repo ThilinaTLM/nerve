@@ -1,0 +1,10 @@
+{"type":"LaunchStatus"}
+{"in":"starting","ok":true}
+{"in":"running","ok":true}
+{"in":"ready","ok":true}
+{"in":"stopping","ok":true}
+{"in":"completed","ok":true}
+{"in":"failed","ok":true}
+{"in":"timed_out","ok":true}
+{"in":"cancelled","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["starting","running","ready","stopping","completed","failed","timed_out","cancelled"],"path":[],"message":"Invalid option: expected one of \"starting\"|\"running\"|\"ready\"|\"stopping\"|\"completed\"|\"failed\"|\"timed_out\"|\"cancelled\""}]}

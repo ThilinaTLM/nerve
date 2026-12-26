@@ -9,8 +9,8 @@
 [Website](https://nerve.tlmtech.dev/) · [Docs](https://nerve.tlmtech.dev/start/) · [Install](https://nerve.tlmtech.dev/start/install/)
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="packages/website/src/assets/screenshots/desktop/conversation-dark.webp">
-  <img src="packages/website/src/assets/screenshots/desktop/conversation-light.webp" alt="The Nerve desktop workbench with a tool-call transcript, subagent assignments, prompt composer, and Git changes panel">
+  <source media="(prefers-color-scheme: dark)" srcset="website/src/assets/screenshots/desktop/conversation-dark.webp">
+  <img src="website/src/assets/screenshots/desktop/conversation-light.webp" alt="The Nerve desktop workbench with a tool-call transcript, subagent assignments, prompt composer, and Git changes panel">
 </picture>
 
 ## Get started
@@ -47,14 +47,15 @@ No restarts. Anything that could widen what agents can run or reach waits for yo
 
 ## Develop from source
 
-You need Node.js 24 or newer, pnpm, and rustup.
+You need rustup (the toolchain is pinned in `rust-toolchain.toml`), Node.js 24 or newer and pnpm.
 
 ```sh
 pnpm install
-pnpm desktop:dev
+cargo xtask js build   # the files the server ships
+cargo xtask dev        # desktop app and server on development data
 ```
 
-Dev runs use separate data under `data/`, so your real `~/.nerve` stays untouched. See the [development guide](https://nerve.tlmtech.dev/developers/development/) and [CONTRIBUTING.md](CONTRIBUTING.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Support
 

@@ -1,0 +1,20 @@
+{"type":"LaunchRuntimeIdentity"}
+{"in":{"kind":"linux","startTimeTicks":1},"ok":true}
+{"in":{"kind":"darwin","startFingerprint":"darwin:a"},"ok":true}
+{"in":{"kind":"win32","creationDate":"win32:a"},"ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"kind":"linux","startTimeTicks":1,"unknownKey":1},"ok":true,"out":{"kind":"linux","startTimeTicks":1}}
+{"in":"x","ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"startTimeTicks":1},"ok":false,"issues":[{"code":"invalid_union","errors":[],"note":"No matching discriminator","discriminator":"kind","options":["linux","darwin","win32"],"path":["kind"],"message":"Invalid discriminator value. Expected 'linux' | 'darwin' | 'win32'"}]}
+{"in":{"kind":"linux"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["startTimeTicks"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"kind":"linux","startTimeTicks":null},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["startTimeTicks"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"kind":"linux","startTimeTicks":"1"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["startTimeTicks"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"kind":"linux","startTimeTicks":-1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["startTimeTicks"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"kind":"linux","startTimeTicks":1.5},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["startTimeTicks"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"kind":"linux","startTimeTicks":0},"ok":true}
+{"in":{"kind":"linux","startTimeTicks":9007199254740992},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["startTimeTicks"],"message":"Too big: expected int to be <=9007199254740991"}]}
+{"in":{"kind":"darwin","startFingerprint":"darwin:a","unknownKey":1},"ok":true,"out":{"kind":"darwin","startFingerprint":"darwin:a"}}
+{"in":{"kind":"darwin"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["startFingerprint"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"kind":"darwin","startFingerprint":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["startFingerprint"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"kind":"darwin","startFingerprint":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["startFingerprint"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"kind":"darwin","startFingerprint":""},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"starts_with","prefix":"darwin:","path":["startFingerprint"],"message":"Invalid string: must start with \"darwin:\""}]}

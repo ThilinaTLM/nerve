@@ -1,0 +1,4 @@
+{"type":"ToolExecutionKind"}
+{"in":"local","ok":true}
+{"in":"host","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["local","host"],"path":[],"message":"Invalid option: expected one of \"local\"|\"host\""}]}

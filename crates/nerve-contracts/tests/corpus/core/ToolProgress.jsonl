@@ -1,0 +1,15 @@
+{"type":"ToolProgress"}
+{"in":{"chunk":"read"},"ok":true}
+{"in":{"chunk":"read","stream":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"chunk":"read","stream":"read","unknownKey":1},"ok":true,"out":{"chunk":"read","stream":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"stream":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["chunk"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"chunk":null,"stream":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["chunk"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"chunk":7,"stream":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["chunk"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"chunk":"","stream":"read"},"ok":true}
+{"in":{"chunk":"  padded  ","stream":"read"},"ok":true}
+{"in":{"chunk":"not valid!","stream":"read"},"ok":true}
+{"in":{"chunk":"read","stream":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["stream"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"chunk":"read","stream":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["stream"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"chunk":"read","stream":""},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^[a-z][a-z0-9_-]{0,31}$/","path":["stream"],"message":"Invalid string: must match pattern /^[a-z][a-z0-9_-]{0,31}$/"}]}

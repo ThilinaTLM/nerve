@@ -1,0 +1,21 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+/// Reject-at-capacity admission. Queueing and configured limits stay with the owner.
+pub struct ActivePermit<'a>(&'a AtomicUsize);
+
+impl<'a> ActivePermit<'a> {
+    pub fn acquire(active: &'a AtomicUsize, maximum: usize) -> Option<Self> {
+        active
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |active| {
+                (active < maximum).then_some(active + 1)
+            })
+            .ok()
+            .map(|_| Self(active))
+    }
+}
+
+impl Drop for ActivePermit<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}

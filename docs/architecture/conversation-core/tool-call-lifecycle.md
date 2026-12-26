@@ -40,9 +40,9 @@ Recovery re-admits work that has not started so current authorization governs ex
 
 A running call is retried only if the host declares the tool safe to repeat after interruption; otherwise it settles as indeterminate. This is deliberate: a committed claim cannot prove whether an external effect happened before a crash. Core recovery repairs lifecycle state without invoking a provider merely to finish an old execution; newly deliverable queued work can still wake processing.
 
-## Interaction handlers
+## Answering a wait
 
-Each interaction kind is declared once in contracts and has one `InteractionHandler` that validates a resolution and returns a closed outcome (settle, retry, reopen with refreshed content, or profile transition). `ToolCallInteractions` owns the shared skeleton (idempotency on the resolution request id, state checks, recording the resolution, controller cleanup) and is the only place that acts on an outcome, so a new kind adds a handler rather than branches. A handler may also reconcile a recorded resolution after a restart.
+An answer settles the call, makes it ready again, reopens the wait with refreshed content or switches the profile ([`interactions.rs`](../../../crates/nerve-core/src/tool_calls/interactions.rs)). A recorded answer is replayed after a restart.
 
 ## Cancellation and force push
 
@@ -56,12 +56,12 @@ Promotion to [async bash](async-bash-and-launches.md) settles the foreground cal
 
 ## Where it lives
 
-| Concern                                  | Owner                                                                                                                                                                                                                                                                                                                      |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Durable call and interaction shapes      | [`toolCallSchema`](../../../packages/contracts/src/domains/core/tool-call.ts)                                                                                                                                                                                                                                              |
-| Admission, transitions and call recovery | [`ToolCallService`](../../../packages/conversation-core/src/tool-calls/tool-call.service.ts)                                                                                                                                                                                                                               |
-| Interaction handlers                     | [`interaction-handlers.ts`](../../../packages/conversation-core/src/tool-calls/interaction-handlers.ts); [`InteractionHandler`](../../../packages/conversation-core/src/tool-calls/interaction-handler.ts); [`ToolCallInteractions`](../../../packages/conversation-core/src/tool-calls/tool-call-interactions.service.ts) |
-| Settlement and turn barrier              | [`ToolCallSettlement`](../../../packages/conversation-core/src/tool-calls/tool-call-settlement.service.ts)                                                                                                                                                                                                                 |
-| Startup recovery                         | [`recoverCore`](../../../packages/conversation-core/src/runtime/recovery.ts)                                                                                                                                                                                                                                               |
-| Stop and force push                      | [`ConversationScheduler`](../../../packages/conversation-core/src/runtime/scheduler.ts)                                                                                                                                                                                                                                    |
-| Direct-command routing                   | [`ConversationCore.submitInput`](../../../packages/conversation-core/src/core.ts)                                                                                                                                                                                                                                          |
+| Concern                        | Owner                                                                          |
+| ------------------------------ | ------------------------------------------------------------------------------ |
+| Call and interaction shapes    | [`tool_call.rs`](../../../crates/nerve-contracts/src/domains/tool_call.rs)     |
+| Admission and execution        | [`admission.rs`](../../../crates/nerve-core/src/tool_calls/admission.rs)       |
+| Answers                        | [`interactions.rs`](../../../crates/nerve-core/src/tool_calls/interactions.rs) |
+| Settlement                     | [`settlement.rs`](../../../crates/nerve-core/src/tool_calls/settlement.rs)     |
+| Turn barrier and call recovery | [`tool_calls/`](../../../crates/nerve-core/src/tool_calls/mod.rs)              |
+| Startup recovery               | [`recovery.rs`](../../../crates/nerve-core/src/recovery.rs)                    |
+| Stop and force push            | [`scheduler.rs`](../../../crates/nerve-core/src/scheduler.rs)                  |

@@ -1,0 +1,25 @@
+{"type":"McpReference"}
+{"in":{"kind":"env","name":"read","field":"command"},"ok":true}
+{"in":{"kind":"env","name":"read","field":"command","key":"read"},"ok":true}
+{"in":{"kind":"secret","name":"read","field":"args"},"ok":true}
+{"in":{"kind":"secret","name":"read","field":"args","key":"read"},"ok":true}
+{"in":{"kind":"env","name":"read","field":"env"},"ok":true}
+{"in":{"kind":"env","name":"read","field":"env","key":"read"},"ok":true}
+{"in":{"kind":"secret","name":"read","field":"cwd"},"ok":true}
+{"in":{"kind":"secret","name":"read","field":"cwd","key":"read"},"ok":true}
+{"in":{"kind":"env","name":"read","field":"url"},"ok":true}
+{"in":{"kind":"env","name":"read","field":"url","key":"read"},"ok":true}
+{"in":{"kind":"secret","name":"read","field":"command"},"ok":true}
+{"in":{"kind":"secret","name":"read","field":"command","key":"read"},"ok":true}
+{"in":{"kind":"env","name":"read","field":"headers","key":"read"},"ok":true}
+{"in":{"kind":"env","name":"read","field":"headers"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"kind":"env","name":"read","field":"command","key":"read","unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"name":"read","field":"command","key":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["env","secret"],"path":["kind"],"message":"Invalid option: expected one of \"env\"|\"secret\""}]}
+{"in":{"kind":"env","field":"command","key":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"kind":"env","name":null,"field":"command","key":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"kind":"env","name":7,"field":"command","key":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"kind":"env","name":"read","key":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["command","args","env","cwd","url","headers"],"path":["field"],"message":"Invalid option: expected one of \"command\"|\"args\"|\"env\"|\"cwd\"|\"url\"|\"headers\""}]}
+{"in":{"kind":"env","name":"read","field":"command","key":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["key"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"kind":"env","name":"read","field":"command","key":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["key"],"message":"Invalid input: expected string, received number"}]}

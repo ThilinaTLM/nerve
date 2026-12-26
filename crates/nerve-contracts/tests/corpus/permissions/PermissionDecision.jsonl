@@ -1,0 +1,5 @@
+{"type":"PermissionDecision"}
+{"in":"allow","ok":true}
+{"in":"prompt","ok":true}
+{"in":"deny","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["allow","prompt","deny"],"path":[],"message":"Invalid option: expected one of \"allow\"|\"prompt\"|\"deny\""}]}

@@ -1,0 +1,29 @@
+{"type":"GithubPrFile"}
+{"in":{"path":"read","status":"added","additions":1,"deletions":1,"changes":1},"ok":true}
+{"in":{"path":"read","previousPath":"read","status":"added","additions":1,"deletions":1,"changes":1},"ok":true}
+{"in":{"path":"read","status":"changed","additions":1,"deletions":1,"changes":1},"ok":true}
+{"in":{"path":"read","previousPath":"read","status":"changed","additions":1,"deletions":1,"changes":1},"ok":true}
+{"in":{"path":"read","status":"copied","additions":1,"deletions":1,"changes":1},"ok":true}
+{"in":{"path":"read","previousPath":"read","status":"copied","additions":1,"deletions":1,"changes":1},"ok":true}
+{"in":{"path":"read","status":"modified","additions":1,"deletions":1,"changes":1},"ok":true}
+{"in":{"path":"read","previousPath":"read","status":"modified","additions":1,"deletions":1,"changes":1},"ok":true}
+{"in":{"path":"read","status":"removed","additions":1,"deletions":1,"changes":1},"ok":true}
+{"in":{"path":"read","previousPath":"read","status":"removed","additions":1,"deletions":1,"changes":1},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"path":"read","previousPath":"read","status":"added","additions":1,"deletions":1,"changes":1,"unknownKey":1},"ok":true,"out":{"path":"read","previousPath":"read","status":"added","additions":1,"deletions":1,"changes":1}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"previousPath":"read","status":"added","additions":1,"deletions":1,"changes":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"path":null,"previousPath":"read","status":"added","additions":1,"deletions":1,"changes":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"path":7,"previousPath":"read","status":"added","additions":1,"deletions":1,"changes":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"path":"","previousPath":"read","status":"added","additions":1,"deletions":1,"changes":1},"ok":true}
+{"in":{"path":"read","previousPath":null,"status":"added","additions":1,"deletions":1,"changes":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["previousPath"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"path":"read","previousPath":7,"status":"added","additions":1,"deletions":1,"changes":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["previousPath"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"path":"read","previousPath":"read","additions":1,"deletions":1,"changes":1},"ok":false,"issues":[{"code":"invalid_value","values":["added","changed","copied","modified","removed","renamed","unchanged"],"path":["status"],"message":"Invalid option: expected one of \"added\"|\"changed\"|\"copied\"|\"modified\"|\"removed\"|\"renamed\"|\"unchanged\""}]}
+{"in":{"path":"read","previousPath":"read","status":"added","deletions":1,"changes":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["additions"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"path":"read","previousPath":"read","status":"added","additions":null,"deletions":1,"changes":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["additions"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"path":"read","previousPath":"read","status":"added","additions":"1","deletions":1,"changes":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["additions"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"path":"read","previousPath":"read","status":"added","additions":-1,"deletions":1,"changes":1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["additions"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"path":"read","previousPath":"read","status":"added","additions":1.5,"deletions":1,"changes":1},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["additions"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"path":"read","previousPath":"read","status":"added","additions":9007199254740992,"deletions":1,"changes":1},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["additions"],"message":"Too big: expected int to be <=9007199254740991"}]}
+{"in":{"path":"read","previousPath":"read","status":"added","additions":1,"changes":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["deletions"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"path":"read","previousPath":"read","status":"added","additions":1,"deletions":null,"changes":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["deletions"],"message":"Invalid input: expected number, received null"}]}

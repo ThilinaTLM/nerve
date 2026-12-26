@@ -1,0 +1,5 @@
+{"type":"TranscriptionModel"}
+{"in":"gpt-transcribe","ok":true}
+{"in":"gpt-4o-transcribe","ok":true}
+{"in":"gpt-4o-mini-transcribe","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["gpt-transcribe","gpt-4o-transcribe","gpt-4o-mini-transcribe"],"path":[],"message":"Invalid option: expected one of \"gpt-transcribe\"|\"gpt-4o-transcribe\"|\"gpt-4o-mini-transcribe\""}]}

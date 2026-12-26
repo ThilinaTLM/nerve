@@ -1,0 +1,18 @@
+{"type":"ImageContent"}
+{"in":{"type":"image","data":"read","mimeType":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"type":"image","data":"read","mimeType":"read","unknownKey":1},"ok":true,"out":{"type":"image","data":"read","mimeType":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"data":"read","mimeType":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["image"],"path":["type"],"message":"Invalid input: expected \"image\""}]}
+{"in":{"type":"image","mimeType":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["data"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"type":"image","data":null,"mimeType":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["data"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"type":"image","data":7,"mimeType":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["data"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"type":"image","data":"","mimeType":"read"},"ok":true}
+{"in":{"type":"image","data":"  padded  ","mimeType":"read"},"ok":true}
+{"in":{"type":"image","data":"not valid!","mimeType":"read"},"ok":true}
+{"in":{"type":"image","data":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["mimeType"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"type":"image","data":"read","mimeType":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["mimeType"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"type":"image","data":"read","mimeType":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["mimeType"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"type":"image","data":"read","mimeType":""},"ok":true}
+{"in":{"type":"image","data":"read","mimeType":"  padded  "},"ok":true}
+{"in":{"type":"image","data":"read","mimeType":"not valid!"},"ok":true}

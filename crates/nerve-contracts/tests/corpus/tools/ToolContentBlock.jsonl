@@ -1,0 +1,14 @@
+{"type":"ToolContentBlock"}
+{"in":{"type":"text","text":"read"},"ok":true}
+{"in":{"type":"image","data":"read","mimeType":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_union","errors":[[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}],[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]],"path":[],"message":"Invalid input"}]}
+{"in":{"type":"text","text":"read","unknownKey":1},"ok":true,"out":{"type":"text","text":"read"}}
+{"in":{"type":"text","text":""},"ok":true}
+{"in":{"type":"text","text":"  padded  "},"ok":true}
+{"in":{"type":"text","text":"not valid!"},"ok":true}
+{"in":{"type":"image","data":"read","mimeType":"read","unknownKey":1},"ok":true,"out":{"type":"image","data":"read","mimeType":"read"}}
+{"in":{"type":"image","data":"","mimeType":"read"},"ok":true}
+{"in":{"type":"image","data":"  padded  ","mimeType":"read"},"ok":true}
+{"in":{"type":"image","data":"not valid!","mimeType":"read"},"ok":true}
+{"in":{"type":"image","data":"read","mimeType":""},"ok":true}
+{"in":{"type":"image","data":"read","mimeType":"  padded  "},"ok":true}

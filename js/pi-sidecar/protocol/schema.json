@@ -1,0 +1,1320 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Nerve pi sidecar protocol, version 1",
+  "description": "stdin and stdout carry frames: u32be JSON length, u32be attachment length, JSON (UTF-8), attachment bytes. A frame is described by $defs/Frame after its attachments are restored; on the wire its `att` member lists them ($defs/Attachment). The data of every image block and all binary values travel as attachments. Both sides send requests, each with its own id counter; `ev` frames come before the `res` of their request; `cancel` is followed by the `res` all the same. x-methods gives params, result and event per method. Strings can hold lone surrogates.",
+  "$ref": "#/$defs/Frame",
+  "$defs": {
+    "Id": {
+      "type": "integer"
+    },
+    "WireError": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "enum": [
+            "bad_request",
+            "unsupported",
+            "auth",
+            "oauth",
+            "provider",
+            "stream",
+            "model_source",
+            "cancelled",
+            "internal"
+          ]
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": ["code", "message"],
+      "additionalProperties": false
+    },
+    "Attachment": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              }
+            ]
+          }
+        },
+        "len": {
+          "type": "integer"
+        },
+        "raw": {
+          "const": true
+        }
+      },
+      "required": ["at", "len"],
+      "additionalProperties": false,
+      "description": "Where an attachment belongs: keys and indices from the frame root. The JSON holds null there. raw: binary; absent: UTF-8 text."
+    },
+    "Frame": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "k": {
+              "const": "req"
+            },
+            "id": {
+              "$ref": "#/$defs/Id"
+            },
+            "m": {
+              "type": "string"
+            },
+            "p": {
+              "type": "object"
+            }
+          },
+          "required": ["k", "id", "m", "p"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "k": {
+              "const": "res"
+            },
+            "id": {
+              "$ref": "#/$defs/Id"
+            },
+            "ok": {}
+          },
+          "required": ["k", "id", "ok"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "k": {
+              "const": "res"
+            },
+            "id": {
+              "$ref": "#/$defs/Id"
+            },
+            "err": {
+              "$ref": "#/$defs/WireError"
+            }
+          },
+          "required": ["k", "id", "err"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "k": {
+              "const": "ev"
+            },
+            "id": {
+              "$ref": "#/$defs/Id"
+            },
+            "e": {
+              "type": "object"
+            }
+          },
+          "required": ["k", "id", "e"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "k": {
+              "const": "cancel"
+            },
+            "id": {
+              "$ref": "#/$defs/Id"
+            }
+          },
+          "required": ["k", "id"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ModelSpec": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "api": {
+          "type": "string"
+        },
+        "baseUrl": {
+          "type": "string"
+        }
+      },
+      "required": ["id", "provider", "api"],
+      "description": "pi's model object. Kept as ordered JSON; unknown members pass through."
+    },
+    "Message": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string"
+        }
+      },
+      "required": ["role"]
+    },
+    "Tool": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "parameters": {}
+      },
+      "required": ["name", "parameters"]
+    },
+    "Context": {
+      "type": "object",
+      "properties": {
+        "systemPrompt": {
+          "type": "string"
+        },
+        "messages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Message"
+          }
+        },
+        "tools": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Tool"
+          }
+        }
+      },
+      "required": ["messages"],
+      "additionalProperties": false
+    },
+    "StreamOptions": {
+      "type": "object",
+      "properties": {
+        "apiKey": {
+          "type": "string"
+        },
+        "headers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "env": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "reasoning": {
+          "enum": ["minimal", "low", "medium", "high", "xhigh", "max"]
+        },
+        "maxTokens": {
+          "type": "integer"
+        },
+        "disableContinuation": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "StreamEvent": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "start"
+            }
+          },
+          "required": ["type"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": ["text_delta", "thinking_delta"]
+            },
+            "contentIndex": {
+              "type": "integer"
+            },
+            "delta": {
+              "type": "string"
+            }
+          },
+          "required": ["type", "contentIndex", "delta"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "toolcall_start"
+            },
+            "contentIndex": {
+              "type": "integer"
+            },
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": ["type", "contentIndex", "id", "name"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "toolcall_delta"
+            },
+            "contentIndex": {
+              "type": "integer"
+            },
+            "delta": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": ["type", "contentIndex", "delta"],
+          "additionalProperties": false,
+          "description": "id and name only when changed."
+        }
+      ]
+    },
+    "AssistantMessage": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "const": "assistant"
+        },
+        "content": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "api": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "usage": {
+          "type": "object"
+        },
+        "stopReason": {
+          "type": "string"
+        },
+        "errorMessage": {
+          "type": "string"
+        },
+        "timestamp": {
+          "type": "number"
+        }
+      },
+      "required": ["role", "content", "stopReason"]
+    },
+    "RequestAuth": {
+      "type": "object",
+      "properties": {
+        "apiKey": {
+          "type": "string"
+        },
+        "baseUrl": {
+          "type": "string"
+        },
+        "headers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "env": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "Credential": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "enum": ["api_key", "oauth"]
+        }
+      },
+      "required": ["type"],
+      "description": "pi's credential object; extra members are kept."
+    },
+    "CatalogProvider": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "supportsApiKey": {
+          "type": "boolean"
+        },
+        "oauth": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "loginLabel": {
+              "type": "string"
+            }
+          },
+          "required": ["name"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["id", "name", "supportsApiKey"],
+      "additionalProperties": false
+    },
+    "CatalogModel": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "api": {
+          "type": "string"
+        },
+        "supportedThinkingLevels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "faux": {
+          "type": "boolean"
+        }
+      },
+      "required": ["id", "provider", "api", "supportedThinkingLevels"]
+    },
+    "AuthEvent": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "info"
+            },
+            "message": {
+              "type": "string"
+            },
+            "links": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  }
+                },
+                "required": ["url"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["type", "message"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "auth_url"
+            },
+            "url": {
+              "type": "string"
+            },
+            "instructions": {
+              "type": "string"
+            }
+          },
+          "required": ["type", "url"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "device_code"
+            },
+            "userCode": {
+              "type": "string"
+            },
+            "verificationUri": {
+              "type": "string"
+            },
+            "openBrowserOnConfirm": {
+              "type": "boolean"
+            },
+            "copyCodeOnConfirm": {
+              "type": "boolean"
+            },
+            "intervalSeconds": {
+              "type": "number"
+            },
+            "expiresInSeconds": {
+              "type": "number"
+            }
+          },
+          "required": ["type", "userCode", "verificationUri"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "progress"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": ["type", "message"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "AuthPrompt": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": ["text", "secret", "manual_code"]
+            },
+            "message": {
+              "type": "string"
+            },
+            "placeholder": {
+              "type": "string"
+            }
+          },
+          "required": ["type", "message"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "select"
+            },
+            "message": {
+              "type": "string"
+            },
+            "default": {
+              "type": "string"
+            },
+            "options": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  }
+                },
+                "required": ["id", "label"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["type", "message", "options"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ScriptedStep": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "enum": [
+            "assistantText",
+            "toolCall",
+            "toolCalls",
+            "waitForAbort",
+            "error"
+          ]
+        }
+      },
+      "required": ["type"]
+    },
+    "Phase": {
+      "enum": ["streaming", "idle"]
+    }
+  },
+  "x-protocolVersion": 1,
+  "x-maxFrameBytes": 536870912,
+  "x-methods": {
+    "hello": {
+      "direction": "toSidecar",
+      "params": {
+        "type": "object",
+        "properties": {
+          "protocol": {
+            "const": 1
+          },
+          "version": {
+            "type": "string"
+          },
+          "devBench": {
+            "type": "boolean"
+          },
+          "testProviders": {
+            "type": "boolean"
+          },
+          "oauthRefresh": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "protocol",
+          "version",
+          "devBench",
+          "testProviders",
+          "oauthRefresh"
+        ],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {
+          "protocol": {
+            "const": 1
+          },
+          "version": {
+            "type": "string"
+          },
+          "piVersion": {
+            "type": "string"
+          },
+          "warming": {
+            "type": "object",
+            "properties": {
+              "maxAgeMs": {
+                "type": "number"
+              },
+              "maxIdleAgeMs": {
+                "type": "number"
+              }
+            },
+            "required": ["maxAgeMs", "maxIdleAgeMs"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["protocol", "version", "piVersion", "warming"],
+        "additionalProperties": false
+      }
+    },
+    "catalog.get": {
+      "direction": "toSidecar",
+      "params": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer"
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/CatalogProvider"
+            }
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/CatalogModel"
+            }
+          }
+        },
+        "required": ["revision", "providers", "models"],
+        "additionalProperties": false
+      }
+    },
+    "auth.check": {
+      "direction": "toSidecar",
+      "params": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "provider": {
+              "type": "string"
+            },
+            "type": {
+              "enum": ["api_key", "oauth"]
+            }
+          },
+          "required": ["provider"],
+          "additionalProperties": false
+        }
+      }
+    },
+    "auth.resolve": {
+      "direction": "toSidecar",
+      "params": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "$ref": "#/$defs/ModelSpec"
+          }
+        },
+        "required": ["model"],
+        "additionalProperties": false
+      },
+      "result": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/RequestAuth"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "auth.apiKey": {
+      "direction": "toSidecar",
+      "params": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          }
+        },
+        "required": ["provider"],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {
+          "apiKey": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "auth.login": {
+      "direction": "toSidecar",
+      "params": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "deviceId": {
+            "type": "string"
+          }
+        },
+        "required": ["provider", "deviceId"],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "event": {
+        "type": "object",
+        "properties": {
+          "notify": {
+            "$ref": "#/$defs/AuthEvent"
+          }
+        },
+        "required": ["notify"],
+        "additionalProperties": false
+      }
+    },
+    "stream": {
+      "direction": "toSidecar",
+      "params": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "$ref": "#/$defs/ModelSpec"
+          },
+          "context": {
+            "$ref": "#/$defs/Context"
+          },
+          "options": {
+            "$ref": "#/$defs/StreamOptions"
+          },
+          "mode": {
+            "const": "warm"
+          }
+        },
+        "required": ["model", "context", "options"],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "$ref": "#/$defs/AssistantMessage"
+          },
+          "classification": {
+            "type": "object",
+            "properties": {
+              "retryable": {
+                "type": "boolean"
+              },
+              "contextOverflow": {
+                "type": "boolean"
+              }
+            },
+            "required": ["retryable", "contextOverflow"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["message", "classification"],
+        "additionalProperties": false
+      },
+      "event": {
+        "$ref": "#/$defs/StreamEvent"
+      }
+    },
+    "errors.classify": {
+      "direction": "toSidecar",
+      "params": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": ["message"],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {
+          "retryable": {
+            "type": "boolean"
+          }
+        },
+        "required": ["retryable"],
+        "additionalProperties": false
+      }
+    },
+    "warming.plan": {
+      "direction": "toSidecar",
+      "params": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "$ref": "#/$defs/ModelSpec"
+          },
+          "options": {
+            "$ref": "#/$defs/StreamOptions"
+          }
+        },
+        "required": ["model", "options"],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {
+          "replayable": {
+            "type": "boolean"
+          },
+          "ttlMs": {
+            "type": "number"
+          },
+          "delayMs": {
+            "type": "number"
+          }
+        },
+        "required": ["replayable"],
+        "additionalProperties": false
+      }
+    },
+    "warming.evaluate": {
+      "direction": "toSidecar",
+      "params": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "$ref": "#/$defs/ModelSpec"
+          },
+          "promptTokens": {
+            "type": "integer"
+          },
+          "phase": {
+            "$ref": "#/$defs/Phase"
+          }
+        },
+        "required": ["model", "promptTokens", "phase"],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {
+          "phase": {
+            "$ref": "#/$defs/Phase"
+          },
+          "warmCost": {
+            "type": "number"
+          },
+          "missCost": {
+            "type": "number"
+          },
+          "continuationProbability": {
+            "type": "number"
+          },
+          "expectedSavings": {
+            "type": "number"
+          },
+          "economicsAvailable": {
+            "type": "boolean"
+          },
+          "action": {
+            "enum": ["warm", "stop"]
+          }
+        },
+        "required": ["phase", "action"],
+        "additionalProperties": false
+      }
+    },
+    "session.cleanup": {
+      "direction": "toSidecar",
+      "params": {
+        "type": "object",
+        "properties": {
+          "sessionIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["sessionIds"],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    "ping": {
+      "direction": "toSidecar",
+      "params": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    "shutdown": {
+      "direction": "toSidecar",
+      "params": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    "chatgpt.transcribe": {
+      "direction": "toSidecar",
+      "params": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "accessToken": {
+            "type": "string"
+          },
+          "accountId": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "audio": {
+            "x-binary": true
+          }
+        },
+        "required": [
+          "url",
+          "accessToken",
+          "accountId",
+          "fields",
+          "fileName",
+          "mimeType",
+          "audio"
+        ],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "integer"
+          },
+          "statusText": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          }
+        },
+        "required": ["status", "statusText", "body"],
+        "additionalProperties": false
+      }
+    },
+    "test.scripted.register": {
+      "direction": "toSidecar",
+      "params": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/ScriptedStep"
+            }
+          }
+        },
+        "required": ["steps"],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "$ref": "#/$defs/ModelSpec"
+          }
+        },
+        "required": ["model"],
+        "additionalProperties": false
+      }
+    },
+    "cred.read": {
+      "direction": "toServer",
+      "params": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          }
+        },
+        "required": ["provider"],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {
+          "credential": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Credential"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["credential"],
+        "additionalProperties": false
+      }
+    },
+    "cred.list": {
+      "direction": "toServer",
+      "params": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "provider": {
+              "type": "string"
+            },
+            "type": {
+              "enum": ["api_key", "oauth"]
+            }
+          },
+          "required": ["provider", "type"],
+          "additionalProperties": false
+        }
+      }
+    },
+    "cred.lock": {
+      "direction": "toServer",
+      "params": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          }
+        },
+        "required": ["provider"],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {
+          "lease": {
+            "type": "string"
+          },
+          "credential": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Credential"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["lease", "credential"],
+        "additionalProperties": false
+      }
+    },
+    "cred.commit": {
+      "direction": "toServer",
+      "params": {
+        "type": "object",
+        "properties": {
+          "lease": {
+            "type": "string"
+          },
+          "credential": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Credential"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["lease", "credential"],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {
+          "credential": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Credential"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["credential"],
+        "additionalProperties": false
+      }
+    },
+    "cred.delete": {
+      "direction": "toServer",
+      "params": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          }
+        },
+        "required": ["provider"],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    "models.read": {
+      "direction": "toServer",
+      "params": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          }
+        },
+        "required": ["provider"],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {
+          "entry": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "models.write": {
+      "direction": "toServer",
+      "params": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "entry": {
+            "type": "object"
+          }
+        },
+        "required": ["provider", "entry"],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    "models.delete": {
+      "direction": "toServer",
+      "params": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          }
+        },
+        "required": ["provider"],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    "prompt": {
+      "direction": "toServer",
+      "params": {
+        "type": "object",
+        "properties": {
+          "login": {
+            "$ref": "#/$defs/Id"
+          },
+          "prompt": {
+            "$ref": "#/$defs/AuthPrompt"
+          }
+        },
+        "required": ["login", "prompt"],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": ["value"],
+        "additionalProperties": false
+      }
+    }
+  }
+}

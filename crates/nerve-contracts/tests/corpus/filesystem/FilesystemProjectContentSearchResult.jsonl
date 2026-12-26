@@ -1,0 +1,29 @@
+{"type":"FilesystemProjectContentSearchResult"}
+{"in":{"files":[],"truncated":false,"searchedFiles":1},"ok":true}
+{"in":{"files":[{"path":"read","matches":[{"line":1,"text":"read","ranges":[[1,1]]}]}],"truncated":true,"searchedFiles":1},"ok":true}
+{"in":{"files":[{"path":"read","matches":[]}],"truncated":false,"searchedFiles":1},"ok":true}
+{"in":{"files":[{"path":"read","matches":[]}],"truncated":true,"searchedFiles":1},"ok":true}
+{"in":{"files":[],"truncated":true,"searchedFiles":1},"ok":true}
+{"in":{"files":[{"path":"read","matches":[{"line":1,"text":"read","ranges":[]}]}],"truncated":true,"searchedFiles":1},"ok":true}
+{"in":{"files":[{"path":"read","matches":[{"line":1,"text":"read","ranges":[[1,1]]}]}],"truncated":false,"searchedFiles":1},"ok":true}
+{"in":{"files":[{"path":"read","matches":[{"line":1,"text":"read","ranges":[]}]}],"truncated":false,"searchedFiles":1},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"files":[{"path":"read","matches":[{"line":1,"text":"read","ranges":[[1,1]]}]}],"truncated":true,"searchedFiles":1,"unknownKey":1},"ok":true,"out":{"files":[{"path":"read","matches":[{"line":1,"text":"read","ranges":[[1,1]]}]}],"truncated":true,"searchedFiles":1}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"truncated":true,"searchedFiles":1},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["files"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"files":null,"truncated":true,"searchedFiles":1},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["files"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"files":{},"truncated":true,"searchedFiles":1},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["files"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"files":[{"path":"read","matches":[{"line":1,"text":"read","ranges":[[1,1]]}]}],"searchedFiles":1},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["truncated"],"message":"Invalid input: expected boolean, received undefined"}]}
+{"in":{"files":[{"path":"read","matches":[{"line":1,"text":"read","ranges":[[1,1]]}]}],"truncated":null,"searchedFiles":1},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["truncated"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"files":[{"path":"read","matches":[{"line":1,"text":"read","ranges":[[1,1]]}]}],"truncated":"true","searchedFiles":1},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["truncated"],"message":"Invalid input: expected boolean, received string"}]}
+{"in":{"files":[{"path":"read","matches":[{"line":1,"text":"read","ranges":[[1,1]]}]}],"truncated":true},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["searchedFiles"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"files":[{"path":"read","matches":[{"line":1,"text":"read","ranges":[[1,1]]}]}],"truncated":true,"searchedFiles":null},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["searchedFiles"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"files":[{"path":"read","matches":[{"line":1,"text":"read","ranges":[[1,1]]}]}],"truncated":true,"searchedFiles":"1"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["searchedFiles"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"files":[{"path":"read","matches":[{"line":1,"text":"read","ranges":[[1,1]]}]}],"truncated":true,"searchedFiles":-1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["searchedFiles"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"files":[{"path":"read","matches":[{"line":1,"text":"read","ranges":[[1,1]]}]}],"truncated":true,"searchedFiles":1.5},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["searchedFiles"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"files":[{"path":"read","matches":[{"line":1,"text":"read","ranges":[[1,1]]}]}],"truncated":true,"searchedFiles":0},"ok":true}
+{"in":{"files":[{"path":"read","matches":[{"line":1,"text":"read","ranges":[[1,1]]}]}],"truncated":true,"searchedFiles":9007199254740992},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["searchedFiles"],"message":"Too big: expected int to be <=9007199254740991"}]}
+{"in":{"files":[null],"truncated":true,"searchedFiles":1},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["files",0],"message":"Invalid input: expected object, received null"}]}
+{"in":{"files":[{"path":"read","matches":[{"line":1,"text":"read","ranges":[[1,1]]}],"unknownKey":1}],"truncated":true,"searchedFiles":1},"ok":true,"out":{"files":[{"path":"read","matches":[{"line":1,"text":"read","ranges":[[1,1]]}]}],"truncated":true,"searchedFiles":1}}
+{"in":{"files":["x"],"truncated":true,"searchedFiles":1},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["files",0],"message":"Invalid input: expected object, received string"}]}
+{"in":{"files":[{"path":"  padded  ","matches":[{"line":1,"text":"read","ranges":[[1,1]]}]}],"truncated":true,"searchedFiles":1},"ok":true}

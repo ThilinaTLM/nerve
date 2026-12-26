@@ -1,0 +1,6 @@
+{"type":"AccountState"}
+{"in":"ready","ok":true}
+{"in":"needs_sign_in","ok":true}
+{"in":"failed","ok":true}
+{"in":"unavailable","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["ready","needs_sign_in","failed","unavailable"],"path":[],"message":"Invalid option: expected one of \"ready\"|\"needs_sign_in\"|\"failed\"|\"unavailable\""}]}

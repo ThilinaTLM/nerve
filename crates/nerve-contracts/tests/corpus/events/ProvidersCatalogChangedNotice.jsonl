@@ -1,0 +1,11 @@
+{"type":"ProvidersCatalogChangedNotice"}
+{"in":{"provider":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"provider":"read","unknownKey":1},"ok":true,"out":{"provider":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["provider"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"provider":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["provider"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"provider":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["provider"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"provider":""},"ok":true}
+{"in":{"provider":"  padded  "},"ok":true}
+{"in":{"provider":"not valid!"},"ok":true}

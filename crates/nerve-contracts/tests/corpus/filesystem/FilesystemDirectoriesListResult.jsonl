@@ -1,0 +1,31 @@
+{"type":"FilesystemDirectoriesListResult"}
+{"in":{"path":"read","signals":[],"entries":[]},"ok":true}
+{"in":{"path":"read","parent":"read","signals":["git"],"entries":[{"name":"read","path":"read","kind":"directory","hidden":true,"signals":["git"]}]},"ok":true}
+{"in":{"path":"read","parent":"read","signals":["package"],"entries":[{"name":"read","path":"read","kind":"directory","hidden":true,"signals":["package"]}]},"ok":true}
+{"in":{"path":"read","parent":"read","signals":["workspace"],"entries":[{"name":"read","path":"read","kind":"directory","hidden":true,"signals":["workspace"]}]},"ok":true}
+{"in":{"path":"read","parent":"read","signals":["python"],"entries":[{"name":"read","path":"read","kind":"directory","hidden":true,"signals":["python"]}]},"ok":true}
+{"in":{"path":"read","parent":"read","signals":["rust"],"entries":[{"name":"read","path":"read","kind":"directory","hidden":true,"signals":["rust"]}]},"ok":true}
+{"in":{"path":"read","parent":"read","signals":["go"],"entries":[{"name":"read","path":"read","kind":"directory","hidden":true,"signals":["go"]}]},"ok":true}
+{"in":{"path":"read","parent":"read","signals":[],"entries":[]},"ok":true}
+{"in":{"path":"read","parent":"read","signals":[],"entries":[{"name":"read","path":"read","kind":"directory","hidden":true,"signals":["python"]}]},"ok":true}
+{"in":{"path":"read","signals":[],"entries":[{"name":"read","path":"read","kind":"directory","hidden":true,"signals":[]}]},"ok":true}
+{"in":{"path":"read","parent":"read","signals":[],"entries":[{"name":"read","path":"read","kind":"directory","hidden":true,"signals":["git"]}]},"ok":true}
+{"in":{"path":"read","parent":"read","signals":[],"entries":[{"name":"read","path":"read","kind":"directory","hidden":true,"signals":["workspace"]}]},"ok":true}
+{"in":{"path":"read","parent":"read","signals":[],"entries":[{"name":"read","path":"read","kind":"directory","hidden":true,"signals":[]}]},"ok":true}
+{"in":{"path":"read","signals":[],"entries":[{"name":"read","path":"read","kind":"directory","hidden":true,"signals":["go"]}]},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"parent":"read","signals":["git"],"entries":[{"name":"read","path":"read","kind":"directory","hidden":true,"signals":["git"]}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"path":null,"parent":"read","signals":["git"],"entries":[{"name":"read","path":"read","kind":"directory","hidden":true,"signals":["git"]}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"path":7,"parent":"read","signals":["git"],"entries":[{"name":"read","path":"read","kind":"directory","hidden":true,"signals":["git"]}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"path":"","parent":"read","signals":["git"],"entries":[{"name":"read","path":"read","kind":"directory","hidden":true,"signals":["git"]}]},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["path"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"path":"read","parent":null,"signals":["git"],"entries":[{"name":"read","path":"read","kind":"directory","hidden":true,"signals":["git"]}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["parent"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"path":"read","parent":7,"signals":["git"],"entries":[{"name":"read","path":"read","kind":"directory","hidden":true,"signals":["git"]}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["parent"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"path":"read","parent":"","signals":["git"],"entries":[{"name":"read","path":"read","kind":"directory","hidden":true,"signals":["git"]}]},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["parent"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"path":"read","parent":"read","entries":[{"name":"read","path":"read","kind":"directory","hidden":true,"signals":["git"]}]},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["signals"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"path":"read","parent":"read","signals":null,"entries":[{"name":"read","path":"read","kind":"directory","hidden":true,"signals":["git"]}]},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["signals"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"path":"read","parent":"read","signals":{},"entries":[{"name":"read","path":"read","kind":"directory","hidden":true,"signals":["git"]}]},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["signals"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"path":"read","parent":"read","signals":["git"]},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["entries"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"path":"read","parent":"read","signals":["git"],"entries":null},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["entries"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"path":"read","parent":"read","signals":["git"],"entries":{}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["entries"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"path":"read","parent":"read","signals":[null],"entries":[{"name":"read","path":"read","kind":"directory","hidden":true,"signals":["git"]}]},"ok":false,"issues":[{"code":"invalid_value","values":["git","package","workspace","python","rust","go"],"path":["signals",0],"message":"Invalid option: expected one of \"git\"|\"package\"|\"workspace\"|\"python\"|\"rust\"|\"go\""}]}

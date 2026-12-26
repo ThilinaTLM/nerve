@@ -1,0 +1,4 @@
+{"type":"GitChangeArea"}
+{"in":"staged","ok":true}
+{"in":"unstaged","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["staged","unstaged"],"path":[],"message":"Invalid option: expected one of \"staged\"|\"unstaged\""}]}

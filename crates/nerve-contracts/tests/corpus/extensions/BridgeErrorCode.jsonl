@@ -1,0 +1,11 @@
+{"type":"BridgeErrorCode"}
+{"in":"invalid_request","ok":true}
+{"in":"not_allowed","ok":true}
+{"in":"unknown_method","ok":true}
+{"in":"not_found","ok":true}
+{"in":"too_large","ok":true}
+{"in":"cancelled","ok":true}
+{"in":"backend_error","ok":true}
+{"in":"conflict","ok":true}
+{"in":"failed","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["invalid_request","not_allowed","unknown_method","not_found","too_large","cancelled","backend_error","conflict","failed"],"path":[],"message":"Invalid option: expected one of \"invalid_request\"|\"not_allowed\"|\"unknown_method\"|\"not_found\"|\"too_large\"|\"cancelled\"|\"backend_error\"|\"conflict\"|\"failed\""}]}

@@ -1,0 +1,14 @@
+{"type":"SettingsResolutionRequest"}
+{"in":{"id":"daemon","action":"reset"},"ok":true}
+{"in":{"id":"ui","action":"reload"},"ok":true}
+{"in":{"id":"permissions","action":"reset"},"ok":true}
+{"in":{"id":"providers","action":"reload"},"ok":true}
+{"in":{"id":"providers","action":"reset"},"ok":true}
+{"in":{"id":"ui","action":"reset"},"ok":true}
+{"in":{"id":"daemon","action":"reload"},"ok":true}
+{"in":{"id":"permissions","action":"reload"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"id":"daemon","action":"reset","unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"action":"reset"},"ok":false,"issues":[{"code":"invalid_value","values":["daemon","ui","permissions","providers"],"path":["id"],"message":"Invalid option: expected one of \"daemon\"|\"ui\"|\"permissions\"|\"providers\""}]}
+{"in":{"id":"daemon"},"ok":false,"issues":[{"code":"invalid_value","values":["reset","reload"],"path":["action"],"message":"Invalid option: expected one of \"reset\"|\"reload\""}]}

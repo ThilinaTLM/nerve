@@ -59,7 +59,8 @@ A prompt is accepted into the [input queue](input-queue.md) and delivered at a s
 
 ## Where it lives
 
-| Concern             | Owner                                                                        |
-| ------------------- | ---------------------------------------------------------------------------- |
-| Runtime composition | [`ConversationCoreOptions`](../../../packages/conversation-core/src/core.ts) |
-| Host interfaces     | [Core ports](../../../packages/conversation-core/src/ports.ts)               |
+| Concern              | Owner                                                    |
+| -------------------- | -------------------------------------------------------- |
+| Engine and its parts | [`nerve-core`](../../../crates/nerve-core/src/lib.rs)    |
+| Host interfaces      | [`ports.rs`](../../../crates/nerve-core/src/ports.rs)    |
+| Host adapters        | [`adapters/`](../../../crates/nerve-server/src/adapters) |

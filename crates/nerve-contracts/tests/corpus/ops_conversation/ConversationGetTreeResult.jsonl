@@ -1,0 +1,29 @@
+{"type":"ConversationGetTreeResult"}
+{"in":[],"ok":true}
+{"in":[{"id":"read","previousEventId":"read","type":"user_message","text":"read","toolCalls":1,"createdAt":"2026-01-02T03:04:05.000Z"}],"ok":true}
+{"in":[{"id":"read","previousEventId":"read","type":"assistant_message","text":"read","toolCalls":1,"createdAt":"2026-01-02T03:04:05.000Z"}],"ok":true}
+{"in":[{"id":"read","previousEventId":"read","type":"system_event","text":"read","toolCalls":1,"createdAt":"2026-01-02T03:04:05.000Z"}],"ok":true}
+{"in":[{"id":"read","previousEventId":"read","type":"tool_call_response","text":"read","toolCalls":1,"createdAt":"2026-01-02T03:04:05.000Z"}],"ok":true}
+{"in":[{"id":"read","previousEventId":"read","type":"compaction","text":"read","toolCalls":1,"createdAt":"2026-01-02T03:04:05.000Z"}],"ok":true}
+{"in":[{"id":"read","previousEventId":null,"type":"assistant_message","text":"read","toolCalls":1,"createdAt":"2026-01-02T03:04:05.000Z"}],"ok":true}
+{"in":[{"id":"read","previousEventId":null,"type":"user_message","text":"read","toolCalls":1,"createdAt":"2026-01-02T03:04:05.000Z"}],"ok":true}
+{"in":[{"id":"read","previousEventId":null,"type":"compaction","text":"read","toolCalls":1,"createdAt":"2026-01-02T03:04:05.000Z"}],"ok":true}
+{"in":[{"id":"read","previousEventId":null,"type":"tool_call_response","text":"read","toolCalls":1,"createdAt":"2026-01-02T03:04:05.000Z"}],"ok":true}
+{"in":[{"id":"read","previousEventId":null,"type":"system_event","text":"read","toolCalls":1,"createdAt":"2026-01-02T03:04:05.000Z"}],"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":[],"message":"Invalid input: expected array, received null"}]}
+{"in":{},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":[],"message":"Invalid input: expected array, received object"}]}
+{"in":[null],"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[0],"message":"Invalid input: expected object, received null"}]}
+{"in":[{"id":"read","previousEventId":"read","type":"user_message","text":"read","toolCalls":1,"createdAt":"2026-01-02T03:04:05.000Z","unknownKey":1}],"ok":true,"out":[{"id":"read","previousEventId":"read","type":"user_message","text":"read","toolCalls":1,"createdAt":"2026-01-02T03:04:05.000Z"}]}
+{"in":["x"],"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[0],"message":"Invalid input: expected object, received string"}]}
+{"in":[{"previousEventId":"read","type":"user_message","text":"read","toolCalls":1,"createdAt":"2026-01-02T03:04:05.000Z"}],"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":[0,"id"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":[{"id":null,"previousEventId":"read","type":"user_message","text":"read","toolCalls":1,"createdAt":"2026-01-02T03:04:05.000Z"}],"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":[0,"id"],"message":"Invalid input: expected string, received null"}]}
+{"in":[{"id":7,"previousEventId":"read","type":"user_message","text":"read","toolCalls":1,"createdAt":"2026-01-02T03:04:05.000Z"}],"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":[0,"id"],"message":"Invalid input: expected string, received number"}]}
+{"in":[{"id":"read","type":"user_message","text":"read","toolCalls":1,"createdAt":"2026-01-02T03:04:05.000Z"}],"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":[0,"previousEventId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":[{"id":"read","previousEventId":7,"type":"user_message","text":"read","toolCalls":1,"createdAt":"2026-01-02T03:04:05.000Z"}],"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":[0,"previousEventId"],"message":"Invalid input: expected string, received number"}]}
+{"in":[{"id":"read","previousEventId":"read","text":"read","toolCalls":1,"createdAt":"2026-01-02T03:04:05.000Z"}],"ok":false,"issues":[{"code":"invalid_value","values":["user_message","assistant_message","system_event","tool_call_response","compaction"],"path":[0,"type"],"message":"Invalid option: expected one of \"user_message\"|\"assistant_message\"|\"system_event\"|\"tool_call_response\"|\"compaction\""}]}
+{"in":[{"id":"read","previousEventId":"read","type":"user_message","toolCalls":1,"createdAt":"2026-01-02T03:04:05.000Z"}],"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":[0,"text"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":[{"id":"read","previousEventId":"read","type":"user_message","text":null,"toolCalls":1,"createdAt":"2026-01-02T03:04:05.000Z"}],"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":[0,"text"],"message":"Invalid input: expected string, received null"}]}
+{"in":[{"id":"read","previousEventId":"read","type":"user_message","text":7,"toolCalls":1,"createdAt":"2026-01-02T03:04:05.000Z"}],"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":[0,"text"],"message":"Invalid input: expected string, received number"}]}
+{"in":[{"id":"read","previousEventId":"read","type":"user_message","text":"read","createdAt":"2026-01-02T03:04:05.000Z"}],"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":[0,"toolCalls"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":[{"id":"read","previousEventId":"read","type":"user_message","text":"read","toolCalls":null,"createdAt":"2026-01-02T03:04:05.000Z"}],"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":[0,"toolCalls"],"message":"Invalid input: expected number, received null"}]}
+{"in":[{"id":"read","previousEventId":"read","type":"user_message","text":"read","toolCalls":"1","createdAt":"2026-01-02T03:04:05.000Z"}],"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":[0,"toolCalls"],"message":"Invalid input: expected number, received string"}]}

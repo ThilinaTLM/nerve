@@ -1,0 +1,23 @@
+{"type":"PromptSuggestionProjectFile"}
+{"in":{"path":"read","status":"missing"},"ok":true}
+{"in":{"path":"read","digest":"read","status":"missing"},"ok":true}
+{"in":{"path":"read","status":"invalid"},"ok":true}
+{"in":{"path":"read","digest":"read","status":"invalid"},"ok":true}
+{"in":{"path":"read","status":"needs_review"},"ok":true}
+{"in":{"path":"read","digest":"read","status":"needs_review"},"ok":true}
+{"in":{"path":"read","status":"trusted"},"ok":true}
+{"in":{"path":"read","digest":"read","status":"trusted"},"ok":true}
+{"in":{"path":"read","status":"declined"},"ok":true}
+{"in":{"path":"read","digest":"read","status":"declined"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"path":"read","digest":"read","status":"missing","unknownKey":1},"ok":true,"out":{"path":"read","digest":"read","status":"missing"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"digest":"read","status":"missing"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"path":null,"digest":"read","status":"missing"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"path":7,"digest":"read","status":"missing"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"path":"","digest":"read","status":"missing"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["path"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"path":"  padded  ","digest":"read","status":"missing"},"ok":true}
+{"in":{"path":"read","digest":null,"status":"missing"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["digest"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"path":"read","digest":7,"status":"missing"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["digest"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"path":"read","digest":"","status":"missing"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["digest"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"path":"read","digest":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["missing","invalid","needs_review","trusted","declined"],"path":["status"],"message":"Invalid option: expected one of \"missing\"|\"invalid\"|\"needs_review\"|\"trusted\"|\"declined\""}]}

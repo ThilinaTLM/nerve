@@ -1,0 +1,29 @@
+{"type":"AgentPreviewSnapshot"}
+{"in":{"version":1,"blocks":[]},"ok":true}
+{"in":{"version":1,"blocks":[{"type":"text","text":"read"}]},"ok":true}
+{"in":{"version":1,"blocks":[{"type":"image","mimeType":"read","byteLength":1,"digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","resultContentBlockIndex":1}]},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"version":1,"blocks":[{"type":"text","text":"read"}],"unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"blocks":[{"type":"text","text":"read"}]},"ok":false,"issues":[{"code":"invalid_value","values":[1],"path":["version"],"message":"Invalid input: expected 1"}]}
+{"in":{"version":1},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["blocks"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"version":1,"blocks":null},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["blocks"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"version":1,"blocks":{}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["blocks"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"version":1,"blocks":[null]},"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":["blocks",0],"message":"Invalid input: expected object, received null"}]}
+{"in":{"version":1,"blocks":[{"type":"text","text":"read","unknownKey":1}]},"ok":true,"out":{"version":1,"blocks":[{"type":"text","text":"read"}]}}
+{"in":{"version":1,"blocks":["x"]},"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":["blocks",0],"message":"Invalid input: expected object, received string"}]}
+{"in":{"version":1,"blocks":[{"text":"read"}]},"ok":false,"issues":[{"code":"invalid_union","errors":[],"note":"No matching discriminator","discriminator":"type","options":["text","image"],"path":["blocks",0,"type"],"message":"Invalid discriminator value. Expected 'text' | 'image'"}]}
+{"in":{"version":1,"blocks":[{"type":"text"}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["blocks",0,"text"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"version":1,"blocks":[{"type":"text","text":null}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["blocks",0,"text"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"version":1,"blocks":[{"type":"text","text":7}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["blocks",0,"text"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"version":1,"blocks":[{"type":"text","text":""}]},"ok":true}
+{"in":{"version":1,"blocks":[{"type":"text","text":"  padded  "}]},"ok":true}
+{"in":{"version":1,"blocks":[{"type":"text","text":"not valid!"}]},"ok":true}
+{"in":{"version":1,"blocks":[{"type":"image","mimeType":"read","byteLength":1,"digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","resultContentBlockIndex":1,"unknownKey":1}]},"ok":true,"out":{"version":1,"blocks":[{"type":"image","mimeType":"read","byteLength":1,"digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","resultContentBlockIndex":1}]}}
+{"in":{"version":1,"blocks":[{"type":"image","byteLength":1,"digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","resultContentBlockIndex":1}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["blocks",0,"mimeType"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"version":1,"blocks":[{"type":"image","mimeType":null,"byteLength":1,"digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","resultContentBlockIndex":1}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["blocks",0,"mimeType"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"version":1,"blocks":[{"type":"image","mimeType":7,"byteLength":1,"digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","resultContentBlockIndex":1}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["blocks",0,"mimeType"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"version":1,"blocks":[{"type":"image","mimeType":"  padded  ","byteLength":1,"digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","resultContentBlockIndex":1}]},"ok":true}
+{"in":{"version":1,"blocks":[{"type":"image","mimeType":"not valid!","byteLength":1,"digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","resultContentBlockIndex":1}]},"ok":true}
+{"in":{"version":1,"blocks":[{"type":"image","mimeType":"read","byteLength":0,"digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","resultContentBlockIndex":1}]},"ok":true}
+{"in":{"version":1,"blocks":[{"type":"image","mimeType":"read","byteLength":1,"digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","resultContentBlockIndex":0}]},"ok":true}

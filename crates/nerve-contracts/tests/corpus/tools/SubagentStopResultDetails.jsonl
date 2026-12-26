@@ -1,0 +1,30 @@
+{"type":"SubagentStopResultDetails"}
+{"in":{},"ok":true}
+{"in":{"results":[{"name":"read","outcome":"stopped","runMs":1,"reason":"read"}],"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"results":[{"name":"read","outcome":"already_idle","runMs":1,"reason":"read"}],"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"results":[{"name":"read","outcome":"not_found","runMs":1,"reason":"read"}],"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"results":[{"name":"read","outcome":"failed","runMs":1,"reason":"read"}],"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"results":[]},"ok":true}
+{"in":{"results":[],"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"results":[{"name":"read","outcome":"already_idle","runMs":1,"reason":"read"}]},"ok":true}
+{"in":{"results":[{"name":"read","outcome":"stopped","runMs":1,"reason":"read"}],"extra":"x"},"ok":true}
+{"in":{"extra":"x"},"ok":true}
+{"in":{"results":[{"name":"read","outcome":"already_idle","runMs":1,"reason":"read"}],"extra":"x"},"ok":true}
+{"in":{"results":[{"name":"read","outcome":"already_idle","reason":"read"}],"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"results":[{"name":"read","outcome":"stopped","reason":"read"}],"extra":"x"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"results":null,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["results"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"results":{},"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["results"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"results":[null],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["results",0],"message":"Invalid input: expected object, received null"}]}
+{"in":{"results":["x"],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["results",0],"message":"Invalid input: expected object, received string"}]}
+{"in":{"results":[{"outcome":"stopped","runMs":1,"reason":"read"}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["results",0,"name"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"results":[{"name":null,"outcome":"stopped","runMs":1,"reason":"read"}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["results",0,"name"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"results":[{"name":7,"outcome":"stopped","runMs":1,"reason":"read"}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["results",0,"name"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"results":[{"name":"read","runMs":1,"reason":"read"}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"code":"invalid_value","values":["stopped","already_idle","not_found","failed"],"path":["results",0,"outcome"],"message":"Invalid option: expected one of \"stopped\"|\"already_idle\"|\"not_found\"|\"failed\""}]}
+{"in":{"results":[{"name":"read","outcome":"stopped","runMs":null,"reason":"read"}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["results",0,"runMs"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"results":[{"name":"read","outcome":"stopped","runMs":"1","reason":"read"}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["results",0,"runMs"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"results":[{"name":"read","outcome":"stopped","runMs":-1,"reason":"read"}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["results",0,"runMs"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"results":[{"name":"read","outcome":"stopped","runMs":1,"reason":null}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["results",0,"reason"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"results":[{"name":"read","outcome":"stopped","runMs":1,"reason":7}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["results",0,"reason"],"message":"Invalid input: expected string, received number"}]}

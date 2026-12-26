@@ -1,0 +1,17 @@
+{"type":"ToolCallGetDetailsParams"}
+{"in":{"conversationId":"read","toolCallId":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"conversationId":"read","toolCallId":"read","unknownKey":1},"ok":true,"out":{"conversationId":"read","toolCallId":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"toolCallId":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["conversationId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"conversationId":null,"toolCallId":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["conversationId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"conversationId":7,"toolCallId":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["conversationId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"conversationId":"","toolCallId":"read"},"ok":true}
+{"in":{"conversationId":"  padded  ","toolCallId":"read"},"ok":true}
+{"in":{"conversationId":"not valid!","toolCallId":"read"},"ok":true}
+{"in":{"conversationId":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["toolCallId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"conversationId":"read","toolCallId":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["toolCallId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"conversationId":"read","toolCallId":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["toolCallId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"conversationId":"read","toolCallId":""},"ok":true}
+{"in":{"conversationId":"read","toolCallId":"  padded  "},"ok":true}
+{"in":{"conversationId":"read","toolCallId":"not valid!"},"ok":true}

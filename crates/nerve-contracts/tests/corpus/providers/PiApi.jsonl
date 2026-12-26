@@ -1,0 +1,12 @@
+{"type":"PiApi"}
+{"in":"openai-completions","ok":true}
+{"in":"openai-responses","ok":true}
+{"in":"azure-openai-responses","ok":true}
+{"in":"openai-codex-responses","ok":true}
+{"in":"anthropic-messages","ok":true}
+{"in":"bedrock-converse-stream","ok":true}
+{"in":"google-generative-ai","ok":true}
+{"in":"google-vertex","ok":true}
+{"in":"mistral-conversations","ok":true}
+{"in":"pi-messages","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["openai-completions","openai-responses","azure-openai-responses","openai-codex-responses","anthropic-messages","bedrock-converse-stream","google-generative-ai","google-vertex","mistral-conversations","pi-messages"],"path":[],"message":"Invalid option: expected one of \"openai-completions\"|\"openai-responses\"|\"azure-openai-responses\"|\"openai-codex-responses\"|\"anthropic-messages\"|\"bedrock-converse-stream\"|\"google-generative-ai\"|\"google-vertex\"|\"mistral-conversations\"|\"pi-messages\""}]}

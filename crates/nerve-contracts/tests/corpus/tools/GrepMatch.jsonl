@@ -1,0 +1,24 @@
+{"type":"GrepMatch"}
+{"in":{"path":"read","line":1,"text":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"path":"read","line":1,"text":"read","unknownKey":1},"ok":true,"out":{"path":"read","line":1,"text":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"line":1,"text":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"path":null,"line":1,"text":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"path":7,"line":1,"text":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"path":"","line":1,"text":"read"},"ok":true}
+{"in":{"path":"  padded  ","line":1,"text":"read"},"ok":true}
+{"in":{"path":"not valid!","line":1,"text":"read"},"ok":true}
+{"in":{"path":"read","text":"read"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["line"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"path":"read","line":null,"text":"read"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["line"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"path":"read","line":"1","text":"read"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["line"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"path":"read","line":-1,"text":"read"},"ok":true}
+{"in":{"path":"read","line":1.5,"text":"read"},"ok":true}
+{"in":{"path":"read","line":0,"text":"read"},"ok":true}
+{"in":{"path":"read","line":9007199254740992,"text":"read"},"ok":true}
+{"in":{"path":"read","line":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["text"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"path":"read","line":1,"text":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["text"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"path":"read","line":1,"text":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["text"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"path":"read","line":1,"text":""},"ok":true}
+{"in":{"path":"read","line":1,"text":"  padded  "},"ok":true}
+{"in":{"path":"read","line":1,"text":"not valid!"},"ok":true}

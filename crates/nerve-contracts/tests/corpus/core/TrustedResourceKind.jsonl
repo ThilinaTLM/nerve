@@ -1,0 +1,10 @@
+{"type":"TrustedResourceKind"}
+{"in":"prompt_suggestion","ok":true}
+{"in":"permissions","ok":true}
+{"in":"capabilities","ok":true}
+{"in":"permission_rule_set","ok":true}
+{"in":"agent_profile","ok":true}
+{"in":"skill","ok":true}
+{"in":"extension","ok":true}
+{"in":"mcp_server","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["prompt_suggestion","permissions","capabilities","permission_rule_set","agent_profile","skill","extension","mcp_server"],"path":[],"message":"Invalid option: expected one of \"prompt_suggestion\"|\"permissions\"|\"capabilities\"|\"permission_rule_set\"|\"agent_profile\"|\"skill\"|\"extension\"|\"mcp_server\""}]}

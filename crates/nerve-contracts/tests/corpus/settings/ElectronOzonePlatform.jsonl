@@ -1,0 +1,5 @@
+{"type":"ElectronOzonePlatform"}
+{"in":"auto","ok":true}
+{"in":"x11","ok":true}
+{"in":"wayland","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["auto","x11","wayland"],"path":[],"message":"Invalid option: expected one of \"auto\"|\"x11\"|\"wayland\""}]}

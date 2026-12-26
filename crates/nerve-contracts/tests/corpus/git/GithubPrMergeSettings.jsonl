@@ -1,0 +1,13 @@
+{"type":"GithubPrMergeSettings"}
+{"in":{"allowedMethods":[]},"ok":true}
+{"in":{"allowedMethods":["merge"]},"ok":true}
+{"in":{"allowedMethods":["squash"]},"ok":true}
+{"in":{"allowedMethods":["rebase"]},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"allowedMethods":["merge"],"unknownKey":1},"ok":true,"out":{"allowedMethods":["merge"]}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["allowedMethods"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"allowedMethods":null},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["allowedMethods"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"allowedMethods":{}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["allowedMethods"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"allowedMethods":[null]},"ok":false,"issues":[{"code":"invalid_value","values":["merge","squash","rebase"],"path":["allowedMethods",0],"message":"Invalid option: expected one of \"merge\"|\"squash\"|\"rebase\""}]}
+{"in":{"allowedMethods":["squash"],"unknownKey":1},"ok":true,"out":{"allowedMethods":["squash"]}}

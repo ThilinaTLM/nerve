@@ -1,0 +1,25 @@
+{"type":"AgentProfilesResetParams"}
+{"in":{"scope":{"scope":"user"},"name":"read","expectedDigest":"read"},"ok":true}
+{"in":{"scope":{"scope":"project","projectId":"read"},"name":"read","expectedDigest":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"scope":{"scope":"user"},"name":"read","expectedDigest":"read","unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"name":"read","expectedDigest":"read"},"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":["scope"],"message":"Invalid input: expected object, received undefined"}]}
+{"in":{"scope":null,"name":"read","expectedDigest":"read"},"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":["scope"],"message":"Invalid input: expected object, received null"}]}
+{"in":{"scope":{"scope":"user","unknownKey":1},"name":"read","expectedDigest":"read"},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":["scope"],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":{"scope":"x","name":"read","expectedDigest":"read"},"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":["scope"],"message":"Invalid input: expected object, received string"}]}
+{"in":{"scope":{"scope":"user"},"expectedDigest":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"scope":{"scope":"user"},"name":null,"expectedDigest":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"scope":{"scope":"user"},"name":7,"expectedDigest":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"scope":{"scope":"user"},"name":"","expectedDigest":"read"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["name"],"message":"Too small: expected string to have >=1 characters"},{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^[a-z0-9]+(-[a-z0-9]+)*$/","path":["name"],"message":"Name must use lowercase letters, numbers, and single hyphens"}]}
+{"in":{"scope":{"scope":"user"},"name":"  padded  ","expectedDigest":"read"},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^[a-z0-9]+(-[a-z0-9]+)*$/","path":["name"],"message":"Name must use lowercase letters, numbers, and single hyphens"}]}
+{"in":{"scope":{"scope":"user"},"name":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","expectedDigest":"read"},"ok":false,"issues":[{"origin":"string","code":"too_big","maximum":32,"inclusive":true,"path":["name"],"message":"Too big: expected string to have <=32 characters"}]}
+{"in":{"scope":{"scope":"user"},"name":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["expectedDigest"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"scope":{"scope":"user"},"name":"read","expectedDigest":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["expectedDigest"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"scope":{"scope":"user"},"name":"read","expectedDigest":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["expectedDigest"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"scope":{"scope":"user"},"name":"read","expectedDigest":"  padded  "},"ok":true}
+{"in":{"scope":{"scope":"user"},"name":"read","expectedDigest":"not valid!"},"ok":true}
+{"in":{"scope":{"scope":"project","projectId":"read"},"name":"read","expectedDigest":"  padded  "},"ok":true}
+{"in":{"scope":{"scope":"project","projectId":"read"},"name":"read","expectedDigest":"not valid!"},"ok":true}
+{"in":{"scope":{"scope":"project","projectId":"  padded  "},"name":"read","expectedDigest":"read"},"ok":true}
+{"in":{"scope":{"scope":"project","projectId":"not valid!"},"name":"read","expectedDigest":"read"},"ok":true}

@@ -1,0 +1,17 @@
+{"type":"GitFileActionRequest"}
+{"in":{"path":"read"},"ok":true,"out":{"repo":".","path":"read"}}
+{"in":{"repo":"read","path":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"repo":"read","path":"read","unknownKey":1},"ok":true,"out":{"repo":"read","path":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"repo":null,"path":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["repo"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"repo":7,"path":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["repo"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"repo":"","path":"read"},"ok":true}
+{"in":{"repo":"  padded  ","path":"read"},"ok":true}
+{"in":{"repo":"not valid!","path":"read"},"ok":true}
+{"in":{"repo":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"repo":"read","path":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"repo":"read","path":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"repo":"read","path":""},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["path"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"repo":"read","path":"  padded  "},"ok":true}
+{"in":{"repo":"read","path":"not valid!"},"ok":true}

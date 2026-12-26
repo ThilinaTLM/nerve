@@ -1,0 +1,11 @@
+{"type":"ConfigurationSource"}
+{"in":"builtin","ok":true}
+{"in":"user","ok":true}
+{"in":"project","ok":true}
+{"in":"process","ok":true}
+{"in":"recommendation","ok":true}
+{"in":"conversation","ok":true}
+{"in":"requirement","ok":true}
+{"in":"frozen","ok":true}
+{"in":"launch","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["builtin","user","project","process","recommendation","conversation","requirement","frozen","launch"],"path":[],"message":"Invalid option: expected one of \"builtin\"|\"user\"|\"project\"|\"process\"|\"recommendation\"|\"conversation\"|\"requirement\"|\"frozen\"|\"launch\""}]}

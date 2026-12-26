@@ -1,0 +1,13 @@
+{"type":"NotificationTone"}
+{"in":"none","ok":true}
+{"in":"bell","ok":true}
+{"in":"chime","ok":true}
+{"in":"click","ok":true}
+{"in":"pop","ok":true}
+{"in":"success","ok":true}
+{"in":"alert","ok":true}
+{"in":"ping","ok":true}
+{"in":"pulse","ok":true}
+{"in":"ripple","ok":true}
+{"in":"signal","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["none","bell","chime","click","pop","success","alert","ping","pulse","ripple","sparkle","knock","signal"],"path":[],"message":"Invalid option: expected one of \"none\"|\"bell\"|\"chime\"|\"click\"|\"pop\"|\"success\"|\"alert\"|\"ping\"|\"pulse\"|\"ripple\"|\"sparkle\"|\"knock\"|\"signal\""}]}

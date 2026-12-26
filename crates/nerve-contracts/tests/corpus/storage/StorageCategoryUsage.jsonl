@@ -1,0 +1,31 @@
+{"type":"StorageCategoryUsage"}
+{"in":{"key":"database","label":"read","description":"read","bytes":1,"fileCount":1,"cleanable":false,"protected":false},"ok":true}
+{"in":{"key":"database","label":"read","description":"read","bytes":1,"fileCount":1,"cleanable":true,"protected":true},"ok":true}
+{"in":{"key":"payloads","label":"read","description":"read","bytes":1,"fileCount":1,"cleanable":false,"protected":false},"ok":true}
+{"in":{"key":"payloads","label":"read","description":"read","bytes":1,"fileCount":1,"cleanable":true,"protected":true},"ok":true}
+{"in":{"key":"images","label":"read","description":"read","bytes":1,"fileCount":1,"cleanable":false,"protected":false},"ok":true}
+{"in":{"key":"images","label":"read","description":"read","bytes":1,"fileCount":1,"cleanable":true,"protected":true},"ok":true}
+{"in":{"key":"plans","label":"read","description":"read","bytes":1,"fileCount":1,"cleanable":false,"protected":false},"ok":true}
+{"in":{"key":"plans","label":"read","description":"read","bytes":1,"fileCount":1,"cleanable":true,"protected":true},"ok":true}
+{"in":{"key":"agentResources","label":"read","description":"read","bytes":1,"fileCount":1,"cleanable":false,"protected":false},"ok":true}
+{"in":{"key":"agentResources","label":"read","description":"read","bytes":1,"fileCount":1,"cleanable":true,"protected":true},"ok":true}
+{"in":{"key":"agentResources","label":"read","description":"read","bytes":1,"fileCount":1,"cleanable":false,"protected":true},"ok":true}
+{"in":{"key":"crashReports","label":"read","description":"read","bytes":1,"fileCount":1,"cleanable":false,"protected":true},"ok":true}
+{"in":{"key":"temporaryFiles","label":"read","description":"read","bytes":1,"fileCount":1,"cleanable":false,"protected":true},"ok":true}
+{"in":{"key":"other","label":"read","description":"read","bytes":1,"fileCount":1,"cleanable":false,"protected":false},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"label":"read","description":"read","bytes":1,"fileCount":1,"cleanable":true,"protected":true},"ok":false,"issues":[{"code":"invalid_value","values":["database","payloads","images","plans","agentResources","logs","crashReports","cache","temporaryFiles","migrations","backups","configurationIdentity","other"],"path":["key"],"message":"Invalid option: expected one of \"database\"|\"payloads\"|\"images\"|\"plans\"|\"agentResources\"|\"logs\"|\"crashReports\"|\"cache\"|\"temporaryFiles\"|\"migrations\"|\"backups\"|\"configurationIdentity\"|\"other\""}]}
+{"in":{"key":"database","description":"read","bytes":1,"fileCount":1,"cleanable":true,"protected":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["label"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"key":"database","label":null,"description":"read","bytes":1,"fileCount":1,"cleanable":true,"protected":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["label"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"key":"database","label":7,"description":"read","bytes":1,"fileCount":1,"cleanable":true,"protected":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["label"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"key":"database","label":"read","bytes":1,"fileCount":1,"cleanable":true,"protected":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["description"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"key":"database","label":"read","description":null,"bytes":1,"fileCount":1,"cleanable":true,"protected":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["description"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"key":"database","label":"read","description":7,"bytes":1,"fileCount":1,"cleanable":true,"protected":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["description"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"key":"database","label":"read","description":"read","fileCount":1,"cleanable":true,"protected":true},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["bytes"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"key":"database","label":"read","description":"read","bytes":null,"fileCount":1,"cleanable":true,"protected":true},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["bytes"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"key":"database","label":"read","description":"read","bytes":"1","fileCount":1,"cleanable":true,"protected":true},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["bytes"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"key":"database","label":"read","description":"read","bytes":-1,"fileCount":1,"cleanable":true,"protected":true},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["bytes"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"key":"database","label":"read","description":"read","bytes":1.5,"fileCount":1,"cleanable":true,"protected":true},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["bytes"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"key":"database","label":"read","description":"read","bytes":9007199254740992,"fileCount":1,"cleanable":true,"protected":true},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["bytes"],"message":"Too big: expected int to be <=9007199254740991"}]}
+{"in":{"key":"database","label":"read","description":"read","bytes":1,"cleanable":true,"protected":true},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["fileCount"],"message":"Invalid input: expected number, received undefined"}]}

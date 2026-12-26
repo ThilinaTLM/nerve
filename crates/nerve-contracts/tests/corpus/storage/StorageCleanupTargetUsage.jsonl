@@ -1,0 +1,31 @@
+{"type":"StorageCleanupTargetUsage"}
+{"in":{"target":"conversations","bytes":1,"itemCount":1,"estimate":"exact"},"ok":true}
+{"in":{"target":"datedLogs","bytes":1,"itemCount":1,"estimate":"upTo"},"ok":true}
+{"in":{"target":"rotatedEventLog","bytes":1,"itemCount":1,"estimate":"unknown"},"ok":true}
+{"in":{"target":"crashReports","bytes":1,"itemCount":1,"estimate":"exact"},"ok":true}
+{"in":{"target":"cache","bytes":1,"itemCount":1,"estimate":"upTo"},"ok":true}
+{"in":{"target":"tmp","bytes":1,"itemCount":1,"estimate":"unknown"},"ok":true}
+{"in":{"target":"datedLogs","bytes":1,"itemCount":1,"estimate":"exact"},"ok":true}
+{"in":{"target":"rotatedEventLog","bytes":1,"itemCount":1,"estimate":"exact"},"ok":true}
+{"in":{"target":"cache","bytes":1,"itemCount":1,"estimate":"exact"},"ok":true}
+{"in":{"target":"tmp","bytes":1,"itemCount":1,"estimate":"exact"},"ok":true}
+{"in":{"target":"conversations","bytes":1,"itemCount":1,"estimate":"unknown"},"ok":true}
+{"in":{"target":"datedLogs","bytes":1,"itemCount":1,"estimate":"unknown"},"ok":true}
+{"in":{"target":"crashReports","bytes":1,"itemCount":1,"estimate":"unknown"},"ok":true}
+{"in":{"target":"cache","bytes":1,"itemCount":1,"estimate":"unknown"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"bytes":1,"itemCount":1,"estimate":"exact"},"ok":false,"issues":[{"code":"invalid_value","values":["conversations","datedLogs","rotatedEventLog","crashReports","cache","tmp"],"path":["target"],"message":"Invalid option: expected one of \"conversations\"|\"datedLogs\"|\"rotatedEventLog\"|\"crashReports\"|\"cache\"|\"tmp\""}]}
+{"in":{"target":"conversations","itemCount":1,"estimate":"exact"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["bytes"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"target":"conversations","bytes":null,"itemCount":1,"estimate":"exact"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["bytes"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"target":"conversations","bytes":"1","itemCount":1,"estimate":"exact"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["bytes"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"target":"conversations","bytes":-1,"itemCount":1,"estimate":"exact"},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["bytes"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"target":"conversations","bytes":1.5,"itemCount":1,"estimate":"exact"},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["bytes"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"target":"conversations","bytes":9007199254740992,"itemCount":1,"estimate":"exact"},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["bytes"],"message":"Too big: expected int to be <=9007199254740991"}]}
+{"in":{"target":"conversations","bytes":1,"estimate":"exact"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["itemCount"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"target":"conversations","bytes":1,"itemCount":null,"estimate":"exact"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["itemCount"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"target":"conversations","bytes":1,"itemCount":"1","estimate":"exact"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["itemCount"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"target":"conversations","bytes":1,"itemCount":-1,"estimate":"exact"},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["itemCount"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"target":"conversations","bytes":1,"itemCount":1.5,"estimate":"exact"},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["itemCount"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"target":"conversations","bytes":1,"itemCount":9007199254740992,"estimate":"exact"},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["itemCount"],"message":"Too big: expected int to be <=9007199254740991"}]}
+{"in":{"target":"conversations","bytes":1,"itemCount":1},"ok":false,"issues":[{"code":"invalid_value","values":["exact","upTo","unknown"],"path":["estimate"],"message":"Invalid option: expected one of \"exact\"|\"upTo\"|\"unknown\""}]}

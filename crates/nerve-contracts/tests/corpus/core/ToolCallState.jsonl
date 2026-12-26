@@ -1,0 +1,7 @@
+{"type":"ToolCallState"}
+{"in":"supervising","ok":true}
+{"in":"awaiting_approval","ok":true}
+{"in":"ready","ok":true}
+{"in":"running","ok":true}
+{"in":"awaiting_input","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["supervising","awaiting_approval","ready","running","awaiting_input"],"path":[],"message":"Invalid option: expected one of \"supervising\"|\"awaiting_approval\"|\"ready\"|\"running\"|\"awaiting_input\""}]}

@@ -1,0 +1,27 @@
+{"type":"UpgradeReportSetAside"}
+{"in":{"kind":"conversation","id":"read","reason":"read","quarantinePath":"read"},"ok":true}
+{"in":{"kind":"conversation","id":"read","title":"read","reason":"read","quarantinePath":"read"},"ok":true}
+{"in":{"kind":"configuration","id":"read","reason":"read","quarantinePath":"read"},"ok":true}
+{"in":{"kind":"configuration","id":"read","title":"read","reason":"read","quarantinePath":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"kind":"conversation","id":"read","title":"read","reason":"read","quarantinePath":"read","unknownKey":1},"ok":true,"out":{"kind":"conversation","id":"read","title":"read","reason":"read","quarantinePath":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"id":"read","title":"read","reason":"read","quarantinePath":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["conversation","configuration"],"path":["kind"],"message":"Invalid option: expected one of \"conversation\"|\"configuration\""}]}
+{"in":{"kind":"conversation","title":"read","reason":"read","quarantinePath":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"kind":"conversation","id":null,"title":"read","reason":"read","quarantinePath":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"kind":"conversation","id":7,"title":"read","reason":"read","quarantinePath":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"kind":"conversation","id":"","title":"read","reason":"read","quarantinePath":"read"},"ok":true}
+{"in":{"kind":"conversation","id":"  padded  ","title":"read","reason":"read","quarantinePath":"read"},"ok":true}
+{"in":{"kind":"conversation","id":"not valid!","title":"read","reason":"read","quarantinePath":"read"},"ok":true}
+{"in":{"kind":"conversation","id":"read","title":null,"reason":"read","quarantinePath":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["title"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"kind":"conversation","id":"read","title":7,"reason":"read","quarantinePath":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["title"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"kind":"conversation","id":"read","title":"","reason":"read","quarantinePath":"read"},"ok":true}
+{"in":{"kind":"conversation","id":"read","title":"  padded  ","reason":"read","quarantinePath":"read"},"ok":true}
+{"in":{"kind":"conversation","id":"read","title":"not valid!","reason":"read","quarantinePath":"read"},"ok":true}
+{"in":{"kind":"conversation","id":"read","title":"read","quarantinePath":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["reason"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"kind":"conversation","id":"read","title":"read","reason":null,"quarantinePath":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["reason"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"kind":"conversation","id":"read","title":"read","reason":7,"quarantinePath":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["reason"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"kind":"conversation","id":"read","title":"read","reason":"","quarantinePath":"read"},"ok":true}
+{"in":{"kind":"conversation","id":"read","title":"read","reason":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["quarantinePath"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"kind":"conversation","id":"read","title":"read","reason":"read","quarantinePath":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["quarantinePath"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"kind":"conversation","id":"read","title":"read","reason":"read","quarantinePath":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["quarantinePath"],"message":"Invalid input: expected string, received number"}]}

@@ -1,0 +1,31 @@
+{"type":"UpdateLaunchDefinitionRequest"}
+{"in":{"command":"read","runPolicy":"single"},"ok":true}
+{"in":{"label":"read","command":"read","cwd":"read","port":1,"runPolicy":"single"},"ok":true}
+{"in":{"command":"read","runPolicy":"concurrent"},"ok":true}
+{"in":{"label":"read","command":"read","cwd":"read","port":1,"runPolicy":"concurrent"},"ok":true}
+{"in":{"label":"read","command":"read","runPolicy":"concurrent"},"ok":true}
+{"in":{"label":"read","command":"read","port":1,"runPolicy":"concurrent"},"ok":true}
+{"in":{"command":"read","port":1,"runPolicy":"concurrent"},"ok":true}
+{"in":{"label":"read","command":"read","runPolicy":"single"},"ok":true}
+{"in":{"command":"read","cwd":"read","port":1,"runPolicy":"single"},"ok":true}
+{"in":{"command":"read","cwd":"read","runPolicy":"single"},"ok":true}
+{"in":{"label":"read","command":"read","cwd":"read","runPolicy":"single"},"ok":true}
+{"in":{"label":"read","command":"read","cwd":"read","runPolicy":"concurrent"},"ok":true}
+{"in":{"command":"read","cwd":"read","runPolicy":"concurrent"},"ok":true}
+{"in":{"command":"read","cwd":"read","port":1,"runPolicy":"concurrent"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"label":null,"command":"read","cwd":"read","port":1,"runPolicy":"single"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["label"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"label":7,"command":"read","cwd":"read","port":1,"runPolicy":"single"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["label"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"label":"","command":"read","cwd":"read","port":1,"runPolicy":"single"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["label"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"label":"read","cwd":"read","port":1,"runPolicy":"single"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["command"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"label":"read","command":null,"cwd":"read","port":1,"runPolicy":"single"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["command"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"label":"read","command":7,"cwd":"read","port":1,"runPolicy":"single"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["command"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"label":"read","command":"","cwd":"read","port":1,"runPolicy":"single"},"ok":false,"issues":[{"code":"custom","path":["command"],"message":"Command must be nonblank"}]}
+{"in":{"label":"read","command":"read","cwd":null,"port":1,"runPolicy":"single"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["cwd"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"label":"read","command":"read","cwd":7,"port":1,"runPolicy":"single"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["cwd"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"label":"read","command":"read","cwd":"","port":1,"runPolicy":"single"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["cwd"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"label":"read","command":"read","cwd":"read","port":null,"runPolicy":"single"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["port"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"label":"read","command":"read","cwd":"read","port":"1","runPolicy":"single"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["port"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"label":"read","command":"read","cwd":"read","port":-1,"runPolicy":"single"},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":1,"inclusive":true,"path":["port"],"message":"Too small: expected number to be >=1"}]}
+{"in":{"label":"read","command":"read","cwd":"read","port":1.5,"runPolicy":"single"},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["port"],"message":"Invalid input: expected int, received number"}]}

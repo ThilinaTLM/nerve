@@ -1,0 +1,4 @@
+{"type":"BridgeMode"}
+{"in":"preview","ok":true}
+{"in":"edit","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["preview","edit"],"path":[],"message":"Invalid option: expected one of \"preview\"|\"edit\""}]}

@@ -1,0 +1,16 @@
+{"type":"AgentResultProfileId"}
+{"in":"source_text","ok":true}
+{"in":"process_output","ok":true}
+{"in":"script_output","ok":true}
+{"in":"search_matches","ok":true}
+{"in":"file_listing","ok":true}
+{"in":"search_summaries","ok":true}
+{"in":"network_prose","ok":true}
+{"in":"resource_detail","ok":true}
+{"in":"mutation_acknowledgement","ok":true}
+{"in":"lifecycle_state","ok":true}
+{"in":"conservative_fallback","ok":true}
+{"in":"terminal_outcome","ok":true}
+{"in":"vision_explanation","ok":true}
+{"in":"human_response","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["source_text","process_output","script_output","search_matches","file_listing","search_summaries","network_prose","resource_detail","mutation_acknowledgement","lifecycle_state","delegation_report","primary_file_result","human_response","vision_explanation","terminal_outcome","conservative_fallback"],"path":[],"message":"Invalid option: expected one of \"source_text\"|\"process_output\"|\"script_output\"|\"search_matches\"|\"file_listing\"|\"search_summaries\"|\"network_prose\"|\"resource_detail\"|\"mutation_acknowledgement\"|\"lifecycle_state\"|\"delegation_report\"|\"primary_file_result\"|\"human_response\"|\"vision_explanation\"|\"terminal_outcome\"|\"conservative_fallback\""}]}

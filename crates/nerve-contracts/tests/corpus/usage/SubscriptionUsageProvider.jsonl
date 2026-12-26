@@ -1,0 +1,5 @@
+{"type":"SubscriptionUsageProvider"}
+{"in":"anthropic","ok":true}
+{"in":"openai-codex","ok":true}
+{"in":"github-copilot","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["anthropic","openai-codex","github-copilot"],"path":[],"message":"Invalid option: expected one of \"anthropic\"|\"openai-codex\"|\"github-copilot\""}]}

@@ -1,0 +1,26 @@
+{"type":"SpeechStatusType"}
+{"in":{"state":"unavailable"},"ok":true}
+{"in":{"state":"unavailable","packId":"read","reason":"read"},"ok":true}
+{"in":{"state":"not_loaded"},"ok":true}
+{"in":{"state":"not_loaded","packId":"read","reason":"read"},"ok":true}
+{"in":{"state":"loading"},"ok":true}
+{"in":{"state":"loading","packId":"read","reason":"read"},"ok":true}
+{"in":{"state":"ready"},"ok":true}
+{"in":{"state":"ready","packId":"read","reason":"read"},"ok":true}
+{"in":{"state":"failed"},"ok":true}
+{"in":{"state":"failed","packId":"read","reason":"read"},"ok":true}
+{"in":{"state":"loading","reason":"read"},"ok":true}
+{"in":{"state":"ready","reason":"read"},"ok":true}
+{"in":{"state":"failed","reason":"read"},"ok":true}
+{"in":{"state":"unavailable","packId":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"state":"unavailable","packId":"read","reason":"read","unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"packId":"read","reason":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["unavailable","not_loaded","loading","ready","failed"],"path":["state"],"message":"Invalid option: expected one of \"unavailable\"|\"not_loaded\"|\"loading\"|\"ready\"|\"failed\""}]}
+{"in":{"state":"unavailable","packId":null,"reason":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["packId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"state":"unavailable","packId":7,"reason":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["packId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"state":"unavailable","packId":"","reason":"read"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["packId"],"message":"Too small: expected string to have >=1 characters"},{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^[a-z0-9][a-z0-9.-]*$/","path":["packId"],"message":"Invalid string: must match pattern /^[a-z0-9][a-z0-9.-]*$/"}]}
+{"in":{"state":"unavailable","packId":"  padded  ","reason":"read"},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^[a-z0-9][a-z0-9.-]*$/","path":["packId"],"message":"Invalid string: must match pattern /^[a-z0-9][a-z0-9.-]*$/"}]}
+{"in":{"state":"unavailable","packId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","reason":"read"},"ok":false,"issues":[{"origin":"string","code":"too_big","maximum":64,"inclusive":true,"path":["packId"],"message":"Too big: expected string to have <=64 characters"}]}
+{"in":{"state":"unavailable","packId":"read","reason":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["reason"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"state":"unavailable","packId":"read","reason":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["reason"],"message":"Invalid input: expected string, received number"}]}

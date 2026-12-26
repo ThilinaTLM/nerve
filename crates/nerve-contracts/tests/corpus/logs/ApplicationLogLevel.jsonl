@@ -1,0 +1,6 @@
+{"type":"ApplicationLogLevel"}
+{"in":"debug","ok":true}
+{"in":"info","ok":true}
+{"in":"warn","ok":true}
+{"in":"error","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["debug","info","warn","error"],"path":[],"message":"Invalid option: expected one of \"debug\"|\"info\"|\"warn\"|\"error\""}]}

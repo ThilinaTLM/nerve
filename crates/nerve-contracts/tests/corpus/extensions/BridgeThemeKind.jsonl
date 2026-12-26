@@ -1,0 +1,4 @@
+{"type":"BridgeThemeKind"}
+{"in":"light","ok":true}
+{"in":"dark","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["light","dark"],"path":[],"message":"Invalid option: expected one of \"light\"|\"dark\""}]}

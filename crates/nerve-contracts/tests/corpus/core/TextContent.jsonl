@@ -1,0 +1,18 @@
+{"type":"TextContent"}
+{"in":{"type":"text","text":"read"},"ok":true}
+{"in":{"type":"text","text":"read","textSignature":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"type":"text","text":"read","textSignature":"read","unknownKey":1},"ok":true,"out":{"type":"text","text":"read","textSignature":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"text":"read","textSignature":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["text"],"path":["type"],"message":"Invalid input: expected \"text\""}]}
+{"in":{"type":"text","textSignature":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["text"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"type":"text","text":null,"textSignature":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["text"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"type":"text","text":7,"textSignature":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["text"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"type":"text","text":"","textSignature":"read"},"ok":true}
+{"in":{"type":"text","text":"  padded  ","textSignature":"read"},"ok":true}
+{"in":{"type":"text","text":"not valid!","textSignature":"read"},"ok":true}
+{"in":{"type":"text","text":"read","textSignature":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["textSignature"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"type":"text","text":"read","textSignature":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["textSignature"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"type":"text","text":"read","textSignature":""},"ok":true}
+{"in":{"type":"text","text":"read","textSignature":"  padded  "},"ok":true}
+{"in":{"type":"text","text":"read","textSignature":"not valid!"},"ok":true}

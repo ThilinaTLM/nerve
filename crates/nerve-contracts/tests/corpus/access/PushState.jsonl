@@ -1,0 +1,15 @@
+{"type":"PushState"}
+{"in":{"publicKey":"read","subscribed":false},"ok":true}
+{"in":{"publicKey":"read","subscribed":true},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"publicKey":"read","subscribed":true,"unknownKey":1},"ok":true,"out":{"publicKey":"read","subscribed":true}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"subscribed":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["publicKey"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"publicKey":null,"subscribed":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["publicKey"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"publicKey":7,"subscribed":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["publicKey"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"publicKey":"","subscribed":true},"ok":true}
+{"in":{"publicKey":"  padded  ","subscribed":true},"ok":true}
+{"in":{"publicKey":"not valid!","subscribed":true},"ok":true}
+{"in":{"publicKey":"read"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["subscribed"],"message":"Invalid input: expected boolean, received undefined"}]}
+{"in":{"publicKey":"read","subscribed":null},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["subscribed"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"publicKey":"read","subscribed":"true"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["subscribed"],"message":"Invalid input: expected boolean, received string"}]}

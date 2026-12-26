@@ -1,0 +1,5 @@
+{"type":"HomeMigrationStepStage"}
+{"in":"draft","ok":true}
+{"in":"final","ok":true}
+{"in":"released","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["draft","final","released"],"path":[],"message":"Invalid option: expected one of \"draft\"|\"final\"|\"released\""}]}

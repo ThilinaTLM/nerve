@@ -1,0 +1,4 @@
+{"type":"PermissionExceptionEffect"}
+{"in":"allow","ok":true}
+{"in":"deny","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["allow","deny"],"path":[],"message":"Invalid option: expected one of \"allow\"|\"deny\""}]}

@@ -1,0 +1,4 @@
+{"type":"RuleEnforcement"}
+{"in":"overridable","ok":true}
+{"in":"guardrail","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["overridable","guardrail"],"path":[],"message":"Invalid option: expected one of \"overridable\"|\"guardrail\""}]}

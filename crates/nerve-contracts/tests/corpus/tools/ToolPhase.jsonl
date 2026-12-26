@@ -1,0 +1,10 @@
+{"type":"ToolPhase"}
+{"in":"drafting","ok":true}
+{"in":"drafted","ok":true}
+{"in":"executing","ok":true}
+{"in":"completed","ok":true}
+{"in":"failed","ok":true}
+{"in":"denied","ok":true}
+{"in":"cancelled","ok":true}
+{"in":"interrupted","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["drafting","drafted","executing","completed","failed","denied","cancelled","interrupted"],"path":[],"message":"Invalid option: expected one of \"drafting\"|\"drafted\"|\"executing\"|\"completed\"|\"failed\"|\"denied\"|\"cancelled\"|\"interrupted\""}]}

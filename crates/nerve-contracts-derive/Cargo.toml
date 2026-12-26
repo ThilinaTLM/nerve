@@ -1,0 +1,18 @@
+[package]
+name = "nerve-contracts-derive"
+description = "Macros of nerve-contracts."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+proc-macro = true
+
+[dependencies]
+proc-macro2.workspace = true
+quote.workspace = true
+syn.workspace = true
+
+[lints]
+workspace = true

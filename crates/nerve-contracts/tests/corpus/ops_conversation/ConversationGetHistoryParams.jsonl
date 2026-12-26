@@ -1,0 +1,23 @@
+{"type":"ConversationGetHistoryParams"}
+{"in":{"conversationId":"read","limit":1},"ok":true}
+{"in":{"conversationId":"read","beforeEventId":"read","limit":1},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"conversationId":"read","beforeEventId":"read","limit":1,"unknownKey":1},"ok":true,"out":{"conversationId":"read","beforeEventId":"read","limit":1}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"beforeEventId":"read","limit":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["conversationId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"conversationId":null,"beforeEventId":"read","limit":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["conversationId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"conversationId":7,"beforeEventId":"read","limit":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["conversationId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"conversationId":"","beforeEventId":"read","limit":1},"ok":true}
+{"in":{"conversationId":"  padded  ","beforeEventId":"read","limit":1},"ok":true}
+{"in":{"conversationId":"not valid!","beforeEventId":"read","limit":1},"ok":true}
+{"in":{"conversationId":"read","beforeEventId":null,"limit":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["beforeEventId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"conversationId":"read","beforeEventId":7,"limit":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["beforeEventId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"conversationId":"read","beforeEventId":"","limit":1},"ok":true}
+{"in":{"conversationId":"read","beforeEventId":"  padded  ","limit":1},"ok":true}
+{"in":{"conversationId":"read","beforeEventId":"not valid!","limit":1},"ok":true}
+{"in":{"conversationId":"read","beforeEventId":"read"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["limit"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"conversationId":"read","beforeEventId":"read","limit":null},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["limit"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"conversationId":"read","beforeEventId":"read","limit":"1"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["limit"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"conversationId":"read","beforeEventId":"read","limit":-1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":false,"path":["limit"],"message":"Too small: expected number to be >0"}]}
+{"in":{"conversationId":"read","beforeEventId":"read","limit":1.5},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["limit"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"conversationId":"read","beforeEventId":"read","limit":9007199254740992},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["limit"],"message":"Too big: expected int to be <=9007199254740991"}]}

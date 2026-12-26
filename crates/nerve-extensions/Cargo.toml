@@ -1,0 +1,68 @@
+[package]
+name = "nerve-extensions"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Extensions, MCP and quick_script"
+
+[dependencies]
+indexmap = { workspace = true }
+async-trait = { workspace = true }
+aws-lc-rs = { workspace = true }
+futures = { workspace = true }
+getrandom = { workspace = true }
+hmac = { workspace = true }
+md-5 = { workspace = true }
+nerve-compat = { workspace = true, features = ["bounded-regex"] }
+nerve-config = { path = "../nerve-config" }
+nerve-contracts = { workspace = true }
+nerve-core = { path = "../nerve-core" }
+nerve-media = { workspace = true }
+nerve-net = { workspace = true }
+nerve-pi = { path = "../nerve-pi" }
+nerve-storage = { path = "../nerve-storage" }
+nerve-tools = { path = "../nerve-tools" }
+nerve-sandbox = { workspace = true }
+regex = { workspace = true }
+reqwest = { workspace = true }
+rmcp = { workspace = true, features = [
+  "client",
+  "transport-async-rw",
+  "transport-streamable-http-client-reqwest",
+  "reqwest",
+] }
+process-wrap = { workspace = true, features = ["tokio1"] }
+nerve-process = { workspace = true }
+tracing = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["preserve_order"] }
+sha1 = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = [
+  "fs",
+  "macros",
+  "rt",
+  "sync",
+  "time",
+  "process",
+  "io-util",
+] }
+tokio-util = { workspace = true }
+url = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+tokio = { workspace = true, features = [
+  "macros",
+  "rt-multi-thread",
+  "test-util",
+  "time",
+] }
+
+[lints]
+workspace = true

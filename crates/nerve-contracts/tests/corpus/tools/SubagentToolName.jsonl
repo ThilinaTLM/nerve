@@ -1,0 +1,5 @@
+{"type":"SubagentToolName"}
+{"in":"subagent_prompt","ok":true}
+{"in":"subagent_status","ok":true}
+{"in":"subagent_stop","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["subagent_prompt","subagent_status","subagent_stop"],"path":[],"message":"Invalid option: expected one of \"subagent_prompt\"|\"subagent_status\"|\"subagent_stop\""}]}

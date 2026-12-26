@@ -1,0 +1,17 @@
+{"type":"GithubPrReviewer"}
+{"in":{"login":"read"},"ok":true}
+{"in":{"login":"read","avatarUrl":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"login":"read","avatarUrl":"read","unknownKey":1},"ok":true,"out":{"login":"read","avatarUrl":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"avatarUrl":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["login"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"login":null,"avatarUrl":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["login"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"login":7,"avatarUrl":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["login"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"login":"","avatarUrl":"read"},"ok":true}
+{"in":{"login":"  padded  ","avatarUrl":"read"},"ok":true}
+{"in":{"login":"not valid!","avatarUrl":"read"},"ok":true}
+{"in":{"login":"read","avatarUrl":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["avatarUrl"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"login":"read","avatarUrl":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["avatarUrl"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"login":"read","avatarUrl":""},"ok":true}
+{"in":{"login":"read","avatarUrl":"  padded  "},"ok":true}
+{"in":{"login":"read","avatarUrl":"not valid!"},"ok":true}

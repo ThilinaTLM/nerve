@@ -1,0 +1,22 @@
+{"type":"AccountAuth"}
+{"in":{"scheme":"basic","user":"read"},"ok":true}
+{"in":{"scheme":"basic","user":"read","secret":"read"},"ok":true}
+{"in":{"scheme":"bearer"},"ok":true}
+{"in":{"scheme":"bearer","secret":"read"},"ok":true}
+{"in":{"scheme":"header","name":"read"},"ok":true}
+{"in":{"scheme":"header","name":"read","secret":"read"},"ok":true}
+{"in":{"scheme":"query","name":"read"},"ok":true}
+{"in":{"scheme":"query","name":"read","secret":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"scheme":"basic","user":"read","secret":"read","unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"user":"read","secret":"read"},"ok":false,"issues":[{"code":"invalid_union","errors":[],"note":"No matching discriminator","discriminator":"scheme","options":["basic","bearer","header","query"],"path":["scheme"],"message":"Invalid discriminator value. Expected 'basic' | 'bearer' | 'header' | 'query'"}]}
+{"in":{"scheme":"basic","secret":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["user"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"scheme":"basic","user":null,"secret":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["user"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"scheme":"basic","user":7,"secret":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["user"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"scheme":"basic","user":"","secret":"read"},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^[a-z][A-Za-z0-9]*$/","path":["user"],"message":"Invalid string: must match pattern /^[a-z][A-Za-z0-9]*$/"}]}
+{"in":{"scheme":"basic","user":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","secret":"read"},"ok":false,"issues":[{"origin":"string","code":"too_big","maximum":64,"inclusive":true,"path":["user"],"message":"Too big: expected string to have <=64 characters"}]}
+{"in":{"scheme":"basic","user":"read","secret":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["secret"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"scheme":"basic","user":"read","secret":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["secret"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"scheme":"basic","user":"read","secret":""},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^[a-z][A-Za-z0-9]*$/","path":["secret"],"message":"Invalid string: must match pattern /^[a-z][A-Za-z0-9]*$/"}]}
+{"in":{"scheme":"basic","user":"read","secret":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"ok":false,"issues":[{"origin":"string","code":"too_big","maximum":64,"inclusive":true,"path":["secret"],"message":"Too big: expected string to have <=64 characters"}]}

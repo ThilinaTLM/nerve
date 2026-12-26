@@ -1,0 +1,6 @@
+{"type":"HomeMigrationStepKind"}
+{"in":"schema","ok":true}
+{"in":"data","ok":true}
+{"in":"files","ok":true}
+{"in":"config","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["schema","data","files","config"],"path":[],"message":"Invalid option: expected one of \"schema\"|\"data\"|\"files\"|\"config\""}]}

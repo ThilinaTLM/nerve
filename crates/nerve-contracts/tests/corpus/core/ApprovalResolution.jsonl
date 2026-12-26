@@ -1,0 +1,16 @@
+{"type":"ApprovalResolution"}
+{"in":{"kind":"approval","decision":"approve"},"ok":true}
+{"in":{"kind":"approval","decision":"approve","persistScope":"conversation"},"ok":true}
+{"in":{"kind":"approval","decision":"deny"},"ok":true}
+{"in":{"kind":"approval","decision":"deny","persistScope":"project"},"ok":true}
+{"in":{"kind":"approval","decision":"approve","persistScope":"user"},"ok":true}
+{"in":{"kind":"approval","decision":"deny","persistScope":"conversation"},"ok":true}
+{"in":{"kind":"approval","decision":"approve","persistScope":"project"},"ok":true}
+{"in":{"kind":"approval","decision":"deny","persistScope":"user"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"kind":"approval","decision":"approve","persistScope":"conversation","unknownKey":1},"ok":true,"out":{"kind":"approval","decision":"approve","persistScope":"conversation"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"decision":"approve","persistScope":"conversation"},"ok":false,"issues":[{"code":"invalid_value","values":["approval"],"path":["kind"],"message":"Invalid input: expected \"approval\""}]}
+{"in":{"kind":"approval","persistScope":"conversation"},"ok":false,"issues":[{"code":"invalid_value","values":["approve","deny"],"path":["decision"],"message":"Invalid option: expected one of \"approve\"|\"deny\""}]}
+{"in":{"kind":"approval","decision":"approve","persistScope":null},"ok":false,"issues":[{"code":"invalid_value","values":["conversation","project","user"],"path":["persistScope"],"message":"Invalid option: expected one of \"conversation\"|\"project\"|\"user\""}]}
+{"in":{"kind":"approval","decision":"deny","persistScope":"project","unknownKey":1},"ok":true,"out":{"kind":"approval","decision":"deny","persistScope":"project"}}

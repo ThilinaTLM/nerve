@@ -1,0 +1,6 @@
+{"type":"CompactionProfile"}
+{"in":"aggressive","ok":true}
+{"in":"balanced","ok":true}
+{"in":"conservative","ok":true}
+{"in":"custom","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["aggressive","balanced","conservative","custom"],"path":[],"message":"Invalid option: expected one of \"aggressive\"|\"balanced\"|\"conservative\"|\"custom\""}]}

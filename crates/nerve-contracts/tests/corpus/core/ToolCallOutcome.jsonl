@@ -1,0 +1,7 @@
+{"type":"ToolCallOutcome"}
+{"in":"completed","ok":true}
+{"in":"failed","ok":true}
+{"in":"denied","ok":true}
+{"in":"cancelled","ok":true}
+{"in":"indeterminate","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["completed","failed","denied","cancelled","indeterminate"],"path":[],"message":"Invalid option: expected one of \"completed\"|\"failed\"|\"denied\"|\"cancelled\"|\"indeterminate\""}]}
