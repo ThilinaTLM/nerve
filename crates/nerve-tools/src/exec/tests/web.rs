@@ -1,6 +1,6 @@
 //! Parity with the TypeScript `web_fetch` (expected values in `tests/golden/web.json`).
 
-use std::path::PathBuf;
+use std::path::{MAIN_SEPARATOR, PathBuf};
 
 use nerve_compat::json::canonical_by_locale;
 use serde_json::{Value, json};
@@ -80,12 +80,18 @@ fn context(directory: PathBuf) -> WebContext {
     }
 }
 
+/// `text` as it stands inside a JSON string.
+fn json_text(text: &str) -> String {
+    let quoted = Value::from(text).to_string();
+    quoted[1..quoted.len() - 1].to_owned()
+}
+
 /// Replaces the run's values as the generator does.
 fn normalize(value: &Value, origin: &str, directory: &str) -> Value {
     let text = value
         .to_string()
         .replace(origin, "$ORIGIN")
-        .replace(directory, "$DIR");
+        .replace(&json_text(&format!("{directory}{MAIN_SEPARATOR}")), "$DIR/");
     let mut parts = text.split("$DIR/");
     let mut out = parts.next().unwrap().to_owned();
     for part in parts {

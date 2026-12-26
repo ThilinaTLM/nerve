@@ -1,3 +1,4 @@
+use nerve_compat::path::RealPath as _;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -170,7 +171,7 @@ fn fixture(auto_promotion: bool, ends: bool) -> Fixture {
 }
 
 fn call(fixture: &Fixture, tool: &str, args: Value) -> HostCall {
-    let root = fixture.root.path().canonicalize().unwrap();
+    let root = fixture.root.path().realpath().unwrap();
     let project = root.join("project").to_string_lossy().into_owned();
     HostCall {
         tool_call_id: "tool_1".into(),

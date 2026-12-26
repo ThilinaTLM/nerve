@@ -1,6 +1,7 @@
 //! Parity with the TypeScript `python_exec` (expected values in `tests/golden/python.json`). The tracebacks
 //! and counts of Python itself differ between versions, so these run the same `python3`.
 
+use nerve_compat::path::RealPath as _;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -73,7 +74,7 @@ fn root(name: &str) -> PathBuf {
     let root = std::env::temp_dir().join(format!("nerve-python-{name}-{id:06}"));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
-    root.canonicalize().unwrap()
+    root.realpath().unwrap()
 }
 
 // Linux only: byte counts and cut points include the length of the temporary

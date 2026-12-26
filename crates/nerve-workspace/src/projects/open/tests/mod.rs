@@ -1,3 +1,4 @@
+use nerve_compat::path::RealPath as _;
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -11,7 +12,7 @@ use crate::fake_projects::FakeProjects;
 #[tokio::test]
 async fn launch_targets_stay_inside_the_project() {
     let parent = tempfile::tempdir().unwrap();
-    let parent = parent.path().canonicalize().unwrap();
+    let parent = parent.path().realpath().unwrap();
     let (root, outside) = (parent.join("project"), parent.join("outside"));
     std::fs::create_dir_all(root.join("src")).unwrap();
     std::fs::create_dir(&outside).unwrap();
@@ -59,7 +60,7 @@ fn system(os: &'static str, installed: &'static [&'static str], fails: bool) -> 
 
 fn workspace() -> (tempfile::TempDir, PathBuf) {
     let root = tempfile::tempdir().unwrap();
-    let path = root.path().canonicalize().unwrap();
+    let path = root.path().realpath().unwrap();
     std::fs::create_dir(path.join("src")).unwrap();
     std::fs::write(path.join("src/main file.ts"), "").unwrap();
     (root, path)

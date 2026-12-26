@@ -88,7 +88,7 @@ fn summary(message: &Value) -> Value {
 async fn a_live_stream_calls_a_tool() {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
     let home = std::env::var("NERVE_LIVE_HOME").expect("NERVE_LIVE_HOME");
-    let home = std::fs::canonicalize(std::path::Path::new(root).join(home)).unwrap();
+    let home = nerve_compat::path::realpath(std::path::Path::new(root).join(home)).unwrap();
     assert!(
         !home.ends_with(".nerve") && !home.ends_with("storage-1"),
         "use a copy"

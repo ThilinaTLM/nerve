@@ -114,7 +114,7 @@ fn tree(names: &[&str]) -> (tempfile::TempDir, PathBuf) {
     for name in names {
         std::fs::create_dir_all(temp.path().join(name)).expect("directory");
     }
-    let root = std::fs::canonicalize(temp.path()).expect("canonical");
+    let root = nerve_compat::path::realpath(temp.path()).expect("canonical");
     (temp, root)
 }
 

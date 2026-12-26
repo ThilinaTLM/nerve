@@ -37,7 +37,7 @@ fn old_home(root: &Path) -> PathBuf {
     let db = Connection::open(source.join("data/nerve.sqlite")).unwrap();
     db.execute_batch("CREATE TABLE domain_documents (namespace TEXT, data BLOB)")
         .unwrap();
-    let document = format!(r#"{{"id":"p","dir":"{}","n":1}}"#, project.display());
+    let document = format!(r#"{{"id":"p","dir":{},"n":1}}"#, serde_json::json!(project));
     db.execute(
         "INSERT INTO domain_documents VALUES ('project', ?1)",
         [document.into_bytes()],
@@ -74,7 +74,10 @@ fn redirects_projects_damages_and_records_checksums() {
         .unwrap();
     assert_eq!(
         String::from_utf8(data).unwrap(),
-        format!(r#"{{"id":"p","dir":"{}","n":1}}"#, redirected.display())
+        format!(
+            r#"{{"id":"p","dir":{},"n":1}}"#,
+            serde_json::json!(redirected)
+        )
     );
     let damaged = prepared.corrupted.unwrap();
     assert_eq!(damaged, prepared.home.join("config/daemon.json"));
@@ -128,7 +131,7 @@ fn sha256(bytes: &[u8]) -> String {
 fn the_baseline_holds_sha256sum_lines_and_only_complete_files_appear() {
     use std::os::unix::fs::PermissionsExt;
     let root = tempdir().unwrap();
-    let root = fs::canonicalize(root.path()).unwrap();
+    let root = nerve_compat::path::realpath(root.path()).unwrap();
     let (home, projects) = (root.join("home"), root.join("projects"));
     let output = root.join("baseline.sha");
     fs::create_dir_all(home.join("data")).unwrap();
@@ -175,11 +178,10 @@ fn redirection_keeps_the_other_fields_and_both_spellings() {
         {"id": "project", "dir": "/real/repo", "directory": "/real/repo", "other": 1}
     );
     redirect(&mut document, Path::new("/isolated")).unwrap();
+    let repo = Path::new("/isolated").join("repo");
     assert_eq!(
         document,
-        serde_json::json!(
-            {"id": "project", "dir": "/isolated/repo", "directory": "/isolated/repo", "other": 1}
-        )
+        serde_json::json!({"id": "project", "dir": repo, "directory": repo, "other": 1})
     );
     assert!(redirect(&mut serde_json::json!({}), Path::new("/isolated")).is_err());
 }

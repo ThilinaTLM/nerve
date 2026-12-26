@@ -22,7 +22,12 @@ fn a_copy_defaults_to_the_real_home_and_slot_one() {
 fn the_options_come_in_either_order_and_sign_ins_are_kept_only_on_request() {
     for args in ["--from /archive --slot 4", "--slot 4 --from /archive"] {
         let copy = parse(args).unwrap();
-        assert_eq!(copy.from, Path::new("/archive"), "{args}");
+        // On Windows this gets the current drive.
+        assert_eq!(
+            copy.from,
+            std::path::absolute("/archive").unwrap(),
+            "{args}"
+        );
         assert_eq!(copy.to, Path::new("/checkout/data/storage-4"));
     }
     let kept = parse("--keep-oauth-sign-ins --slot 4").unwrap();

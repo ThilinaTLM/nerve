@@ -142,7 +142,7 @@ async fn an_approved_plan_is_implemented_once_in_a_fresh_request() {
         assert_eq!(messages.len(), 1);
         let message = &messages[0];
         assert!(message.starts_with(&format!("{ACCEPTED}\n\nPlan file: ")));
-        assert!(message.ends_with("/plan.md\n\nApproval feedback:\nKeep the reviewed scope."));
+        assert!(message.ends_with("plan.md\n\nApproval feedback:\nKeep the reviewed scope."));
         assert!(!message.contains("A reviewed snapshot"));
         {
             let sent = h.fakes.requests.lock().unwrap();

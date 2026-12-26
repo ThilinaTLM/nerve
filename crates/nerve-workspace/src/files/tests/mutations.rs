@@ -7,7 +7,7 @@ use super::*;
 /// A project with a link out of it and a link inside it.
 fn project() -> (tempfile::TempDir, PathBuf, PathBuf) {
     let base = tempfile::tempdir().unwrap();
-    let base_path = base.path().canonicalize().unwrap();
+    let base_path = base.path().realpath().unwrap();
     let (root, outside) = (base_path.join("project"), base_path.join("outside"));
     std::fs::create_dir_all(root.join("src/nested")).unwrap();
     std::fs::create_dir(&outside).unwrap();

@@ -25,6 +25,8 @@ fn git(dir: &Path, args: &[&str]) -> String {
         .current_dir(dir)
         .args(["-c", "user.name=a", "-c", "user.email=a@example.invalid"])
         .args(["-c", "commit.gpgSign=false", "-c", "core.hooksPath=none"])
+        // Git for Windows turns this on.
+        .args(["-c", "core.autocrlf=false"])
         .args(args)
         .output()
         .expect("git");
@@ -38,6 +40,7 @@ fn configure(dir: &Path) {
         ("user.email", "a@example.invalid"),
         ("commit.gpgSign", "false"),
         ("core.hooksPath", "none"),
+        ("core.autocrlf", "false"),
     ] {
         git(dir, &["config", key, value]);
     }
@@ -87,7 +90,7 @@ impl Fixture {
             GitObservers::default(),
         );
         Self {
-            repo: std::fs::canonicalize(&repo).expect("canonical"),
+            repo: nerve_compat::path::realpath(&repo).expect("canonical"),
             root,
             service,
             ctx: GitCtx::default(),

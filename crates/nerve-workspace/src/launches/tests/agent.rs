@@ -137,7 +137,7 @@ fn port_over(files: Arc<dyn DefinitionFiles>) -> Port {
             conversation_id: "conv_1".to_owned(),
             origin: ToolCallOrigin::Model,
         },
-        shell_path: Some("/bin/sh".to_owned()),
+        shell_path: cfg!(unix).then(|| "/bin/sh".to_owned()),
     };
     Port { agent, told, fake }
 }

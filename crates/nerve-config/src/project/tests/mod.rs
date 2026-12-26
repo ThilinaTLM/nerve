@@ -1,3 +1,4 @@
+use nerve_compat::path::RealPath as _;
 use std::sync::Arc;
 
 use nerve_contracts::TrustState;
@@ -61,7 +62,7 @@ struct Fixture {
 
 async fn fixture(text: &str) -> Fixture {
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().canonicalize().unwrap();
+    let root = dir.path().realpath().unwrap();
     let db = Db::open(root.join("core.sqlite"), Arc::new(|_| {})).unwrap();
     db.call(|session| {
         session.conn().execute(

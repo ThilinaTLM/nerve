@@ -82,7 +82,7 @@ fn git(path: &Path, args: &[&str]) {
 fn root_metadata_path_bound_is_not_downgraded_to_non_repository() {
     let fixture = Fixture::new();
     fixture.repo(".");
-    let root = fixture.0.canonicalize().unwrap();
+    let root = fixture.0.realpath().unwrap();
     let error = discover_with_path_limit(
         root.to_str().unwrap(),
         &CancelFlag::default(),
@@ -131,16 +131,16 @@ fn symlinked_project_root_uses_canonical_identity_without_relaxing_containment()
     let outside = fixture.repo("real-sibling");
     let alias = fixture.0.join("alias");
     std::os::unix::fs::symlink(fixture.0.join("real"), &alias).unwrap();
-    assert_ne!(alias, alias.canonicalize().unwrap());
+    assert_ne!(alias, alias.realpath().unwrap());
 
     let descriptor = identity(&alias, &alias.join("repo")).unwrap();
     assert_eq!(descriptor.relative_path, "repo");
     assert_eq!(
         Path::new(&descriptor.work_dir),
-        repository.canonicalize().unwrap()
+        repository.realpath().unwrap()
     );
     let found = discover(alias.to_str().unwrap(), &CancelFlag::default()).unwrap();
-    assert_eq!(Path::new(&found.root), alias.canonicalize().unwrap());
+    assert_eq!(Path::new(&found.root), alias.realpath().unwrap());
     assert_eq!(found.repositories.len(), 1);
     assert_eq!(found.repositories[0].work_dir, descriptor.work_dir);
     assert_eq!(found.repositories[0].git_dir, descriptor.git_dir);

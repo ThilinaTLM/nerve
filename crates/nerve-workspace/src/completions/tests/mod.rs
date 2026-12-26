@@ -53,7 +53,7 @@ impl ConversationHistory for History {
         if project_id == "missing" {
             return Err(ServiceError::new(404, "NOT_FOUND", "Unknown project"));
         }
-        Ok(PathBuf::from("/work/project"))
+        Ok(PathBuf::from(PROJECT))
     }
 }
 
@@ -97,6 +97,13 @@ fn params(q: &str, conversation: Option<&str>) -> CompletionSearchParams {
         limit: 21,
     }
 }
+
+/// Absolute on every system.
+const PROJECT: &str = if cfg!(windows) {
+    "C:/work/project"
+} else {
+    "/work/project"
+};
 
 fn scope(conversation: Option<&str>) -> CompletionScope {
     CompletionScope {

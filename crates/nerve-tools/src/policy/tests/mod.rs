@@ -16,6 +16,12 @@ fn read(path: &str) -> Value {
     serde_json::from_str(&std::fs::read_to_string(crate_path(path)).unwrap()).unwrap()
 }
 
+/// `text` as it stands inside a JSON string.
+fn json_text(text: &str) -> String {
+    let quoted = Value::from(text).to_string();
+    quoted[1..quoted.len() - 1].to_owned()
+}
+
 /// The directory tree of the corpus, removed when dropped.
 struct Fixture(PathBuf);
 
@@ -23,7 +29,7 @@ impl Fixture {
     fn new(corpus: &Value, name: &str) -> Self {
         let path = std::env::temp_dir().join(format!("nerve-policy-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&path).unwrap();
-        let path = std::fs::canonicalize(path).unwrap();
+        let path = nerve_compat::path::realpath(path).unwrap();
         let entries = |key: &str| corpus[key].as_array().unwrap().clone();
         for dir in entries("directories") {
             std::fs::create_dir_all(path.join(dir.as_str().unwrap())).unwrap();
@@ -41,7 +47,9 @@ impl Fixture {
 
     /// Replaces `$ROOT` in a JSON value with this directory.
     fn expand(&self, value: &Value) -> Value {
-        let text = value.to_string().replace("$ROOT", self.0.to_str().unwrap());
+        let text = value
+            .to_string()
+            .replace("$ROOT", &json_text(&self.0.to_string_lossy()));
         serde_json::from_str(&text).unwrap()
     }
 

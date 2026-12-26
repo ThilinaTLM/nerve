@@ -107,7 +107,7 @@ fn context_is_bounded_project_relative_and_cached() {
             user_message("other", "@skip"),
             json!({"conversationId": "c", "type": "tool_call_response", "payload": {
                 "outcome": "completed", "toolName": "edit",
-                "arguments": {"path": "/work/project/src/b.ts"}}}),
+                "arguments": {"path": format!("{PROJECT}/src/b.ts")}}}),
             json!({"conversationId": "c", "type": "tool_call_response", "payload": {
                 "outcome": "completed", "toolName": "bash",
                 "arguments": {"command": "cat secret", "paths": ["/outside", "x"]}}}),

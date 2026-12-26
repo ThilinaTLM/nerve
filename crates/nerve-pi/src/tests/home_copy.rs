@@ -203,7 +203,7 @@ async fn refuses_the_real_home_a_locked_home_and_a_missing_key_without_writing()
     let none = Path::new("/nonexistent");
     let error = remove_sign_ins(home.path(), home.path()).await.unwrap_err();
     assert!(error.0.contains("real Nerve home"), "{error}");
-    let lock = HomeLock::try_acquire(&home.path().canonicalize().unwrap()).unwrap();
+    let lock = HomeLock::try_acquire(&home.path().realpath().unwrap()).unwrap();
     assert!(remove_sign_ins(home.path(), none).await.is_err());
     drop(lock);
     let key = home.path().join("secrets/master.key");
