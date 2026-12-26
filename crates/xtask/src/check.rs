@@ -106,7 +106,7 @@ fn pnpm(args: &[&str]) -> Result<(), String> {
     run(pnpm)
 }
 
-/// The JavaScript packages that stay. Their builds type check; `check` scripts
+/// The published extension packages. Their builds type check; `check` scripts
 /// are not run after them, because extension-sdk's removes what its build made.
 fn packages() -> Result<(), String> {
     pnpm(&[

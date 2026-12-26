@@ -21,13 +21,13 @@ pub struct Package {
 }
 
 /// Every package in publish order: the platform packages, then the launchers
-/// that pin them, then the extension packages (the SDK last, it pins the two
-/// others).
+/// that pin them, then the extension packages (the SDK last, it pins the
+/// API).
 pub fn release_packages(version: &str) -> Vec<Package> {
     let server = TRIPLES.map(|triple| format!("server-{triple}"));
     let gpui = TRIPLES.map(|triple| format!("gpui-{triple}"));
     let web = WEB_TRIPLES.map(|triple| format!("web-{triple}"));
-    let rest = ["desktop", "web", "extension-api", "ui-kit", "extension-sdk"];
+    let rest = ["desktop", "web", "extension-api", "extension-sdk"];
     server
         .into_iter()
         .chain(gpui)

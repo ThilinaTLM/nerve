@@ -5,11 +5,10 @@ use serde_json::Value;
 
 use crate::js::VERSION;
 
-/// The manifests of `packages/` that are still released from this branch.
-const PUBLISHED: [&str; 3] = [
-    "packages/extension-api/package.json",
-    "packages/extension-sdk/package.json",
-    "packages/ui-kit/package.json",
+/// The manifests of the packages published beside the programs.
+const PUBLISHED: [&str; 2] = [
+    "js/extension-api/package.json",
+    "js/extension-sdk/package.json",
 ];
 
 pub fn violation(file: &str, text: &str) -> Option<String> {

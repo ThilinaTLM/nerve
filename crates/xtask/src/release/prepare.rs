@@ -14,26 +14,7 @@ use super::plain_version;
 use crate::js::VERSION;
 use crate::run::{cargo, command, repository_root, run};
 
-/// The TypeScript manifests that keep the release version while `packages/`
-/// exists.
-const PACKAGES: [&str; 14] = [
-    "extension-api",
-    "ui-kit",
-    "extension-sdk",
-    "primitives",
-    "contracts",
-    "native",
-    "protocol",
-    "harness",
-    "tools",
-    "extensions",
-    "conversation-core",
-    "workbench-server",
-    "workbench-app",
-    "desktop-shell",
-];
-const MIGRATION_LOCK: &str =
-    "packages/workbench-server/src/infrastructure/migrations/migrations.lock.json";
+const MIGRATION_LOCK: &str = "js/migrator/migrations.lock.json";
 
 pub fn prepare(version: &str, dry_run: bool) -> Result<(), String> {
     if plain_version(version)? <= plain_version(VERSION)? {
@@ -76,11 +57,6 @@ pub fn prepare(version: &str, dry_run: bool) -> Result<(), String> {
 /// Every manifest that carries the release version.
 fn manifests(root: &Path) -> Vec<std::path::PathBuf> {
     let mut paths = vec![root.join("package.json")];
-    paths.extend(
-        PACKAGES
-            .iter()
-            .map(|name| root.join("packages").join(name).join("package.json")),
-    );
     paths.extend(
         fs::read_dir(root.join("js"))
             .into_iter()

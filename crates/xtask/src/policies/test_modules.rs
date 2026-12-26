@@ -4,7 +4,7 @@
 const HOW: &str = r#"declare it as #[cfg(test)] #[path = "tests/<source stem>.rs"] mod tests;"#;
 
 pub fn violations(file: &str, text: &str) -> Vec<String> {
-    let is_crate = file.starts_with("crates/") || file.starts_with("packages/");
+    let is_crate = file.starts_with("crates/");
     if !is_crate || !file.ends_with(".rs") {
         return Vec::new();
     }

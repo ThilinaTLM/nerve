@@ -91,7 +91,7 @@ impl Slot {
             .env("NERVE_DESKTOP_DEV_SLOT", self.number.to_string());
         // Extension work on a slot builds against this checkout's SDK.
         if std::env::var_os("NERVE_EXTENSION_SDK_SPEC").is_none() {
-            let sdk = self.repository.join("packages/extension-sdk");
+            let sdk = self.repository.join("js/extension-sdk");
             command.env(
                 "NERVE_EXTENSION_SDK_SPEC",
                 format!("file:{}", sdk.display()),

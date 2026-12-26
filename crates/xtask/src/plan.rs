@@ -8,17 +8,6 @@ use serde_json::Value;
 use crate::check::CLIENT_PACKAGES;
 use crate::run::{command, repository_root};
 
-/// The JavaScript packages this branch still builds and tests. The other
-/// folders of `packages/` are the TypeScript application, which is built from
-/// the release branch only and goes at removal.
-const KEPT_PACKAGES: [&str; 6] = [
-    "contracts",
-    "extension-api",
-    "extension-sdk",
-    "primitives",
-    "test-kit",
-    "ui-kit",
-];
 /// Files whose change can affect anything.
 const EVERYTHING: [&str; 4] = [".cargo/", ".github/", "crates/xtask/", "rust-toolchain"];
 const WEB_CRATES: [&str; 2] = ["nerve-web", "nerve-web-serve"];
@@ -33,7 +22,7 @@ pub struct Plan {
     pub web: bool,
     /// `js/`: sidecar, migrator, launchers.
     pub js: bool,
-    /// The JavaScript packages that stay.
+    /// The published extension packages.
     pub packages: bool,
     pub website: bool,
     /// The npm tarballs: how they are built changed.
@@ -81,16 +70,11 @@ pub fn plan(paths: &[String], graph: &Graph) -> Plan {
             changed.extend(graph.keys().cloned());
         } else if path.starts_with("js/") {
             plan.js = true;
+            plan.packages |= path.starts_with("js/extension-");
             // The server runs these bundles.
             changed.extend(["nerve-pi", "nerve-storage"].map(str::to_owned));
-        } else if let Some(rest) = path.strip_prefix("packages/") {
-            let package = rest.split('/').next().unwrap_or_default();
-            if package == "website" {
-                plan.website = true;
-            } else if KEPT_PACKAGES.contains(&package) {
-                plan.packages = true;
-                plan.website |= package == "contracts" || package == "ui-kit";
-            }
+        } else if path.starts_with("website/") {
+            plan.website = true;
         } else if matches!(
             path,
             "package.json" | "pnpm-lock.yaml" | "pnpm-workspace.yaml"

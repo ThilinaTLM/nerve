@@ -7,15 +7,7 @@ const FORMATTED: [&str; 12] = [
     "css", "html", "js", "json", "json5", "jsonc", "md", "mjs", "toml", "ts", "yaml", "yml",
 ];
 /// What ESLint covers: the JavaScript that ships or is published.
-const LINTED: [&str; 7] = [
-    "js/",
-    "packages/contracts/",
-    "packages/extension-api/",
-    "packages/extension-sdk/",
-    "packages/ui-kit/",
-    "packages/website/",
-    "crates/nerve-web/",
-];
+const LINTED: [&str; 3] = ["js/", "website/", "crates/nerve-web/"];
 
 /// Changed since the merge base with `base`, without the deleted ones.
 pub fn changed_files(base: &str) -> Result<Vec<String>, String> {

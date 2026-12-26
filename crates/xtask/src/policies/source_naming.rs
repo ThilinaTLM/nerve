@@ -10,7 +10,7 @@ const JAVASCRIPT: [&str; 6] = [
     "utils.ts",
 ];
 /// The public type list of the extension API.
-const ALLOWED: [&str; 1] = ["crates/nerve-extensions/js/extension-api/types.ts"];
+const ALLOWED: [&str; 1] = ["js/extension-api/src/types.ts"];
 
 pub fn violation(file: &str) -> Option<String> {
     let name = file.rsplit('/').next()?;

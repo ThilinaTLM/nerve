@@ -38,15 +38,13 @@ fn a_crate_selects_itself_and_its_dependents() {
 }
 
 #[test]
-fn javascript_prose_and_the_old_application() {
+fn javascript_prose_and_the_website() {
     let sidecar = of(&["js/pi-sidecar/src/main.ts"]);
-    assert!(sidecar.js && sidecar.rust);
-    assert_eq!(
-        of(&["docs/a.md", "packages/harness/src/a.ts"]),
-        Plan::default()
-    );
-    let ui = of(&["packages/ui-kit/src/a.ts"]);
-    assert!(ui.packages && ui.website && !ui.rust);
+    assert!(sidecar.js && sidecar.rust && !sidecar.packages);
+    assert!(of(&["js/extension-api/src/index.ts"]).packages);
+    assert_eq!(of(&["docs/a.md"]), Plan::default());
+    let website = of(&["website/src/a.ts"]);
+    assert!(website.website && !website.rust);
 }
 
 #[test]
