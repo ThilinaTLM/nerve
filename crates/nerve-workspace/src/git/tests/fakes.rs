@@ -72,6 +72,7 @@ impl GitActivity for Handle {
             entry.cancellable = patch.cancellable.or(entry.cancellable);
         });
     }
+    fn progress_line(&self, _: String, _: Option<nerve_contracts::ActivityProgress>) {}
     fn succeed(&self) {
         self.finish("succeeded", None);
     }

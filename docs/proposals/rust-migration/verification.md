@@ -66,6 +66,7 @@ Area 12 builds the runner and the fake provider in phase 0b; each area writes it
 - HTML conversion that finishes where the old one timed out
 - `storage.info` answers. The old server fails to validate its own reply, so the request never worked
 - a crash report of an unclean stop has no `previousRuntime.argv` script path and `runtime.node` is `n/a`: the Rust server is not a Node program
+- after a Git mutation the old server raises a "Couldn't read <repository>" notice and retracts it at the next read; the Rust server raises none. The `revision` counters of the Git workspace run higher on the old server for the same reason. The scenarios drop the `activity.updated` notices and compare the final activity list instead
 - `storage.usage.get` names conversations by their id, with their titles. The old server puts `conv_` in front of a folder name that already has it, so Storage showed every conversation as untitled
 
 ### Performance

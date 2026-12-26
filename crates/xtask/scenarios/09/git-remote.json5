@@ -65,8 +65,13 @@
     { rpc: { method: "git.workspace.refresh", params: {"projectId": "proj_compare"} }, expect: "any" },
     { rpc: { method: "git.workspace.snapshot.get", params: {"projectId": "proj_compare"} }, expect: "any" },
     { rpc: { method: "git.branches.list", params: {"projectId": "proj_compare"} }, expect: "any" },
+    // What the client's Recent activity shows: the notices are dropped below, this compares their outcome.
+    { exec: ["sleep", "3"] },
+    { rpc: { method: "activity.list", params: null }, expect: "ok" },
   ],
   normalize: [
+    { at: "replies/*/reply/ok/activities/*/revision", rule: "ignore", reason: "Counts updates, progress lines among them" },
+    { at: "replies/*/reply/ok/activities/*/phase", rule: "ignore", reason: "The last progress line of git" },
     { at: "events/notice:workbench:activity.updated", rule: "drop", reason: "The reference reports and retracts a read error around mutations, and git progress lines depend on timing; the other activities were compared by hand" },
     { at: "replies/*/reply/ok/revision", rule: "ignore", reason: "Counts background reads, including the reference's failed ones" },
     { at: "replies/*/reply/ok/workspaceRevision", rule: "ignore", reason: "Counts background reads, including the reference's failed ones" },

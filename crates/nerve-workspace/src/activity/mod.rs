@@ -458,6 +458,17 @@ impl ActivityHandle {
         }
     }
 
+    /// A producer's progress line: it replaces the bar, also with none.
+    pub fn progress_line(&self, phase: String, progress: Option<ActivityProgress>) {
+        self.change(|activity, actions| {
+            activity.status = status(false);
+            activity.phase = Some(phase);
+            activity.progress = progress;
+            activity.actions.cancel = actions.can_cancel() && activity.actions.cancel;
+            false
+        });
+    }
+
     pub fn progress(&self, patch: Progress) {
         self.change(|activity, actions| {
             activity.status = status(patch.queued);

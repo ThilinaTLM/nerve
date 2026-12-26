@@ -366,14 +366,11 @@ impl GitOperations {
         ctx.activity_id = Some(id.to_owned());
         let progress = activity.clone();
         ctx.progress = Some(Arc::new(move |update: GitProgress| {
-            progress.progress(Progress {
-                phase: Some(update.phase),
-                progress: update.completed.map(|completed| ActivityProgress {
-                    completed: f64::from(completed),
-                    total: 100.0,
-                }),
-                ..Progress::default()
+            let bar = update.completed.map(|completed| ActivityProgress {
+                completed: f64::from(completed),
+                total: 100.0,
             });
+            progress.progress_line(update.phase, bar);
         }));
         async move {
             let timed_out = Arc::new(AtomicBool::new(false));

@@ -50,6 +50,9 @@
     { exec: ["bash", "-c", "printf '#!/bin/sh\\nif [ \"$1 $2\" = \"issue list\" ]; then echo '\"'\"'[{\"number\":7,\"title\":\"Bug\",\"url\":\"https://github.com/acme/widgets/issues/7\",\"state\":\"OPEN\",\"updatedAt\":\"2020-01-01T00:00:00Z\",\"author\":{\"login\":\"a\"}}]'\"'\"'; exit 0; fi\\necho no >&2; exit 1\\n' > ../bin/gh"] },
     { rpc: { method: "github.issue.list", params: {"projectId": "proj_compare"} }, expect: "any" },
     { rpc: { method: "github.status.get", params: {"projectId": "proj_compare"} }, expect: "any" },
+    // What the client's Recent activity shows: the notices are dropped below, this compares their outcome.
+    { exec: ["sleep", "3"] },
+    { rpc: { method: "activity.list", params: null }, expect: "ok" },
     { rpc: { method: "project.delete", params: {"projectId":"proj_compare"} }, expect: "any" },
     { rpc: { method: "git.workspace.snapshot.get", params: {"projectId": "proj_compare"} }, expect: "any" },
     { rpc: { method: "git.project.files.status.get", params: {"projectId": "proj_compare"} }, expect: "any" },
@@ -60,6 +63,8 @@
     { http: { path: "/api/filesystem/file?projectId=proj_compare&path=README.md" } },
   ],
   normalize: [
+    { at: "replies/*/reply/ok/activities/*/revision", rule: "ignore", reason: "Counts updates, progress lines among them" },
+    { at: "replies/*/reply/ok/activities/*/phase", rule: "ignore", reason: "The last progress line of git" },
     { at: "events/notice:workbench:activity.updated", rule: "drop", reason: "The reference reports and retracts a read error around mutations, and git progress lines depend on timing; the other activities were compared by hand" },
     { at: "replies/*/reply/ok/revision", rule: "ignore", reason: "Counts background reads, including the reference's failed ones" },
     { at: "replies/*/reply/ok/workspaceRevision", rule: "ignore", reason: "Counts background reads, including the reference's failed ones" },

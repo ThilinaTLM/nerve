@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use nerve_contracts::ActivityScope;
+use nerve_contracts::{ActivityProgress, ActivityScope};
 use nerve_git::cli::SafeFailure;
 
 use crate::ServiceError;
@@ -13,6 +13,8 @@ use crate::activity::{Activities, ActivityActions, ActivityHandle, ActivityStart
 pub trait GitActivity: Send + Sync {
     fn id(&self) -> &str;
     fn progress(&self, patch: Progress);
+    /// A line of git's progress output; its bar, or none, replaces the old one.
+    fn progress_line(&self, phase: String, bar: Option<ActivityProgress>);
     fn succeed(&self);
     fn fail(&self, failure: &SafeFailure);
     fn cancelled(&self);
@@ -48,6 +50,9 @@ impl GitActivity for ActivityHandle {
     }
     fn progress(&self, patch: Progress) {
         ActivityHandle::progress(self, patch);
+    }
+    fn progress_line(&self, phase: String, bar: Option<ActivityProgress>) {
+        ActivityHandle::progress_line(self, phase, bar);
     }
     fn succeed(&self) {
         ActivityHandle::succeed(self);
