@@ -107,6 +107,12 @@ Before the base is tagged, `main` gets what the reference and the way back shoul
 - `pnpm storage:copy` removes OAuth sign-ins from the copy unless told otherwise, because the reference is used to make copies.
 - The approved fixes F1 to F7 of the [questions](README.md#questions-for-the-user). Rust then copies the base exactly, and every difference found by a comparison is a mistake.
 
+## Known limits
+
+Behaviour of the old server that the Rust server keeps. These are not tasks.
+
+- **An upgrade that fails on a full disk cannot always be rolled back.** A rollback undoes the failed step only: what earlier steps converted or dropped stays. When no failure report could be written, the failure is `STORAGE_FAILED` and no rollback is offered. Freeing space and retrying normally completes the upgrade.
+
 ## Sign-off
 
 The old stack is deleted when all of this is true:
