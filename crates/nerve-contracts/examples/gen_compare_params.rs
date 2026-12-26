@@ -7,8 +7,8 @@
 use std::fs;
 use std::path::Path;
 
-use nerve_contracts::OPERATION_PARAMS;
 use nerve_contracts::shape::{Object, Shape, ShapeRef};
+use nerve_contracts::{OPERATION_PARAMS, OPERATIONS};
 use serde_json::{Map, Value, json};
 
 const OUTPUT: &str = "../xtask/scenarios/01/invalid-params.json5";
@@ -86,7 +86,12 @@ fn main() -> std::io::Result<()> {
         candidates(shape(), &mut values);
         let mut seen = Vec::new();
         for value in values {
-            if accepts(&value).is_ok() || seen.contains(&value) {
+            // A client sends `null` as no params, which an optional schema takes.
+            let absent = value.is_null()
+                && OPERATIONS
+                    .iter()
+                    .any(|spec| spec.method == *method && spec.params_optional);
+            if absent || accepts(&value).is_ok() || seen.contains(&value) {
                 continue;
             }
             let step = json!({ "rpc": { "method": method, "params": value }, "expect": "any" });

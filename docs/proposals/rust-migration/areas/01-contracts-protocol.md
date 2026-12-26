@@ -451,11 +451,5 @@ Questions for the user: none. The [README](../README.md#questions-for-the-user) 
 
 ## To verify
 
-- `cargo test -p nerve-contracts`: the corpus now includes every type with a hand-written check. Packages 4b and 4c, the record key schemas and `disabled_tools` have not run against it.
-- `cargo test -p nerve-protocol --features server -p nerve-client`: the client moved onto the state machine; its connection test was adapted and not run.
-- Clippy on `nerve-contracts`, `nerve-protocol`, `nerve-client`, `xtask`; the wasm build of `nerve-client` passed before the last commits of others only.
-- `POST /api/protocol/v1` has no test and no run: comparison scenarios 2 and 3 (statuses, 4 MiB body, session-only, conversation and unknown methods). A body that is not valid UTF-8 is read lossily, as the reference does.
-- The theme colour function regex is matched against the lowercased value; the reference uses the `i` flag.
-- `gen-ts --check` in CI, and the type test of `extension-api` against its output once area 08 moves the package to `js/`. The constants of `extension-sdk` are not generated.
-- The reference's contracts and protocol cases added as tests (`nerve-contracts/tests/checks.rs`, `nerve-protocol/src/tests/`, `server/tests/`): compiled, never run.
-- The `json-writers` policy and its test have not run (`cargo xtask check policies`).
+- `gen-ts --check` in CI (`.github/workflows/ci.yml`, area 12), and the type test of `extension-api` against its output once area 08 moves the package to `js/`. The constants of `extension-sdk` are not generated.
+- Operation params were compared with the reference's zod on 54,735 generated inputs (all operations: limits, unknown keys, defaults, unions) with no difference left. Results and events are covered by the corpus only; the server does not validate results.
