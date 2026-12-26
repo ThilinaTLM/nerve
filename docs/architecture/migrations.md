@@ -1,110 +1,24 @@
 # Storage migrations
 
-> Written for the TypeScript server. Paths now name the Rust file or crate that owns the subject; names of functions and types, and the statements about them, have not been checked against it.
+An upgrade changes the home before the server opens it. It owns the home only and never reads or writes project files; project files are converted when a feature reads them ([project configuration versions](configuration.md#project-configuration-versions)).
 
-Home migrations upgrade persistent data when a release changes how Nerve stores it. They coordinate database, file and configuration changes in the Nerve home before the normal runtime opens storage. The daemon runs the upgrade and preserves recovery state. Damage that can be attributed to one item is set aside automatically, so a single broken conversation or settings file cannot keep the application closed.
+There are two ledgers:
 
-Home migrations own the home only: the database, conversation history, assets, user-level settings and credentials. They never read or write project files. Project configuration lives outside the home, may be shared through Git or restored independently, and is upgraded lazily when a feature loads it; see [project configuration versions](configuration.md#project-configuration-versions).
+- **SQL upgrades** (`crates/nerve-storage/sql/`, recorded in `schema_migrations`) for a change inside the database.
+- **Home steps** (recorded in `manifest.json`) for a change across files, settings and the database.
 
-```mermaid
-flowchart TD
-  detect[Locate home] --> lock[Acquire home startup lock]
-  lock --> admit{Admission}
-  admit -->|Unsupported or damaged| stop[Typed failure]
-  admit -->|Current or fresh home| open[Open current storage]
-  admit -->|Upgrade needed| check[Check owned inputs]
-  check --> preserve[Preserve sources and journal replacements]
-  preserve --> run[Run isolated conversion units]
-  run --> verify[Verify results]
-  verify --> marker[Persist verification checkpoint]
-  marker --> commit[Commit legacy cleanup]
-  commit --> ledger[Record ledger, report and clean scratch]
-  ledger -->|More steps| check
-  ledger -->|Complete| open
-  check -->|Unit failure| aside[Quarantine units and retry]
-  run -->|Unit failure| aside
-  verify -->|Unit failure| aside
-  aside --> check
-  check -->|Home-level failure| decision{Recovery decision}
-  run -->|Home-level failure| decision
-  verify -->|Home-level failure| decision
-  decision -->|Retry| check
-  decision -->|Rollback available| restore[Restore sources and manifest]
-  commit -->|Failure| resume[Resume commit and bookkeeping]
-  resume --> commit
-```
+## The frozen steps
 
-Preservation uses retained sources and a journal of original file state, not a full-home backup, so rollback is proportional to changed data. The verification checkpoint is the boundary after which cleanup may irreversibly remove legacy sources.
+Home steps `0001` to `0008` were released by the TypeScript server. They are kept as one committed bundle, [`js/migrator`](../../js/migrator/README.md), which the server runs with Node 24 while it holds the home lock (`crates/nerve-storage/src/migrator.rs`). The server plans from `js/migrator/migrations.lock.json`; `cargo xtask storage migrator-check` verifies the bundle. No Rust home step exists yet ([runbook](../runbooks/storage-migration.md)).
 
-## Admission and unsupported homes
+## What a step guarantees
 
-Admission checks the home manifest and, for legacy homes, the expected SQLite migration ledger before any step runs. Each rejection has a typed kind (too old, invalid manifest, unexpected ledger, unrecognized layout), so an old home is not reported the same way as a damaged one. The supported baseline is 0.34.1 (see [`ledger.rs`](../../crates/nerve-storage/src/home/ledger.rs)).
+- **Admission first.** A home that is too old, has an unreadable manifest, an unexpected ledger or an unknown layout is rejected before anything is touched. A fresh home starts at the current layout with the steps recorded.
+- **Sources are kept until verified.** A step preserves sources and journals replaced files, converts, verifies, and only then deletes legacy files. Rollback is possible up to that point; after it, an interrupted step resumes.
+- **Damage is isolated.** An item that fails to convert (a conversation, a settings file) is moved to quarantine with its reason, and the step runs again without it. Only a failure of the whole home stops the upgrade and asks the user to retry or roll back.
+- **It is reported.** What was set aside and what was lost is written to a report. The clients show it once from the bell until the user dismisses it.
+- **Released steps never change.** Their checksums are locked; a fix is a new step.
 
-Homes older than the baseline are not converted, because that would keep compatibility code for layouts Nerve no longer understands. Retry is offered only for transient failures, since retrying cannot change an incompatible format. [Startup](startup.md#failures-and-recovery) owns how these failures are presented.
+## Offline use
 
-Fresh homes start at the current layout with registered steps recorded, because there is no legacy data to convert.
-
-## Choosing the migration boundary
-
-A **home step** coordinates an on-disk conversion across stores or files in the home. Pure core SQL changes use the core's transactional migrations and separate SQL ledger. The **home ledger** records which steps were applied and lives in the home manifest, outside SQLite, so a step can replace the database itself. Schema changes still require prior approval under `AGENTS.md`.
-
-All unreleased home changes since the root `package.json` release version belong in one draft step, so the next release has one coherent conversion from its released predecessor. Releases without storage changes need no step.
-
-Steps use frozen local shapes and helpers so later application refactors cannot reinterpret an old conversion. Validate each source with the shape its released writer actually produced, at that source's scope; a stricter or differently scoped validator turns valid history into false set-asides. Legacy core conversion details live in the [0001 step README](../../crates/nerve-server).
-
-## Registry integrity
-
-A step's **checksum** is the hash of its folder, which lets the framework detect unexpected changes. Released steps are immutable; fixes ship in a later step. A released step's registry checksum must equal its folder hash, enforced by `migrations.lock.json`. A home records the checksum current when it applied a step, so a released step whose files changed afterwards lists the earlier values in `previousChecksums`. It admits a ledger entry matching its checksum or any previous one and refuses anything else, and a draft `rerunOnChange` step does not rerun for a listed previous checksum. List only revisions whose applied homes are valid inputs for later steps.
-
-A draft step may be edited freely, but its registry checksum must still equal its current folder hash; `pnpm storage:checksums` rewrites the draft checksums. The Release: Cut workflow releases draft steps through `pnpm release:prepare X.Y.Z` (see the [release runbook](../runbooks/release.md)).
-
-## Isolating damage
-
-A **unit** is an independently attributable input, such as a conversation or a settings document. Steps declare their owned inputs so unrelated files cannot become upgrade blockers. Unit conversion combines file isolation with step-supplied database transactions and report checkpoints, because restoring files alone cannot undo SQL or report changes.
-
-When a unit fails, the runner records it as set aside, preserves it in **quarantine** (a recovery location containing the source and reason), and retries the step without it. This happens automatically: asking the user before the application opens would make every upgrade with one bad file a blocking decision. Healthy units proceed and the damaged source is never silently deleted. A unit that still fails after being excluded blocks rather than looping.
-
-Only home-level problems stop the upgrade: an untrusted manifest or ledger, a failed database integrity check, an unsupported SQL layout, inability to preserve quarantine, or failed durable bookkeeping. These cannot be attributed to one unit, so continuing would risk the whole home. Per-record salvage is preferable where supported, but coverage depends on the step. This is a preservation standard, not a promise that every corruption can be repaired automatically.
-
-## Reports and notice
-
-Each completed step writes a report of set-aside units and recorded losses. Losses describe intentional or unavoidable changes, such as a dropped legacy field, and are aggregated by a path-independent reason so a large home produces a short list. Set-aside entries keep their individual quarantine receipts for recovery.
-
-After the workbench connects, one header activity notice (the [`storage-upgrade` feature](../../crates/nerve-app)) summarizes the reports. Its details open the upgrade report dialog, and dismissal is stored in the home's report files so the notice does not return. No dialog appears before the application opens.
-
-## Commit and rollback
-
-Before verification is persisted, retained sources and journaled replacements support rollback. The journal preserves the first original state across retries so restoration targets the pre-step home. New destinations can be rebuilt or removed instead of copied into a full backup.
-
-After verification is persisted, commit may delete legacy sources. An interrupted commit resumes cleanup and bookkeeping; it cannot promise restoration of sources already deleted. Reports survive scratch cleanup so set-aside units and recorded losses remain inspectable after success.
-
-Migration and offline tools share the home startup lock. Startup retains ownership through storage opening and daemon publication so another writer cannot enter between those operations.
-
-## Recovery decisions
-
-Home-level failures persist with the available recovery actions: retry, and rollback before the verified boundary. Rollback restores the pending step's sources and manifest. [Startup](startup.md#failures-and-recovery) owns recovery presentation and daemon behavior. Runtime settings repair has a separate [settings-health](storage.md#settings-health) path because it does not require rerunning an upgrade.
-
-The standalone `storage:migrate` command uses the same runner and lock as startup so offline conversion follows the same data-safety rules. Its dry run plans admission and pending steps; corruption validation requires executing the step's checks.
-
-## Validation and ownership
-
-To add or extend a step, follow the [storage migration runbook](../runbooks/storage-migration.md).
-
-Exception-injected phase tests do not cover every process-kill or filesystem durability boundary, so a passing fixture suite alone does not establish crash safety. Rehearsal limits are in the runbook.
-
-The history validator parses every stored event and tool-call row against the current contracts. It runs offline, outside the frozen steps, so a later contract change that old history no longer satisfies is caught before release rather than surfacing as unreadable conversations.
-
-| Concern                                        | Owner                                                                                                                                |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Admission classification                       | [`nerve-server`](../../crates/nerve-server); [`HomeAdmissionError`](../../crates/nerve-contracts)                                    |
-| Planning and home ledger                       | [`readMigrationHome`, `planMigrations` and `recordMigration`](../../crates/nerve-storage/src/home/ledger.rs)                         |
-| Registry and frozen checksums                  | [step registry](../../crates/nerve-server); [`nerve-server`](../../crates/nerve-server); [migration checker](../../crates/xtask/src) |
-| Registration metadata and checksum calculation | [`MIGRATION_METADATA`](../../crates/nerve-server); [`hashStepFolder`](../../crates/nerve-storage/src/lock.rs)                        |
-| Phase ordering, set-aside and commit boundary  | [`runMigrations`](../../crates/nerve-server)                                                                                         |
-| Step and unit API                              | [`MigrationStep` and `StepContext`](../../crates/nerve-server); [`runUnit`](../../crates/nerve-server)                               |
-| Reports and loss aggregation                   | [`report.rs`](../../crates/nerve-server/src/diagnostics/report.rs); [failure handling notes](../../crates/nerve-server)              |
-| File preservation                              | [`MigrationFilesystem`](../../crates/nerve-server); [`RollbackJournal`](../../crates/nerve-server)                                   |
-| Shared startup exclusion                       | [`acquireStorageStartupLock`](../../crates/nerve-server)                                                                             |
-| Recovery decisions                             | [`discardFailedItems` and `rollbackFailedMigration`](../../crates/nerve-server)                                                      |
-| Core SQL migration boundary                    | [`coreMigrations` and `migrate`](../../crates/nerve-core)                                                                            |
-| History validation and rehearsal tooling       | [`src`](../../crates/xtask/src); [`src`](../../crates/xtask/src)                                                                     |
+`nerve-server migrate --home <dir> [--dry-run]` runs the upgrade without starting a server. `cargo xtask storage rehearse --from <home> --slot N` runs it on a copy, and `cargo xtask storage validate-history --home <stopped home>` parses every stored event and tool call with the current contracts.

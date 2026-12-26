@@ -1,69 +1,34 @@
 # Startup and reconnection
 
-> Written for the TypeScript server. Paths now name the Rust file or crate that owns the subject; names of functions and types, and the statements about them, have not been checked against it.
-
-Startup brings a Nerve home into a usable state and connects the user to it. The daemon owns storage initialization and upgrades; the web app shows progress and recovery actions. The desktop shell launches or attaches to a daemon and supervises its process, so browser and desktop users share the same storage recovery flow.
-
 ```mermaid
 sequenceDiagram
-  participant S as Desktop shell
-  participant D as Daemon
-  participant M as Migration worker
-  participant A as Web app
-  S->>D: Spawn or attach
-  D->>D: Lock home, resolve token, bind boot HTTP
-  D-->>S: HTTP reachable, discovery published
-  S->>A: Load daemon URL
-  D->>M: Run pending storage upgrades
-  A->>D: Poll lifecycle
-  alt Storage succeeds
-    M-->>D: Upgrades complete
-    D->>D: Finish initialization, mount runtime, publish ready
-    D-->>A: Ready
-    A->>D: Connect application channels
+  participant C as Client
+  participant D as nerve-server
+  participant M as Migrator (Node)
+  D->>D: Lock the home, bind HTTP with the boot routes
+  D->>M: Run pending home steps
+  C->>D: Read /api/lifecycle
+  alt Storage opens
+    M-->>D: Done
+    D->>D: Open the database, mount the full routes
+    C->>D: Connect the protocol channels
   else Storage fails
-    M-->>D: Failure and recovery details
-    D-->>A: Failed, with available actions
-    A->>D: Request retry or rollback
-    D->>M: Apply recovery decision
-    Note over D,A: Retry repeats initialization, successful rollback stays failed
+    M-->>D: Failure
+    C->>D: POST /api/lifecycle/retry or /api/lifecycle/rollback
   end
 ```
 
-A browser starts at the web-app participant; it does not need a shell.
+## Why HTTP starts first
 
-## Why HTTP starts early
+The server listens before it opens storage, so a slow or failed upgrade can be seen instead of looking like a dead process. The lifecycle states and failure details are in `crates/nerve-contracts`; the boot routes are `crates/nerve-server/src/http/boot.rs` and the storage phase is `crates/nerve-server/src/lifecycle/startup.rs`.
 
-The daemon binds a small boot application before opening normal storage. This makes a slow or failed upgrade observable over HTTP instead of looking like an unreachable process. Once storage succeeds, the daemon constructs the runtime and switches the existing listener to the full application.
+- A change of bind address or port made by an upgrade applies at the next start.
+- A home that cannot be admitted (too old, unreadable manifest, unexpected ledger, unknown layout) fails with that kind, and no retry is offered for it ([migrations](migrations.md)).
+- A failed upgrade leaves the server reachable to offer retry and, where possible, rollback. After a rollback it stays failed until it is stopped, so nothing upgrades the restored home again at once.
+- A failure to build the services after storage opened ends the process.
 
-Migration work runs in a worker thread so synchronous database conversion cannot starve lifecycle requests. A **lifecycle** is the server's reported startup state and available recovery actions. The home startup lock excludes other storage writers through initialization and daemon publication, so offline tools cannot enter midway through that transition.
+## Clients
 
-The initial listener uses bootstrap settings. If migration changes the configured bind address or port, those changes apply on the next restart; keeping the listener stable lets clients finish observing the current upgrade.
+The desktop program uses the home's running server or starts `nerve-server`, and restarts one it started (`crates/nerve-client/src/supervisor.rs`). The desktop and browser clients draw progress, failures and storage decisions from the lifecycle (`crates/nerve-app/src/backend.rs`, `startup_failure.rs`). They refuse a server of another version, because both are built from one set of contracts.
 
-## Failures and recovery
-
-Admission failures happen before any upgrade runs. The daemon reports a typed kind, and the desktop startup screen shows the home path and the choices that apply instead of a retry that cannot succeed. Failures attributable to one conversation or settings document are set aside during the upgrade and reported after startup, so they never reach the user as startup failures. Home-level storage failures leave the daemon reachable so the web app can offer retry or rollback when available. What each decision preserves is in [storage migrations](migrations.md).
-
-A successful rollback leaves the daemon alive in a terminal failed state until the process is quit, so a supervisor does not immediately upgrade the restored home again. Runtime construction failures are fatal because the normal application could not be mounted. Invalid runtime-owned home settings use a separate, non-blocking [settings recovery](storage.md#settings-health) path, and an unreadable conversation is skipped rather than failing startup; see [unreadable conversations](storage.md#unreadable-conversations).
-
-## Connecting and reconnecting
-
-The web app waits for readiness before normal startup, so application channels never connect to a daemon that has no runtime. After a disconnect it checks lifecycle again: a changed server version reloads the page, while a same-version restart lets protocol reconnection resynchronize state. Polling works here because it survives server restarts without requiring a live session.
-
-The shell hands off when HTTP is reachable, rather than waiting for full readiness, so migration progress remains visible. Its error page handles failure to reach a daemon; storage decisions stay in the web app. Normal conversation status and notifications are covered by [conversation state and attention](conversation-state-and-attention.md).
-
-The GPUI client combines both roles. It supervises the daemon it started, and draws progress, admission failures and storage decisions itself from the same lifecycle, on the desktop and in a browser. It refuses a daemon of another version before opening a channel, because both share the contracts of one build. `npx @nervekit/web` keeps a server whose upgrade failed running when a decision can resolve it, so the page can offer that decision.
-
-## Where it lives
-
-| Concern                            | Owner                                                                                                                                                                                        |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Lifecycle contract                 | [`ServerLifecycle`](../../crates/nerve-contracts/src/lifecycle.rs)                                                                                                                           |
-| Early bind and runtime handoff     | [`main`](../../crates/nerve-server); [`createBootApp`](../../crates/nerve-server)                                                                                                            |
-| Storage/fatal failure split        | [`createStartupSequence`](../../crates/nerve-server)                                                                                                                                         |
-| Initialization and worker boundary | [`initializeStorage`](../../crates/nerve-server); [`runMigrationsInWorker`](../../crates/nerve-server)                                                                                       |
-| Recovery actions                   | [`storageRecoveryControls`](../../crates/nerve-server)                                                                                                                                       |
-| Web boot gate and reconnection     | [`waitForServerReady`](../../crates/nerve-app) and its lifecycle monitor                                                                                                                     |
-| Admission failure page             | [`errorHtml`](../../crates/nerve-desktop)                                                                                                                                                    |
-| GPUI startup and recovery          | [`backend.rs`](../../crates/nerve-app/src/backend.rs), [`startup_failure.rs`](../../crates/nerve-app/src/startup_failure.rs), [`supervisor.rs`](../../crates/nerve-client/src/supervisor.rs) |
-| Shell supervision                  | [`DesktopRuntime`](../../crates/nerve-desktop)                                                                                                                                               |
+After a lost connection a client reconnects and reloads its state. A remote server that refuses the device ends the connection: the desktop shows a signed-out screen and the browser reloads to the sign-in page.

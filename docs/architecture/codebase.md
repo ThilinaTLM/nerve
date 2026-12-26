@@ -34,7 +34,7 @@ Arrows mean “is used by”. Backend crates reach each other mostly through tra
 | `nerve-compat`                                                  | Behaviour that must match JavaScript, for stored data and text that is compared                                        |
 | `nerve-contracts`, `-derive`                                    | Wire, domain and stored shapes, the source of truth for Protocol v1                                                    |
 | `nerve-protocol`                                                | Codec, sessions, dispatch, subscriptions and ports, transport neutral                                                  |
-| `nerve-storage`                                                 | The home: layout, locks, atomic files, secrets, database and its migrations                                            |
+| `nerve-storage`                                                 | The home: layout, locks, atomic files, secrets, database, SQL upgrades and the run of the migrator                     |
 | `nerve-files`, `-git`, `-media`, `-net`, `-process`, `-sandbox` | Project files and search; Git; images, archives and speech; guarded network access; contained child processes; QuickJS |
 | `nerve-core`                                                    | Conversations and the agent runtime                                                                                    |
 | `nerve-config`                                                  | Scoped settings, profiles, trust, permissions, skills, system prompt                                                   |
