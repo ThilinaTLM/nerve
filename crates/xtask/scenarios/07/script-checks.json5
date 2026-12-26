@@ -18,6 +18,11 @@
       "at": "events/notice:conversations:conversation.live/*/event/data/delta/update/chunk",
       "rule": "ignore",
       "reason": "a script's progress line and result carry how long each call took"
+    },
+    {
+      "at": "files/data/conversations/*/tool-calls/*/result.json/content/details/memoryUsedBytes",
+      "rule": "ignore",
+      "reason": "the script's peak memory is a measurement of each engine run"
     }
   ],
   "provider": [

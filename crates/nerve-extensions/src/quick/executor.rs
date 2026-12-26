@@ -566,6 +566,19 @@ impl Executor {
                 extra.insert(key.into(), Value::from(items.clone()));
             }
         }
+        // In `extra`, after the lists above: the stored order of the reference.
+        let artifacts: Vec<QuickScriptArtifact> = artifacts
+            .into_iter()
+            .map(|a| QuickScriptArtifact {
+                handle: a.handle,
+                path: a.path.display().to_string(),
+                bytes: a.bytes,
+                media_type: a.media_type,
+                width: a.size.map(|s| s.0),
+                height: a.size.map(|s| s.1),
+            })
+            .collect();
+        extra.insert("artifacts".into(), serde_json::json!(artifacts));
         // The content already carries the status line.
         extra.insert("processStatusIncluded".into(), Value::Bool(true));
         let details = QuickScriptResultDetails {
@@ -581,19 +594,7 @@ impl Executor {
             memory_used_bytes: Some(outcome.memory_used_bytes as f64),
             output_truncated: Some(outcome.output_truncated),
             host_calls: sealed.calls,
-            artifacts: Some(
-                artifacts
-                    .into_iter()
-                    .map(|a| QuickScriptArtifact {
-                        handle: a.handle,
-                        path: a.path.display().to_string(),
-                        bytes: a.bytes,
-                        media_type: a.media_type,
-                        width: a.size.map(|s| s.0),
-                        height: a.size.map(|s| s.1),
-                    })
-                    .collect(),
-            ),
+            artifacts: None,
             created: Some(changes.created),
             extra,
         };

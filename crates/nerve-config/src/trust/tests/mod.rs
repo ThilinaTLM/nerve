@@ -57,6 +57,30 @@ async fn decisions_are_mirrored_and_keep_grants() {
     assert!(store.list(None, None).unwrap().is_empty());
 }
 
+/// A later decision changes its row where it is: rows keep the order they were first written in.
+#[tokio::test]
+async fn a_repeated_decision_keeps_the_row_position() {
+    let dir = tempfile::tempdir().unwrap();
+    let (db, store) = trust_store(dir.path()).await;
+    for (key, bytes) in [("/a", "one"), ("/b", "one"), ("/a", "two")] {
+        store
+            .decide(decision(key, bytes, "trusted"), None)
+            .await
+            .unwrap();
+    }
+    let keys = db
+        .call(|session| {
+            let mut statement = session
+                .conn()
+                .prepare("SELECT resource_key FROM trusted_resource ORDER BY rowid")?;
+            let keys = statement.query_map([], |row| row.get::<_, String>(0))?;
+            Ok::<_, ConfigError>(keys.collect::<rusqlite::Result<Vec<_>>>()?)
+        })
+        .await
+        .unwrap();
+    assert_eq!(keys, ["/a", "/b"]);
+}
+
 async fn edit(store: &TrustStore, path: &std::path::Path, next: &str) {
     store
         .trusted_write(Kind::Permissions, None, path, async |_| {

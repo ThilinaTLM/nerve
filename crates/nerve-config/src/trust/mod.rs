@@ -143,17 +143,35 @@ fn publish(
     Ok(())
 }
 
+fn stored_grants(row: &TrustedResource) -> Result<Option<String>> {
+    row.grants
+        .as_ref()
+        .map(nerve_compat::json::stringify)
+        .transpose()
+        .map_err(|error| ConfigError::msg(error.to_string()))
+}
+
+fn update_row(connection: &Connection, row: &TrustedResource) -> Result<()> {
+    connection.execute(
+        "UPDATE trusted_resource SET name = ?1, content_digest = ?2, status = ?3, grants = ?4, updated_at = ?5 WHERE id = ?6",
+        params![
+            row.name,
+            row.content_digest,
+            wire(&row.status),
+            stored_grants(row)?,
+            row.updated_at,
+            row.id
+        ],
+    )?;
+    Ok(())
+}
+
 fn replace_row(connection: &Connection, row: &TrustedResource) -> Result<()> {
     connection.execute(
         "DELETE FROM trusted_resource WHERE kind = ?1 AND project_id IS ?2 AND resource_key = ?3",
         params![wire(&row.kind), row.project_id, row.resource_key],
     )?;
-    let grants = row
-        .grants
-        .as_ref()
-        .map(nerve_compat::json::stringify)
-        .transpose()
-        .map_err(|error| ConfigError::msg(error.to_string()))?;
+    let grants = stored_grants(row)?;
     connection.execute(
         "INSERT INTO trusted_resource (id, kind, project_id, resource_key, name, content_digest, status, grants, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
         params![
@@ -327,7 +345,12 @@ impl TrustStore {
                         "createdAt": existing.as_ref().map_or(&now, |row| &row.created_at),
                         "updatedAt": now,
                     }))?;
-                    replace_row(session.conn(), &row)?;
+                    // An existing decision changes in place, keeping its row's position.
+                    if existing.is_some() {
+                        update_row(session.conn(), &row)?;
+                    } else {
+                        replace_row(session.conn(), &row)?;
+                    }
                     publish(session, &mirror, &generation, key)?;
                     Ok::<_, ConfigError>(row)
                 })

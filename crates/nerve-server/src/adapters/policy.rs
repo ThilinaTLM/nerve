@@ -28,6 +28,18 @@ fn failed(error: impl std::fmt::Display) -> PortError {
 }
 
 impl PolicyEngine for ToolsPolicy {
+    fn check(&self, call: PolicyCall<'_>) -> PortResult<()> {
+        // Which rule set composes does not change how a call is derived.
+        let rules = policy::built_in_rule_sets();
+        let selected = rules.first().ok_or_else(|| failed("no built-in rule set"))?;
+        let composed = Composed {
+            catalog: self.catalog.clone(),
+            host: self.host.clone(),
+            policy: policy::compose(ComposeInput::new(selected)).map_err(failed)?,
+        };
+        composed.request(&call).map(drop)
+    }
+
     fn built_in_rule_sets(&self) -> Vec<PermissionRuleSet> {
         policy::built_in_rule_sets().to_vec()
     }

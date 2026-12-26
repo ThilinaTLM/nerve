@@ -13,6 +13,16 @@
       "at": "events/notice:conversations:conversation.live/*/event/data/delta/update/chunk",
       "rule": "ignore",
       "reason": "a script's progress line carries how long the call took"
+    },
+    {
+      "at": "files/data/conversations/*/tool-calls/*/result.json/content/details/memoryUsedBytes",
+      "rule": "ignore",
+      "reason": "the script's peak memory is a measurement of each engine run"
+    },
+    {
+      "at": "database/data/nerve.sqlite/tables/asset/*/byte_length",
+      "rule": "ignore",
+      "reason": "a result.json is longer or shorter by the digits of its memoryUsedBytes"
     }
   ],
   "provider": [

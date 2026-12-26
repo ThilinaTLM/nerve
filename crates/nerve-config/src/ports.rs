@@ -222,6 +222,11 @@ pub trait ComposedPolicy: Send + Sync {
 pub trait PolicyEngine: Send + Sync {
     fn built_in_rule_sets(&self) -> Vec<PermissionRuleSet>;
     fn compose(&self, layers: PolicyLayers<'_>) -> PortResult<Arc<dyn ComposedPolicy>>;
+    /// Derives the call's targets and nothing else: a call that cannot be derived fails as
+    /// itself, also while the policy cannot be used. May block.
+    fn check(&self, _call: PolicyCall<'_>) -> PortResult<()> {
+        Ok(())
+    }
 }
 
 /// A rule to persist, as "always allow" supplies it.

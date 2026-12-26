@@ -182,7 +182,12 @@ async fn decides_random_rules_as_the_reference() {
             migrations: ProjectMigration::new(&home, Some(trust.clone())),
             trust,
         };
-        let agents = AgentService::new(files.clone(), world.clone(), world.clone());
+        // Only the permission source sees a sub-agent: the settings document is a lead's.
+        let lead = Arc::new(World {
+            project: project.clone(),
+            child: false,
+        });
+        let agents = AgentService::new(files.clone(), lead.clone(), lead);
         let lookup = agents.lead_profile("coding", "p").await.unwrap();
         let definition = lookup.definition().unwrap().clone();
         let digest = match &lookup {

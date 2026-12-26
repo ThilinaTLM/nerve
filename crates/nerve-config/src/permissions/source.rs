@@ -603,6 +603,35 @@ impl PermissionSource {
             }
             None => None,
         };
+        let roots = PolicyRoots {
+            project: project.directory.clone(),
+            nerve_home: self.inner.home.clone(),
+            nerve_data: self.inner.home.join("data"),
+            plans: self.inner.home.join("data").join("plans"),
+        };
+        // As in the reference, derivation errors come before any word about the policy.
+        // A script is derived with its scan.
+        if scan.is_none() {
+            let engine = deps.engine.clone();
+            let (call, args, roots) = (request.clone(), args.clone(), roots.clone());
+            let (project_id, project_dir) = (project.id.clone(), project.directory.clone());
+            tokio::task::spawn_blocking(move || {
+                engine.check(PolicyCall {
+                    tool_name: &call.tool_name,
+                    args: args.as_ref().unwrap_or(&call.args),
+                    nested_operation: args.is_some(),
+                    roots: &roots,
+                    cwd: &call.cwd,
+                    project_id: &project_id,
+                    conversation_id: &call.conversation_id,
+                    project_dir: &project_dir,
+                    script: None,
+                })
+            })
+            .await
+            .map_err(|error| ConfigError::msg(error.to_string()))?
+            .map_err(|error| ConfigError::msg(error.0))?;
+        }
 
         for _ in 0..16 {
             let mut fence = Fence::new();
@@ -770,13 +799,8 @@ impl PermissionSource {
                     authority: json!({}),
                 }
             } else {
-                let roots = PolicyRoots {
-                    project: project.directory.clone(),
-                    nerve_home: self.inner.home.clone(),
-                    nerve_data: self.inner.home.join("data"),
-                    plans: self.inner.home.join("data").join("plans"),
-                };
                 let (policy, call, scan) = (policy.clone(), request.clone(), scan.clone());
+                let roots = roots.clone();
                 let (args, project_id) = (args.clone(), project.id.clone());
                 let project_dir = project.directory.clone();
                 let selected_rules = selected.id.clone();
