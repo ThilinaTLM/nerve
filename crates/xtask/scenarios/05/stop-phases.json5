@@ -104,6 +104,12 @@
         "gate": "g1"
       }
     },
+    // The preview travels on after the provider holds back: a stop could overtake it.
+    {
+      "wait": {
+        "event": "conversation.live"
+      }
+    },
     {
       "rpc": {
         "method": "conversation.stop",
