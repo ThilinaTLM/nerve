@@ -45,6 +45,15 @@ pub fn split_path_line_suffix(path: &str) -> (&str, Option<u32>) {
     }
 }
 
+/// Opens a URL that is data: nothing happens unless it is a web page.
+pub fn open_web(url: &str, cx: &mut App) {
+    if crate::views::transcript::tools::ansi::is_safe_web_url(url) {
+        cx.open_url(url);
+    } else {
+        log::warn!("not opening a link that is not a web page: {url}");
+    }
+}
+
 /// Opens `href`: web URLs in the browser, local absolute paths with the
 /// system's default app. Anything else (anchors, scripts) does nothing.
 pub fn open(href: &str, cx: &mut App) {

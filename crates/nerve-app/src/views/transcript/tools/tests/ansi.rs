@@ -146,3 +146,19 @@ fn url_ranges_are_byte_offsets_in_utf8_text() {
     assert_eq!(links[0].range, 5..25);
     assert_eq!(&text[links[0].range.clone()], "https://example.test");
 }
+
+#[test]
+fn only_web_pages_are_handed_to_the_system() {
+    assert!(is_safe_web_url("https://example.com/a?b#c"));
+    assert!(is_safe_web_url("HTTP://localhost:3747/"));
+    for url in [
+        "file:///home/u/tool.desktop",
+        "javascript:alert(1)",
+        "vscode://x/y",
+        "mailto:a@b.c",
+        "//host/share",
+        "/usr/bin/true",
+    ] {
+        assert!(!is_safe_web_url(url), "{url}");
+    }
+}

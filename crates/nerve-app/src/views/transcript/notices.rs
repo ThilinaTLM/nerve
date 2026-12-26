@@ -160,7 +160,11 @@ pub fn notice(id: &str, notice: &Notice, cx: &mut App) -> AnyElement {
                     NoticeActionKind::OpenConversation(id) => {
                         send(MessageIntent::OpenConversation(id.clone()), window, cx)
                     }
-                    NoticeActionKind::OpenFile(path) => cx.open_url(&format!("file://{path}")),
+                    // The path comes from the text of a sub-agent's result: the
+                    // file is shown, never handed to the system to run.
+                    NoticeActionKind::OpenFile(path) => {
+                        crate::files::open::open_path(path, None, cx)
+                    }
                     NoticeActionKind::OpenTask(id) => {
                         send(MessageIntent::OpenTask(id.clone()), window, cx)
                     }

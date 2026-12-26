@@ -244,7 +244,7 @@ impl PullRequestPane {
                     IconName::ExternalLink,
                     "Open details",
                 )
-                .on_click(move |_, _, cx| cx.open_url(&url))
+                .on_click(move |_, _, cx| crate::markdown::links::open_web(&url, cx))
                 .into_any_element(),
                 None => div().size(rems(1.375)).into_any_element(),
             })

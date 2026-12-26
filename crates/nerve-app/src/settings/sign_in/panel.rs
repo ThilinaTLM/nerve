@@ -136,7 +136,7 @@ impl SignInPanel {
         Button::new(id.into(), label)
             .style(ButtonStyle::Outlined)
             .icon(IconName::ExternalLink)
-            .on_click(move |_, _, cx| cx.open_url(&url))
+            .on_click(move |_, _, cx| crate::markdown::links::open_web(&url, cx))
             .into_any_element()
     }
 

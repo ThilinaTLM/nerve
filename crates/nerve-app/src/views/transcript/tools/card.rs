@@ -161,7 +161,7 @@ impl OpenTarget {
     /// Opens the target: URLs in the browser, files in a file tab.
     pub fn open(&self, cx: &mut App) {
         match self {
-            OpenTarget::Url(url) => cx.open_url(url),
+            OpenTarget::Url(url) => crate::markdown::links::open_web(url, cx),
             OpenTarget::Path { path, line } => crate::files::open::open_path(path, *line, cx),
         }
     }

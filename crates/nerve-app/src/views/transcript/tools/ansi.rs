@@ -304,7 +304,10 @@ fn trim_url_punctuation(value: &str) -> &str {
     &value[..end]
 }
 
-fn is_safe_web_url(value: &str) -> bool {
+/// Whether a URL that came from a model, a tool, a repository or an extension
+/// may be handed to the system (or the browser) to open: web pages only, never
+/// a file, a program's own scheme or a script.
+pub(crate) fn is_safe_web_url(value: &str) -> bool {
     Url::parse(value)
         .ok()
         .is_some_and(|url| matches!(url.scheme(), "http" | "https"))
