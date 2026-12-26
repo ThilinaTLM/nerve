@@ -660,9 +660,9 @@ Packages 1 to 14 are written and `nerve-server` wires them: adapters, operations
 Verified in stage 2:
 
 - Clippy and tests of `nerve-pi` (156, the live one ignored) and `js/pi-sidecar` (31).
-- `xtask compare` of `06/*`: `providers`, `api-keys`, `signin` and `usage` pass. What remains in the others and in `12/*` is outside this area: the order of `agentConfiguration.changed` and `conversation.changed` notices, `previewOverflow/hidden`, a `transcription.changed` notice, and the digest of a stored `result.json`, which also differs between two reference runs.
+- `xtask compare`: all `06/*`, `12/*` and `05/errors` pass (`05/errors` not on every run). `06/turn` ignores one asset digest, because the stored `result.json` names the image's random asset id. `05/stop-phases` differs in the `conversation.toolCall` notices (area 05).
 - A sidecar killed in mid-stream fails that turn with "The model runtime stopped unexpectedly."; the next turn works. Its partial answer is not stored.
-- Six `opencode-go`/`hy4-flash` turns on a copy of a real home: the usage fields, their totals and the growth of `cacheRead` match the reference. The first request is 136 tokens shorter because the system prompt lacks a skill the reference lists, and `async_bash` comes before the `subagent_*` tools instead of after them; neither is made here.
+- Six `opencode-go`/`hy4-flash` turns (nine requests) on copies of a real home: usage fields, first prompt size and `cacheRead` match the reference. The first provider request is byte-identical, captured from both servers.
 
 To verify:
 

@@ -299,7 +299,8 @@ impl AccountEffects for Effects {
                 }
             });
         }
-        self.credentials_changed()
+        // Not `credentials_changed`: dictation follows provider sign-ins only.
+        Box::pin(async { self.publish_dependencies() })
     }
 
     fn credential_refreshed<'a>(&'a self, _owner: CredentialOwner<'a>) -> PortFuture<'a, ()> {

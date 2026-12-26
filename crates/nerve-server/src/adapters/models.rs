@@ -111,7 +111,6 @@ fn options(request: &ModelRequest) -> StreamOptions {
         reasoning: request.reasoning.clone(),
         max_tokens: request.max_tokens,
         disable_continuation: request.disable_continuation.then_some(true),
-        ..StreamOptions::default()
     }
 }
 
@@ -208,13 +207,6 @@ impl Models for PiModels {
                     id,
                     name,
                 } => {
-                    // The call shows as soon as it begins, before its first arguments.
-                    sink(StreamEvent::ToolCallDelta {
-                        content_index: content_index as u64,
-                        delta: String::new(),
-                        id: id.clone(),
-                        name: name.clone(),
-                    });
                     calls.insert(content_index, (id, name));
                 }
                 PiEvent::ToolcallDelta {

@@ -109,4 +109,7 @@
       },
     },
   ],
+  normalize: [
+    { at: "database/data/nerve.sqlite/tables/asset/1/digest", rule: "ignore", reason: "the stored result.json names the image's random asset id" },
+  ],
 }
