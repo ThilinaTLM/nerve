@@ -15,7 +15,7 @@ import { installedExtensionManifestSchema } from "../src/schema/index.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "../../..");
-const apiSrc = join(root, "packages", "extension-api", "src");
+const apiSrc = join(root, "js", "extension-api", "src");
 const sdkSrc = join(here, "..", "src");
 const snapshotFile = join(here, "public-surface.snapshot.txt");
 

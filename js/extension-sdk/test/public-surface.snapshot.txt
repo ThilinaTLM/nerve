@@ -1,10 +1,3 @@
-===== declarations js/extension-sdk/src/index.d.ts =====
-export * from "@nervekit/extension-api";
-
-===== declarations js/extension-sdk/src/testing.d.ts =====
-export * from "@nervekit/extension-api/testing";
-export { afterEach, beforeEach, describe, expect, it, test, vi } from "vitest";
-
 ===== declarations js/extension-api/src/authorization.d.ts =====
 export type Risk = "none" | "read" | "external_read" | "write" | "external_write" | "destructive";
 export type OperationTarget = {
@@ -783,6 +776,13 @@ export type ExtensionHookContext = Pick<ExtensionContext, "settings" | "accounts
     };
 };
 export type AccountTestContext = Pick<ExtensionContext, "accounts" | "http" | "log">;
+
+===== declarations js/extension-sdk/src/index.d.ts =====
+export * from "@nervekit/extension-api";
+
+===== declarations js/extension-sdk/src/testing.d.ts =====
+export * from "@nervekit/extension-api/testing";
+export { afterEach, beforeEach, describe, expect, it, test, vi } from "vitest";
 
 ===== installed manifest schema =====
 {
