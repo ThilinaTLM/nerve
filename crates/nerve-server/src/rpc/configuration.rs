@@ -725,6 +725,11 @@ fn watch(agents: &AgentService, hub: &Arc<Hub>, effects: &Arc<Effects>) {
         }
         let (event, data) = notice(*domain, target);
         hub.publish(event, data);
+        // A profile read or written can change what a scope resolves to.
+        if *domain == Domain::Profiles {
+            let (event, data) = notice(Domain::Agent, target);
+            hub.publish(event, data);
+        }
     }));
 }
 
