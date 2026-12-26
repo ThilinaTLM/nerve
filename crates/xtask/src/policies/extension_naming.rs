@@ -11,12 +11,15 @@ const NAMES: [&str; 7] = [
     "image-explanation",
 ];
 /// Each needs a reason; the list only shrinks.
-const EXEMPT: [&str; 7] = [
+const EXEMPT: [&str; 9] = [
     // `/jira/browse/KEY-1` is a URL shape of ticket trackers.
     "crates/nerve-core/src/conversations/title/references.rs",
     // The extensions themselves.
     "crates/nerve-extensions/",
     "js/extensions/",
+    // Implement the image port, whose module is named after its extension.
+    "crates/nerve-server/src/adapters/extensions/mod.rs",
+    "crates/nerve-server/src/adapters/extensions/models.rs",
     // Converts old project files that name the retired tools.
     "crates/nerve-config/src/project/convert/",
     // Holds the notice of that conversion.

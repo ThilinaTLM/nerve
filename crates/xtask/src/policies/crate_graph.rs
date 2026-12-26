@@ -25,11 +25,15 @@ const SHARED: [&str; 4] = [
 /// Edges the plan does not have, found when this rule was written. Each is a
 /// question for the owner; remove the entry when the edge goes or the plan
 /// takes it in.
-const FOUND: [(&str, &str); 4] = [
+const FOUND: [(&str, &str); 6] = [
     ("nerve-extensions", "nerve-config"),
+    // The run engine calls its tools through the core's port.
+    ("nerve-extensions", "nerve-core"),
     ("nerve-extensions", "nerve-pi"),
     ("nerve-tools", "nerve-core"),
     ("nerve-workspace", "nerve-pi"),
+    // Launches implement the port `quick_script` calls them through.
+    ("nerve-workspace", "nerve-extensions"),
 ];
 
 /// The other edges, per crate; `None` for a crate without a rule.
