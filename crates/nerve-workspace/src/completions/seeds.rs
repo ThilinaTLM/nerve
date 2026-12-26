@@ -119,18 +119,25 @@ pub(super) async fn retrieve(
             .map(|(_, kinds)| names(kinds))
             .collect(),
     };
-    let query = |kinds: Option<Vec<String>>, document_ids: Option<Vec<String>>, limit: usize| {
-        index.query(SearchQuery {
+    let query =
+        |kinds: Option<Vec<String>>, document_ids: Option<Vec<String>>, limit: usize| SearchQuery {
             text: text.to_owned(),
             kinds,
             document_ids,
             limit: Some(u32::try_from(limit).unwrap_or(u32::MAX)),
-        })
-    };
-    let results: Vec<SearchResult> =
-        futures::future::try_join_all(pools.into_iter().map(|pool| query(Some(pool), None, 64)))
-            .await
-            .map_err(index_error)?;
+        };
+    let mut queries: Vec<SearchQuery> = pools
+        .into_iter()
+        .map(|pool| query(Some(pool), None, 64))
+        .collect();
+    let supplemented = !seeds.is_empty();
+    if supplemented {
+        let count = seeds.len();
+        queries.push(query(kinds.map(names), Some(seeds), count));
+    }
+    // One batch: a thread handoff for each pool cost more than some of the pools.
+    let mut results = index.query_many(queries).await.map_err(index_error)?;
+    let supplement = if supplemented { results.pop() } else { None };
     let check = |result: &SearchResult| {
         if result.revision == revision {
             Ok(())
@@ -143,13 +150,9 @@ pub(super) async fn retrieve(
         check(&result)?;
         items.extend(result.items);
     }
-    if seeds.is_empty() {
+    let Some(supplement) = supplement else {
         return Ok(items);
-    }
-    let count = seeds.len();
-    let supplement = query(kinds.map(names), Some(seeds), count)
-        .await
-        .map_err(index_error)?;
+    };
     check(&supplement)?;
     let mut ids: HashSet<String> = items.iter().map(|item| item.id.clone()).collect();
     items.extend(

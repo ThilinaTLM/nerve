@@ -269,48 +269,45 @@ impl SearchIndex {
     }
 
     pub async fn query(&self, query: SearchQuery) -> Result<SearchResult, SearchIndexError> {
+        let mut results = self.query_many(vec![query]).await?;
+        results
+            .pop()
+            .ok_or_else(|| invalid("Search returned nothing"))
+    }
+
+    /// [`SearchIndex::query`] for several queries in one turn and one blocking task, so
+    /// a caller with many of them pays for one thread handoff, not one each.
+    pub async fn query_many(
+        &self,
+        queries: Vec<SearchQuery>,
+    ) -> Result<Vec<SearchResult>, SearchIndexError> {
         self.check()?;
-        let limit = query.limit.unwrap_or(DEFAULT_LIMIT);
-        if limit > MAX_LIMIT {
-            return Err(invalid("Search limit must be an integer from 0 to 256"));
-        }
-        let bad_kind = |kind: &String| kind.is_empty() || utf16::len(kind) > 128;
-        if query
-            .kinds
-            .as_ref()
-            .is_some_and(|kinds| kinds.len() > 256 || kinds.iter().any(bad_kind))
-        {
-            return Err(invalid("Invalid search kinds"));
-        }
-        if let Some(ids) = &query.document_ids {
-            if ids.len() > 256 {
-                return Err(invalid("Search documentIds must contain at most 256 IDs"));
-            }
-            if ids.iter().any(|id| id.is_empty() || utf16::len(id) > 1024) {
-                return Err(invalid("Invalid search documentIds entry"));
-            }
-        }
-        if utf16::len(&query.text) > 4096 {
-            return Err(invalid("Search query exceeds 4096 UTF-16 units"));
-        }
-        let prepared = prepare_query(&query.text);
-        if prepared.terms.len() > 32 {
-            return Err(invalid("Search query exceeds 32 terms"));
-        }
-        let kinds = query.kinds.map(|kinds| units(&kinds));
-        let ids = query.document_ids.map(|ids| units(&ids));
+        let queries = queries
+            .into_iter()
+            .map(validate_query)
+            .collect::<Result<Vec<_>, _>>()?;
         let _outstanding = self.enter()?;
         let _turn = self.turn().await?;
         let lease = self.inner.state.acquire().map_err(engine)?;
-        let result = tokio::task::spawn_blocking(move || {
-            lease
-                .query_documents(&prepared, kinds.as_deref(), ids.as_deref(), limit as usize)
-                .map_err(engine)
+        let results = tokio::task::spawn_blocking(move || {
+            queries
+                .iter()
+                .map(|query| {
+                    lease
+                        .query_documents(
+                            &query.prepared,
+                            query.kinds.as_deref(),
+                            query.ids.as_deref(),
+                            query.limit,
+                        )
+                        .map_err(engine)
+                })
+                .collect::<Result<Vec<_>, _>>()
         })
         .await
         .map_err(|error| invalid(&error.to_string()))??;
         self.check()?;
-        Ok(public(result))
+        Ok(results.into_iter().map(public).collect())
     }
 
     /// Rejects waiting requests, stops the running one and frees the documents.
@@ -321,6 +318,49 @@ impl SearchIndex {
         let state = Arc::clone(&self.inner.state);
         let _ = tokio::task::spawn_blocking(move || state.dispose()).await;
     }
+}
+
+struct Validated {
+    prepared: super::Query,
+    kinds: Option<Vec<Vec<u16>>>,
+    ids: Option<Vec<Vec<u16>>>,
+    limit: usize,
+}
+
+fn validate_query(query: SearchQuery) -> Result<Validated, SearchIndexError> {
+    let limit = query.limit.unwrap_or(DEFAULT_LIMIT);
+    if limit > MAX_LIMIT {
+        return Err(invalid("Search limit must be an integer from 0 to 256"));
+    }
+    let bad_kind = |kind: &String| kind.is_empty() || utf16::len(kind) > 128;
+    if query
+        .kinds
+        .as_ref()
+        .is_some_and(|kinds| kinds.len() > 256 || kinds.iter().any(bad_kind))
+    {
+        return Err(invalid("Invalid search kinds"));
+    }
+    if let Some(ids) = &query.document_ids {
+        if ids.len() > 256 {
+            return Err(invalid("Search documentIds must contain at most 256 IDs"));
+        }
+        if ids.iter().any(|id| id.is_empty() || utf16::len(id) > 1024) {
+            return Err(invalid("Invalid search documentIds entry"));
+        }
+    }
+    if utf16::len(&query.text) > 4096 {
+        return Err(invalid("Search query exceeds 4096 UTF-16 units"));
+    }
+    let prepared = prepare_query(&query.text);
+    if prepared.terms.len() > 32 {
+        return Err(invalid("Search query exceeds 32 terms"));
+    }
+    Ok(Validated {
+        prepared,
+        kinds: query.kinds.map(|kinds| units(&kinds)),
+        ids: query.document_ids.map(|ids| units(&ids)),
+        limit: limit as usize,
+    })
 }
 
 fn units(values: &[String]) -> Vec<Vec<u16>> {
