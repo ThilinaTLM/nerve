@@ -92,13 +92,12 @@ fn no_notice(_: &Value) -> Option<String> {
 }
 
 /// The literal chain version of a file whose document schema has no such field, and the rest.
-fn versioned(value: &Value, version: u64) -> Result<Value, Unusable> {
+fn versioned(value: &Value, version: u64) -> Result<Value, Issues> {
     if value["version"].as_f64() != Some(version as f64) {
         return Err(Issues(vec![Issue::custom(
             &["version"],
             format!("Invalid input: expected {version}"),
-        )])
-        .into());
+        )]));
     }
     Ok(match value.as_object() {
         Some(object) => convert::without(object, "version").into(),
@@ -439,7 +438,7 @@ fn permission_notice(raw: &Value) -> Option<String> {
 }
 
 /// A current project overlay, without its file version.
-pub fn project_overlay(value: &Value) -> Result<Value, Unusable> {
+pub fn project_overlay(value: &Value) -> Result<Value, Issues> {
     let document = schema::normalize::<PermissionOverlayDocument>(&versioned(value, 4)?)?;
     check_overlay_origin("project", &document)?;
     let deprecated = document["overlays"]
@@ -458,9 +457,10 @@ pub fn project_overlay(value: &Value) -> Result<Value, Unusable> {
                 })
         });
     if deprecated {
-        return Err(Unusable(
-            "Deprecated planning selector in current permission overlay".into(),
-        ));
+        return Err(Issues(vec![Issue::custom(
+            &[],
+            "Deprecated planning selector in current permission overlay".to_owned(),
+        )]));
     }
     Ok(document)
 }

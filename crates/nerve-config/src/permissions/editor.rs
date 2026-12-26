@@ -14,7 +14,7 @@ use super::files::{FileContent, read_file};
 use super::source::PermissionSource;
 use super::write::change_overlay;
 use crate::error::{ConfigError, Result};
-use crate::project::{Classification, types};
+use crate::project::{Classification, Unusable, types};
 use crate::schema;
 use crate::trust::bytes_digest;
 
@@ -106,7 +106,9 @@ impl PermissionSource {
         let digest = bytes_digest(&bytes);
         let parsed = nerve_compat::json::parse(&String::from_utf8_lossy(&bytes))
             .map_err(|error| error.to_string())
-            .and_then(|value| types::project_overlay(&value).map_err(|error| error.0));
+            .and_then(|value| {
+                types::project_overlay(&value).map_err(|issues| Unusable::from(issues).0)
+            });
         let document = match parsed {
             Ok(document) => document,
             Err(reason) => {

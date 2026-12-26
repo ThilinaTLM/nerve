@@ -140,7 +140,7 @@ fn problems(issues: &Issues) -> Vec<Value> {
 
 fn overlay(scope: &str, value: &Value) -> Result<PermissionOverlayDocument, Vec<Value>> {
     let mut document = if scope == "project" {
-        project_overlay(value).map_err(|error| vec![problem("invalid-value", error.0)])?
+        project_overlay(value).map_err(|issues| problems(&issues))?
     } else {
         let document = schema::normalize::<PermissionOverlayDocument>(value)
             .map_err(|issues| problems(&issues))?;
@@ -181,3 +181,7 @@ pub fn parse(identity: &Identity, content: &FileContent) -> Result<Parsed, Vec<V
         ..Parsed::default()
     })
 }
+
+#[cfg(test)]
+#[path = "tests/files.rs"]
+mod tests;
