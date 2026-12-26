@@ -11,13 +11,15 @@ use axum::Router;
 use axum::http::StatusCode;
 use axum::middleware::from_fn_with_state;
 use axum::routing::any;
+use nerve_contracts::Device;
 use nerve_core::store::conversations;
+use nerve_protocol::ports::NoticeSink;
 use nerve_storage::db::DbError;
 use nerve_storage::paths::{HomePaths, user_home};
 use serde_json::{Value, json};
 use tokio_util::task::TaskTracker;
 
-use crate::access::service::AccessService;
+use crate::access::service::{AccessNotifier, AccessService};
 use crate::daemon::{Stop, Storage};
 use crate::diagnostics::crash;
 use crate::diagnostics::layer::LogSink;
@@ -120,6 +122,11 @@ impl Shell {
             self.access.clone(),
         )
         .await?;
+        if let Some(access) = &self.access {
+            // Without this, pairing codes carry no links and devices change unannounced.
+            let notices = Arc::new(DeviceNotices(services.hub.clone()));
+            access.bind(notices, self.network.clone());
+        }
         let settings_health = services.settings_health(&self.home);
         let accounts = services.accounts.clone();
         let records = routes::records::router(db.clone(), services.engine.clone());
@@ -218,6 +225,24 @@ impl Counts for StateCounts {
             "launches": self.launches.list(None, None).len(),
         })
     }
+}
+
+/// Tells open pages when the paired devices change.
+struct DeviceNotices(Arc<Hub>);
+
+impl AccessNotifier for DeviceNotices {
+    fn device_paired(&self, device: &Device) {
+        let data = json!({ "device": device });
+        self.0.publish("access.device_paired", data);
+    }
+
+    fn device_revoked(&self, id: &str, reason: &'static str) {
+        let data = json!({ "deviceId": id, "reason": reason });
+        self.0.publish("access.device_revoked", data);
+    }
+
+    /// The access service holds the token itself.
+    fn local_token_rotated(&self, _token: &str) {}
 }
 
 /// The reply of an unknown route, byte for byte the reference's.
