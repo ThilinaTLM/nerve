@@ -1005,6 +1005,11 @@ impl McpAgent for Agent {
                         let tools = hub.tools(&connection, &peer, cancel).await.ok();
                         Ok(Err((error, tools)))
                     }
+                    // As before, a tool call that finds its HTTP session expired
+                    // leaves the connection as it is.
+                    Err(Failure::Closed(message)) if message == "MCP session expired" => {
+                        Err(Failure::Other(message))
+                    }
                     other => other.map(Ok),
                 }
             })

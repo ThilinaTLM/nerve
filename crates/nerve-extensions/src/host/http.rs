@@ -272,17 +272,14 @@ async fn send(
     let failed = |error: reqwest::Error| {
         ExtensionError::plain(format!("fetch failed: {}", error.without_url()))
     };
-    // A guarded connection goes straight to the vetted address, never through the
-    // environment's proxy, which would resolve the name itself.
-    let mut network = web.network.clone();
-    if !allow_private {
-        network.http_proxy = None;
-        network.https_proxy = None;
-    }
-    let mut builder = nerve_net::builder_with(network)
+    let mut builder = nerve_net::builder_with(web.network.clone())
         .map_err(|e| ExtensionError::plain(e.to_string()))?
         .redirect(redirect::Policy::none());
-    if !allow_private && let Some(domain) = url.domain() {
+    // Through a proxy the proxy resolves the name; the URL was checked already.
+    if !allow_private
+        && web.network.proxy_for(url).is_none()
+        && let Some(domain) = url.domain()
+    {
         let addresses: Vec<SocketAddr> = web
             .guard
             .resolve(domain)

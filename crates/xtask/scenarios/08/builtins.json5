@@ -1,5 +1,5 @@
-// Atlassian against a fake site, web search with a key Tavily refuses, a public `web.fetch`,
-// account tests and project trust. Needs `python3 fake_http.py` and the internet.
+// Atlassian against a fake site, web search with a key Tavily refuses,
+// account tests and project trust. Needs `python3 fake_http.py`.
 {
   "include": [
     "../12/_setup.json5"
@@ -15,7 +15,7 @@
             "id": "call_1",
             "name": "quick_script",
             "args": {
-              "code": "const t = async (n, f) => { try { const v = await f(); console.log(n, typeof v === \"string\" ? v : JSON.stringify(v)) } catch (e) { console.log(n, \"ERR\", e.code, e.message) } };\nawait t(\"doc\", async () => sdk.describe(\"jira\"));\nawait t(\"cdoc\", async () => sdk.describe(\"confluence\"));\nawait t(\"web\", async () => web.fetch(\"https://example.com/\"));"
+              "code": "const t = async (n, f) => { try { const v = await f(); console.log(n, typeof v === \"string\" ? v : JSON.stringify(v)) } catch (e) { console.log(n, \"ERR\", e.code, e.message) } };\nawait t(\"doc\", async () => sdk.describe(\"jira\"));\nawait t(\"cdoc\", async () => sdk.describe(\"confluence\"));"
             }
           }
         ]
@@ -284,6 +284,16 @@
     }
   ],
   "normalize": [
+    {
+      "at": "replies/*/reply/ok/file/digest",
+      "rule": "ignore",
+      "reason": "extensions.json holds random account ids"
+    },
+    {
+      "at": "replies/*/reply/ok/view/file/digest",
+      "rule": "ignore",
+      "reason": "extensions.json holds random account ids"
+    },
     {
       "at": "database/data/nerve.sqlite/tables/asset/*/digest",
       "rule": "ignore",

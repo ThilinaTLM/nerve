@@ -135,12 +135,18 @@ pub(super) fn list(call: Call) -> Result<PreparedCall, SdkError> {
     }))
 }
 
+/// A launch that cannot be resolved also says how the method is called.
+fn taught(mut error: SdkError) -> SdkError {
+    error.teach = true;
+    error
+}
+
 /// `start` and `restart`: resolved first, then checked as the bash command they run.
 pub(super) async fn start(call: Call, restart: bool) -> Result<PreparedCall, SdkError> {
     let target = selector(&call)?;
     let wait = launch_wait::parse(&call.options)?;
     let agent = agent(&call)?;
-    let prepared_start = agent.prepare_start(target, restart).await?;
+    let prepared_start = agent.prepare_start(target, restart).await.map_err(taught)?;
     let name = prepared_start.name;
     let checks = prepared_start
         .process
@@ -183,7 +189,7 @@ pub(super) async fn start(call: Call, restart: bool) -> Result<PreparedCall, Sdk
 
 pub(super) async fn stop(call: Call) -> Result<PreparedCall, SdkError> {
     let target = selector(&call)?;
-    let stop = agent(&call)?.prepare_stop(target).await?;
+    let stop = agent(&call)?.prepare_stop(target).await.map_err(taught)?;
     let check = operation(
         "launches.stop",
         vec![stop.target],

@@ -1,5 +1,5 @@
 // Each quick_script namespace with a real script; an HTTP server listens on 127.0.0.1:47917
-// (python3 /tmp/ext08-http/serve.py).
+// (`python3 fake_http.py`).
 {
   "include": [
     "../12/_setup.json5"
