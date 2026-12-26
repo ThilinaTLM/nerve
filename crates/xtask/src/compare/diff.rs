@@ -79,29 +79,31 @@ pub fn compare(at: &str, reference: &Value, candidate: &Value, into: &mut Vec<Di
     }
 }
 
-/// A `conversation.queue` notice not yet written is replaced by the next one of
-/// its conversation, on either server, depending on timing. So one side may have
+/// A `conversation.queue` or `conversation.toolCall` notice not yet written is replaced by the next
+/// one of its conversation or call, on either server, depending on timing. So one side may have
 /// fewer: all of them among the other's, in order, and the same last one. The
 /// other side is cut to those; anything else stays a difference.
-pub fn settle_queues(reference: &mut Value, candidate: &mut Value) {
+pub fn settle_replaced(reference: &mut Value, candidate: &mut Value) {
     let (Value::Object(reference), Value::Object(candidate)) = (reference, candidate) else {
         return;
     };
     for (key, left) in reference {
-        if !(key.starts_with("notice:") && key.ends_with(":conversation.queue")) {
-            continue;
-        }
+        let scope = match key.rsplit(':').next() {
+            Some("conversation.queue") => "/event/data/conversationId",
+            Some("conversation.toolCall") => "/event/data/toolCall/id",
+            _ => continue,
+        };
         let (Some(Value::Array(left)), Some(Value::Array(right))) =
             (Some(left), candidate.get_mut(key))
         else {
             continue;
         };
-        let conversation = |notice: &Value| notice["event"]["data"]["conversationId"].clone();
-        let conversations: Vec<Value> = left.iter().map(conversation).collect();
-        for id in conversations {
+        let scope = |notice: &Value| notice.pointer(scope).cloned();
+        let scopes: Vec<Option<Value>> = left.iter().map(scope).collect();
+        for id in scopes {
             let of = |notices: &[Value]| -> Vec<usize> {
                 (0..notices.len())
-                    .filter(|&at| conversation(&notices[at]) == id)
+                    .filter(|&at| scope(&notices[at]) == id)
                     .collect()
             };
             let (a, b) = (of(left), of(right));

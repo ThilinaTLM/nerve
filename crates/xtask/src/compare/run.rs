@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use super::diff::{Difference, approve, compare, settle_queues};
+use super::diff::{Difference, approve, compare, settle_replaced};
 use super::normalize::Normalizer;
 use super::proxy::DenyProxy;
 use super::report::Report;
@@ -326,7 +326,7 @@ async fn sides(
     if let [reference, candidate] = normalized.as_mut_slice() {
         for ((name, left), (_, right)) in reference.iter_mut().zip(candidate.iter_mut()) {
             if *name == "events" {
-                settle_queues(left, right);
+                settle_replaced(left, right);
             }
         }
         let mut differences: Vec<Difference> = Vec::new();

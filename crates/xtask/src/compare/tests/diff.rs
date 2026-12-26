@@ -47,7 +47,7 @@ fn a_replaced_queue_notice_is_no_difference() {
     };
     let differs = |reference: &[u8], candidate: &[u8]| {
         let (mut left, mut right) = (queues(reference), queues(candidate));
-        settle_queues(&mut left, &mut right);
+        settle_replaced(&mut left, &mut right);
         left != right
     };
     assert!(!differs(&[1, 0, 2, 0], &[0, 2, 0]));
@@ -56,4 +56,29 @@ fn a_replaced_queue_notice_is_no_difference() {
     assert!(differs(&[1, 0], &[1]));
     assert!(differs(&[1, 0, 2], &[3, 2]));
     assert!(differs(&[1, 0], &[0, 1]));
+}
+
+#[test]
+fn a_replaced_tool_call_notice_counts_per_call() {
+    let calls = |states: &[(&str, u8)]| {
+        let notices: Vec<_> = states
+            .iter()
+            .map(|(id, state)| json!({ "event": { "data": { "toolCall": { "id": id, "state": state } } } }))
+            .collect();
+        json!({ "notice:conversations:conversation.toolCall": notices })
+    };
+    let differs = |reference: &[(&str, u8)], candidate: &[(&str, u8)]| {
+        let (mut left, mut right) = (calls(reference), calls(candidate));
+        settle_replaced(&mut left, &mut right);
+        left != right
+    };
+    assert!(!differs(
+        &[("a", 1), ("a", 2), ("b", 1)],
+        &[("a", 2), ("b", 1)]
+    ));
+    assert!(differs(
+        &[("a", 1), ("a", 2), ("b", 1)],
+        &[("a", 1), ("b", 1)]
+    ));
+    assert!(differs(&[("a", 1), ("b", 1)], &[("a", 1)]));
 }

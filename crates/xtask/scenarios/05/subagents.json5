@@ -361,5 +361,37 @@
         }
       }
     }
+  ],
+  "normalize": [
+    {
+      "at": "replies/*/reply/ok/*/payload/agentProjectionSnapshot/displayedTextBytes",
+      "rule": "ignore",
+      "reason": "The status text says how many seconds ago an agent finished: 9 or 10"
+    },
+    {
+      "at": "replies/*/reply/ok/*/payload/agentProjectionSnapshot/originalTextBytes",
+      "rule": "ignore",
+      "reason": "The status text says how many seconds ago an agent finished: 9 or 10"
+    },
+    {
+      "at": "events/stream:conv:conv_compare/*/event/data/payload/agentProjectionSnapshot/displayedTextBytes",
+      "rule": "ignore",
+      "reason": "The status text says how many seconds ago an agent finished: 9 or 10"
+    },
+    {
+      "at": "events/stream:conv:conv_compare/*/event/data/payload/agentProjectionSnapshot/originalTextBytes",
+      "rule": "ignore",
+      "reason": "The status text says how many seconds ago an agent finished: 9 or 10"
+    },
+    {
+      "at": "database/data/nerve.sqlite/tables/conversation_event/*/payload/agentProjectionSnapshot/displayedTextBytes",
+      "rule": "ignore",
+      "reason": "The status text says how many seconds ago an agent finished: 9 or 10"
+    },
+    {
+      "at": "database/data/nerve.sqlite/tables/conversation_event/*/payload/agentProjectionSnapshot/originalTextBytes",
+      "rule": "ignore",
+      "reason": "The status text says how many seconds ago an agent finished: 9 or 10"
+    }
   ]
 }
