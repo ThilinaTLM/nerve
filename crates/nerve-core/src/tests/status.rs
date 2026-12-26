@@ -444,7 +444,7 @@ async fn the_oldest_pending_input_names_its_conversation() {
     .await;
     assert_eq!(pending().await["kind"], "user_input");
     for (id, expected) in [(older, Value::from(newer.clone())), (newer, Value::Null)] {
-        job(&h, move |unit| Ok(store::tool_calls::delete(unit.db, &id)?)).await;
+        job(&h, move |unit| store::tool_calls::delete(unit.db, &id)).await;
         let found = pending().await;
         assert_eq!(
             found.get("toolCallId").cloned().unwrap_or(Value::Null),

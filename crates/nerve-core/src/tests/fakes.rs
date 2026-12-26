@@ -299,6 +299,8 @@ fn blocked_request() -> ConfigurationBlockedRequest {
     .unwrap()
 }
 
+type Observer = Box<dyn Fn(&Change) + Send>;
+
 #[derive(Default)]
 pub struct Fakes {
     pub knobs: Arc<Mutex<Knobs>>,
@@ -306,7 +308,7 @@ pub struct Fakes {
     pub finish: Arc<Finish>,
     running: Mutex<Option<Box<dyn Fn() + Send>>>,
     /// Sees every change as it is published; it must not call back into the engine.
-    observer: Mutex<Option<Box<dyn Fn(&Change) + Send>>>,
+    observer: Mutex<Option<Observer>>,
     pub hung: Mutex<Option<(StreamSink, CancellationToken)>>,
     pub responses: Mutex<VecDeque<Value>>,
     pub requests: Mutex<Vec<ModelRequest>>,
@@ -1134,7 +1136,7 @@ impl Harness {
         }))
         .unwrap();
         self.engine
-            .unit(move |unit| Ok(crate::store::tool_calls::insert(unit.db, &row)?))
+            .unit(move |unit| crate::store::tool_calls::insert(unit.db, &row))
             .await
             .unwrap();
         id
@@ -1152,7 +1154,7 @@ impl Harness {
         }
         let row: nerve_contracts::ToolCall = serde_json::from_value(row).unwrap();
         self.engine
-            .unit(move |unit| Ok(crate::store::tool_calls::update(unit.db, &row)?))
+            .unit(move |unit| crate::store::tool_calls::update(unit.db, &row))
             .await
             .unwrap();
     }

@@ -375,7 +375,7 @@ mod stored {
         }))
         .unwrap();
         h.engine
-            .unit(move |unit| Ok(store::async_bash::insert(unit.db, &row)?))
+            .unit(move |unit| store::async_bash::insert(unit.db, &row))
             .await
             .unwrap();
     }

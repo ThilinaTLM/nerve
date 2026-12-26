@@ -85,22 +85,37 @@ impl Engine {
         if cancel.is_cancelled() {
             return Ok(());
         }
-        let resumed = existing.is_some();
+        // Whether the input that starts the execution still has to be delivered.
+        let mut undelivered = false;
         let execution = match existing {
             Some(execution) => execution,
             None => {
                 let key = id.to_owned();
-                match self
-                    .guarded(cancel, move |unit| unit.start_execution(&key))
-                    .await
-                {
-                    Ok(execution) => execution,
+                // Like the reference, one step: no reader sees a started execution
+                // without its input, unless a queued compaction comes between.
+                let start = move |unit: &mut Unit<'_>| {
+                    let execution = unit.start_execution(&key)?;
+                    if unit.engine.pending_compaction(&key).is_some() {
+                        return Ok((execution, true));
+                    }
+                    let boundary = Boundary::ExecutionStart {
+                        execution_id: execution.clone(),
+                    };
+                    unit.deliver(&key, &boundary, None)?;
+                    unit.refresh(&key, true);
+                    Ok((execution, false))
+                };
+                match self.guarded(cancel, start).await {
+                    Ok((execution, pending)) => {
+                        undelivered = pending;
+                        execution
+                    }
                     Err(Halt::Cancelled) => return Ok(()),
                     Err(Halt::Failed(message)) => return Err(Error::internal(message)),
                 }
             }
         };
-        let ended = self.run_loop(id, cancel, &execution, resumed).await;
+        let ended = self.run_loop(id, cancel, &execution, undelivered).await;
         let shutdown = || matches!(cancel.reason(), Some(Reason::Shutdown | Reason::Discard));
         let (transition, failure) = match ended {
             Ok(Ended::Waiting) => return Ok(()),
@@ -131,11 +146,11 @@ impl Engine {
         id: &str,
         cancel: &Cancel,
         execution: &str,
-        resumed: bool,
+        undelivered: bool,
     ) -> Result<Ended, Halt> {
         let ports = self.ports();
         let mut boundary_model = None;
-        if !resumed {
+        if undelivered {
             let boundary = Boundary::ExecutionStart {
                 execution_id: execution.to_owned(),
             };

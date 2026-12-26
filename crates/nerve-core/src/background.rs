@@ -118,8 +118,11 @@ impl Engine {
         let Some(row) = self.command(id).await? else {
             return Ok(());
         };
+        // Like the reference, a second settlement still publishes what is stored.
         if row.status != AsyncBashStatus::Running {
-            return Ok(());
+            return self
+                .unit(move |unit| unit.commands_changed(&row.conversation_id))
+                .await;
         }
         let (output, asset_ids) = self
             .command_output(&row, None, end.status, end.exit_code)
@@ -136,7 +139,7 @@ impl Engine {
                 return Ok(());
             };
             if row.status != AsyncBashStatus::Running {
-                return Ok(());
+                return unit.commands_changed(&row.conversation_id);
             }
             row.status = end.status;
             row.exit_code = end.exit_code;

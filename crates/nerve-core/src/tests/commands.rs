@@ -281,7 +281,7 @@ async fn deletion_cancels_nothing_that_cannot_be_verified() {
             row.status = AsyncBashStatus::Running;
             row.exit_code = None;
             row.finished_at = None;
-            Ok(crate::store::async_bash::update(unit.db, &row)?)
+            crate::store::async_bash::update(unit.db, &row)
         })
         .await
         .unwrap();
