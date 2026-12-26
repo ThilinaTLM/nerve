@@ -179,7 +179,7 @@ fn block_lines(block: &Block) -> Vec<Line> {
         }],
         // A horizontal rule is a pause: the sentence break around it is
         // enough.
-        BlockKind::Rule | BlockKind::Html(_) => Vec::new(),
+        BlockKind::Rule => Vec::new(),
     }
 }
 

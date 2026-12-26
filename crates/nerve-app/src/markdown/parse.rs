@@ -130,8 +130,6 @@ pub enum BlockKind {
     Quote(Vec<Block>),
     Table(Table),
     Rule,
-    /// Raw HTML, shown as text.
-    Html(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -275,7 +273,6 @@ struct Builder {
     frames: Vec<Frame>,
     inline: Option<(Pending, InlineBuilder)>,
     code: Option<CodeBuilder>,
-    html: Option<String>,
     table: Option<TableBuilder>,
     /// Where the open list item starts, until its first block does.
     item_start: Option<usize>,
@@ -303,7 +300,6 @@ impl Builder {
             frames: vec![Frame::Root(Vec::new())],
             inline: None,
             code: None,
-            html: None,
             table: None,
             item_start: None,
             text_end: 0,
@@ -402,8 +398,6 @@ impl Builder {
         if let Some(code) = &mut self.code {
             code.text.push_str(text);
             code.map.push(text.len(), range);
-        } else if let Some(html) = &mut self.html {
-            html.push_str(text);
         } else {
             self.inline_builder().push_text(text, range);
         }
@@ -460,10 +454,9 @@ impl Builder {
                 let end = b.text.len();
                 b.spans.push((start..end, Style::CODE));
             }
-            Event::Html(html) => match &mut self.html {
-                Some(buffer) => buffer.push_str(&html),
-                None => self.text(&html, range),
-            },
+            // Raw HTML is left out, as the web renderer did; the text
+            // between inline tags and Markdown between HTML blocks stays.
+            Event::Html(_) => {}
             Event::InlineHtml(html) => {
                 if is_line_break_tag(&html) {
                     self.text("\n", range);
@@ -527,7 +520,6 @@ impl Builder {
             }
             Tag::HtmlBlock => {
                 self.flush_implicit(range);
-                self.html = Some(String::new());
             }
             Tag::List(start) => {
                 self.flush_implicit(range);
@@ -593,18 +585,6 @@ impl Builder {
                             map,
                         }),
                     });
-                }
-            }
-            TagEnd::HtmlBlock => {
-                if let Some(html) = self.html.take() {
-                    let html = html.trim().to_string();
-                    if !html.is_empty() && !html.starts_with("<!--") {
-                        let range = self.at(range);
-                        self.push(Block {
-                            range,
-                            kind: BlockKind::Html(html),
-                        });
-                    }
                 }
             }
             TagEnd::TableCell => self.end_inline(range),

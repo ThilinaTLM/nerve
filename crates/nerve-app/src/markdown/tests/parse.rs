@@ -122,3 +122,19 @@ fn unclosed_fence_keeps_its_text() {
     let blocks = kinds("```rust\nlet x");
     assert!(matches!(&blocks[0], BlockKind::Code(c) if c.text == "let x"));
 }
+
+/// The web renderer left raw HTML out (`remark-rehype` without it).
+#[test]
+fn leaves_out_raw_html() {
+    let blocks = kinds(
+        "<!-- template -->\n\n<details>\n<summary>Log</summary>\n\nKept **body**.\n\n</details>\n\n<img src=\"x.png\">\n\na <b>bold</b> word<br>next",
+    );
+    let texts: Vec<_> = blocks
+        .iter()
+        .map(|block| match block {
+            BlockKind::Paragraph(inline) => text(inline),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(texts, ["Kept body.", "a bold word\nnext"]);
+}

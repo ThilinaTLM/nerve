@@ -281,10 +281,6 @@ fn block(b: &Block, walk: Walk) -> AnyElement {
             .w_full()
             .bg(c.border.default)
             .into_any_element(),
-        BlockKind::Html(html) => div()
-            .text_color(c.text.muted)
-            .child(SharedString::from(html.clone()))
-            .into_any_element(),
     }
 }
 

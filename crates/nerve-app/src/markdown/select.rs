@@ -86,7 +86,7 @@ fn partial(source: &str, block: &Block, sel: &Range<usize>, out: &mut Vec<String
                 out.push(lines.join("\n"));
             }
         }
-        BlockKind::Rule | BlockKind::Html(_) => {}
+        BlockKind::Rule => {}
     }
 }
 
@@ -134,7 +134,7 @@ pub fn extent(block: &Block) -> Option<Range<usize>> {
             .chain(&table.rows)
             .flatten()
             .fold(None, |acc, cell| union(acc, cell.map.extent())),
-        BlockKind::Rule | BlockKind::Html(_) => None,
+        BlockKind::Rule => None,
     }
 }
 
