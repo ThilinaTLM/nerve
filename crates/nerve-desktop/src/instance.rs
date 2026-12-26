@@ -18,6 +18,9 @@ const REQUEST_LIMIT: u64 = 256 * 1024;
 /// How long to wait for a first process that has the lock but no socket yet.
 const CONNECT_ATTEMPTS: u32 = 50;
 const CONNECT_PAUSE: Duration = Duration::from_millis(100);
+/// How long it may take to answer. Its listener runs on its own thread, so
+/// only a stopped or wedged process stays silent.
+const ANSWER_TIMEOUT: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 15 });
 
 /// The claim on a home, held until the process exits.
 pub struct Instance {
@@ -130,9 +133,17 @@ fn hand_over(dir: &Path, key: &str, folders: &[PathBuf]) -> Result<()> {
         if let Ok(mut stream) = Stream::connect(socket_name(dir, key)?) {
             stream.write_all(request(folders).as_bytes())?;
             stream.flush()?;
-            let mut answer = String::new();
-            BufReader::new(stream).read_line(&mut answer)?;
-            if answer.trim() == "ok" {
+            // On a thread: not every platform's socket takes a timeout.
+            let (answered, answer) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let mut line = String::new();
+                let _ = BufReader::new(stream).read_line(&mut line);
+                let _ = answered.send(line);
+            });
+            if answer
+                .recv_timeout(ANSWER_TIMEOUT)
+                .is_ok_and(|line| line.trim() == "ok")
+            {
                 return Ok(());
             }
             break;
