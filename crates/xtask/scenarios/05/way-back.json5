@@ -32,7 +32,7 @@
             "id": "a_bash",
             "name": "bash",
             "args": {
-              "command": "echo hi"
+              "command": "sleep 0.5; echo hi"
             }
           }
         ]
@@ -103,7 +103,8 @@
       "respond": {
         "text": [
           "Child report."
-        ]
+        ],
+        "delayMs": 1000
       }
     },
     {

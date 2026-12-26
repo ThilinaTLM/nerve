@@ -7,6 +7,17 @@
   "provider": [
     {
       "when": {
+        "lastUser": "grandchild job"
+      },
+      "respond": {
+        "text": [
+          "Noted."
+        ],
+        "delayMs": 200
+      }
+    },
+    {
+      "when": {
         "lastUser": "delegate"
       },
       "respond": {
@@ -61,7 +72,8 @@
       "respond": {
         "text": [
           "Alpha report."
-        ]
+        ],
+        "delayMs": 700
       }
     },
     {
@@ -72,7 +84,7 @@
         "text": [
           "Beta report."
         ],
-        "delayMs": 300
+        "delayMs": 1500
       }
     },
     {
@@ -156,19 +168,42 @@
       "rpc": {
         "method": "agentConfiguration.get",
         "params": {
-          "scope": { "scope": "conversation", "conversationId": "conv_compare" }
+          "scope": {
+            "scope": "conversation",
+            "conversationId": "conv_compare"
+          }
         }
       },
-      "bind": { "rev": "$.source.revision", "dig": "$.source.digest" }
+      "bind": {
+        "rev": "$.source.revision",
+        "dig": "$.source.digest"
+      }
     },
     {
       "rpc": {
         "method": "agentConfiguration.save",
         "params": {
-          "scope": { "scope": "conversation", "conversationId": "conv_compare" },
+          "scope": {
+            "scope": "conversation",
+            "conversationId": "conv_compare"
+          },
           "expectedRevision": "${rev}",
           "expectedDigest": "${dig}",
-          "changes": { "tools": { "subagents": { "enabled": true } }, "subagents": { "explore": { "model": { "provider": "fake", "modelId": "fake-model" } } } },
+          "changes": {
+            "tools": {
+              "subagents": {
+                "enabled": true
+              }
+            },
+            "subagents": {
+              "explore": {
+                "model": {
+                  "provider": "fake",
+                  "modelId": "fake-model"
+                }
+              }
+            }
+          },
           "resets": []
         }
       }

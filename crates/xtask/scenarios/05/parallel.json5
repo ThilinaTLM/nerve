@@ -21,7 +21,7 @@
             "id": "p_fast",
             "name": "bash",
             "args": {
-              "command": "echo fast"
+              "command": "sleep 0.3; echo fast"
             }
           },
           {
