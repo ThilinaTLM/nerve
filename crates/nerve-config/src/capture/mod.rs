@@ -5,6 +5,7 @@
 mod tools;
 mod turn;
 
+use nerve_compat::fs_error::node_fs_error;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -434,7 +435,13 @@ impl Captures {
         tokio::select! {
             () = cancel.cancelled() => Err(ConfigError::msg("This operation was aborted")),
             bytes = tokio::fs::read(path) => {
-                Ok(nerve_compat::text::decode_utf8(&bytes?).into_owned())
+                // The model reads this message: Node's wording, as the reference has it.
+                let bytes = bytes.map_err(|error| {
+                    let directory = error.kind() == std::io::ErrorKind::IsADirectory;
+                    let (call, path) = if directory { ("read", None) } else { ("open", Some(path)) };
+                    ConfigError::msg(node_fs_error(&error, call, path, None))
+                })?;
+                Ok(nerve_compat::text::decode_utf8(&bytes).into_owned())
             }
         }
     }
