@@ -10,7 +10,7 @@ import ts from "typescript";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sdkSrc = join(here, "..", "src");
-const apiSrc = join(here, "../../../packages/extension-api/src");
+const apiSrc = join(here, "../../extension-api/src");
 
 /** Public entry points: the SDK's `.`, and `./testing` (which re-export the API's `.` and `./testing`). */
 const entries = [join(sdkSrc, "index.ts"), join(sdkSrc, "testing.ts")];
@@ -43,7 +43,7 @@ function hasDoc(node: ts.Node): boolean {
 function label(node: ts.Node, name: string): string {
   const file = node.getSourceFile();
   const { line } = file.getLineAndCharacterOfPosition(node.getStart());
-  return `${file.fileName.slice(file.fileName.indexOf("packages/"))}:${line + 1} ${name}`;
+  return `${file.fileName.slice(file.fileName.indexOf("js/"))}:${line + 1} ${name}`;
 }
 
 function memberName(member: ts.Node): string {

@@ -1,8 +1,7 @@
 packages:
   - "packages/*"
   - "js/*"
-  # Takes over from packages/extension-sdk, which has the same name, when packages/ goes.
-  - "!js/extension-sdk"
+  - "website"
 overrides:
   js-yaml: 4.3.2
   svgo: 4.1.0

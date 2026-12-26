@@ -41,7 +41,7 @@
   "scripts": {
     "build": "tsc -b && node scripts/bundle.mjs",
     "check": "tsc -b --pretty false",
-    "prepack": "node ../../scripts/release/copy-license.mjs",
+    "prepack": "node ../tools/copy-license.mjs",
     "test": "tsx --test \"test/**/*.test.ts\""
   },
   "dependencies": {

@@ -58,7 +58,7 @@ function declarations(): Map<string, string> {
     const path = relative(root, source.fileName).split("\\").join("/");
     if (
       source.isDeclarationFile &&
-      path.startsWith("packages/extension-api/src/")
+      path.startsWith("js/extension-api/src/")
     )
       files.set(path, source.text.replace(/\/\*\*[\s\S]*?\*\//g, ""));
   }

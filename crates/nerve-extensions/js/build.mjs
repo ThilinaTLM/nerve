@@ -34,11 +34,11 @@ function modules(extensionApi) {
     setup(builder) {
       builder.onResolve({ filter: /^@nervekit\/extension-api$/ }, () =>
         extensionApi
-          ? { path: join(here, "extension-api/index.ts") }
+          ? { path: join(root, "js/extension-api/src/index.ts") }
           : { path: "extension-api", namespace: "nerve" },
       );
       builder.onResolve({ filter: /^@nervekit\/extension-api\/host$/ }, () => ({
-        path: join(here, "extension-api/host.ts"),
+        path: join(root, "js/extension-api/src/host.ts"),
       }));
       builder.onResolve({ filter: /^node:path$/ }, () => ({
         path: "path",

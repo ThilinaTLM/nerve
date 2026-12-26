@@ -10,5 +10,5 @@ the keys or the signature.
 - `src/credentials.ts` is the provider: `signIn` checks the secrets, `apply` returns the
   `Authorization`, `X-Amz-Date`, `X-Amz-Security-Token` and `X-Amz-Content-Sha256` headers.
 
-The signer is tested in `packages/extension-sdk/test/credential-examples.test.ts` against the
+The signer is tested in `js/extension-sdk/test/credential-examples.test.ts` against the
 AWS SigV4 test suite vector `get-vanilla`.

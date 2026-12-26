@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildExtension } from "../src/build.ts";
 import { initExtension } from "../src/init.ts";
-import { isEntrypoint } from "../../../scripts/cli/main.ts";
+import { isEntrypoint } from "../../tools/cli/main.ts";
 
 export const fixtureId = "sdk-probe";
 export const fixtureDist = join(

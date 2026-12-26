@@ -90,19 +90,24 @@ fn build_skills(root: &Path, out: &Path) -> Result<(), String> {
     let version = skill.join("reference/extensions/scripts/nerve-version.json");
     fs::write(&version, format!("{}\n", json!({ "version": VERSION })))
         .map_err(|e| format!("{}: {e}", version.display()))?;
-    if !root
-        .join("packages/extension-api/dist/index.d.ts")
-        .is_file()
-    {
-        let mut api = command("pnpm");
-        api.args(["--filter", "@nervekit/extension-api", "run", "build"]);
-        run(api)?;
+    copy_api_declarations(root, &skill.join("reference/extensions/api/extension-api"))
+}
+
+/// The public `.d.ts` files of the extension API, which the agent reads as the reference.
+fn copy_api_declarations(root: &Path, out: &Path) -> Result<(), String> {
+    let mut api = command("pnpm");
+    api.args(["--filter", "@nervekit/extension-api", "run", "build"]);
+    run(api)?;
+    let built = root.join("js/extension-api/dist");
+    let mut files = Vec::new();
+    list_files(&built, &built, &mut files)?;
+    // `host` and what only it exports are for the host, not for authors.
+    for file in files.iter().filter(|file| file.ends_with(".d.ts")) {
+        if !["host.d.ts", "data.d.ts", "options.d.ts"].contains(&file.as_str()) {
+            copy_file(&built.join(file), &out.join(file))?;
+        }
     }
-    let mut references = command("pnpm");
-    references
-        .args(["exec", "tsx", "scripts/build/write-skill-references.ts"])
-        .arg(&skill);
-    run(references)
+    Ok(())
 }
 
 /// `manifest.json`: the version and every file of the folder but itself.

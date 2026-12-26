@@ -5,7 +5,7 @@ export * from "@nervekit/extension-api";
 export * from "@nervekit/extension-api/testing";
 export { afterEach, beforeEach, describe, expect, it, test, vi } from "vitest";
 
-===== declarations packages/extension-api/src/authorization.d.ts =====
+===== declarations js/extension-api/src/authorization.d.ts =====
 export type Risk = "none" | "read" | "external_read" | "write" | "external_write" | "destructive";
 export type OperationTarget = {
     kind: "resource";
@@ -27,7 +27,7 @@ export type ToolAuthorization = {
 export type Authorization = OperationAuthorization | ToolAuthorization;
 export type AuthorizeResult = Authorization | readonly Authorization[] | undefined;
 
-===== declarations packages/extension-api/src/credentials.d.ts =====
+===== declarations js/extension-api/src/credentials.d.ts =====
 export type CredentialAccount = {
     id: string;
     kind: string;
@@ -159,14 +159,14 @@ export type CredentialProviderDefinition = {
 export declare function defineCredentialProvider(definition: CredentialProviderDefinition): CredentialProviderDefinition;
 export declare function credentialOperations(definition: CredentialProviderDefinition): ("signIn" | "refresh" | "apply" | "revoke")[];
 
-===== declarations packages/extension-api/src/define.d.ts =====
+===== declarations js/extension-api/src/define.d.ts =====
 import type { ExtensionDefinition, MethodDefinition, NamespaceDefinition, ToolDefinition } from "./definition.js";
 export declare function defineExtension(definition: ExtensionDefinition): ExtensionDefinition;
 export declare function defineNamespace<Session = undefined>(definition: NamespaceDefinition<Session>): NamespaceDefinition<Session>;
 export declare function method<Input, Output = unknown, Session = any>(definition: MethodDefinition<Session, Input, Output>): MethodDefinition<Session, Input, Output>;
 export declare function defineTool<const T extends ToolDefinition>(definition: T): T;
 
-===== declarations packages/extension-api/src/definition.d.ts =====
+===== declarations js/extension-api/src/definition.d.ts =====
 import type { AuthorizeResult, Risk } from "./authorization.js";
 import type { AccountKind, ExtensionSettings, PlatformUse } from "./settings.js";
 import type { ExtensionContext, ExtensionHookContext } from "./types.js";
@@ -320,7 +320,7 @@ export type ExtensionDefinition = {
 };
 export {};
 
-===== declarations packages/extension-api/src/errors.d.ts =====
+===== declarations js/extension-api/src/errors.d.ts =====
 export declare function isArtifactName(name: string): boolean;
 export declare const EXTENSION_ERROR_CODES: readonly ["BAD_REQUEST", "NOT_FOUND", "CONFLICT", "FORBIDDEN", "DENIED", "RATE_LIMITED", "UNAUTHORIZED", "SERVER_ERROR"];
 export type ExtensionErrorCode = (typeof EXTENSION_ERROR_CODES)[number];
@@ -333,7 +333,7 @@ export declare class ExtensionError extends Error {
     });
 }
 
-===== declarations packages/extension-api/src/index.d.ts =====
+===== declarations js/extension-api/src/index.d.ts =====
 export type { Risk, OperationTarget, OperationCheck, OperationAuthorization, ToolAuthorization, Authorization, AuthorizeResult, } from "./authorization.js";
 export type { SettingScope, AccountField, SettingField, SettingsSchema, ExtensionSettings, AccountAuth, AccountOAuth2Provider, AccountSecretField, AccountInfo, AccountTestResult, AccountKindData, AccountKind, PlatformUse, } from "./settings.js";
 export type { ArtifactRef, ArtifactInfo, FormPart, HttpRequest, HttpArtifactOptions, HttpResponse, HttpBody, ReasoningLevel, ModelSelection, ImageModelSelection, ModelProgress, ImageRequest, ImageResult, VisionRequest, VisionResult, TextRequest, TextResult, ExtensionModels, ExtensionContext, ExtensionHookContext, AccountTestContext, } from "./types.js";
@@ -344,7 +344,7 @@ export type { ExtensionErrorCode } from "./errors.js";
 export type { MethodDefinition, Availability, DocTopic, Requires, NamespaceDefinition, ViewSectionType, ViewSection, ToolView, JsonSchemaObject, MethodToolDefinition, OwnToolDefinition, ToolDefinition, FrameGrant, ModelGrant, ExtensionPermissions, PreviewEditMode, PreviewContribution, PageContribution, PanelContribution, ThemeContribution, ExtensionUi, ExtensionDefinition, } from "./definition.js";
 export { defineExtension, defineNamespace, method, defineTool, } from "./define.js";
 
-===== declarations packages/extension-api/src/settings.d.ts =====
+===== declarations js/extension-api/src/settings.d.ts =====
 import type { AccountTestContext } from "./types.js";
 export type SettingScope = "user" | "project" | "conversation";
 type FieldBase = {
@@ -494,7 +494,7 @@ export type AccountKind = AccountKindData & {
 };
 export {};
 
-===== declarations packages/extension-api/src/testing.d.ts =====
+===== declarations js/extension-api/src/testing.d.ts =====
 import type { CredentialAccount, CredentialApplyContext, CredentialHttpRequest, CredentialHttpResponse, CredentialRefreshContext, CredentialRevokeContext, CredentialSignInContext } from "./credentials.js";
 import type { ExtensionContext, HttpRequest, HttpResponse, ImageRequest, ModelSelection, VisionRequest, VisionResult, TextRequest, TextResult } from "./types.js";
 import type { OperationCheck } from "./authorization.js";
@@ -586,7 +586,7 @@ export declare function createFakeCredentialContext(options?: FakeCredentialCont
     record: FakeCredentialRecord;
 };
 
-===== declarations packages/extension-api/src/types.d.ts =====
+===== declarations js/extension-api/src/types.d.ts =====
 import type { OperationCheck } from "./authorization.js";
 import type { AccountInfo } from "./settings.js";
 export type ArtifactRef = {

@@ -8,7 +8,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ThilinaTLM/nerve.git",
-    "directory": "packages/extension-api"
+    "directory": "js/extension-api"
   },
   "homepage": "https://github.com/ThilinaTLM/nerve#readme",
   "files": [
@@ -34,11 +34,12 @@
     "build": "tsc -b",
     "check": "tsc -b --pretty false",
     "test": "tsx --test \"test/**/*.test.ts\"",
-    "prepack": "node ../../scripts/release/copy-license.mjs"
+    "prepack": "node ../tools/copy-license.mjs"
   },
   "devDependencies": {
     "@types/node": "24.10.1",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "tsx": "4.22.4"
   },
   "engines": {
     "node": ">=24.0.0"
