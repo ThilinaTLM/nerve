@@ -106,3 +106,17 @@ async fn retired_harness_documents_are_neither_read_nor_recreated() {
     settings.load(true).await.unwrap();
     assert!(!harness.exists());
 }
+
+#[tokio::test]
+async fn the_reason_of_a_file_that_is_not_json_says_line_and_column() {
+    let dir = tempfile::tempdir().unwrap();
+    let settings = home(dir.path());
+    settings.load(true).await.unwrap();
+    std::fs::write(dir.path().join("config/ui.json"), "{ not json").unwrap();
+    let problems = settings.health().await;
+    assert!(
+        problems[0].reason.contains("line 1 column 3"),
+        "{}",
+        problems[0].reason
+    );
+}
