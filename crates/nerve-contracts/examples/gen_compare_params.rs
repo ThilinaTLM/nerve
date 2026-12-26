@@ -86,7 +86,7 @@ fn main() -> std::io::Result<()> {
         candidates(shape(), &mut values);
         let mut seen = Vec::new();
         for value in values {
-            if accepts(&value) || seen.contains(&value) {
+            if accepts(&value).is_ok() || seen.contains(&value) {
                 continue;
             }
             let step = json!({ "rpc": { "method": method, "params": value }, "expect": "any" });

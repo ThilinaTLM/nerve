@@ -69,13 +69,11 @@ pub trait Register: OperationRegistry {
         F: Fn(Ctx, O::Params) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<O::Result, ApiError>> + Send + 'static,
     {
-        let optional = nerve_contracts::OPERATIONS
-            .iter()
-            .any(|spec| spec.method == O::METHOD && spec.params_optional);
         self.add(
             O::METHOD,
             Arc::new(move |ctx, params| {
-                let params = decode_params::<O::Params>(params, optional)?;
+                let params =
+                    serde_json::from_value(read_params::<O>(params)?).map_err(|_| InvalidParams)?;
                 let call = handler(ctx, params);
                 Ok(async move {
                     let result = call.await?;
@@ -90,17 +88,20 @@ pub trait Register: OperationRegistry {
 
 impl<R: OperationRegistry + ?Sized> Register for R {}
 
-/// Params are untrusted: they are read as their schema says.
-fn decode_params<P: Contract + serde::de::DeserializeOwned>(
-    params: Option<Value>,
-    optional: bool,
-) -> Result<P, InvalidParams> {
+/// Params are untrusted: they are read as the operation's schema says, with
+/// defaults filled in and unknown members dropped or refused. Handlers that
+/// register through [`OperationRegistry::add`] read them here too.
+pub fn read_params<O: Operation>(params: Option<Value>) -> Result<Value, InvalidParams>
+where
+    O::Params: Contract,
+{
+    let optional = nerve_contracts::OPERATIONS
+        .iter()
+        .any(|spec| spec.method == O::METHOD && spec.params_optional);
     match params {
-        Some(value) => nerve_contracts::decode(&value).map_err(|_| InvalidParams),
+        Some(value) => nerve_contracts::normalize::<O::Params>(&value).map_err(|_| InvalidParams),
         // An optional params schema takes `undefined`: the empty params.
-        None if optional => {
-            serde_json::from_value(Value::Object(Map::new())).map_err(|_| InvalidParams)
-        }
+        None if optional => Ok(Value::Object(Map::new())),
         None => Err(InvalidParams),
     }
 }
@@ -122,3 +123,7 @@ pub trait StreamSource: Send + Sync {
         max_events: u64,
     ) -> Result<Vec<EventEnvelope>, ApiError>;
 }
+
+#[cfg(test)]
+#[path = "tests/ports.rs"]
+mod tests;

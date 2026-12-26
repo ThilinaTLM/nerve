@@ -8,12 +8,12 @@ use futures::FutureExt;
 use nerve_config::resources::reload_blocked;
 use nerve_contracts::operations::*;
 use nerve_contracts::{
-    ApiError, ConversationPreviewSystemPromptParams, InteractionResolveParams,
+    ApiError, Contract, ConversationPreviewSystemPromptParams, InteractionResolveParams,
     InteractionResolveResult, Operation,
 };
 use nerve_core::ports::{ContextPatch, CreateConversation};
 use nerve_core::{Configure, Engine, HistoryPage, NewProject, PreviewTarget};
-use nerve_protocol::ports::{Ctx, InvalidParams, OperationRegistry, RegisterError};
+use nerve_protocol::ports::{Ctx, InvalidParams, OperationRegistry, RegisterError, read_params};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -33,7 +33,7 @@ fn failed(error: nerve_core::Error) -> ApiError {
 fn on<O, F, Fut, T>(registry: &mut dyn OperationRegistry, handler: F) -> Result<(), RegisterError>
 where
     O: Operation,
-    O::Params: DeserializeOwned + Send + 'static,
+    O::Params: Contract + DeserializeOwned + Send + 'static,
     T: Serialize,
     F: Fn(Ctx, O::Params) -> Fut + Send + Sync + 'static,
     Fut: Future<Output = Result<T, ApiError>> + Send + 'static,
@@ -41,8 +41,8 @@ where
     registry.add(
         O::METHOD,
         Arc::new(move |ctx, params| {
-            let params = params.unwrap_or_else(|| json!({}));
-            let params = serde_json::from_value(params).map_err(|_| InvalidParams)?;
+            let params =
+                serde_json::from_value(read_params::<O>(params)?).map_err(|_| InvalidParams)?;
             let call = handler(ctx, params);
             Ok(async move {
                 serde_json::to_value(call.await?)

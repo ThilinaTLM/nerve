@@ -35,7 +35,7 @@ use nerve_contracts::{
     ApiError, ApplicationConfigurationSnapshot, ApplicationSettingsPatch, Operation,
 };
 use nerve_core::Engine;
-use nerve_protocol::ports::{NoticeSink, OperationRegistry, RegisterError};
+use nerve_protocol::ports::{NoticeSink, OperationRegistry, RegisterError, read_params};
 use nerve_tools::catalog::Catalog;
 use serde_json::{Map, Value, json};
 
@@ -751,20 +751,10 @@ where
     O::Params: nerve_contracts::Contract,
 {
     let operations = operations.clone();
-    let optional = nerve_contracts::OPERATIONS
-        .iter()
-        .any(|spec| spec.method == O::METHOD && spec.params_optional);
     registry.add(
         O::METHOD,
         Arc::new(move |_, params| {
-            let params = match params {
-                None if optional => Value::Object(Map::new()),
-                params => {
-                    let params = params.ok_or(nerve_protocol::ports::InvalidParams)?;
-                    nerve_contracts::normalize::<O::Params>(&params)
-                        .map_err(|_| nerve_protocol::ports::InvalidParams)?
-                }
-            };
+            let params = read_params::<O>(params)?;
             Ok(operations.clone().call(O::METHOD, params))
         }),
     )

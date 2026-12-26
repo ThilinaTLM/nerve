@@ -92,7 +92,7 @@ macro_rules! operations {
         pub const OPERATION_PARAMS: &[crate::OperationParams] = &[$((
             $method,
             <crate::$params as crate::Contract>::shape,
-            |value| crate::normalize::<crate::$params>(value).is_ok(),
+            crate::normalize::<crate::$params>,
         )),*];
 
         /// The catalog, sorted by method.

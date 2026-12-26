@@ -5,12 +5,9 @@ use std::sync::Arc;
 
 use futures::FutureExt;
 use nerve_contracts::operations::*;
-use nerve_contracts::{ApiError, Operation};
+use nerve_contracts::{ApiError, Contract, Operation};
 use nerve_pi::operations::{OperationError, Operations};
-use nerve_protocol::ports::{InvalidParams, OperationRegistry, RegisterError};
-use serde::Serialize;
-use serde::de::DeserializeOwned;
-use serde_json::json;
+use nerve_protocol::ports::{OperationRegistry, RegisterError, read_params};
 
 use crate::adapters::models::Catalogue;
 
@@ -25,16 +22,13 @@ fn forward<O>(
 ) -> Result<(), RegisterError>
 where
     O: Operation,
-    O::Params: DeserializeOwned + Serialize,
+    O::Params: Contract,
 {
     let (operations, catalogue) = (operations.clone(), catalogue.clone());
     registry.add(
         O::METHOD,
         Arc::new(move |_, params| {
-            let params = params.unwrap_or_else(|| json!({}));
-            // What the schema makes of them: defaults filled in, unknown members dropped.
-            let checked: O::Params = serde_json::from_value(params).map_err(|_| InvalidParams)?;
-            let params = serde_json::to_value(&checked).map_err(|_| InvalidParams)?;
+            let params = read_params::<O>(params)?;
             let (operations, catalogue) = (operations.clone(), catalogue.clone());
             Ok(async move {
                 catalogue.ready().await.map_err(ApiError::internal)?;

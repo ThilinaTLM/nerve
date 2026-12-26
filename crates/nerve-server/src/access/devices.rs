@@ -44,7 +44,7 @@ struct Record {
 
 #[derive(Debug, Serialize, Deserialize)]
 struct DevicesFile {
-    version: u8,
+    version: f64,
     devices: Vec<Record>,
 }
 
@@ -135,7 +135,7 @@ impl DeviceStore {
         let records = match tokio::fs::read(&path).await {
             Ok(bytes) => serde_json::from_slice::<DevicesFile>(&bytes)
                 .ok()
-                .filter(|file| file.version == 1)
+                .filter(|file| file.version == 1.0)
                 .map(|file| file.devices)
                 .unwrap_or_else(|| {
                     tracing::warn!("devices.json is damaged; every device must pair again");
@@ -165,7 +165,7 @@ impl DeviceStore {
             let mut state = self.state();
             state.dirty_since = None;
             let file = DevicesFile {
-                version: 1,
+                version: 1.0,
                 devices: state.records.clone(),
             };
             let mut text = nerve_compat::json::stringify_pretty(&file)?;

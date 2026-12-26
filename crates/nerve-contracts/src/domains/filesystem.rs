@@ -94,6 +94,7 @@ pub struct FilesystemFileSaveRequest {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[serde(transparent)]
+#[contract(check = "domains::undefined")]
 pub struct FilesystemLocationsGetParams(pub ::serde_json::Value);
 newtype!(FilesystemLocationsGetParams, ::serde_json::Value);
 

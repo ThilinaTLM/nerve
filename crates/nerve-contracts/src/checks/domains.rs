@@ -292,3 +292,8 @@ pub(crate) fn drop_project_id(scope: &mut Value, _: &mut Refine) {
         scope.shift_remove("projectId");
     }
 }
+
+/// `z.undefined()`: the operation takes no params value, not even an empty one.
+pub(crate) fn undefined(_: &mut Value, refine: &mut Refine) {
+    refine.custom_type("Invalid input: expected undefined");
+}
