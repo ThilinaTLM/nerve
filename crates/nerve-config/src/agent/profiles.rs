@@ -559,7 +559,7 @@ impl ProfileCatalog {
                 }
                 // Invalid content goes through repair with a backup, not through a delete.
                 let bytes = tokio::fs::read(&file).await?;
-                serde_json::from_slice::<Value>(&bytes)
+                nerve_compat::json::parse(&nerve_compat::text::decode_utf8(&bytes))
                     .ok()
                     .and_then(|value| schema::normalize::<ProfileDefinition>(&value).ok())
                     .ok_or(ConfigError::Unavailable)?;

@@ -73,7 +73,7 @@ pub trait ProjectType: Send + Sync {
         None
     }
     fn decode(&self, text: &str) -> std::result::Result<Value, Unusable> {
-        serde_json::from_str(text).map_err(|error| Unusable(error.to_string()))
+        nerve_compat::json::parse(text).map_err(|error| Unusable(error.to_string()))
     }
     /// The step from `version` to the next one.
     fn migrate(&self, version: u64, value: Value) -> std::result::Result<Value, Unusable>;
@@ -534,7 +534,13 @@ impl ProjectMigration {
             path: path.to_path_buf(),
             source_digest: Some(digest_bytes(source)),
         };
-        if version == kind.current_version() {
+        // Writing would put U+FFFD where the file holds half a surrogate pair, so reading
+        // never writes such a file; the next save does.
+        let replaced = matches!(
+            nerve_compat::json::replace_lone_surrogates(text),
+            std::borrow::Cow::Owned(_)
+        );
+        if version == kind.current_version() || replaced {
             self.record(project, kind, path, Classification::Healthy, None, true);
             return Ok(Some(loaded));
         }

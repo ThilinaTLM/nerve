@@ -682,3 +682,50 @@ async fn keys_that_moved_to_extensions_are_dropped_with_a_notice() {
         .unwrap();
     assert!(!notice(&f).contains("moved to Extensions"));
 }
+
+#[tokio::test]
+async fn files_with_half_a_surrogate_pair_are_read_and_not_rewritten() {
+    use crate::home::{HomeDocument, HomeSettings};
+    let half = r#""a\ud800""#;
+    // A project file of the current version and one a read would otherwise upgrade.
+    for (case, text) in [
+        ("current", format!("{{\"name\":{half},\"version\":2}}")),
+        ("older", format!("{{\"name\":{half}}}")),
+    ] {
+        let f = fixture(&text).await;
+        let loaded = f.service.load(&f.project, &Named).await;
+        assert_eq!(loaded.value["name"], "a\u{fffd}", "{case}");
+        assert_eq!(
+            loaded.source_digest,
+            Some(digest_bytes(text.as_bytes())),
+            "{case}"
+        );
+        assert_eq!(f.service.health("p")["issues"], json!([]), "{case}");
+        assert_eq!(std::fs::read_to_string(&f.file).unwrap(), text, "{case}");
+    }
+    // A home document: read without a write; a save changes only that character.
+    let dir = tempfile::tempdir().unwrap();
+    let home = HomeSettings::new(nerve_storage::paths::HomePaths::new(dir.path()));
+    home.load(true).await.unwrap();
+    let ui = home.path(HomeDocument::Ui).to_path_buf();
+    let good = std::fs::read_to_string(&ui).unwrap();
+    let text = good.replace(
+        "\"vocabulary\": []",
+        &format!("\"vocabulary\": [\n      {half}\n    ]"),
+    );
+    assert_ne!(text, good);
+    std::fs::write(&ui, &text).unwrap();
+    let documents = home.load(false).await.unwrap();
+    assert!(home.health().await.is_empty());
+    assert_eq!(std::fs::read_to_string(&ui).unwrap(), text);
+    let mut settings = serde_json::to_value(documents.settings().unwrap()).unwrap();
+    settings["ui"]["zoomLevel"] = 2.into();
+    home.save_settings(crate::schema::decode(&settings).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&ui).unwrap(),
+        text.replace("\\ud800", "\u{fffd}")
+            .replace("\"zoomLevel\": 0", "\"zoomLevel\": 2")
+    );
+}

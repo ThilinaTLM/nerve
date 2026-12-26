@@ -26,7 +26,7 @@ pub async fn read(path: &Path) -> (Document, Vec<String>) {
         }
     };
     let parsed = config::parse(path, &text);
-    let Ok(Value::Object(mut raw)) = serde_json::from_str::<Value>(&text) else {
+    let Ok(Value::Object(mut raw)) = nerve_compat::json::parse(&text) else {
         return (Document::default(), parsed.problems);
     };
     let unknown = raw.keys().any(|k| k != "mcpServers" && k != "$schema");

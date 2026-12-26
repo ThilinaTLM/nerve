@@ -473,8 +473,7 @@ impl<D: Documents> ScopedStore<D> {
         };
         let digest = digest_bytes(&bytes);
         let text = nerve_compat::text::decode_utf8(&bytes);
-        // A document with half a surrogate pair is reported as malformed.
-        let Ok(input) = serde_json::from_str::<Value>(&text) else {
+        let Ok(input) = nerve_compat::json::parse(&text) else {
             return Read::Issues {
                 issues: vec![DocumentIssue::new("malformed-json", "")],
                 schema_version: None,

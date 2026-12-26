@@ -268,7 +268,7 @@ impl HomeSettings {
             Err(error) => return Err(error.to_string()),
         };
         let text = nerve_compat::text::decode_utf8(&bytes);
-        let value: Value = serde_json::from_str(&text).map_err(|error| error.to_string())?;
+        let value = nerve_compat::json::parse(&text).map_err(|error| error.to_string())?;
         id.decode(&value).map_err(|issues| match issues.0.first() {
             Some(issue) if issue.path.is_empty() => issue.message.clone(),
             Some(issue) => format!("{}: {}", issue.path.join("."), issue.message),

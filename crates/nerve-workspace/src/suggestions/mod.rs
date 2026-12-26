@@ -111,7 +111,8 @@ fn project_choices_path(directory: &str) -> PathBuf {
 }
 
 fn parse_choices(bytes: &[u8]) -> Result<Choices, String> {
-    let value: Value = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
+    let value = nerve_compat::json::parse(&nerve_compat::text::decode_utf8(bytes))
+        .map_err(|error| error.to_string())?;
     if value["version"] != 1 {
         return Err("Invalid prompt suggestion settings".to_owned());
     }
