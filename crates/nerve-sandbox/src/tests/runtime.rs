@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 const BUNDLE: &str = r#"
 globalThis.add = ({ a, b }) => a + b;
 globalThis.search = async ({ q }, inv) => (await host.call("web.search", { q }, inv)).hits;
+globalThis.burst = async (_, inv) => { await Promise.all(Array.from({ length: 200 }, (_, i) => host.call("note", i, inv))); };
 globalThis.fail = () => { throw new Error("[BAD_INPUT] nope"); };
 globalThis.hold = (_, inv) => host.call("never", {}, inv);
 globalThis.leak = () => { const a = []; while (true) a.push("x".repeat(1024) + a.length); };
@@ -13,11 +14,18 @@ globalThis.leak = () => { const a = []; while (true) a.push("x".repeat(1024) + a
 #[derive(Default)]
 struct Host {
     calls: AtomicU32,
+    /// The arguments, noted before a call first suspends.
+    noted: std::sync::Mutex<Vec<String>>,
 }
 
 #[async_trait]
 impl HostCalls for Host {
-    async fn call(&self, _: u32, method: String, _: String) -> Result<String, String> {
+    async fn call(&self, _: u32, method: String, args: String) -> Result<String, String> {
+        if method == "note" {
+            self.noted.lock().unwrap().push(args);
+            tokio::time::sleep(Duration::from_millis(1)).await;
+            return Ok("null".into());
+        }
         self.calls.fetch_add(1, Ordering::Relaxed);
         if method == "never" {
             std::future::pending::<()>().await;
@@ -99,4 +107,15 @@ async fn the_memory_limit_poisons_the_runtime() {
         .await
         .unwrap_err();
     assert!(after.message.contains("unusable"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+async fn calls_start_in_the_order_an_invocation_made_them() {
+    let expected: Vec<String> = (0..200).map(|i| i.to_string()).collect();
+    let host = Arc::new(Host::default());
+    let sandbox = open(BUNDLE, 64 << 20, host.clone()).await.unwrap();
+    for _ in 0..20 {
+        sandbox.invoke("burst", "null".into()).await.unwrap();
+        assert_eq!(std::mem::take(&mut *host.noted.lock().unwrap()), expected);
+    }
 }

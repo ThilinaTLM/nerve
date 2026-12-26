@@ -419,3 +419,18 @@ async fn methods_do_what_the_reference_does() {
     fetching().await;
     servers().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+async fn writes_started_together_land_in_the_order_they_were_made() {
+    let executor = executor(false);
+    let project = Project::new();
+    let code = r#"
+        files.write({ path: "a.txt", data: "one" });
+        files.write({ path: "a.txt", data: "two" });
+        await files.write({ path: "a.txt", data: "three" });
+    "#;
+    for _ in 0..30 {
+        let result = project.run_on(&executor, code).await;
+        assert_eq!(project.get("a.txt"), "three", "{result:?}");
+    }
+}

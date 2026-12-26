@@ -269,6 +269,7 @@ pub(super) fn read(call: Call) -> Result<PreparedCall, SdkError> {
     ))
 }
 
+#[expect(clippy::result_large_err, reason = "the file queue's job signature")]
 pub(super) fn write(call: Call) -> Result<PreparedCall, SdkError> {
     let bytes = payload_bytes(call.options.get("data"))?;
     let file = workspace_path(call.options.get("path"), "path", &call.env)?;
@@ -282,17 +283,28 @@ pub(super) fn write(call: Call) -> Result<PreparedCall, SdkError> {
         .as_str()
         .unwrap_or_default()
         .to_string();
-    let env = call.env;
+    let (env, services) = (call.env, call.services);
     Ok(prepared(
         vec![check],
         resource,
         Box::pin(async move {
             let broken = |error: std::io::Error| io_failed(&error, &file.shown);
-            let existed = tokio::fs::metadata(&file.path).await.is_ok();
-            if let Some(parent) = file.path.parent() {
-                tokio::fs::create_dir_all(parent).await.map_err(broken)?;
-            }
-            tokio::fs::write(&file.path, &bytes).await.map_err(broken)?;
+            // Asked before queueing: calls made together all see the file as it was.
+            let existed = std::fs::metadata(&file.path).is_ok();
+            // Writes of one file land in the order the script made them.
+            let path = file.path.clone();
+            let job = move || {
+                Ok(path
+                    .parent()
+                    .map_or(Ok(()), std::fs::create_dir_all)
+                    .and_then(|()| std::fs::write(&path, &bytes)))
+            };
+            services
+                .files
+                .run(&file.path, &env.cancel, job)
+                .await
+                .map_err(|error| failed(error.to_string()))?
+                .map_err(broken)?;
             let entry = format!("file {}", file.shown);
             env.change(|changes| {
                 if existed {

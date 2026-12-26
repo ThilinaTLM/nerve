@@ -119,3 +119,34 @@ async fn scripts_run_print_call_the_host_and_stop() {
     .unwrap();
     assert_eq!(outcome.status, ScriptStatus::Cancelled);
 }
+
+/// Notes its argument before it first suspends.
+#[derive(Default)]
+struct Arrivals(std::sync::Mutex<Vec<String>>);
+
+#[async_trait]
+impl HostCalls for Arrivals {
+    async fn call(&self, _: u32, _: String, args: String) -> Result<String, String> {
+        self.0.lock().unwrap().push(args);
+        tokio::time::sleep(Duration::from_millis(1)).await;
+        Ok("null".into())
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+async fn calls_start_in_the_order_the_script_made_them() {
+    let code = "const all = []; for (let i = 0; i < 100; i++) all.push(host.call('n', i)); await Promise.all(all);";
+    let expected: Vec<String> = (0..100).map(|i| i.to_string()).collect();
+    for _ in 0..20 {
+        let host = Arc::new(Arrivals::default());
+        // Other tests of this file hold script slots too.
+        let outcome = loop {
+            match run_script(request(code, false), host.clone(), CancellationToken::new()).await {
+                Err(ScriptError::Busy) => tokio::time::sleep(Duration::from_millis(5)).await,
+                outcome => break outcome.unwrap(),
+            }
+        };
+        assert_eq!(outcome.status, ScriptStatus::Completed, "{:?}", outcome.error);
+        assert_eq!(*host.0.lock().unwrap(), expected);
+    }
+}

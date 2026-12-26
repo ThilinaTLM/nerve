@@ -1,6 +1,6 @@
 //! One script in a fresh runtime on its own thread.
 
-use crate::host::HostCalls;
+use crate::host::{self, HostCalls};
 use crate::oneshot::{self, Limits, Message, Script, Status};
 use crate::{MAX_ACTIVE_SCRIPTS, strip_types};
 use nerve_compat::json::replace_lone_surrogates;
@@ -202,7 +202,7 @@ pub async fn run_script(
             let _slot = slot;
             let call = Box::new(move |id, method: String, args: String| {
                 let (host, replies, answered) = (host.clone(), replies.clone(), answered.clone());
-                handle.spawn(async move {
+                host::begin(&handle, async move {
                     let started = Instant::now();
                     let args = replace_lone_surrogates(&args).into_owned();
                     let result = host.call(0, method.clone(), args).await;

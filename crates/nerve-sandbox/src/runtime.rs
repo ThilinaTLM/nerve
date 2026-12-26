@@ -1,7 +1,7 @@
 //! The async face of a persistent runtime.
 
 use crate::MAX_ACTIVE_RUNTIMES;
-use crate::host::HostCalls;
+use crate::host::{self, HostCalls};
 use crate::persistent::{self, Command, Event, RuntimeLimits, Settlement, Shared};
 use nerve_compat::json::replace_lone_surrogates;
 use std::collections::HashMap;
@@ -186,7 +186,7 @@ impl PersistentSandbox {
                         args,
                     } => {
                         let (host, replies) = (host.clone(), replies.clone());
-                        handle.spawn(async move {
+                        host::begin(&handle, async move {
                             let args = replace_lone_surrogates(&args).into_owned();
                             let result = host.call(invocation, method, args).await;
                             let _ = replies.send(Command::Reply { id, result });
