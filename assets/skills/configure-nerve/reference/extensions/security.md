@@ -11,7 +11,7 @@ One line per grant, derived from the manifest:
 - Capabilities ("Uses a vision model").
 - Direct tools and `quick_script` namespaces with their operations.
 
-An update asks again only for what is new. A project extension asks again after any content change; a user extension keeps consent through code-only changes, except `credentials.js`: any change to it asks again. Tell the user what you declared so they can compare it with the review.
+Any change to the built files asks again, because changed code can use every access already granted; the review shows which access is new. Tell the user what you declared so they can compare it with the review.
 
 ## Least privilege
 

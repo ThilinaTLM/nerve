@@ -10,7 +10,7 @@ Node.js 24 or newer and npm (or pnpm). `reference/extensions/scripts/create-exte
 
 Read `reference/extensions/overview.md` first: it maps the parts, the sandboxes and the sign-in options. A new extension is a design the user lives with (what the agent can do with it, what it may reach, what they must sign in to), so settle it before you scaffold. Ask with one `ask_user` call that batches the open questions, each with options and your recommendation. Skip a question only when the user's words already answer it; a default is not an answer.
 
-- **Scope.** `user`: `${NERVE_HOME:-$HOME/.nerve}/agent/extensions/<id>/`, in every project, keeps its consent through code-only changes. `project`: `<project>/.nerve/extensions/<id>/`, shared with the team through the repository as sources (`dist/` stays out of git; teammates build it), and asks for consent again after any change. Recommend `user` for a personal tool, `project` for one the team should get.
+- **Scope.** `user`: `${NERVE_HOME:-$HOME/.nerve}/agent/extensions/<id>/`, in every project. `project`: `<project>/.nerve/extensions/<id>/`, shared with the team through the repository as sources (`dist/` stays out of git; teammates build it). Recommend `user` for a personal tool, `project` for one the team should get.
 - **What the agent gets**: a script namespace, direct tools, or both. An extension adds no screens to Nerve; say so when the user asks for a panel, page or file preview, and agree what the agent does for them instead.
 - **Sign-in**, when the service needs an account: typed-in key, standard OAuth, or the extension's own sign-in code (shown to the user as broad access). Ask before reading the user's local credential or tool configuration to find out how they sign in, and recommend the simplest option that works for them.
 - **Reach**, when it is not obvious: read-only, or also changes (writes, deletes) in the service.
@@ -64,7 +64,7 @@ Nerve loads a new or changed extension folder only on `extensions.reload`. `conf
 
 Tell the user to open Settings → Extensions, review what the extension asks for, and choose Allow. Name what you declared (network origins, accounts, tools) so they can compare it with the review. After consent, `extensions.status` shows `consent: "granted"` (`"declined"` if they declined: mention it only if it matters, and do not ask them to reverse it); if `switch` is `"off"`, ask the user to turn the extension on there. Do not ask for credentials in chat: accounts are added by the user in Settings.
 
-A user extension keeps its consent through code-only changes. It asks again when it gains a permission; reload after such a change and tell the user what is new.
+Consent covers the exact built files the user reviewed, so every rebuild that changes `dist/` needs their consent again, in both scopes. Finish and test a round of changes before you ask, and tell the user whether it adds access or only changes code.
 
 ## Change an existing extension
 
