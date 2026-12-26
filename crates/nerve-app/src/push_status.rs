@@ -39,6 +39,7 @@ pub fn derive(env: PushEnvironment) -> PushStatus {
 }
 
 impl PushStatus {
+    #[cfg_attr(not(target_family = "wasm"), allow(dead_code))] // Shown by the browser only.
     pub fn label(self) -> &'static str {
         match self {
             Self::Unsupported => "Not supported on this browser",
