@@ -360,6 +360,11 @@ impl Engine {
                                 plan_tool_call_id: Some(call.id.clone()),
                             })
                             .await?;
+                        // The new settings are a row change of their own, before the call
+                        // settles and the implementation is queued.
+                        self.publish_agent_summary(&call.conversation_id)
+                            .await
+                            .map_err(to_port)?;
                         serde_json::to_value(applied)
                             .map_err(|error| PortError::new(error.to_string()))?
                     }

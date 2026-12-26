@@ -49,6 +49,14 @@ impl Unit<'_> {
 
     /// `input.submit`: queue, unpause for a user, publish and wake.
     pub fn submit_input(&mut self, input: InputSubmitParams) -> Result<Submitted> {
+        let submitted = self.accept_input(input)?;
+        self.announce_input(&submitted)?;
+        Ok(submitted)
+    }
+
+    /// Accepts without telling anyone. The caller announces it once the rest of
+    /// its job is written, so that no summary shows the two halves apart.
+    pub(crate) fn accept_input(&mut self, input: InputSubmitParams) -> Result<Submitted> {
         let source = match input.source {
             InputSubmitParamsSource::User => InputSource::User,
             InputSubmitParamsSource::ParentConversation => InputSource::ParentConversation,
@@ -75,9 +83,15 @@ impl Unit<'_> {
                 conversation.paused = false;
             })?;
         }
-        self.queue_changed(&row.conversation_id)?;
-        self.wake_for(&row)?;
         Ok(Submitted::Queued(Box::new(row)))
+    }
+
+    pub(crate) fn announce_input(&mut self, submitted: &Submitted) -> Result<()> {
+        if let Submitted::Queued(row) = submitted {
+            self.queue_changed(&row.conversation_id)?;
+            self.wake_for(row)?;
+        }
+        Ok(())
     }
 
     pub fn enqueue_notice(&mut self, notice: Notice) -> Result<()> {

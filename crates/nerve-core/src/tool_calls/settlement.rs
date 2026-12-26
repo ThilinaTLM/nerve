@@ -437,11 +437,10 @@ impl Engine {
             if !owned(&row, &claim) {
                 return Ok(());
             }
-            if outcome == "completed"
-                && let Some(input) = plan_implementation(&row)?
-            {
-                unit.submit_input(input)?;
-            }
+            let implementation = match plan_implementation(&row)? {
+                Some(input) if outcome == "completed" => Some(unit.accept_input(input)?),
+                _ => None,
+            };
             let mut asset_ids = prepared.asset_ids;
             let mut seen: BTreeSet<String> = asset_ids.iter().cloned().collect();
             for asset in store::assets::list(unit.db, &row.conversation_id)? {
@@ -526,6 +525,9 @@ impl Engine {
             )?;
             store::assets::link_to_event(unit.db, &row.conversation_id, &asset_ids, &event.id)?;
             store::tool_calls::delete(unit.db, &row.id)?;
+            if let Some(input) = &implementation {
+                unit.announce_input(input)?;
+            }
             let remaining =
                 store::tool_calls::count_turn(unit.db, &row.conversation_id, &row.turn_id)?;
             let call_id = row.id.clone();
