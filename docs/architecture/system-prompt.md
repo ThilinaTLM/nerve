@@ -1,52 +1,36 @@
 # System prompt and tool descriptions
 
-> Written for the TypeScript server. Paths now name the Rust file or crate that owns the subject; names of functions and types, and the statements about them, have not been checked against it.
-
-The system prompt gives an agent its working instructions and the context available for a request. The host assembles it from the base prompt, project resources and conversation instructions; tool definitions explain how to use the available capabilities. Keeping the base small lets tools and skills carry capability detail close to its implementation, so the prompt is less likely to drift from the tools.
-
 ## Assembly
 
-The host first filters tools and loads the resources available to this conversation, capturing instructions and resolving skill references. The prompt builder then assembles those captured inputs. Normal assembly uses, in order:
+`crates/nerve-config/src/prompt` builds the system prompt. In order:
 
-1. The default base, or a supplied replacement base.
-2. Appended project context.
-3. Captured profile and conversation instructions.
-4. Applicable project instruction files.
-5. Available skills, when the agent has the read tool needed to open them.
-6. Available child profiles, when the delegation prompt tool is present.
-7. Environment context.
+1. The default base.
+2. The project's `.nerve/APPEND_SYSTEM.md`.
+3. Profile and conversation instructions.
+4. The project's `AGENTS.md` files, from the project directory down to the working directory.
+5. Available skills, when the agent has the `read` tool.
+6. Available sub-agent profiles, when it has `subagent_prompt`.
+7. Environment: date and working directory.
 
-A conversation-local system prompt replaces normal assembly, while captured profile and local instructions still append. Maintainers should preserve this distinction because replacing only the introduction and replacing the assembled context are different operations. [Profiles](conversation-core/delegation.md) explains instruction ownership; [scoped configuration](configuration.md) explains when a new capture takes effect.
+A conversation's own system prompt replaces all of this; only the profile and conversation instructions are still appended.
 
-Skill references such as `{{skill:<name>}}` resolve to bundled skill paths during resource preparation so instructions can point to workflows without embedding their full text. Tool manuals are not skills: a tool or extension explains itself through its description, `sdk.docs` and its errors.
+The prompt is a cached prefix, so it must stay deterministic: changing data comes last and lists keep a stable order. Keep the base small; capability detail belongs to tool descriptions and skills.
 
-**Cache stability.** Prompt prefixes stay stable and deterministic: volatile data (dates, environment, status) comes late in assembly, and lists such as tools, skills and profiles keep a stable order. The order above follows this, and new prompt content must too.
+A `{{skill:<name>}}` reference in instructions resolves to the built-in skill's path.
 
-## Writing rules
+## Writing text a model reads
 
-Everything a model reads is product surface and gets the same review as code: the system prompt, tool names, descriptions, schemas, results and errors, skills, `AGENTS.md` files and prompt suggestions. The rules are in the built-in [`prompt-engineering` skill](../../crates/nerve-server). It ships with Nerve, so agents that write prompts, skills and extensions for users follow the same rules; change them there. The sections below add what applies to Nerve only.
+The system prompt, tool names, descriptions, schemas, results and errors, skills, `AGENTS.md` files and prompt suggestions follow the built-in [`prompt-engineering` skill](../../assets/skills/prompt-engineering/SKILL.md), with [its tool rules](../../assets/skills/prompt-engineering/reference/tools.md). It ships with Nerve, so change general rules there. Nerve adds:
 
-## Tool-writing rules
+- Lead a tool description with what the tool does and anything not obvious, such as background work or data leaving the machine. Keep units, defaults and format examples.
+- Keep a mutating tool's restrictions in its description. A skill may not be loaded.
+- Move long workflows into a skill, or for `quick_script` namespaces into `sdk.docs` topics.
+- Cap output by default and load detail on demand ([tool-result projection](tool-result-projection.md)).
 
-The general rules for tool sets, names, schemas, results and errors are in the skill's [`crates/nerve-server`](../../crates/nerve-server). For Nerve's built-in tools:
+Built-in tools and their descriptions are in `crates/nerve-tools/src/catalog`.
 
-- Lead with what the tool does and any non-obvious behavior, such as background work or external transfer. Keep units, defaults and format examples; omit what the schema already states and configuration details the agent cannot act on.
-- Keep restrictions on mutating tools (for example, act only on explicit user request) in the tool description itself. A skill may not be loaded, so shortening a description must not weaken its safety boundary.
-- Move lengthy workflows into skills (or, for `quick_script` namespaces, into `sdk.docs` topics), keeping enough in the description to call the tool correctly and safely.
+## Built-in skills
 
-- Cap outputs by default: tool results and injected context start short and load detail on demand (offsets, files, skills). [Tool-result projection](tool-result-projection.md) owns the mechanics.
-
-## Built-in skills and shipped docs
-
-- **Built-in skills link to each other by sibling path.** They ship as sibling folders, so a skill may point into another with a path from its own directory (`../prompt-engineering/reference/tools.md`). The file is readable whether or not the other skill is enabled, and it is always the built-in, never a user's skill of the same name. Link to the specific file, and keep every reference file readable on its own. [`nerve-server`](../../crates/nerve-server) checks that these paths exist.
-- **Shipped docs work from npm.** Skills and docs that ship with Nerve or its npm packages (`configure-nerve`, `@nervekit/extension-sdk`) describe the installed layout (`node_modules/@nervekit/...`, the skill's generated `reference/`), never this repository's source, which users do not have. Local linking for development (`NERVE_EXTENSION_SDK_SPEC`, see `reference/extensions/crates/xtask/src` of the skill) stays in maintainer notes.
-- **Validate against real use.** Run the affected workflow in a dev instance (`gpui-qa` skill) or review conversation traces (`nerve-debug` skill). Watch for repeated tool calls, misread instructions, ignored rules, output the agent had to page through, and reads of Nerve's source that a user's installation would not have.
-
-## Where it lives
-
-| Concern                                 | Owner                                                                                                                         |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Tool filtering and resource preparation | [`scopedTurnResources`](../../crates/nerve-server)                                                                            |
-| Assembly and custom-prompt behavior     | [`buildNerveSystemPrompt`](../../crates/nerve-server) and [prompt tests](../../crates/nerve-server)                           |
-| Skill-reference resolution              | [`resolveSkillPlaceholders`](../../crates/nerve-server) and [bundled skills](../../crates/nerve-config/src/skills/builtin.rs) |
-| Exact tool descriptions and schemas     | [Tool catalog](../../crates/nerve-tools/src/catalog/mod.rs) and its owning tests                                              |
+- They ship as sibling folders in `assets/skills` and link to each other by relative path (`../prompt-engineering/reference/tools.md`). `crates/nerve-config/src/skills/tests/builtin.rs` checks the paths.
+- A shipped skill or package doc describes what a user has installed, never this repository's source.
+- Validate a new or restructured prompt, tool or skill with a real run in a dev slot (`gpui-qa` skill) or a review of conversation traces (`nerve-debug` skill).
