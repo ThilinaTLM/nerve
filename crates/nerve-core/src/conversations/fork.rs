@@ -80,6 +80,14 @@ impl Rewrite<'_> {
     }
 }
 
+/// The missing folders above `target`, readable by the user only.
+fn private_parent(target: &Path) -> std::io::Result<()> {
+    match target.parent() {
+        Some(parent) => nerve_storage::files::ensure_private_dir(parent),
+        None => Ok(()),
+    }
+}
+
 /// Copies a file or folder; existing files stay, a missing source is nothing. A link
 /// is copied as a link: following it would copy what it points at, or recurse forever.
 fn copy(source: &Path, target: &Path) -> std::io::Result<()> {
@@ -89,9 +97,7 @@ fn copy(source: &Path, target: &Path) -> std::io::Result<()> {
     };
     if info.is_symlink() {
         if fs::symlink_metadata(target).is_err() {
-            if let Some(parent) = target.parent() {
-                fs::create_dir_all(parent)?;
-            }
+            private_parent(target)?;
             // Absolute, as Node's `cp` writes it.
             let linked = fs::read_link(source)?;
             let linked = source
@@ -100,15 +106,17 @@ fn copy(source: &Path, target: &Path) -> std::io::Result<()> {
             link(&linked, target)?;
         }
     } else if info.is_dir() {
-        fs::create_dir_all(target)?;
+        // Like Node's `cp`, a folder it creates gets the mode of its source.
+        if !target.exists() {
+            fs::create_dir_all(target)?;
+            fs::set_permissions(target, info.permissions())?;
+        }
         for entry in fs::read_dir(source)? {
             let entry = entry?;
             copy(&entry.path(), &target.join(entry.file_name()))?;
         }
     } else if !target.exists() {
-        if let Some(parent) = target.parent() {
-            fs::create_dir_all(parent)?;
-        }
+        private_parent(target)?;
         fs::copy(source, target)?;
     }
     Ok(())
@@ -422,7 +430,11 @@ impl Engine {
             fs::create_dir_all(&to)?;
             nerve_storage::files::set_mode(&to, 0o700)?;
             for entry in entries {
-                copy(&from.join(&entry), &to.join(&entry))?;
+                let (source, target) = (from.join(&entry), to.join(&entry));
+                if source.exists() {
+                    private_parent(&target)?;
+                }
+                copy(&source, &target)?;
             }
             // Sub-agent reports go last: they land in the folder copied with `reports`.
             for report in reports {
