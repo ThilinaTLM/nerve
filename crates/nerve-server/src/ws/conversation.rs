@@ -410,8 +410,8 @@ impl Delivery {
                             self.session.close(1013, "resync_required");
                         }
                         // The first of an interval goes out at once, before what is queued.
-                        let now = tokio::time::Instant::now();
-                        if self.previews.deadline().is_some_and(|due| due <= now) {
+                        let due = self.previews.deadline();
+                        if due.is_some_and(|due| due <= tokio::time::Instant::now()) {
                             let previews = self.previews.due();
                             self.send_previews(previews).await;
                         }
