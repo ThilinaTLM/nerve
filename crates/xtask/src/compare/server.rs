@@ -16,7 +16,8 @@ pub struct Slot {
     _lock: std::fs::File,
 }
 
-const SLOTS: [u32; 11] = [72, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89];
+/// 81 and 82 stay free for servers started by hand.
+const SLOTS: [u32; 9] = [72, 80, 83, 84, 85, 86, 87, 88, 89];
 
 impl Slot {
     /// Claims a free slot with a machine-wide file lock, so that runs of other
@@ -51,7 +52,7 @@ impl Slot {
                 _lock: lock,
             });
         }
-        Err("every comparison slot (72, 80 to 89) is in use".to_owned())
+        Err("every comparison slot (72, 80, 83 to 89) is in use".to_owned())
     }
 }
 

@@ -141,6 +141,36 @@ fn rows(connection: &Connection, sql: &str) -> Result<Vec<Value>, rusqlite::Erro
     Ok(found)
 }
 
+/// Conversations write their rows independently, so rows are listed per conversation, in the order
+/// written. Files hold ids and times of the run, so the digest of an asset is checked against its
+/// file here; the text of the file is compared with the other files.
+fn settle_rows(table: &str, rows: &mut [Value], home: &Path) {
+    rows.sort_by_cached_key(|row| {
+        row["conversation_id"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned()
+    });
+    if table != "asset" {
+        return;
+    }
+    for row in rows {
+        let Some(path) = row["logical_path"].as_str() else {
+            continue;
+        };
+        let Ok(bytes) = std::fs::read(home.join("data").join(path)) else {
+            continue;
+        };
+        let digest: String = Sha256::digest(&bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        if row["digest"] == json!(digest) {
+            row["digest"] = json!("<digest of the file>");
+        }
+    }
+}
+
 /// Schema text and rows of every database in the home.
 pub fn database(home: &Path) -> Result<Value, String> {
     let mut paths = Vec::new();
@@ -159,10 +189,9 @@ pub fn database(home: &Path) -> Result<Value, String> {
         for entry in &schema {
             if let (Some("table"), Some(name)) = (entry["type"].as_str(), entry["name"].as_str()) {
                 let sql = format!("SELECT * FROM \"{name}\"");
-                tables.insert(
-                    name.to_owned(),
-                    rows(&connection, &sql).map_err(fail)?.into(),
-                );
+                let mut found = rows(&connection, &sql).map_err(fail)?;
+                settle_rows(name, &mut found, home);
+                tables.insert(name.to_owned(), found.into());
             }
         }
         let relative = path
@@ -185,3 +214,7 @@ pub fn query(home: &Path, sql: &str) -> Vec<Value> {
         .find_map(|connection| rows(&connection, sql).ok())
         .unwrap_or_default()
 }
+
+#[cfg(test)]
+#[path = "tests/snapshot.rs"]
+mod tests;

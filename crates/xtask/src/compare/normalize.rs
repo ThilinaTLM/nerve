@@ -19,9 +19,9 @@ pub struct Normalizer {
     used: Vec<bool>,
 }
 
-/// Ids (`conv_<ulid>`), UUIDs, secrets, ISO times and temporary names.
+/// Ids (`conv_<ulid>`, `input_evt_<ulid>`), UUIDs, secrets, ISO times and temporary names.
 const PATTERN: &str = concat!(
-    r"(?P<id>\b(?P<kind>[a-z][a-zA-Z]*)_[0-9A-HJKMNP-TV-Z]{26}\b)",
+    r"(?P<id>\b(?P<kind>[a-z][a-zA-Z]*(_[a-z]+)*)_[0-9A-HJKMNP-TV-Z]{26}\b)",
     // Prefixed UUIDs (`activity_<uuid>`, `git_<uuid>`).
     r"|(?P<prefixed>\b(?P<prefix>[a-z]+)_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b)",
     r"|(?P<uuid>\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b)",
@@ -217,7 +217,8 @@ impl Normalizer {
                         continue;
                     }
                     // A process id's start time, as in `linux:780590`.
-                    let process = key == "processRef" && item.is_string();
+                    let process =
+                        matches!(key.as_str(), "processRef" | "process_ref") && item.is_string();
                     let item = match volatile_number(key) {
                         _ if process => Value::String("<process>".to_owned()),
                         Some(placeholder) if item.is_number() => {

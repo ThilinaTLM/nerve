@@ -108,3 +108,12 @@ fn a_process_start_is_volatile_but_its_absence_is_not() {
         read(json!({ "processRef": null }))
     );
 }
+
+#[test]
+fn the_id_of_an_input_made_from_an_event_is_numbered() {
+    let mut normalizer = Normalizer::new(Vec::new(), 0);
+    assert_eq!(
+        normalizer.text("input_evt_01MARQPDSPWRDE1NJZYEFEFB27 evt_01MARQPDSPWRDE1NJZYEFEFB27"),
+        "<input_evt#1> <evt#1>"
+    );
+}
