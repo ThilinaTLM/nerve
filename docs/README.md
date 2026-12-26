@@ -4,7 +4,7 @@ Root `docs/` is for maintainers working across package boundaries. Public produc
 
 ## Guidelines
 
-- [Prompt engineering](../crates/nerve-server) — rules for anything a model reads: prompts, tools, results, errors, skills and `AGENTS.md` files. It is a built-in skill, so users' agents follow the same rules; Nerve's own additions are in [system prompt and tool descriptions](architecture/system-prompt.md).
+- [Prompt engineering](../assets/skills/prompt-engineering/SKILL.md) — rules for anything a model reads: prompts, tools, results, errors, skills and `AGENTS.md` files. It is a built-in skill, so users' agents follow the same rules; Nerve's own additions are in [system prompt and tool descriptions](architecture/system-prompt.md).
 
 ## Current architecture
 
@@ -42,12 +42,13 @@ Start with the codebase overview, then the conversation core.
 - [Media preview](architecture/media-preview.md) — video and audio in file tabs and artifacts: range streaming, the shared format list, the player chrome and the clipboard path.
 - [Voice](architecture/voice.md) — read aloud and dictation: where each part runs, on-demand engines, speakable text and playback, dictation readiness, Automatic model resolution, packs and vocabulary correction.
 
-**UI design system**
+**Client UI**
 
-- [Styling](ui/styling.md) — tokens, surfaces, themes, type scale, controls, scoped styles and global CSS.
-- [Settings UI](ui/settings.md) — headings, navigation, sections, lists, the Accounts and Jobs pages, entity cards and provenance.
-- [Transcript notices](ui/transcript-notices.md) — notice cards and their shared anatomy with tool calls.
-- [Panel views](ui/panels.md) — dock panel primitives and layout rules.
+- [Design system](ui/design-system.md) — layout, tokens and shared components.
+- [Floating toolbars](ui/floating-toolbars.md) — actions floating over a pane.
+- [Settings UI](ui/settings.md) — layers, provenance and page building.
+- [Transcript notices](ui/transcript-notices.md) — system events drawn with the tool card.
+- [Panel views](ui/panels.md) — the dock panels and the components to build them from.
 
 ## Maintainer runbooks
 

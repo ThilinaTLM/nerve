@@ -1,14 +1,12 @@
 # Transcript notices
 
-> Written for the TypeScript server. Paths now name the Rust file or crate that owns the subject; names of functions and types, and the statements about them, have not been checked against it.
+A notice is a system event in the transcript: a background task or launch, a run retry or failure, compaction, a sub-agent update, a fork, or another system event. It uses the same card as a tool call.
 
-System events in a conversation timeline (background tasks, run retries and failures, compaction, branch summaries, subagent updates, and anything added later) are **notices**. A notice is a process the reader cares about, exactly like a tool call, so it renders through the same card.
+- `crates/nerve-app/src/transcript/notice` turns the event into plain data (`NoticeKind`, tone, glyph, chips, sections, action). It has no GPUI code and is unit tested.
+- `crates/nerve-app/src/views/transcript/notices.rs` draws it with `ToolCard`.
 
-`$lib/presentation/cards` (in `crates/nerve-app`) owns `CardShell`, `CardHeader`, `CardFooter`, `StatusGlyph`, `MetaChip` and `LifecycleFrame`, and both tool calls and notices compose them. A pure mapper in `$lib/presentation/transcript/notice` turns the payload into a `TranscriptNoticeModel` (`kind`, `tone`, `glyph`, `busy`, `badge`, `arg`, `statusLabel`, `summary`, `error`, `chips`, `action`); `NoticeCard.svelte` binds it to `CardShell`. Adding a notice kind is a mapper, a thin card and one `TranscriptRow` branch — never a new look.
+A new notice is a mapper in the first place and nothing new to draw.
 
-- **Same anatomy as a tool call.** No border box, no tinted surface: 14px tone-coloured glyph, mono event name in the tool-name slot, muted argument, recessed `well` body, chips plus a right-aligned footer pill.
-- **The glyph is the only difference.** Tool calls own the circled check/x/alert family; notices own the bell family (`bell` for terminal events, `bell-ring` for ready/recovered, `bell-dot` when something needs attention) plus `layers` for compaction, `git-branch` for branch summaries, `users` for subagent updates, `refresh` for retries and `info` for generic system events (`CardGlyph` in `cards/card-presentation.ts`). A `busy` notice animates its glyph while in flight.
-- **Snake-case mono event name, not a sentence.** `task_completed`, `run_retrying`, `compacted` — they sit in the same column as tool names. The muted argument carries the most useful compact input or context: a one-line task command, compaction reason, or failure summary. Task notices follow bash projection rules: multiline commands move to a command body and selected recent/relevant output renders in a separate recessed output body.
-- **One chip primitive: `Badge`.** A borderless tinted label with `StatusTone` variants plus `outline`; `MetaChip` maps a card's `MetaItem` onto it. Extra facts (`exit 0`, `signal SIGTERM`, `retry 2/5`, token counts) must add information: never restate the event name.
-- **Actions stay in the footer.** Passive actions such as `Open task` and `View details` use the shared `cardActions` pills; anything richer belongs in a panel or dialog. Run-level controls are not notice actions: `Continue` after an unfinished run lives in the transcript's run activity row (`transcript/activity/RunActivitySlot.svelte`).
-- **A card's glyph must tell the truth.** A bash call promoted into a background task is `completed` for the agent but unfinished for the reader, so it drops the green check for the warning-toned `pending` clock, keeps its result body, and gains an `Open task` pill. Running tool calls lead their footer with a live clock chip (`cards/lead-chip.ts`).
+- The glyph family (bells, compaction, branch, sub-agent, system) is what tells a notice from a tool call.
+- Chips add facts (`exit 0`, a retry count); they do not repeat the event name.
+- Actions are few: open a conversation, a file or a task, or cancel a pending compaction.
