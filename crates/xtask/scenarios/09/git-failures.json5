@@ -44,6 +44,9 @@
     { rpc: { method: "github.pr.list", params: {"projectId": "proj_compare"} }, expect: "any" },
     { rpc: { method: "github.pr.core.get", params: {"projectId": "proj_compare", "number": 1} }, expect: "any" },
     { rpc: { method: "github.pr.initial.get", params: {"projectId": "proj_compare", "number": 1} }, expect: "any" },
+    // The first issue read refreshes in the background: read it again once that settled.
+    { exec: ["sleep", "2"] },
+    { rpc: { method: "github.issue.list", params: {"projectId": "proj_compare"} }, expect: "any" },
     { exec: ["bash", "-c", "printf '#!/bin/sh\\nif [ \"$1 $2\" = \"issue list\" ]; then echo '\"'\"'[{\"number\":7,\"title\":\"Bug\",\"url\":\"https://github.com/acme/widgets/issues/7\",\"state\":\"OPEN\",\"updatedAt\":\"2020-01-01T00:00:00Z\",\"author\":{\"login\":\"a\"}}]'\"'\"'; exit 0; fi\\necho no >&2; exit 1\\n' > ../bin/gh"] },
     { rpc: { method: "github.issue.list", params: {"projectId": "proj_compare"} }, expect: "any" },
     { rpc: { method: "github.status.get", params: {"projectId": "proj_compare"} }, expect: "any" },
