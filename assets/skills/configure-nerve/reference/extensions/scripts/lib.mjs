@@ -9,7 +9,7 @@
 //      NERVE_EXTENSION_NPM_OVERRIDES to a JSON object (package -> spec); it is written to the
 //      project's package.json "overrides".
 //   2. reference/extensions/scripts/nerve-version.json ({ "version": "x.y.z" }), written next to this file when the
-//      skill is copied into dist (scripts/build/copy-skills-assets.ts), so installed Nerve
+//      skill is copied into dist (`cargo xtask js build`), so installed Nerve
 //      builds and the desktop bundle carry the version they were built from.
 //   3. The version of the Nerve source checkout containing this file (the root package.json).
 import { existsSync, readFileSync } from "node:fs";

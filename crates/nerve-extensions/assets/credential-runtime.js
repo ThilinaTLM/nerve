@@ -7,9 +7,9 @@
   };
   var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 
-  // crates/nerve-extensions/js/extension-api/index.ts
-  var extension_api_exports = {};
-  __export(extension_api_exports, {
+  // js/extension-api/src/index.ts
+  var src_exports = {};
+  __export(src_exports, {
     ExtensionError: () => ExtensionError,
     defineCredentialProvider: () => defineCredentialProvider,
     defineExtension: () => defineExtension,
@@ -18,7 +18,7 @@
     method: () => method
   });
 
-  // crates/nerve-extensions/js/extension-api/credentials.ts
+  // js/extension-api/src/credentials.ts
   function defineCredentialProvider(definition) {
     return definition;
   }
@@ -28,7 +28,7 @@
     );
   }
 
-  // crates/nerve-extensions/js/extension-api/errors.ts
+  // js/extension-api/src/errors.ts
   var EXTENSION_ERROR_CODES = [
     "BAD_REQUEST",
     "NOT_FOUND",
@@ -56,7 +56,7 @@
     }
   };
 
-  // crates/nerve-extensions/js/extension-api/define.ts
+  // js/extension-api/src/define.ts
   function defineExtension(definition) {
     return definition;
   }
@@ -70,7 +70,7 @@
     return definition;
   }
 
-  // crates/nerve-extensions/js/extension-api/artifacts.ts
+  // js/extension-api/src/artifacts.ts
   var MAX_STREAMED_FILE_BYTES = 100 * 1024 * 1024;
 
   // crates/nerve-extensions/js/runtime/sandbox-runtime/wire.ts
@@ -233,7 +233,7 @@
   var g2 = globalThis;
   var host = g2.host;
   delete g2.host;
-  g2.__nerveExtensionApi = extension_api_exports;
+  g2.__nerveExtensionApi = src_exports;
   var encodeError = (error) => {
     if (error instanceof ExtensionError)
       return {

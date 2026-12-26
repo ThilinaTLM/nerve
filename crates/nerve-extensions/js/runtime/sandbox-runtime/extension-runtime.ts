@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- the runtime handles definitions and wire data of any shape */
 /*
  * The runtime library of a sandboxed extension: a classic script, bundled by
- * `scripts/build/copy-quick-script-assets.ts` into `sandbox-libraries/extension-runtime.js`
+ * `crates/nerve-extensions/js/build.mjs` into `sandbox-libraries/extension-runtime.js`
  * and evaluated before the extension's bundle in every extension runtime.
  *
  * It provides the extension API to the bundle (`globalThis.__nerveExtensionApi`, so the

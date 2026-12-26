@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- the runtime handles provider definitions and wire data of any shape */
 /*
  * The runtime library of a credential provider's sandbox: a classic script, bundled by
- * `scripts/build/copy-quick-script-assets.ts` into `sandbox-libraries/credential-runtime.js` and
+ * `crates/nerve-extensions/js/build.mjs` into `sandbox-libraries/credential-runtime.js` and
  * evaluated before the extension's `dist/credentials.js`. The host opens a fresh runtime for
  * every operation and disposes it after, so nothing is shared with the extension's backend
  * runtime or between operations.

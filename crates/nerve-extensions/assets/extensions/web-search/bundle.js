@@ -208,7 +208,7 @@ interface WebHit {
   // crates/nerve-extensions/js/extensions/web-search/search-methods.ts
   var import_extension_api3 = __toESM(require_extension_api(), 1);
 
-  // crates/nerve-extensions/js/extension-api/errors.ts
+  // js/extension-api/src/errors.ts
   var ExtensionError3 = class extends Error {
     /** `options.fix` becomes `fix`; `options.cause` is the underlying error. */
     constructor(code, message, options = {}) {
@@ -226,10 +226,10 @@ interface WebHit {
     }
   };
 
-  // crates/nerve-extensions/js/extension-api/artifacts.ts
+  // js/extension-api/src/artifacts.ts
   var MAX_STREAMED_FILE_BYTES = 100 * 1024 * 1024;
 
-  // crates/nerve-extensions/js/extension-api/options.ts
+  // js/extension-api/src/options.ts
   function parseOptions(method2, args, spec) {
     const bad = (message) => new ExtensionError3("BAD_REQUEST", message);
     if (args.length > 1)

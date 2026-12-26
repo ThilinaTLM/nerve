@@ -147,9 +147,9 @@
   };
   var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 
-  // crates/nerve-extensions/js/extension-api/index.ts
-  var extension_api_exports = {};
-  __export(extension_api_exports, {
+  // js/extension-api/src/index.ts
+  var src_exports = {};
+  __export(src_exports, {
     ExtensionError: () => ExtensionError,
     defineCredentialProvider: () => defineCredentialProvider,
     defineExtension: () => defineExtension,
@@ -158,12 +158,12 @@
     method: () => method
   });
 
-  // crates/nerve-extensions/js/extension-api/credentials.ts
+  // js/extension-api/src/credentials.ts
   function defineCredentialProvider(definition2) {
     return definition2;
   }
 
-  // crates/nerve-extensions/js/extension-api/errors.ts
+  // js/extension-api/src/errors.ts
   var EXTENSION_ERROR_CODES = [
     "BAD_REQUEST",
     "NOT_FOUND",
@@ -191,7 +191,7 @@
     }
   };
 
-  // crates/nerve-extensions/js/extension-api/define.ts
+  // js/extension-api/src/define.ts
   function defineExtension(definition2) {
     return definition2;
   }
@@ -205,15 +205,15 @@
     return definition2;
   }
 
-  // crates/nerve-extensions/js/extension-api/artifacts.ts
+  // js/extension-api/src/artifacts.ts
   var MAX_STREAMED_FILE_BYTES = 100 * 1024 * 1024;
 
-  // crates/nerve-extensions/js/extension-api/definition.ts
+  // js/extension-api/src/definition.ts
   function isMethodTool(tool) {
     return "method" in tool;
   }
 
-  // crates/nerve-extensions/js/extension-api/data.ts
+  // js/extension-api/src/data.ts
   function toData(value) {
     if (typeof value === "function") return true;
     if (Array.isArray(value)) return value.map(toData);
@@ -412,7 +412,7 @@
   var g2 = globalThis;
   var host = g2.host;
   delete g2.host;
-  g2.__nerveExtensionApi = extension_api_exports;
+  g2.__nerveExtensionApi = src_exports;
   function encodeError(error) {
     if (error instanceof ExtensionError)
       return {
@@ -478,7 +478,8 @@
       },
       store: {
         get: (key) => call("store.get", key),
-        set: (key, value, options) => call("store.set", key, value, options),
+        // A value JSON cannot hold is left out, so the host refuses it.
+        set: (key, value, options) => JSON.stringify(value) === void 0 ? call("store.set", key) : call("store.set", key, value, options),
         delete: (key, options) => call("store.delete", key, options),
         keys: (options) => call("store.keys", options)
       },

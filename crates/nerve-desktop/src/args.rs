@@ -124,8 +124,7 @@ pub fn parse(args: impl IntoIterator<Item = String>, cwd: &Path) -> Result<Comma
     Ok(Command::Run(Box::new(parsed)))
 }
 
-/// A dev slot's daemon settings, as `scripts/development/storage-slot.ts`
-/// assigns them: HTTP on 43967 + 2(n-1), mobile HTTPS on the next port.
+/// A dev slot's daemon settings, the slot rule of `xtask`: HTTP on 43967 + 2(n-1), mobile HTTPS on the next port.
 fn slot_env(slot: u32) -> Vec<(String, String)> {
     let http = 43967 + 2 * (slot.max(1) - 1);
     [
