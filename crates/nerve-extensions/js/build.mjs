@@ -84,7 +84,7 @@ async function bundle(entry, outfile, { extensionApi = false, banner } = {}) {
 /** `URL` and `URLSearchParams` as `quick_script` has them. */
 function urlGlobals() {
   const head = readFileSync(join(here, "sandbox/runtime-head.js"), "utf8");
-  const start = head.indexOf("  class URLSearchParams {");
+  const start = head.indexOf("  const formEncode = ");
   const end = "globalThis.URLSearchParams = URLSearchParams;";
   const stop = head.indexOf(end);
   if (start < 0 || stop < 0) throw new Error("The URL globals moved.");
