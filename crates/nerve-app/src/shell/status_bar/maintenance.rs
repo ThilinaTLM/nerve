@@ -93,47 +93,45 @@ impl StatusBar {
             let summary = maintenance::summary(operation);
             let muted = |text: String| Label::new(text).color(TextColor::Muted);
             let stopping = operation.cancellation_requested;
-            panel(rems(20.))
-                .child(header("Maintenance", None))
-                .child(
-                    v_flex()
-                        .px_3()
-                        .pb_2()
-                        .gap_2()
-                        .child(Label::new(summary.title))
-                        .children(
-                            operation
-                                .project
-                                .as_ref()
-                                .map(|p| muted(p.name.to_string())),
+            panel(rems(20.)).child(header("Maintenance", None)).child(
+                v_flex()
+                    .px_3()
+                    .pb_2()
+                    .gap_2()
+                    .child(Label::new(summary.title))
+                    .children(
+                        operation
+                            .project
+                            .as_ref()
+                            .map(|p| muted(p.name.to_string())),
+                    )
+                    .children(maintenance::progress(operation).map(|fraction| {
+                        progress_bar("status-cleanup", "Cleanup progress", fraction, cx)
+                    }))
+                    .children(summary.text.map(muted))
+                    .when(operation.cancellable, |el| {
+                        let label = if stopping {
+                            "Stopping"
+                        } else if operation.current_item.is_some() {
+                            "Stop after this conversation"
+                        } else {
+                            "Stop after this item"
+                        };
+                        el.child(
+                            h_flex()
+                                .gap_2()
+                                .child(
+                                    Button::new("status-cleanup-stop", label)
+                                        .style(ButtonStyle::Outlined)
+                                        .disabled(stopping)
+                                        .on_click(
+                                            cx.listener(|this, _, _, cx| this.stop_maintenance(cx)),
+                                        ),
+                                )
+                                .child(muted("Removed data stays removed.".into())),
                         )
-                        .children(maintenance::progress(operation).map(|fraction| {
-                            progress_bar("status-cleanup", "Cleanup progress", fraction, cx)
-                        }))
-                        .children(summary.text.map(muted))
-                        .when(operation.cancellable, |el| {
-                            let label = if stopping {
-                                "Stopping"
-                            } else if operation.current_item.is_some() {
-                                "Stop after this conversation"
-                            } else {
-                                "Stop after this item"
-                            };
-                            el.child(
-                                h_flex()
-                                    .gap_2()
-                                    .child(
-                                        Button::new("status-cleanup-stop", label)
-                                            .style(ButtonStyle::Outlined)
-                                            .disabled(stopping)
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.stop_maintenance(cx)
-                                            })),
-                                    )
-                                    .child(muted("Removed data stays removed.".into())),
-                            )
-                        }),
-                )
+                    }),
+            )
         });
         Some(
             Popover::new("status-maintenance-popover", trigger)

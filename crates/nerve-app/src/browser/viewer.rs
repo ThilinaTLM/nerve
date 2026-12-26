@@ -10,8 +10,8 @@ pub fn present(name: &str, content_type: &str, bytes: &[u8]) -> Result<(), Strin
     let parts = js_sys::Array::of1(&js_sys::Uint8Array::from(bytes));
     let options = web_sys::BlobPropertyBag::new();
     options.set_type(content_type);
-    let blob = web_sys::Blob::new_with_u8_array_sequence_and_options(&parts, &options)
-        .map_err(message)?;
+    let blob =
+        web_sys::Blob::new_with_u8_array_sequence_and_options(&parts, &options).map_err(message)?;
     let url = web_sys::Url::create_object_url_with_blob(&blob).map_err(message)?;
     let kind = content_type.split('/').next().unwrap_or("");
     let revoke = {

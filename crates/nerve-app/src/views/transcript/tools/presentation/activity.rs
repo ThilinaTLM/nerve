@@ -226,9 +226,7 @@ impl LeadInput {
             LeadStage::Denied => Chip::keyed(key, "denied").tone(Tone::Destructive),
             LeadStage::Cancelled => Chip::keyed(key, "cancelled").tone(Tone::Warning),
             LeadStage::Dismissed => Chip::keyed(key, "dismissed").tone(Tone::Warning),
-            LeadStage::OutcomeUnknown => {
-                Chip::keyed(key, "outcome unknown").tone(Tone::Warning)
-            }
+            LeadStage::OutcomeUnknown => Chip::keyed(key, "outcome unknown").tone(Tone::Warning),
         }
     }
 

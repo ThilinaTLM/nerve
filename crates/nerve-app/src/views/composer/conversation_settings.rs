@@ -176,7 +176,11 @@ impl Composer {
         let marked = move |icon: IconName, mark: bool| {
             div()
                 .relative()
-                .child(Icon::new(icon).size(IconSize::Small).color(TextColor::Muted))
+                .child(
+                    Icon::new(icon)
+                        .size(IconSize::Small)
+                        .color(TextColor::Muted),
+                )
                 .when(mark, |el| {
                     el.child(
                         div()
@@ -490,9 +494,14 @@ impl Render for CompactionDialog {
         nerve_ui::perf_rendered!();
         let draft = self.draft(cx);
         let changed = draft.as_ref().is_ok_and(|d| {
-            ["auto", "profile", "customTriggerPercent", "triggerTokenLimit"]
-                .iter()
-                .any(|key| d[*key] != self.current[*key])
+            [
+                "auto",
+                "profile",
+                "customTriggerPercent",
+                "triggerTokenLimit",
+            ]
+            .iter()
+            .any(|key| d[*key] != self.current[*key])
         });
         let this = cx.entity();
         let toggle = this.clone();
@@ -549,7 +558,9 @@ impl Render for CompactionDialog {
             body = body.child(
                 TextInput::new(&self.limit)
                     .label("Or at (thousand tokens)")
-                    .hint("Whichever comes first; for example 400 compacts a 1M-token model at 400k."),
+                    .hint(
+                        "Whichever comes first; for example 400 compacts a 1M-token model at 400k.",
+                    ),
             );
         }
         for problem in draft

@@ -2197,7 +2197,11 @@ impl Workspace {
                 for (to, icon, label) in [
                     (DockSide::Left, IconName::PanelLeft, "Move to left panel"),
                     (DockSide::Right, IconName::PanelRight, "Move to right panel"),
-                    (DockSide::Bottom, IconName::PanelBottom, "Move to bottom panel"),
+                    (
+                        DockSide::Bottom,
+                        IconName::PanelBottom,
+                        "Move to bottom panel",
+                    ),
                 ] {
                     entries.push(
                         MenuEntry::item(label, act(Box::new(move |l| l.move_panel(id, to, None))))

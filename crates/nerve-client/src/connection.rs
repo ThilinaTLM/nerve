@@ -7,9 +7,7 @@ use std::pin::pin;
 use std::time::Duration;
 
 use futures::channel::{mpsc as fmpsc, oneshot};
-use nerve_contracts::{
-    Operation, PeerDescriptor, PeerRole, SubscriptionUpdatedData, WelcomeData,
-};
+use nerve_contracts::{Operation, PeerDescriptor, PeerRole, SubscriptionUpdatedData, WelcomeData};
 use nerve_protocol::client::{ClientSession, HANDSHAKE_TIMEOUT, Incoming, hello, read_welcome};
 use serde_json::Value;
 use tokio::sync::mpsc;
@@ -430,11 +428,7 @@ fn deliver(
         Incoming::Response { tag, result } => {
             let _ = tag.send(result.map_err(ClientError::Decode));
         }
-        Incoming::Refused {
-            tag,
-            error,
-            lost,
-        } => {
+        Incoming::Refused { tag, error, lost } => {
             let (code, message) = match &error {
                 Some(e) => (format!("{:?}", e.code), e.message.clone()),
                 None => ("UNKNOWN".to_string(), "protocol error".to_string()),

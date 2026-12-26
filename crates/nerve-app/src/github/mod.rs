@@ -12,12 +12,12 @@
 //! A failed operation is logged; the daemon reports checkout and merge
 //! failures itself, as activities in the header notifications.
 
-mod search;
 pub mod checks;
 pub mod detail;
 pub mod filters;
 pub mod merge;
 pub mod overview;
+mod search;
 pub mod status;
 pub mod watch;
 
@@ -203,12 +203,11 @@ impl PrModel {
             .map(|group| {
                 let state = self.repos.get(&group.repository);
                 let snapshot = state.and_then(|s| s.snapshot.as_ref());
-                let found = (self.narrowing().is_some()
-                    && snapshot.is_some_and(|s| s.truncated))
-                .then(|| {
-                    let search = self.searches.get(&group.repository);
-                    search.map_or(&[][..], |s| s.prs.as_slice())
-                });
+                let found = (self.narrowing().is_some() && snapshot.is_some_and(|s| s.truncated))
+                    .then(|| {
+                        let search = self.searches.get(&group.repository);
+                        search.map_or(&[][..], |s| s.prs.as_slice())
+                    });
                 RepoInput {
                     group,
                     found,

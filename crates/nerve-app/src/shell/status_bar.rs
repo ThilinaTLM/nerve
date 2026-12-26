@@ -39,15 +39,17 @@ use nerve_ui::window_frame::FrameGeometry;
 use self::usage::{MeterTone, provider_label};
 use super::dock::DockSide;
 use super::workspace::Workspace;
-use crate::actions::{FocusComposer, ToggleBottomDock, ToggleLeftDock, ToggleRightDock, ZoomIn, ZoomOut, ZoomReset};
+use crate::actions::{
+    FocusComposer, ToggleBottomDock, ToggleLeftDock, ToggleRightDock, ZoomIn, ZoomOut, ZoomReset,
+};
 use crate::activity::Indicator;
 use crate::composer::state::Target;
 use crate::git::GitRepo;
 use crate::hub::{Hub, HubEvent};
 use crate::model::assign;
 use crate::project_index::ConversationsChanged;
-use crate::settings::storage::maintenance::Maintenance;
 use crate::projects::tilde_path;
+use crate::settings::storage::maintenance::Maintenance;
 use crate::tabs::TabKey;
 
 /// The web polls subscription usage this often.

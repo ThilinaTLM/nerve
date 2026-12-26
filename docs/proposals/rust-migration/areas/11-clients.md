@@ -361,3 +361,11 @@ Written without a wasm build, test run or browser:
 - 11.3 (wasm, never compiled): `node --test crates/nerve-web/tests/sw.test.mjs`; `cargo test -p nerve-app push_status`; on Android and an installed iOS app turn push on, send the test, tap it with the app open and closed; an old installed PWA gets the new worker and keeps its subscription; desktop Chrome and Firefox notifications and clicks; two servers on `nerve-web-serve`.
 - 11.16: at phone width each of the four pages is reachable and Back returns to Settings; 'Private access' says what the desktop says; in a browser 'Sign out' removes the device from Devices and asks to pair; the usage banner over 90% and the disconnect banner open Status. `cargo test -p nerve-app status_bar` (phone banner).
 - 11.13 (never compiled for macOS or Windows): CI builds the client on all three systems (12.7).
+
+## Verified in stage 2
+
+- `cargo xtask check web`; tests and Clippy of the five client crates; `node --test` of `sw.js`.
+- `cargo check --target` for `aarch64-apple-darwin` and `x86_64-pc-windows-msvc`, without `video-ffmpeg`, with stand-ins for the C compiler and Metal shaders: Rust code only.
+- Browser client served by the Rust server, headless Chromium: `#pair` link, a conversation, reconnect after a server restart, `?open=`, phone width (inbox, settings pages, status), push on and test notification, sign out.
+- Not run: the desktop client (area 02), media, PDF, HTML preview, read aloud, dictation, real phones.
+

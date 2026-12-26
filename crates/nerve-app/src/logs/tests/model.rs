@@ -43,7 +43,7 @@ fn a_row_summarises_short_values_the_message_does_not_say() {
     let shown = entry::summary_attributes(&log);
     assert_eq!(shown.len(), 1);
     assert_eq!(shown[0].label, "repo dir");
-    assert!(entry::format(&log).starts_with(
-        "2026-01-01T00:00:00.000Z INFO web/files status ok\n  "
-    ));
+    assert!(
+        entry::format(&log).starts_with("2026-01-01T00:00:00.000Z INFO web/files status ok\n  ")
+    );
 }

@@ -15,15 +15,14 @@ use nerve_client::contracts::operations::{
     AuthProvidersList, BackgroundJobsList, BackgroundJobsRunNow, ConfigurationDecide,
     ConfigurationReview, ConversationDefaultsGet, ConversationDefaultsSave, ConversationTitlesTest,
     ExtensionsGet, ExtensionsReload, ExtensionsReset, ExtensionsSave, ExtensionsTrustProject,
-    MaintenanceCancel, MaintenanceGet, McpServersDisconnect,
-    McpServersList, McpServersRemove, McpServersSave, McpServersTest, ModelList, PacksCancel,
-    PacksInstall, PacksList, PacksRemove, PermissionConfigurationGet, PermissionRuleDelete,
-    PermissionRuleSave, PermissionRuleSetList, PromptSuggestionCreate,
-    PromptSuggestionEnabledUpdate, PromptSuggestionProjectFileTrust, PromptSuggestionStatusesList,
-    ProviderCatalogCustomDelete, ProviderCatalogCustomUpsert, ProviderCatalogGet,
-    ProviderCatalogModelDelete, ProviderCatalogModelUpsert, SettingsGet, SettingsUpdate, SkillList,
-    SpeechStatus, SpeechUnload, StatusLatestReleaseGet, StorageCleanup, StorageUsageGet, ToolList,
-    TranscriptionStatus, TranscriptionUnload,
+    MaintenanceCancel, MaintenanceGet, McpServersDisconnect, McpServersList, McpServersRemove,
+    McpServersSave, McpServersTest, ModelList, PacksCancel, PacksInstall, PacksList, PacksRemove,
+    PermissionConfigurationGet, PermissionRuleDelete, PermissionRuleSave, PermissionRuleSetList,
+    PromptSuggestionCreate, PromptSuggestionEnabledUpdate, PromptSuggestionProjectFileTrust,
+    PromptSuggestionStatusesList, ProviderCatalogCustomDelete, ProviderCatalogCustomUpsert,
+    ProviderCatalogGet, ProviderCatalogModelDelete, ProviderCatalogModelUpsert, SettingsGet,
+    SettingsUpdate, SkillList, SpeechStatus, SpeechUnload, StatusLatestReleaseGet, StorageCleanup,
+    StorageUsageGet, ToolList, TranscriptionStatus, TranscriptionUnload,
 };
 use nerve_client::{Client, DaemonTarget};
 use serde_json::Value;

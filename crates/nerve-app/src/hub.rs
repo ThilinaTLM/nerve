@@ -21,7 +21,8 @@ use nerve_client::contracts::operations::{
 use nerve_client::contracts::operations::{ConversationFork, ConversationSelectHead};
 use nerve_client::contracts::{
     AgentConfigurationChangedNotice, AsyncBash, ConversationAsyncBashNotice,
-    ConversationCompactionNotice, ConversationConfigNotice, ConversationDefaultsChangedNotice, ConversationQueueNotice,
+    ConversationCompactionNotice, ConversationConfigNotice, ConversationDefaultsChangedNotice,
+    ConversationQueueNotice,
 };
 use nerve_client::contracts::{
     AsyncBashCancelParams, ConversationCreateParamsAgentProfile, ConversationUpdateParams,

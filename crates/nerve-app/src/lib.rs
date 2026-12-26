@@ -18,8 +18,6 @@ mod background_work;
 mod branches;
 #[cfg(target_family = "wasm")]
 mod browser;
-#[cfg(any(target_family = "wasm", test))]
-mod push_status;
 mod capabilities;
 pub mod client_log;
 mod code_syntax;
@@ -58,6 +56,8 @@ mod panels;
 mod pdf;
 mod project_index;
 mod projects;
+#[cfg(any(target_family = "wasm", test))]
+mod push_status;
 mod read_aloud;
 mod relative_time;
 mod review;
@@ -73,10 +73,10 @@ mod startup_failure;
 mod tabs;
 mod transcript;
 mod trust;
-mod views;
 #[cfg_attr(target_family = "wasm", path = "browser/viewer.rs")]
 #[cfg_attr(not(target_family = "wasm"), path = "unavailable/viewer.rs")]
 mod viewer;
+mod views;
 mod voice;
 
 #[cfg(not(target_family = "wasm"))]

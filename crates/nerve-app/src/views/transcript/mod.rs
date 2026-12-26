@@ -682,7 +682,12 @@ impl Render for TranscriptView {
         }
         v_flex()
             .size_full()
-            .child(div().flex_none().p_2().child(recovery_banner(self.unknown_outcomes)))
+            .child(
+                div()
+                    .flex_none()
+                    .p_2()
+                    .child(recovery_banner(self.unknown_outcomes)),
+            )
             .child(div().flex_1().min_h_0().child(list))
             .into_any_element()
     }
@@ -690,11 +695,7 @@ impl Render for TranscriptView {
 
 /// The web's "Recovery needs review" banner.
 fn recovery_banner(count: usize) -> Callout {
-    let outcomes = if count == 1 {
-        " is"
-    } else {
-        "s are"
-    };
+    let outcomes = if count == 1 { " is" } else { "s are" };
     Callout::new("recovery-banner", Tone::Warning, "Recovery needs review").text(format!(
         "{count} external operation outcome{outcomes} unknown. Nerve did not repeat the \
          operation. Inspect the transcript before taking any further action."

@@ -34,7 +34,9 @@ static QUEUE: Mutex<Queue> = Mutex::new(Queue {
 });
 
 fn queue() -> std::sync::MutexGuard<'static, Queue> {
-    QUEUE.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    QUEUE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// Drops the oldest past [`KEPT`].
@@ -115,7 +117,10 @@ pub(crate) fn send(cx: &mut Context<Hub>) -> Task<()> {
                 let logging = connection
                     .status()
                     .map(|status| status.capabilities.application_logs);
-                (hub.daemon.clone(), logging.filter(|_| connection.is_connected()))
+                (
+                    hub.daemon.clone(),
+                    logging.filter(|_| connection.is_connected()),
+                )
             }) else {
                 return;
             };

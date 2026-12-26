@@ -102,9 +102,7 @@ async fn download(
     .await?;
     match file.text {
         // Never a type the browser would run in the app's origin.
-        Some(text) if !file.truncated => {
-            Ok((text.into_bytes(), "application/octet-stream".into()))
-        }
+        Some(text) if !file.truncated => Ok((text.into_bytes(), "application/octet-stream".into())),
         _ => anyhow::bail!("{path} can't be downloaded"),
     }
 }

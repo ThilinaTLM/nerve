@@ -500,7 +500,8 @@ impl FilesPanel {
                 destructive: false,
             },
             move |_, cx| {
-                let (project, directory, paths) = (project.clone(), directory.clone(), paths.clone());
+                let (project, directory, paths) =
+                    (project.clone(), directory.clone(), paths.clone());
                 let _ = panel.update(cx, |this, cx| {
                     // The question was about this project's folder.
                     if this.files.read(cx).active_project() == project.as_deref() {
