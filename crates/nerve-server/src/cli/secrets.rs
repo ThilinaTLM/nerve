@@ -29,6 +29,9 @@ fn print(copied: &Copied, access_tokens: bool) {
          {} project-level skipped: project missing in the target).",
         copied.accounts, copied.need_sign_in, copied.skipped_projects
     );
+    if copied.provider_config {
+        println!("Copied config/providers.json.");
+    }
     if !access_tokens {
         println!("OAuth sign-ins were not copied; pass --access-tokens to copy access tokens.");
         return;

@@ -223,6 +223,18 @@ async fn copies_keys_and_typed_secrets_but_never_a_refresh_token() {
         .close();
     let secrets = SecretStore::new(target.path());
     secrets.set("provider:local:apiKey", "own").await.unwrap();
+    for (home, config) in [(source.path(), "source"), (target.path(), "own")] {
+        std::fs::create_dir_all(home.join("config")).unwrap();
+        std::fs::write(home.join("config/providers.json"), config).unwrap();
+    }
+    let db = Connection::open(database(source.path())).unwrap();
+    let key = MasterKey::load(source.path()).await.unwrap();
+    let mut failed = blob(Some("typed-token"), false);
+    failed.error = Some("Refused.".into());
+    let failed = seal_credential(&key, "typed", &failed).unwrap();
+    let sql = "UPDATE account SET credential = ? WHERE id = 'typed'";
+    db.execute(sql, params![failed]).unwrap();
+    drop(db);
     let none = Path::new("/nonexistent");
 
     let copied = copy_into(source.path(), target.path(), false, none)
@@ -230,6 +242,10 @@ async fn copies_keys_and_typed_secrets_but_never_a_refresh_token() {
         .unwrap();
     assert_eq!(copied.api_keys, ["provider:openai:apiKey"]);
     assert!(copied.oauth.is_empty());
+    assert!(copied.provider_config);
+    let config = |name: &str| std::fs::read_to_string(target.path().join("config").join(name));
+    assert_eq!(config("providers.json").unwrap(), "source");
+    assert_eq!(config("providers.json.bak").unwrap(), "own");
     assert_eq!((copied.accounts, copied.need_sign_in), (3, 2));
     assert_eq!(
         secrets.list().await.unwrap(),

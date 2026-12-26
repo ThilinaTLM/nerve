@@ -497,6 +497,7 @@ The rule reads no extension definitions, so it covers disabled and missing exten
 - The source is read only. The target must not be in use (same lock as 4.8). Copied entries are merged over the target's; entries and accounts that only the target has stay.
 - Provider `apiKey` entries are copied. Accounts are opened with the source key and sealed with the target key, with typed secrets and without provider state, as in 4.8. Project accounts are copied only if the target has the project.
 - OAuth provider entries are skipped. With `access_tokens`, they are copied with access token and expiry, and the script's placeholder instead of the refresh token. A refresh token never reaches the target.
+- `config/providers.json` replaces the target's, which is kept as `providers.json.bak`; the old wrapper `qa_slot.py` did this.
 - The output names what was copied, with expiry times and no values.
 - A source older than the current layout is refused. The script converts it with migration code, which Rust does not have.
 
@@ -663,10 +664,10 @@ Verified in stage 2:
 - `xtask compare`: all `06/*`, `12/*` and `05/errors` pass (`05/errors` not on every run). `06/turn` ignores one asset digest, because the stored `result.json` names the image's random asset id. `05/stop-phases` differs in the `conversation.toolCall` notices (area 05).
 - A sidecar killed in mid-stream fails that turn with "The model runtime stopped unexpectedly."; the next turn works. Its partial answer is not stored.
 - Six `opencode-go`/`hy4-flash` turns (nine requests) on copies of a real home: usage fields, first prompt size and `cacheRead` match the reference. The first provider request is byte-identical, captured from both servers.
+- `storage copy-secrets --access-tokens` and the script it replaced, on two homes with fake values: the same secrets and accounts, except that Rust drops `grantedScopes`, `codeHash` and empty credentials of accounts it signs out (4.9).
 
 To verify:
 
-- `storage copy-secrets` against the script it replaces (`nerve-qa/scripts/copy-secrets.ts`).
 - Second-agent review of the parts the first one did not cover.
 
 Ports the server implements:

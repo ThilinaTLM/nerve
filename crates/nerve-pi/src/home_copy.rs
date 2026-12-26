@@ -65,6 +65,26 @@ pub struct Copied {
     pub need_sign_in: usize,
     /// Project accounts whose project the target does not have.
     pub skipped_projects: usize,
+    /// `config/providers.json`, without which the keys of custom providers are no use.
+    pub provider_config: bool,
+}
+
+/// Replaces the target's `config/providers.json` with the source's; a different one is
+/// kept beside it.
+fn copy_provider_config(source: &Path, target: &Path) -> std::io::Result<bool> {
+    let file = |home: &Path| home.join("config/providers.json");
+    let config = match std::fs::read(file(source)) {
+        Ok(config) => config,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    let to = file(target);
+    if std::fs::read(&to).is_ok_and(|old| old != config) {
+        std::fs::copy(&to, to.with_extension("json.bak"))?;
+    }
+    std::fs::create_dir_all(target.join("config"))?;
+    std::fs::write(to, config)?;
+    Ok(true)
 }
 
 fn database(home: &Path) -> PathBuf {
@@ -363,6 +383,7 @@ async fn copy_into(
     for (name, value) in entries {
         target_secrets.set(&name, &value).await.map_err(failed)?;
     }
+    copied.provider_config = copy_provider_config(&source, &target).map_err(failed)?;
     Ok(copied)
 }
 
@@ -404,7 +425,11 @@ fn write_accounts(
             let signed_in = opened.as_ref().is_none_or(|blob| blob.state.is_some());
             let blob = match opened {
                 Some(blob) if signed_in => without_state(blob),
-                opened => opened,
+                // A failure the source last saw says nothing about the copy.
+                opened => opened.map(|mut blob| {
+                    blob.error = None;
+                    blob
+                }),
             };
             account.credential = blob
                 .map(|blob| seal_credential(target_key, &account.id, &blob))
