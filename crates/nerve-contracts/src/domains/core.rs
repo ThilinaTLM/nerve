@@ -273,6 +273,7 @@ pub struct Supervision {
     #[contract(preprocess = "core::legacy_risk")]
     #[serde(
         rename = "effectiveRisk",
+        deserialize_with = "crate::checks::core::stored_risk",
         default,
         skip_serializing_if = "::std::option::Option::is_none"
     )]
@@ -480,6 +481,7 @@ pub enum Interaction {
     #[serde(rename = "user_input")]
     UserInput {
         #[contract(preprocess = "core::user_input_shape")]
+        #[serde(deserialize_with = "crate::checks::core::stored_user_input")]
         request: UserInputRequest,
         #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
         resolution: ::std::option::Option<UserInputResolution>,

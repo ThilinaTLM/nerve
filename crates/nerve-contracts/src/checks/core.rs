@@ -1,9 +1,12 @@
 use std::collections::HashSet;
 
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 
 use super::{filled, text};
 use crate::shape::{Contract, Refine};
+use crate::{ToolRisk, UserInputRequest};
 
 pub(crate) fn https_url(value: &mut Value, refine: &mut Refine) {
     if value
@@ -177,6 +180,24 @@ pub(crate) fn legacy_risk(value: &mut Value) {
     if value == "network" {
         *value = json!("external_read");
     }
+}
+
+// Stored rows are read with serde alone, so the two conversions above also apply there.
+
+pub(crate) fn stored_risk<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<ToolRisk>, D::Error> {
+    let mut value = Value::deserialize(deserializer)?;
+    legacy_risk(&mut value);
+    serde_json::from_value(value).map_err(D::Error::custom)
+}
+
+pub(crate) fn stored_user_input<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<UserInputRequest, D::Error> {
+    let mut value = Value::deserialize(deserializer)?;
+    user_input_shape(&mut value);
+    serde_json::from_value(value).map_err(D::Error::custom)
 }
 
 /// `trustedResourceGrantsSchema`: the grants belong to the kind.

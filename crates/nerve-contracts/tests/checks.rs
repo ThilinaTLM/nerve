@@ -271,3 +271,22 @@ fn theme_colours_cannot_carry_css() {
         assert!(!refusals::<ThemeFile>(file(bad)).is_empty(), "{bad}");
     }
 }
+
+/// Rows of older releases are read with serde, without the contract's checks.
+#[test]
+fn stored_values_of_older_releases_decode() {
+    let supervision: nerve_contracts::Supervision = serde_json::from_value(serde_json::json!({
+        "decision": "allow", "effectiveRisk": "network", "suggestedRules": [], "authority": {},
+    }))
+    .unwrap();
+    assert_eq!(
+        supervision.effective_risk,
+        Some(nerve_contracts::ToolRisk::ExternalRead)
+    );
+    let interaction: nerve_contracts::Interaction = serde_json::from_value(serde_json::json!({
+        "kind": "user_input", "request": { "question": "Which?" },
+    }))
+    .unwrap();
+    let value = serde_json::to_value(interaction).unwrap();
+    assert_eq!(value["request"]["questions"][0]["id"], "answer");
+}
