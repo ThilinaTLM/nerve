@@ -116,7 +116,7 @@ cargo xtask pack launchers
 cargo xtask verify-packages
 ```
 
-Packing writes licence files and needs `cargo install cargo-about --version 0.9.3 --locked`; `--without-licenses` skips them.
+Packing writes licence files and needs `cargo install cargo-about --version 0.9.3 --locked --features cli`; `--without-licenses` skips them.
 
 Requirements: Node.js 24+, pnpm 11.28.10, rustup with the toolchain pinned in `rust-toolchain.toml`.
 

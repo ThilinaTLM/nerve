@@ -27,7 +27,7 @@ pub fn write_licenses(crate_name: &str, javascript: bool, folder: &Path) -> Resu
         .arg(folder.join("THIRD_PARTY_LICENSES.txt"))
         .arg(root.join("about.hbs"));
     run(about)
-        .map_err(|e| format!("{e}\nInstall it with `cargo install cargo-about --locked`."))?;
+        .map_err(|e| format!("{e}\nInstall it with `cargo install cargo-about --version 0.9.3 --locked --features cli`."))?;
     if javascript {
         let text = javascript_licenses()?;
         fs::write(folder.join("THIRD_PARTY_LICENSES_JS.txt"), text).map_err(|e| e.to_string())?;
