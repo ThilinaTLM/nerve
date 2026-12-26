@@ -27,7 +27,8 @@ use nerve_workspace::activity::UnreadableConversations;
 use nerve_workspace::completions::{Cause, CompletionService};
 use nerve_workspace::jobs::JobBell;
 
-pub type VoiceReconcile = Box<dyn Fn() -> PortFuture<'static, ()> + Send + Sync>;
+/// Applies the saved speech and dictation settings: `(speech, transcription)` changed.
+pub type VoiceReconcile = Box<dyn Fn(bool, bool) -> PortFuture<'static, ()> + Send + Sync>;
 
 /// The effects that run after their cause returned, in the order of the causes.
 #[derive(Debug, PartialEq, Eq)]
@@ -173,9 +174,9 @@ impl Effects {
         let _ = self.voice_settings.set(reconcile);
     }
 
-    pub async fn reconcile_voice(&self) {
+    pub async fn reconcile_voice(&self, speech: bool, transcription: bool) {
         if let Some(reconcile) = self.voice_settings.get() {
-            reconcile().await;
+            reconcile(speech, transcription).await;
         }
     }
 

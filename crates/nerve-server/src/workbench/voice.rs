@@ -61,11 +61,15 @@ impl Voice {
     /// Speech and dictation settings take effect before the save replies.
     pub(super) fn reconcile_on_save(&self) -> VoiceReconcile {
         let (speech, transcription) = (self.speech.clone(), self.transcription.clone());
-        Box::new(move || {
+        Box::new(move |read_aloud, dictation| {
             let (speech, transcription) = (speech.clone(), transcription.clone());
             Box::pin(async move {
-                speech.reconcile().await;
-                transcription.reconcile().await;
+                if read_aloud {
+                    speech.reconcile().await;
+                }
+                if dictation {
+                    transcription.reconcile().await;
+                }
             })
         })
     }

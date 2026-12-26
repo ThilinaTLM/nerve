@@ -459,11 +459,14 @@ impl ConfigOperations {
         let settings = self.settings.patch_settings(patch.clone()).await;
         let settings = serde_json::to_value(settings.map_err(failed)?).map_err(failed)?;
         self.effects.settings_changed();
-        self.effects.reconcile_voice().await;
         if patch["application"]["network"]["tunnel"].is_object() {
             self.effects.apply_tunnel(&self.settings);
         }
         self.notify("settings.updated", json!({ "settings": settings }));
+        let changed = |key: &str| !patch[key].is_null();
+        self.effects
+            .reconcile_voice(changed("speech"), changed("transcription"))
+            .await;
         Ok(settings)
     }
 
@@ -665,6 +668,10 @@ pub fn start(
         hub,
         effects,
     });
+    // What this run uses; later saves only change what the next start will.
+    if let Err(error) = operations.application.resolve(&operations.settings) {
+        tracing::warn!(%error, "the application configuration cannot be resolved");
+    }
     register(registry, &operations)
 }
 

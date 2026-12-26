@@ -166,11 +166,13 @@ pub fn register(
                 project_id: params.project_id,
                 parent_conversation_id: params.parent_conversation_id.flatten(),
                 title: Some(params.title),
+                working_directory: config.working_directory,
                 context: ContextPatch {
                     system_prompt: config.system_prompt,
-                    ..ContextPatch::default()
+                    instructions: config.instructions,
                 },
                 overrides: params.overrides,
+                agent_profile: params.agent_profile,
                 ..CreateConversation::default()
             };
             let mut snapshot = engine.create_conversation(input).await.map_err(failed)?;
@@ -201,7 +203,14 @@ pub fn register(
             let mut snapshot = engine
                 .snapshot(&params.conversation_id)
                 .await
-                .map_err(failed)?;
+                .map_err(failed)
+                .map_err(|mut error| {
+                    // Loading the configuration fails first in the reference, without the id.
+                    if error.message.starts_with("Conversation not found") {
+                        error.message = "Conversation not found".to_owned();
+                    }
+                    error
+                })?;
             hub.cached_snapshot(&mut snapshot).await;
             Ok(snapshot)
         }
@@ -408,6 +417,8 @@ fn register_history(
                 .fork(&params.conversation_id, &params.event_id)
                 .await
                 .map_err(failed)?;
+            // Fills the fork's display summary, as for any existing conversation.
+            hub.resolve_summary(&snapshot.conversation.id).await;
             hub.cached_snapshot(&mut snapshot).await;
             Ok(snapshot)
         }

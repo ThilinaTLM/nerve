@@ -144,6 +144,14 @@ impl Hub {
         self.overlay(&id, config);
     }
 
+    /// Resolves a conversation's settings once, so that its cached fields are known.
+    pub async fn resolve_summary(&self, id: &str) {
+        if let Some(agents) = self.agents.get() {
+            // Display work: a conversation that cannot be resolved stays without fields.
+            let _ = agents.effective(id).await;
+        }
+    }
+
     /// A snapshot as clients see it: the conversation's own prompt and
     /// instructions, the cached fields and an explicit "no compaction".
     pub async fn cached_snapshot(&self, snapshot: &mut ConversationSnapshot) {

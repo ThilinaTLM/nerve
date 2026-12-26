@@ -15,7 +15,7 @@ use crate::agent::profiles::Lookup;
 use crate::agent::service::AgentService;
 use crate::error::Result;
 use crate::permissions::PermissionSource;
-use crate::store::{Accept, DocumentIssue};
+use crate::store::{Accept, DocumentIssue, Health};
 
 const GENERAL_PROJECT: &str = "Settings → General, project column";
 const GENERAL_USER: &str = "Settings → General";
@@ -146,12 +146,12 @@ impl AgentResources {
             .agent_path(&target)?
             .to_string_lossy()
             .into_owned();
-        let Some(loaded) = state.loaded().filter(|_| context.project_scope) else {
-            return Ok(Vec::new());
+        // A broken file waits for approval too, once it can be read.
+        let digest = match &state {
+            Health::Unavailable { source_digest, .. } => source_digest.as_deref(),
+            _ => state.loaded().map(|loaded| loaded.digest.as_str()),
         };
-        let trust = self
-            .service
-            .trust_state(&target, &path, Some(&loaded.digest));
+        let trust = self.service.trust_state(&target, &path, digest);
         if trust == TrustState::Trusted {
             return Ok(Vec::new());
         }
@@ -160,7 +160,11 @@ impl AgentResources {
             id: "agent.json".into(),
             scope: context.scope().into(),
             path: Some(path),
-            approval: Some(Approval::trust(GENERAL_PROJECT)),
+            approval: Some(Approval::trust(if context.project_scope {
+                GENERAL_PROJECT
+            } else {
+                GENERAL_USER
+            })),
             declined: trust == TrustState::Declined,
             ..Finding::default()
         }])
