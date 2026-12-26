@@ -249,6 +249,7 @@ impl ExtensionCode {
         let token = (self.next_token.fetch_add(1, Ordering::Relaxed) + 1).to_string();
         payload.insert("op".into(), op.into());
         payload.insert("token".into(), token.clone().into());
+        payload.insert("builtin".into(), self.extension.builtin().into());
         payload.insert("settings".into(), settings.into());
         payload.insert("models".into(), models);
         self.in_flight.fetch_add(1, Ordering::SeqCst);

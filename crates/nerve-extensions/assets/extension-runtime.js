@@ -553,6 +553,10 @@
     return found;
   }
   var asArray = (result) => result === void 0 ? [] : Array.isArray(result) ? [...result] : [result];
+  var live = [];
+  var runContext = new Proxy({}, {
+    get: (_, key) => live[live.length - 1]?.[key]
+  });
   function sessionOf(namespace, ctx) {
     let session = sessions.get(namespace.id);
     if (!session) {
@@ -581,7 +585,10 @@
         if (target.kind === "tool")
           return await toolOf(target.name).run(payload.input, ctx);
         return await methodOf(target).run(
-          await sessionOf(namespaceOf(target.namespace), ctx),
+          await sessionOf(
+            namespaceOf(target.namespace),
+            payload.builtin ? runContext : ctx
+          ),
           payload.input,
           ctx
         );
@@ -614,16 +621,18 @@
   }
   g2.__nerveExtensionInvoke = async (payload, invocation) => {
     const pending = /* @__PURE__ */ new Set();
+    let ctx;
     try {
       const decoded = decode(payload);
-      const value = await perform(
-        decoded,
-        buildContext(decoded, invocation, pending)
-      );
+      ctx = buildContext(decoded, invocation, pending);
+      live.push(ctx);
+      const value = await perform(decoded, ctx);
       while (pending.size > 0) await Promise.all([...pending]);
       return { ok: true, value: encode(value), stateful };
     } catch (error) {
       return { ok: false, error: encodeError(error), stateful };
+    } finally {
+      if (ctx) live.splice(live.indexOf(ctx), 1);
     }
   };
 })();

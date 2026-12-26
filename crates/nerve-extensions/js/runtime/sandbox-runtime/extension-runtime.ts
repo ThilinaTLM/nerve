@@ -89,6 +89,8 @@ function decodeError(wire: WireError): Error {
 type Envelope = {
   op: string;
   token: string;
+  /** Built-in code, whose sessions may keep `ctx` for the whole run. */
+  builtin: boolean;
   settings: Record<string, unknown>;
   models: {
     image: boolean;
@@ -241,10 +243,20 @@ const asArray = (result: unknown): Authorization[] =>
       ? [...(result as Authorization[])]
       : [result as Authorization];
 
+/** The `ctx` of the invocations in flight, newest last. */
+const live: ExtensionContext[] = [];
+/**
+ * A built-in namespace's session outlives the call that opened it, so its `ctx`
+ * answers from whichever call is running. An installed extension's session gets
+ * the opening call's `ctx`, as before.
+ */
+const runContext = new Proxy({} as ExtensionContext, {
+  get: (_, key) => live[live.length - 1]?.[key as keyof ExtensionContext],
+});
+
 function sessionOf(namespace: NamespaceDefinition<any>, ctx: ExtensionContext) {
   let session = sessions.get(namespace.id);
   if (!session) {
-    // The session's `ctx` is the opening call's: sessions hold plain data, not `ctx`.
     session = Promise.resolve()
       .then(() => namespace.session?.(ctx))
       .then((opened) => {
@@ -283,7 +295,10 @@ async function perform(
       if (target.kind === "tool")
         return await toolOf(target.name).run(payload.input, ctx);
       return await methodOf(target).run(
-        await sessionOf(namespaceOf(target.namespace), ctx),
+        await sessionOf(
+          namespaceOf(target.namespace),
+          payload.builtin ? runContext : ctx,
+        ),
         payload.input,
         ctx,
       );
@@ -326,15 +341,17 @@ g.__nerveExtensionInvoke = async (
   invocation: number,
 ): Promise<unknown> => {
   const pending = new Set<Promise<unknown>>();
+  let ctx: ExtensionContext | undefined;
   try {
     const decoded = decode(payload) as Envelope;
-    const value = await perform(
-      decoded,
-      buildContext(decoded, invocation, pending),
-    );
+    ctx = buildContext(decoded, invocation, pending);
+    live.push(ctx);
+    const value = await perform(decoded, ctx);
     while (pending.size > 0) await Promise.all([...pending]);
     return { ok: true, value: encode(value), stateful };
   } catch (error) {
     return { ok: false, error: encodeError(error), stateful };
+  } finally {
+    if (ctx) live.splice(live.indexOf(ctx), 1);
   }
 };
