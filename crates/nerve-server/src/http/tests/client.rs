@@ -142,7 +142,7 @@ fn tunnel_headers_on_the_main_listener_gain_nothing() {
     let client = resolve(
         &headers(&[
             ("host", "pc.tail1234.ts.net:8443"),
-            ("x-forwarded-for", "100.99.21.83"),
+            ("x-forwarded-for", "100.64.0.9"),
             ("x-forwarded-proto", "https"),
         ]),
         from("127.0.0.1"),
