@@ -11,7 +11,7 @@ use anyhow::{Context, anyhow, bail};
 use nerve_contracts::{PairingCodeCreateRequest, PeerDescriptor, PeerRole};
 use nerve_storage::paths::resolve_home;
 use serde_json::{Value, json};
-use tokio::process::{Child, Command as Process};
+use tokio::process::{Child, ChildStdin, Command as Process};
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::time::{Instant, sleep, timeout};
 use tokio_util::sync::CancellationToken;
@@ -262,6 +262,8 @@ fn web_serve_binary(options: &WebOptions) -> anyhow::Result<PathBuf> {
 #[derive(Default)]
 struct Children {
     server: Option<Child>,
+    /// Held open: its end stops the server, and `Child::wait` closes a pipe it still owns.
+    server_input: Option<ChildStdin>,
     page: Option<Child>,
 }
 
@@ -323,7 +325,7 @@ async fn while_running<T>(
     children: &mut Children,
     work: impl Future<Output = anyhow::Result<T>>,
 ) -> anyhow::Result<Option<T>> {
-    let Children { server, page } = children;
+    let Children { server, page, .. } = children;
     tokio::select! {
         biased;
         () = stop.cancelled() => Ok(None),
@@ -357,7 +359,9 @@ async fn run_parts(
             }
             None => {
                 println!("[nerve] Starting the Nerve server for {}", home.display());
-                children.server = Some(start_server(home).await?);
+                let mut server = start_server(home).await?;
+                children.server_input = server.stdin.take();
+                children.server = Some(server);
             }
         }
         let Some((ready, reason)) = while_running(stop, children, server_ready(home)).await? else {
