@@ -19,10 +19,6 @@ serde_path_to_error = "0.1"
 web-time.workspace = true
 # Channels and `select!` only: they need no Tokio runtime.
 tokio = { version = "1.54", features = ["sync", "macros"] }
-chrono = { version = "0.4", default-features = false, features = [
-  "clock",
-  "std",
-] }
 uuid = { version = "1", features = ["v4"] }
 base64 = "0.22"
 # Account secrets are sent only as RSA-OAEP + AES-256-GCM envelopes
@@ -32,6 +28,10 @@ sha2 = "0.10"
 aes-gcm = "0.10"
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
+chrono = { version = "0.4", default-features = false, features = [
+  "clock",
+  "std",
+] }
 tokio = { version = "1.54", features = ["rt", "net", "time", "io-util"] }
 tokio-tungstenite = { version = "0.30", features = ["rustls-tls-native-roots"] }
 dirs = "7"
@@ -69,8 +69,7 @@ web-sys = { version = "0.3", features = [
   "WebSocket",
   "Window",
 ] }
-# Features only: the clock and randomness come from the browser.
-chrono = { version = "0.4", default-features = false, features = ["wasmbind"] }
+# Features only: randomness comes from the browser.
 uuid = { version = "1", features = ["js"] }
 getrandom = { version = "0.2", features = ["js"] }
 
