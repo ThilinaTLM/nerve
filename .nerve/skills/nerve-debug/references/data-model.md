@@ -98,7 +98,7 @@ Project side: `<project>/.nerve/config/{agent,permissions,extensions,mcp,convers
 
 ### Home migration steps
 
-`manifest.json` lists applied steps (code: `packages/workbench-server/src/infrastructure/migrations/steps/`). The supported baseline is 0.34.1; older homes are refused.
+`manifest.json` lists applied steps (the server runs them through the bundle in `js/migrator/`). The supported baseline is 0.34.1; older homes are refused.
 
 | Step                            | Released | Does                                                                                                  |
 | ------------------------------- | -------- | ----------------------------------------------------------------------------------------------------- |
@@ -110,20 +110,21 @@ Project side: `<project>/.nerve/config/{agent,permissions,extensions,mcp,convers
 | `0006-agent-resource-layout`    | 0.42.0   | `data/agent-profiles/` → `agent/agent-profiles/`; `accounts.json` → `account` table                   |
 | `0007-user-configuration-trust` | draft    | trust kinds renamed (`project_*` → neutral); `trusted` rows for existing user resources               |
 
-The registry metadata (`migrations/framework/registry-metadata.ts`) is authoritative for stages and release versions.
+`js/migrator/migrations.lock.json` is authoritative for stages and release versions.
 
 Application logging is off by default (`diagnostics.loggingEnabled` or `NERVE_LOGGING_ENABLED`); when on, logs keep 14 days at level `info`. Always locate output files through `asset.logical_path` rather than guessing paths. Most lifecycle steps are **not** logged, and deleting a conversation also removes log lines tagged with its `conversationId`. A missing log line proves nothing. Renderer errors appear as `component: web-runtime`. Unreadable conversations log `"Conversation read failed; skipped"` with `context.operation`.
 
 ## Source of truth
 
-- Schema: `packages/conversation-core/src/storage/schema.ts`, `schema-v2.ts` … `schema-v5.ts`, `migrations.ts`
-- Trust and accounts: `packages/contracts/src/domains/core/trusted-resource.ts`, `docs/architecture/trust.md`, `packages/conversation-core/src/storage/account.repository.ts`
-- Home migrations: `packages/workbench-server/src/infrastructure/migrations/`, `docs/architecture/migrations.md`
-- Shapes: `packages/contracts/src/domains/core/{event,tool-call,input,conversation}.ts`
-- Status and executions: `packages/conversation-core/src/runtime/status.ts`
-- Recovery: `packages/conversation-core/src/runtime/recovery.ts`, `tool-calls/tool-call.service.ts` (`recover`), `async-bash/async-bash.service.ts` (`recover`)
-- Settlement and barrier: `packages/conversation-core/src/tool-calls/tool-call-settlement.service.ts`
-- Queue: `packages/conversation-core/src/inputs/input-queue.service.ts`
-- Delegation: `packages/conversation-core/src/delegation/`
-- Paths: `packages/workbench-server/src/infrastructure/storage-bootstrap/paths.ts`
-- Architecture: `docs/architecture/conversation-core/*.md`, `docs/architecture/storage.md`, `docs/architecture/conversation-state-and-attention.md`
+- SQLite schema and its migrations: `crates/nerve-storage/src/db/migrations.rs`
+- Stored queries: `crates/nerve-core/src/store/`
+- Trust and accounts: `crates/nerve-config/src/trust/`, `crates/nerve-pi/src/`, `docs/architecture/trust.md`
+- Home migrations: `js/migrator/` (the TypeScript steps as a committed bundle), `crates/nerve-storage/src/home/`, `docs/architecture/migrations.md`
+- Shapes: `crates/nerve-contracts/src/domains/`
+- Status and executions: `crates/nerve-core/src/status.rs`
+- Recovery: `crates/nerve-core/src/recovery.rs`
+- Tool calls, settlement and barrier: `crates/nerve-core/src/tool_calls/`
+- Queue: `crates/nerve-core/src/inputs.rs`
+- Delegation and background commands: `crates/nerve-core/src/delegation/`, `crates/nerve-core/src/background.rs`
+- Paths: `crates/nerve-storage/src/paths.rs`
+- Design: `docs/architecture/conversation-core/*.md`, `docs/architecture/storage.md`, `docs/architecture/conversation-state-and-attention.md`

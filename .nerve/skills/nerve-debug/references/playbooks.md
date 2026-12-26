@@ -97,7 +97,7 @@ SELECT 'delivered', input_id, created_at FROM conversation_event WHERE input_id 
 ## 8. Provider failures
 
 - In the timeline, look for `assistant_message` `stop=error` with `errorMessage`, `execution retrying` (`attempt/max`, `exhausted`), and `execution failed` with `failure[category]`.
-- Model and credential resolution are host concerns (`packages/workbench-server/src/core-host/model.adapter.ts`). Check `logs --since <time> --level warn,error`.
+- Model and credential resolution are host concerns (`crates/nerve-server/src/adapters/models.rs`, `crates/nerve-pi/src/`). Check `logs --since <time> --level warn,error`.
 - The status remains `failed` until a new execution starts or the user clears it (`status_cleared_at`).
 
 ## 9. Unreadable conversations and upgrades

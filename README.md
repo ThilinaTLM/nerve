@@ -47,14 +47,15 @@ No restarts. Anything that could widen what agents can run or reach waits for yo
 
 ## Develop from source
 
-You need Node.js 24 or newer, pnpm, and rustup.
+You need rustup (the toolchain is pinned in `rust-toolchain.toml`), Node.js 24 or newer and pnpm.
 
 ```sh
 pnpm install
-pnpm desktop:dev
+cargo xtask js build   # the files the server ships
+cargo xtask dev        # desktop app and server on development data
 ```
 
-Dev runs use separate data under `data/`, so your real `~/.nerve` stays untouched. See the [development guide](https://nerve.tlmtech.dev/developers/development/) and [CONTRIBUTING.md](CONTRIBUTING.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Support
 
