@@ -63,6 +63,7 @@ Area 12 builds the runner and the fake provider in phase 0b; each area writes it
 - wording of regular expression errors that comes from the JavaScript engine
 - wording of certificate errors on direct requests, which comes from the TLS library; it still names the reason and the `--use-system-ca` hint
 - wording of the reason a settings file is not JSON (the text of the JavaScript engine); the Rust message still says line and column
+- the conversation summary cache keeps an entry that the old server loses when it stops, so model, rules and reasoning of a child can show before it is opened; the values are the child's stored ones
 - text of operating system errors beyond the codes `nerve-compat` covers
 - a broken half of a surrogate pair in text, which Rust replaces with U+FFFD when it decodes a value
 - HTML conversion that finishes where the old one timed out
