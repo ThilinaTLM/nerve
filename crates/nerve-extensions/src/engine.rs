@@ -116,7 +116,11 @@ impl Engine {
     ) -> Result<AccountTest, AccountTestError> {
         let extension = extensions
             .iter()
-            .find(|e| e.accounts.iter().any(|k| k.kind == kind && k.test.is_some()))
+            .find(|e| {
+                e.accounts
+                    .iter()
+                    .any(|k| k.kind == kind && k.test.is_some())
+            })
             .ok_or_else(|| {
                 AccountTestError::NotTestable(format!(
                     "Accounts of kind '{kind}' cannot be tested."
@@ -435,3 +439,7 @@ impl ForeignTools for Engine {
             })
     }
 }
+
+#[cfg(test)]
+#[path = "tests/engine.rs"]
+mod tests;

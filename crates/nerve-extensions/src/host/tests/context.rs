@@ -42,12 +42,7 @@ impl ExtensionAccounts for NoAccounts {
     async fn problem(&self, _: &str, _: &str) -> Option<String> {
         None
     }
-    async fn apply(
-        &self,
-        _: &str,
-        _: &str,
-        _: ApplyInput,
-    ) -> Result<Application, ExtensionError> {
+    async fn apply(&self, _: &str, _: &str, _: ApplyInput) -> Result<Application, ExtensionError> {
         Ok(Application::Unreachable)
     }
     async fn refresh_after_rejection(&self, _: &str, _: &str, _: i64) -> bool {
@@ -106,6 +101,10 @@ impl ExtensionModels for Models {
 }
 
 fn context(approvals: Arc<Approvals>) -> Context {
+    context_in(approvals, None)
+}
+
+fn context_in(approvals: Arc<Approvals>, conversation: Option<&Path>) -> Context {
     let data = json!({
         "id": "demo",
         "name": "Demo",
@@ -129,7 +128,7 @@ fn context(approvals: Arc<Approvals>) -> Context {
     let env = RunEnv::new(
         RunHost {
             cwd: "/tmp".into(),
-            conversation_dir: None,
+            conversation_dir: conversation.map(Path::to_path_buf),
             availability: BTreeMap::new(),
             ports: run_ports,
         },
@@ -190,23 +189,35 @@ async fn authorize_stays_within_the_declared_risk_and_needs_a_method_call() {
     let error = serve(&context, "authorize", check("read"), None)
         .await
         .unwrap_err();
-    assert!(error.message.contains("inside a method call"), "{}", error.message);
+    assert!(
+        error.message.contains("inside a method call"),
+        "{}",
+        error.message
+    );
     assert_eq!(*approvals.0.lock().unwrap(), ["demo.items.delete"]);
 }
 
 #[tokio::test]
 async fn only_the_models_the_user_chose_and_the_declared_services_answer() {
     let context = context(Arc::default());
-    let complete = |provider: &str, model: &str| {
-        json!({ "model": { "provider": provider, "modelId": model }, "prompt": "hi" })
-    };
+    let complete = |provider: &str, model: &str| json!({ "model": { "provider": provider, "modelId": model }, "prompt": "hi" });
     for (provider, model) in [("p", "m"), ("d", "default")] {
-        let answer = serve(&context, "models.text.complete", complete(provider, model), None);
+        let answer = serve(
+            &context,
+            "models.text.complete",
+            complete(provider, model),
+            None,
+        );
         assert_eq!(answer.await.unwrap()["model"], model);
     }
     // An `imageModel` value is not a chat model choice.
     for (provider, model) in [("p", "other"), ("openai-codex", "gpt-image")] {
-        let answer = serve(&context, "models.text.complete", complete(provider, model), None);
+        let answer = serve(
+            &context,
+            "models.text.complete",
+            complete(provider, model),
+            None,
+        );
         assert!(answer.await.is_err(), "{provider}/{model}");
     }
     let vision = serve(&context, "models.vision.explain", complete("p", "m"), None);
@@ -220,9 +231,42 @@ async fn a_workspace_file_is_read_only_after_its_check_and_the_store_needs_a_pro
     let error = serve(&context, "artifacts.read", json!("notes.txt"), None)
         .await
         .unwrap_err();
-    assert!(error.message.contains("not authorized"), "{}", error.message);
+    assert!(
+        error.message.contains("not authorized"),
+        "{}",
+        error.message
+    );
     let error = serve(&context, "store.get", json!("key"), None)
         .await
         .unwrap_err();
     assert_eq!(error.message, "No project is open.");
+}
+
+#[tokio::test]
+async fn file_handles_stream_up_to_100_mb_and_read_up_to_20() {
+    let conversation = tempfile::tempdir().unwrap();
+    let folder = conversation.path().join("quick-script");
+    std::fs::create_dir_all(&folder).unwrap();
+    for (name, megabytes) in [("mid.bin", 60), ("huge.bin", 101)] {
+        let file = std::fs::File::create(folder.join(name)).unwrap();
+        file.set_len(megabytes * 1024 * 1024).unwrap();
+    }
+    let context = context_in(Arc::default(), Some(conversation.path()));
+    let info = serve(&context, "artifacts.info", json!("artifact:mid.bin"), None)
+        .await
+        .unwrap();
+    assert_eq!(info["bytes"], 60 * 1024 * 1024);
+    for (method, handle, limit) in [
+        ("artifacts.read", "artifact:mid.bin", "the limit is 20.0 MB"),
+        (
+            "artifacts.info",
+            "artifact:huge.bin",
+            "the limit is 100.0 MB",
+        ),
+    ] {
+        let error = serve(&context, method, json!(handle), None)
+            .await
+            .unwrap_err();
+        assert!(error.message.contains(limit), "{}", error.message);
+    }
 }

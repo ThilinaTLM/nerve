@@ -182,7 +182,12 @@ impl Extensions {
             .map_err(|error| error.to_string())?;
         let resolved = resolution.to_json();
         let (namespaces, tools) = self
-            .availability_of(&composed.extensions, project_id, directory.as_deref(), &resolved)
+            .availability_of(
+                &composed.extensions,
+                project_id,
+                directory.as_deref(),
+                &resolved,
+            )
             .await?;
         let definitions = settings.definitions(project_id);
         let extensions: Vec<Value> = composed
@@ -218,9 +223,9 @@ impl Extensions {
                     Vec::new()
                 };
                 let pick = |names: Vec<&str>, states: &Map<String, Value>| {
-                    let found = names.into_iter().filter_map(|name| {
-                        Some((name.to_owned(), states.get(name)?.clone()))
-                    });
+                    let found = names
+                        .into_iter()
+                        .filter_map(|name| Some((name.to_owned(), states.get(name)?.clone())));
                     Value::Object(found.collect())
                 };
                 let mut view = json!({
@@ -291,8 +296,7 @@ impl Extensions {
         }
         let registry = self.engine.registry(directory).await?;
         let silent: Progress = Arc::new(|_, _| false);
-        let session =
-            ExtensionSession::new(ports.clone(), self.engine.runtime.web.clone(), silent);
+        let session = ExtensionSession::new(ports.clone(), self.engine.runtime.web.clone(), silent);
         let mut run_ports = RunPorts::default();
         run_ports.extension_host = Some(session.clone());
         let host = RunHost {

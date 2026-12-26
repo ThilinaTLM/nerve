@@ -87,8 +87,9 @@ impl Project {
     }
 
     async fn run_on(&self, executor: &Executor, code: &str) -> ScriptResult {
-        executor
-            .run(ScriptInput {
+        // Only so many scripts run at once in one process, and tests run in parallel.
+        loop {
+            let run = executor.run(ScriptInput {
                 arguments: ScriptArguments {
                     code: code.to_string(),
                     timeout_seconds: None,
@@ -102,9 +103,15 @@ impl Project {
                 authorizer: self.policy.clone(),
                 live: Box::new(|_| {}),
                 cancel: CancellationToken::new(),
-            })
-            .await
-            .unwrap()
+            });
+            match run.await {
+                Ok(result) => return result,
+                Err(error) if error.0.contains("already running") => {
+                    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                }
+                Err(error) => panic!("{}", error.0),
+            }
+        }
     }
 
     async fn run(&self, code: &str) -> Vec<String> {

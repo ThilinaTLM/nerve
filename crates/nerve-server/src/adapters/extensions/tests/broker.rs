@@ -169,7 +169,11 @@ fn message(result: Result<(), SdkError>) -> String {
 async fn an_operation_is_checked_as_a_quick_script_request_and_stale_is_retried() {
     let fixture = Fixture::new();
     let broker = fixture.broker(true, ScriptRisk::Read, &["stale", "allow"]);
-    let request = operation("jira.issues.get", MethodRisk::ExternalRead, &["jira:issue/APP-1"]);
+    let request = operation(
+        "jira.issues.get",
+        MethodRisk::ExternalRead,
+        &["jira:issue/APP-1"],
+    );
     broker.authorize(request).await.unwrap();
     let inputs = fixture.policy.inputs.lock().unwrap();
     assert_eq!(inputs.len(), 2);
@@ -189,7 +193,11 @@ async fn an_operation_is_checked_as_a_quick_script_request_and_stale_is_retried(
 async fn an_unknown_namespace_is_refused_before_policy() {
     let fixture = Fixture::new();
     let broker = fixture.broker(true, ScriptRisk::Read, &[]);
-    for name in ["jira.issues.create", "confluence.pages.update", "jira.request"] {
+    for name in [
+        "jira.issues.create",
+        "confluence.pages.update",
+        "jira.request",
+    ] {
         let request = operation(name, MethodRisk::ExternalRead, &[]);
         broker.authorize(request).await.unwrap();
     }
@@ -205,7 +213,11 @@ async fn an_unknown_namespace_is_refused_before_policy() {
 async fn deny_wins_over_the_approved_risk_and_names_the_call() {
     let fixture = Fixture::new();
     let broker = fixture.broker(true, ScriptRisk::Destructive, &["deny"]);
-    let request = operation("jira.issues.get", MethodRisk::ExternalRead, &["jira:issue/APP-1"]);
+    let request = operation(
+        "jira.issues.get",
+        MethodRisk::ExternalRead,
+        &["jira:issue/APP-1"],
+    );
     assert_eq!(
         message(broker.authorize(request).await),
         "jira.issues.get \u{b7} jira:issue/APP-1: denied (read-only mode)"
@@ -245,7 +257,11 @@ async fn an_approval_runs_only_within_the_approved_risk() {
 async fn a_rule_allowed_script_has_no_ceiling() {
     let fixture = Fixture::new();
     let get = || operation("jira.issues.get", MethodRisk::ExternalRead, &[]);
-    let broker = fixture.broker(false, ScriptRisk::Destructive, &["allow", "approval", "deny"]);
+    let broker = fixture.broker(
+        false,
+        ScriptRisk::Destructive,
+        &["allow", "approval", "deny"],
+    );
     broker.authorize(get()).await.unwrap();
     assert_eq!(
         message(broker.authorize(get()).await),

@@ -257,7 +257,10 @@ async fn a_pasted_loopback_redirect_is_relayed_to_the_providers_callback() {
         })
     })
     .await;
-    let info = until(&service, &id, |info| info["interaction"]["type"] == "browser").await;
+    let info = until(&service, &id, |info| {
+        info["interaction"]["type"] == "browser"
+    })
+    .await;
     let entry = &info["interaction"]["manualEntry"];
     assert_eq!(entry["acceptedInput"], "redirect_url");
     let response = FlowResponse::ManualRedirect {
@@ -316,9 +319,7 @@ fn waiting(interaction: SignInInteraction) -> PortFuture<'static, Result<(), Str
 #[tokio::test]
 async fn one_sign_in_per_account_and_a_failure_carries_the_logins_message() {
     let (_, service) = service();
-    let start = |subject: &'static str| {
-        service.start(subject, "Work", ACCOUNT, waiting, nothing)
-    };
+    let start = |subject: &'static str| service.start(subject, "Work", ACCOUNT, waiting, nothing);
     let first = start("account:acct-1").await.unwrap();
     let busy = start("account:acct-1").await.unwrap_err();
     assert!(busy.message.contains("already active"), "{}", busy.message);

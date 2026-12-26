@@ -269,7 +269,13 @@ async fn a_failed_load_names_no_detail_and_the_next_query_recovers() {
     assert!(failed.items.is_empty());
     let state = &failed.sources[0];
     assert_eq!(state.status, Status::Unavailable);
-    assert!(!state.reason.as_deref().unwrap_or_default().contains("secret"));
+    assert!(
+        !state
+            .reason
+            .as_deref()
+            .unwrap_or_default()
+            .contains("secret")
+    );
 
     *files.fail.lock().unwrap() = false;
     f.clock.fetch_add(31_000, Ordering::SeqCst);
@@ -282,4 +288,3 @@ async fn a_failed_load_names_no_detail_and_the_next_query_recovers() {
     }
     panic!("the source did not recover");
 }
-

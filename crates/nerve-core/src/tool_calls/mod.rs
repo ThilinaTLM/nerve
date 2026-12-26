@@ -5,6 +5,7 @@ mod core_tools;
 mod interactions;
 mod settlement;
 
+use nerve_compat::json::WholeNumber as _;
 use crate::engine::Engine;
 use crate::error::Result;
 use crate::event::Event;
@@ -67,7 +68,7 @@ impl Unit<'_> {
         let settled: HashSet<u64> = store::events::since(self.db, conversation_id, 0)?
             .iter()
             .filter(|event| event.text("assistantEventId") == Some(&source.id))
-            .filter_map(|event| event.payload["contentIndex"].as_u64())
+            .filter_map(|event| event.payload["contentIndex"].whole_u64())
             .collect();
         let mut rows = Vec::new();
         let blocks = source.payload["content"].as_array();
@@ -176,7 +177,8 @@ impl Engine {
         };
         let engine = self.clone();
         let id = id.to_owned();
-        self.spawn(async move {
+        // Not tracked: shutdown does not wait for a tool.
+        self.spawn_untracked(async move {
             loop {
                 engine.process_call(&id, &cancel).await;
                 let mut live = engine.live();

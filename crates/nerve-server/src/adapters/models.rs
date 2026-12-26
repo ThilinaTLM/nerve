@@ -8,6 +8,7 @@ use nerve_contracts::ModelSelection;
 use nerve_core::ports::{
     Completion, ModelRequest, Models, PortError, PortResult, ResolvedModel, StreamEvent, StreamSink,
 };
+use nerve_pi::images::ImagePreparer;
 use nerve_pi::ports::{HeaderSecrets, PortFuture, ProviderKeys, SecretError};
 use nerve_pi::sidecar::protocol::{StreamEvent as PiEvent, StreamOptions};
 use nerve_storage::secrets::SecretStore;
@@ -80,6 +81,8 @@ impl Catalogue {
 }
 
 pub struct PiModels {
+    /// Keeps what it has prepared, so history is not processed again on every turn.
+    images: ImagePreparer,
     catalogue: Catalogue,
     providers: Arc<ProviderSettings>,
 }
@@ -87,6 +90,7 @@ pub struct PiModels {
 impl PiModels {
     pub fn new(catalogue: Catalogue, providers: Arc<ProviderSettings>) -> Self {
         PiModels {
+            images: ImagePreparer::default(),
             catalogue,
             providers,
         }
@@ -153,6 +157,12 @@ impl Models for PiModels {
             }),
             env: auth.env,
         })
+    }
+
+    async fn prepare_images(&self, messages: Vec<Value>, model: &Value) -> PortResult<Vec<Value>> {
+        let text = |name: &str| model[name].as_str().unwrap_or_default();
+        let prepared = self.images.prepare(messages, text("api"), text("id"));
+        Ok(prepared.await)
     }
 
     async fn stream(

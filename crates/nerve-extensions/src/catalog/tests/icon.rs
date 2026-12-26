@@ -17,8 +17,16 @@ fn unsafe_or_malformed_svgs_are_rejected() {
         (square, "<script>1</script>", "script"),
         (square, r#"<path onclick="x()"/>"#, "event"),
         (square, "<!-- <script>1</script> -->", "comments"),
-        (square, r#"<use href="https://example.com/a.svg#b"/>"#, "outside"),
-        (square, r#"<path fill="url(https://example.com/g)"/>"#, "outside"),
+        (
+            square,
+            r#"<use href="https://example.com/a.svg#b"/>"#,
+            "outside",
+        ),
+        (
+            square,
+            r#"<path fill="url(https://example.com/g)"/>"#,
+            "outside",
+        ),
     ] {
         let problem = svg_problem(&svg(attributes, body)).unwrap_or_default();
         assert!(problem.contains(expected), "{body}: {problem}");

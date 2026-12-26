@@ -257,7 +257,8 @@ pub fn start(home: &Path, counts: Arc<dyn Counts>, stop: CancellationToken) {
             if window > Duration::ZERO {
                 record["cpuPercent"] = (used.as_secs_f64() / window.as_secs_f64() * 100.0).into();
             }
-            let written = nerve_storage::files::append_json_lines(&path, &[record], Some(0o600)).await;
+            let written =
+                nerve_storage::files::append_json_lines(&path, &[record], Some(0o600)).await;
             if let Err(error) = written
                 && !warned
             {

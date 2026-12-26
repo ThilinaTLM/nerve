@@ -1,9 +1,7 @@
 //! The reference's `http.test.ts`: where a credential goes and what comes back.
 
 use super::*;
-use crate::host::{
-    AccountSelection, Extension, ExtensionAccounts, HostPorts,
-};
+use crate::host::{AccountSelection, Extension, ExtensionAccounts, HostPorts};
 use crate::quick::{Registry, RunEnv, RunHost};
 use crate::runtime::WebServices;
 use async_trait::async_trait;
@@ -190,7 +188,9 @@ async fn a_redirect_to_another_allowed_origin_gets_no_credential() {
     let (home, seen_home) = serve(vec![format!("302 Found\r\nlocation: {other}/landing")]).await;
     let accounts = Arc::new(Accounts::default());
     let context = context(&[&home, &other], &home, accounts.clone());
-    let response = request(&context, &call(format!("{home}/start"))).await.unwrap();
+    let response = request(&context, &call(format!("{home}/start")))
+        .await
+        .unwrap();
     assert_eq!(response["status"], 200);
     assert_eq!(authorizations(&seen_home), ["Bearer SECRET"]);
     assert_eq!(authorizations(&seen_other), ["-"]);
@@ -209,9 +209,15 @@ async fn a_query_credential_never_shows_in_the_result() {
         .await
         .unwrap();
     let sent = seen.lock().unwrap()[0].1.clone();
-    assert!(sent.contains("q=1") && sent.contains("api_key=S3+CRET%26"), "{sent}");
+    assert!(
+        sent.contains("q=1") && sent.contains("api_key=S3+CRET%26"),
+        "{sent}"
+    );
     let shown = response.to_string();
-    assert!(!shown.contains("api_key") && !shown.contains("CRET"), "{shown}");
+    assert!(
+        !shown.contains("api_key") && !shown.contains("CRET"),
+        "{shown}"
+    );
 }
 
 #[tokio::test]
@@ -259,6 +265,10 @@ async fn an_origin_the_manifest_does_not_list_is_refused() {
     let error = request(&context, &call(format!("{base}/x")))
         .await
         .unwrap_err();
-    assert!(error.message.contains("permissions.network"), "{}", error.message);
+    assert!(
+        error.message.contains("permissions.network"),
+        "{}",
+        error.message
+    );
     assert!(seen.lock().unwrap().is_empty());
 }

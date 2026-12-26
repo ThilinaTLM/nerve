@@ -44,12 +44,7 @@ async fn fixture() -> Fixture {
         .unwrap();
     let files = Arc::new(StaticFiles::new(Some(web), "127.0.0.1:43967".to_owned()));
     let controls = Arc::new(Starting(Lifecycle::new("now".to_owned())));
-    let router = router(
-        controls,
-        ApiGate::Gate(access.gate()),
-        Some(access),
-        files,
-    );
+    let router = router(controls, ApiGate::Gate(access.gate()), Some(access), files);
     let allowlist = HostAllowlist::new("127.0.0.1", "", Arc::new(NoHostSources));
     Fixture {
         _dir: dir,
@@ -85,7 +80,11 @@ async fn get_from(
     (status, headers, String::from_utf8_lossy(&body).into_owned())
 }
 
-async fn get_here(fixture: &Fixture, path: &str, pairs: &[(&str, &str)]) -> (u16, HeaderMap, String) {
+async fn get_here(
+    fixture: &Fixture,
+    path: &str,
+    pairs: &[(&str, &str)],
+) -> (u16, HeaderMap, String) {
     get_from(fixture, "127.0.0.1", path, pairs).await
 }
 

@@ -13,11 +13,19 @@ use crate::access::service::{ShareOrigin, ShareOrigins};
 use crate::http::app::Front;
 use crate::http::auth::{self, ApiGate};
 use crate::http::client::{ClientResolution, ConnInfo, PeerMatcher};
-use crate::http::host::{HostAllowlist, NoHostSources};
+use crate::http::host::{HostAllowlist, HostSources};
 use nerve_contracts::{PairingLinkKind, PairingPurpose};
 
 const TOKEN: &str = "nt_test-local-token";
 const LAN_HOST: &str = "192.168.1.5:3748";
+
+struct TunnelHostName;
+
+impl HostSources for TunnelHostName {
+    fn tunnel_host(&self) -> Option<String> {
+        Some("pc.tail1234.ts.net".to_owned())
+    }
+}
 
 struct Fixture {
     home: tempfile::TempDir,
@@ -35,9 +43,14 @@ fn system_clock() -> Clock {
 async fn fixture_at(home: tempfile::TempDir, public_url: Option<&str>) -> Fixture {
     let public_url: Option<url::Url> = public_url.map(|url| url.parse().unwrap());
     std::fs::create_dir_all(home.path().join("secrets")).unwrap();
-    let access = AccessService::open(home.path(), TOKEN.to_owned(), public_url.clone(), system_clock())
-        .await
-        .unwrap();
+    let access = AccessService::open(
+        home.path(),
+        TOKEN.to_owned(),
+        public_url.clone(),
+        system_clock(),
+    )
+    .await
+    .unwrap();
     let router = router(access.clone())
         .route("/api/ping", get_route(|| async { "{\"ok\":true}" }))
         .layer(from_fn_with_state(
@@ -47,7 +60,7 @@ async fn fixture_at(home: tempfile::TempDir, public_url: Option<&str>) -> Fixtur
     let allowlist = HostAllowlist::new(
         "0.0.0.0",
         "192.168.1.5,nerve.example.com,pc.tail1234.ts.net,evil.example",
-        Arc::new(NoHostSources),
+        Arc::new(TunnelHostName),
     );
     let resolution = move || ClientResolution {
         public_url: public_url.clone(),
@@ -335,8 +348,7 @@ async fn the_local_token_is_loopback_only_and_only_its_owner_rotates_it() {
 
     let rotated = here(Method::POST, ROTATE).local().send(&fixture).await;
     assert_eq!(rotated.status, 200);
-    let token =
-        std::fs::read_to_string(fixture.home.path().join("secrets/daemon-token")).unwrap();
+    let token = std::fs::read_to_string(fixture.home.path().join("secrets/daemon-token")).unwrap();
     let token = token.trim();
     assert_ne!(token, TOKEN);
     let old = here(Method::GET, "/api/ping").local();
@@ -425,7 +437,10 @@ async fn reports_session_state_without_a_credential() {
     assert_eq!(anonymous.body["authenticated"], false);
     assert_eq!(anonymous.body["principal"], "none");
     assert_eq!(anonymous.body["pairingAvailable"], false);
-    assert_eq!(anonymous.body["pairingBlockedReason"], "plaintext_transport");
+    assert_eq!(
+        anonymous.body["pairingBlockedReason"],
+        "plaintext_transport"
+    );
     let own = here(Method::GET, "/api/access/session")
         .local()
         .send(&fixture)

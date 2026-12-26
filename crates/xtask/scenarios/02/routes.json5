@@ -1,0 +1,34 @@
+// The server's own routes: probes, lifecycle, client configuration, records, the
+// application log and the protocol over HTTP, with and without a credential.
+{
+  include: ["../12/_setup.json5"],
+  normalize: [
+    // The comparison assets have no web build, so the server shows its own page.
+    { at: "replies/13/reply/body", rule: "ignore", reason: "no web client in the assets" },
+  ],
+  steps: [
+    { http: { method: "GET", path: "/health", auth: "none" }, expect: 200 },
+    { http: { method: "GET", path: "/api/health", auth: "none" }, expect: 401 },
+    { http: { method: "GET", path: "/api/health" }, expect: 200 },
+    { http: { method: "GET", path: "/api/lifecycle" }, expect: 200 },
+    { http: { method: "POST", path: "/api/lifecycle/retry", body: {} }, expect: 409 },
+    { http: { method: "POST", path: "/api/lifecycle/retry", body: { discardIds: [] } }, expect: 400 },
+    { http: { method: "POST", path: "/api/lifecycle/retry", body: { nothing: 1 } }, expect: 400 },
+    { http: { method: "POST", path: "/api/lifecycle/rollback" }, expect: 409 },
+    { http: { method: "GET", path: "/api/client-config", auth: "none" }, expect: 401 },
+    { http: { method: "GET", path: "/api/client-config" }, expect: 200 },
+    { http: { method: "GET", path: "/api/projects/proj_compare" }, expect: 200 },
+    { http: { method: "GET", path: "/api/projects/proj_missing" }, expect: 500 },
+    { http: { method: "GET", path: "/api/assets/asset_missing" }, expect: 404 },
+    { http: { method: "GET", path: "/api/nothing" }, expect: "any" },
+    { http: { method: "GET", path: "/api/logs" }, expect: "any" },
+    { http: { method: "POST", path: "/api/logs/client", body: { logs: [] } }, expect: "any" },
+    { http: { method: "POST", path: "/api/protocol/v1", body: "not an envelope" }, expect: 400 },
+    { http: { method: "POST", path: "/api/protocol/v1", body: { id: "msg_1" } }, expect: 400 },
+    { rpc: { method: "applicationLog.prune", params: { contains: "nothing matches this text" } }, expect: "any" },
+    { rpc: { on: "workbench", method: "tool.list", params: {} }, expect: "any" },
+    { rpc: { method: "backgroundJobs.list", params: {} }, expect: "any" },
+    { rpc: { method: "backgroundJobs.runNow", params: { id: "nothing" } }, expect: "any" },
+    { rpc: { method: "access.presence.report", params: { active: true, muted: false } }, expect: "any" },
+  ],
+}

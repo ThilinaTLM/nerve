@@ -15,9 +15,9 @@ use nerve_core::{Change, Engine, Event, ToolCallChange};
 use nerve_protocol::ports::StreamSource;
 use nerve_protocol::server::SessionSender;
 use serde_json::{Value, json};
-use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
-use super::hub::notice;
+use super::hub::{Hub, notice};
 use super::previews::{Preview, Previews};
 
 pub enum Message {
@@ -25,6 +25,8 @@ pub enum Message {
     Watch(String),
     /// The session activated these streams.
     CatchUp(Vec<String>),
+    /// A notice of the hub that keeps its place among the changes.
+    Notice(String, Value),
 }
 
 /// The latest sequence the session was told per stream, when it subscribed.
@@ -56,6 +58,8 @@ fn unreadable(error: impl std::fmt::Display) -> ApiError {
 pub struct Streams {
     pub engine: Engine,
     pub bounds: Bounds,
+    /// The session's delivery queue: a subscribed conversation's project is watched.
+    pub watch: UnboundedSender<Message>,
 }
 
 #[async_trait]
@@ -64,13 +68,16 @@ impl StreamSource for Streams {
         let Some(id) = parse_conversation_stream(stream) else {
             return Ok(None);
         };
-        let latest = self
+        let snapshot = self
             .engine
             .snapshot(id)
             .await
             .inspect_err(|error| self.engine.report_failure(id, "stream.projection", error))
-            .map_err(unreadable)?
-            .last_sequence;
+            .map_err(unreadable)?;
+        let _ = self
+            .watch
+            .send(Message::Watch(snapshot.conversation.project_id));
+        let latest = snapshot.last_sequence;
         self.bounds
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -101,6 +108,7 @@ impl StreamSource for Streams {
 
 struct Delivery {
     engine: Engine,
+    hub: Arc<Hub>,
     session: SessionSender,
     bounds: Bounds,
     /// The last sequence sent on each caught-up stream.
@@ -114,12 +122,14 @@ struct Delivery {
 
 pub async fn deliver(
     engine: Engine,
+    hub: Arc<Hub>,
     session: SessionSender,
     bounds: Bounds,
     mut messages: UnboundedReceiver<Message>,
 ) {
     let mut delivery = Delivery {
         engine,
+        hub,
         session,
         bounds,
         sent: HashMap::new(),
@@ -128,6 +138,7 @@ pub async fn deliver(
         summaries: HashMap::new(),
         previews: Previews::default(),
     };
+    delivery.load_owners().await;
     let closed = delivery.session.clone();
     let closed = closed.closed();
     tokio::pin!(closed);
@@ -149,6 +160,7 @@ pub async fn deliver(
             }
             Some(Message::CatchUp(streams)) => delivery.catch_up(streams).await,
             Some(Message::Change(change)) => delivery.change(&change).await,
+            Some(Message::Notice(event_type, data)) => delivery.notify(&event_type, data),
         }
     }
 }
@@ -156,6 +168,20 @@ pub async fn deliver(
 impl Delivery {
     fn notify(&self, event_type: &str, data: Value) {
         self.session.notify(notice(event_type, data));
+    }
+
+    /// The project of every conversation there is: a deletion notice needs it
+    /// after the row is gone.
+    async fn load_owners(&mut self) {
+        let Ok(projects) = self.engine.list_projects().await else {
+            return;
+        };
+        for project in projects {
+            let rows = self.engine.list_conversations(&project.id, None).await;
+            for row in rows.unwrap_or_default() {
+                self.owners.insert(row.id, row.project_id);
+            }
+        }
     }
 
     async fn catch_up(&mut self, streams: Vec<String>) {
@@ -281,6 +307,8 @@ impl Delivery {
                 if !self.projects.contains(&summary.project_id) {
                     return;
                 }
+                let mut summary = summary.clone();
+                self.hub.cached_summary(&mut summary);
                 // Unchanged summaries are republished often and cost the client.
                 let serialized = json!(summary).to_string();
                 if self.summaries.get(&summary.id) == Some(&serialized) {
@@ -332,10 +360,14 @@ impl Delivery {
             Change::ConfigChanged {
                 conversation_id,
                 config,
-            } => self.notify(
-                "conversation.config",
-                json!({ "conversationId": conversation_id, "config": config }),
-            ),
+            } => {
+                let mut config = config.clone();
+                self.hub.cached_config(&mut config);
+                self.notify(
+                    "conversation.config",
+                    json!({ "conversationId": conversation_id, "config": config }),
+                );
+            }
             Change::ToolCallChanged {
                 conversation_id,
                 tool_call,

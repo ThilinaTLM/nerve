@@ -28,9 +28,8 @@ pub struct NoDesktopTools;
 impl DesktopTools for NoDesktopTools {
     fn editors(&self) -> ExternalEditorStatuses {
         let none = json!({ "available": false });
-        serde_json::from_value(json!({ "vscode": none, "zed": none })).unwrap_or_else(|_| {
-            unreachable!("an unavailable editor is a valid status")
-        })
+        serde_json::from_value(json!({ "vscode": none, "zed": none }))
+            .unwrap_or_else(|_| unreachable!("an unavailable editor is a valid status"))
     }
 
     fn terminal(&self) -> ExternalTerminalStatus {

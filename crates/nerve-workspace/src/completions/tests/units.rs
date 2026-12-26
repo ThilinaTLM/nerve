@@ -1,11 +1,11 @@
 use nerve_contracts::{CompletionItem, CompletionKind};
 
 use super::*;
-use crate::completions::source_state::{public_state, remote_failure};
 use crate::completions::context::CompletionContextReader;
 use crate::completions::document::blank_item;
 use crate::completions::is_unsafe_query;
 use crate::completions::ranking::{rank_groups, usage_id};
+use crate::completions::source_state::{public_state, remote_failure};
 use crate::completions::usage::UsageStore;
 
 fn item(kind: CompletionKind, label: &str, score: f64) -> CompletionItem {
@@ -173,7 +173,10 @@ fn every_source_names_its_group_and_explains_only_what_failed() {
         assert!(state.reason.is_none());
     }
     let state = public_state("files", Status::Unavailable, false, None, None, None);
-    assert_eq!(state.reason.as_deref(), Some("Files couldn’t be loaded. Try again."));
+    assert_eq!(
+        state.reason.as_deref(),
+        Some("Files couldn’t be loaded. Try again.")
+    );
     assert!(state.action.is_none());
     let state = public_state("issues", Status::Stale, false, None, None, None);
     assert!(state.reason.is_none());
@@ -192,4 +195,3 @@ fn every_source_names_its_group_and_explains_only_what_failed() {
         "GitHub data couldn’t be loaded."
     );
 }
-

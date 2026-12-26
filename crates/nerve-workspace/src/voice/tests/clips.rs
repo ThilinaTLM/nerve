@@ -26,12 +26,21 @@ async fn writes_the_audio_and_its_metadata_as_a_named_pair() {
         .expect("written");
     let mut names: Vec<String> = std::fs::read_dir(&folder)
         .expect("folder")
-        .map(|entry| entry.expect("entry").file_name().to_string_lossy().into_owned())
+        .map(|entry| {
+            entry
+                .expect("entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
         .collect();
     names.sort();
     let id = names[0].strip_suffix(".json").expect("metadata first");
     assert_eq!(names[1], format!("{id}.wav"));
-    assert_eq!(std::fs::read(folder.join(&names[1])).expect("audio"), b"audio");
+    assert_eq!(
+        std::fs::read(folder.join(&names[1])).expect("audio"),
+        b"audio"
+    );
     let meta: serde_json::Value =
         serde_json::from_slice(&std::fs::read(folder.join(&names[0])).expect("metadata"))
             .expect("json");

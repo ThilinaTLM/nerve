@@ -521,7 +521,7 @@ Comparison scenarios:
 8. Refused homes: each admission kind, byte-equal messages, nothing written.
 9. Full disk and read-only home during a write of each durability class.
 
-Covered by `crates/nerve-storage/tests/reference.rs` (opt-in: `NERVE_REFERENCE=<checkout> cargo test -p nerve-storage --test reference -- --ignored`): both directions of scenario 2 up to opening the database, 3, 4 on the version 1 step fixture, 6 for the migrator, the lock of 7 and 8. Still open, because they need other areas: 1 (settings, area 04), continuing a conversation in 2 (05), 5 over HTTP and the daemon half of 6 and 7 (02). Scenario 9 is not written.
+Covered by `crates/nerve-storage/tests/reference.rs` (opt-in: `NERVE_REFERENCE=<checkout> cargo test -p nerve-storage --test reference -- --ignored`): both directions of scenario 2 up to opening the database, three turns of each on one home (new and upgraded), 3, 4 on the version 1 step fixture, 6 for the migrator, the lock of 7 and 8. Scenario 9 is `tests/full_disk.rs`; its full-disk half needs a small file system (the command is in the file). Still open, because they need other areas: 1 (settings, area 04), continuing a conversation in 2 (05) and 5 over HTTP (02). The daemon halves of 6 and 7 were run by hand (see “To verify”).
 
 ## 8. Risks and known faults
 
@@ -569,10 +569,13 @@ Reference test files and their Rust counterparts. Tests are in `nerve-storage` u
 ## To verify
 
 - Old homes, bundle against reference: 0-38-1, 0-39-0 and 0-40-0, 0-40-2 gave the same files and rows except the `account` table and `secrets/credentials.enc`, whose ciphertexts have random ivs; decrypt both sides and compare. 0-42-0 gave no difference. 0-37-0 is not compared: the run passed the disk limit of 12 GB. 0-34-1 (the version 1 path, 16 GB of database) is not run; a reduced copy is needed. These runs predate the `dryRun` field of the request.
-- `nerve-server migrate`, `storage copy`, `rehearse` and `validate-history`, and `cargo xtask storage …`: not run. `history.rs` has one test, not run.
+- Verified on temporary homes: `nerve-server migrate` (with `--dry-run`), `storage copy`, `rehearse` and `validate-history`, and `cargo xtask storage …`. `copy` refuses a target that exists, overlaps the source or is locked by a running server, and a locked source.
+- The reference server and the Rust server started in turns, three times each, on one home (created by either): both became ready, the database stayed sound and the manifest unchanged. This was checked at health level, without conversations. With conversations: after `xtask compare` of `12/turn` and `07/bash-approval` the reference read the Rust server's home (projects, conversations, history, tree) without error. Both scenarios still differ in replies and events that belong to areas 05 and 07.
+- Daemon halves of scenarios 6 and 7, on the version 1 fixture: the Rust server killed 32 times at 20 ms to 1.57 s (30 with a running migrator) until the upgrade was done; no migrator outlived it, and each restart ended with the database rows and conversation files of an uninterrupted start. A second daemon is refused for Rust beside reference, reference beside Rust and Rust beside Rust.
+- `rehearse` needs a home that is not yet upgraded (it reads `domain_documents`) and leaves the slot behind when it fails, as the released script does.
 - `migrate` on a fresh home creates the token, the settings documents and the secrets, not the database or the directories of a start.
 - `migrate` uses `node` from `PATH` (or `NERVE_NODE`) and the bundle of `NERVE_ASSETS_DIR` or beside the binary.
 - `rehearse` takes `--data <dir>`; `xtask` passes the checkout's `data/`. It refuses a `data` or slot path that is not a real directory, but does not resolve links above it.
 - `validate-history` reports one reason per failing row (the first decoding error), where the released script lists every issue.
 - Scenarios 1, 2 (continuing a conversation), 5, 9 and the daemon halves of 6 and 7 (see section 7).
-- Windows and macOS compilation.
+- Windows (`x86_64-pc-windows-gnu`) and macOS (`aarch64-apple-darwin`): `nerve-storage` passes `cargo clippy --all-targets` with a stand-in C compiler, so types are checked; nothing was linked or run there.

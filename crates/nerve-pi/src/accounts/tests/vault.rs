@@ -721,7 +721,9 @@ async fn an_account_without_a_definition_is_unavailable() {
     let state = |state: VaultState| state.state;
     let before = fixture.vault.state("a").await.unwrap();
     assert_eq!(state(before), AccountState::NeedsSignIn);
-    let save = fixture.vault.save_secrets(&account, secrets(&[("secret", "t")]));
+    let save = fixture
+        .vault
+        .save_secrets(&account, secrets(&[("secret", "t")]));
     save.await.unwrap();
     let saved = fixture.vault.state("a").await.unwrap();
     assert_eq!(state(saved), AccountState::Ready);
@@ -792,7 +794,9 @@ impl CredentialProvider for Says {
 async fn a_provider_failure_when_saving_secrets_is_stored_as_failed() {
     let fixture = Fixture::new(json!({ "kind": "svc" }), Arc::new(Says)).await;
     let account = fixture.add("a").await;
-    let save = fixture.vault.save_secrets(&account, secrets(&[("secret", "t")]));
+    let save = fixture
+        .vault
+        .save_secrets(&account, secrets(&[("secret", "t")]));
     save.await.unwrap();
     let state = fixture.vault.state("a").await.unwrap();
     assert_eq!(state, because(AccountState::Failed, "The service said no"));
@@ -859,10 +863,16 @@ async fn static_secrets_go_where_the_kind_says() {
     );
 
     let missing = apply(bearer.clone(), &[], json!({})).await.unwrap_err();
-    assert!(missing.to_string().contains("secret is missing"), "{missing}");
+    assert!(
+        missing.to_string().contains("secret is missing"),
+        "{missing}"
+    );
     let broken: &[(&str, &str)] = &[("secret", "a\nb")];
     let refused = apply(bearer, broken, json!({})).await.unwrap_err();
-    assert!(refused.to_string().contains("not valid in a header"), "{refused}");
+    assert!(
+        refused.to_string().contains("not valid in a header"),
+        "{refused}"
+    );
     apply(query, broken, json!({})).await.unwrap();
 }
 

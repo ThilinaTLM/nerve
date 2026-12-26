@@ -211,8 +211,10 @@ fn a_notice_abandons_the_rest_of_a_batch() {
     assert_eq!(cut(&[user("old"), calls(&["pending"], "stop")], 1), None);
 }
 
+/// The reference plans with interrupted calls replayed (`prepareCompaction` turns
+/// their stop reason into `toolUse`), so they stay known and keep their span.
 #[test]
-fn an_interrupted_response_closes_calls_and_opens_none() {
+fn an_interrupted_response_with_calls_keeps_its_span() {
     for reason in ["error", "aborted"] {
         let mut history = vec![
             calls(&["a"], "stop"),
@@ -221,14 +223,7 @@ fn an_interrupted_response_closes_calls_and_opens_none() {
         ];
         assert_eq!(cut(&history, 1), Some(2));
         history.push(result("dropped", "evidence"));
-        assert!(plan::cut_point(&history, 1).is_err());
-        let late = [
-            user("request"),
-            calls(&["a"], "stop"),
-            calls(&["dropped"], reason),
-            result("a", "evidence"),
-        ];
-        assert_eq!(cut(&late, 1), Some(1));
+        assert!(plan::cut_point(&history, 1).is_ok());
     }
 }
 

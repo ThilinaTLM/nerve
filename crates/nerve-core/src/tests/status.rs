@@ -456,8 +456,8 @@ async fn the_oldest_pending_input_names_its_conversation() {
 #[tokio::test]
 async fn a_child_publishes_its_ancestors_and_stays_pending_until_its_report_is_read() {
     let (h, [root, child, grandchild]) = family().await;
-    // The report must wait in the queue until this test delivers it.
-    h.fakes.knobs().mute = Some(child.clone());
+    // Like the reference's test, no scheduler: the report stays queued in an idle parent.
+    h.engine.set_enabled(false);
     let before = published(&h);
     let key = grandchild.clone();
     let started = job(&h, move |unit| unit.start_execution(&key)).await;
@@ -477,7 +477,7 @@ async fn a_child_publishes_its_ancestors_and_stays_pending_until_its_report_is_r
     .await;
     // Published when the job committed, before the woken child ran.
     let published = summaries(&h, before);
-    let top = published.iter().find(|row| row["id"] == root.as_str());
+    let top = published.iter().rfind(|row| row["id"] == root.as_str());
     assert_eq!(top.unwrap()["pendingWork"], false);
 }
 

@@ -1,0 +1,149 @@
+// kill -9 while an answer streams, with input queued; continue after restart.
+{
+  "include": [
+    "_setup.json5"
+  ],
+  "provider": [
+    {
+      "when": {
+        "lastUser": "talk"
+      },
+      "respond": {
+        "text": [
+          "First ",
+          "part."
+        ],
+        "gate": "g1"
+      },
+      "times": 1
+    },
+    {
+      "when": {
+        "lastUser": "talk"
+      },
+      "respond": {
+        "text": [
+          "Said after restart."
+        ]
+      }
+    },
+    {
+      "when": {
+        "lastUser": "queued"
+      },
+      "respond": {
+        "text": [
+          "Queued one answered."
+        ]
+      }
+    },
+    {
+      "when": {},
+      "respond": {
+        "text": [
+          "Noted."
+        ]
+      }
+    }
+  ],
+  "steps": [
+    {
+      "subscribe": {
+        "stream": "conv/conv_compare"
+      }
+    },
+    {
+      "rpc": {
+        "method": "input.submit",
+        "params": {
+          "conversationId": "conv_compare",
+          "inputId": "in1",
+          "text": "talk",
+          "source": "user"
+        }
+      }
+    },
+    {
+      "wait": {
+        "gate": "g1"
+      }
+    },
+    {
+      "rpc": {
+        "method": "input.submit",
+        "params": {
+          "conversationId": "conv_compare",
+          "inputId": "in2",
+          "text": "queued",
+          "source": "user"
+        }
+      }
+    },
+    {
+      "server": "kill"
+    },
+    {
+      "server": "start"
+    },
+    {
+      "subscribe": {
+        "stream": "conv/conv_compare"
+      }
+    },
+    {
+      "release": "g1"
+    },
+    {
+      "rpc": {
+        "method": "conversation.getSnapshot",
+        "params": {
+          "conversationId": "conv_compare"
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "conversation.getHistory",
+        "params": {
+          "conversationId": "conv_compare",
+          "limit": 500
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "conversation.continue",
+        "params": {
+          "conversationId": "conv_compare"
+        }
+      }
+    },
+    {
+      "wait": {
+        "providerRequests": 2
+      }
+    },
+    {
+      "wait": {
+        "db": "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'idle'"
+      }
+    },
+    {
+      "rpc": {
+        "method": "conversation.getHistory",
+        "params": {
+          "conversationId": "conv_compare",
+          "limit": 500
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "conversation.getSnapshot",
+        "params": {
+          "conversationId": "conv_compare"
+        }
+      }
+    }
+  ]
+}

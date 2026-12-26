@@ -947,6 +947,8 @@ No question of this area is open. The five fixes are README question F1 (section
 - A call that joins a settlement already under way returns when it ends, also when it failed; the reference gives every caller the error. The row stays fenced, so a repeated stop retries it.
 - A tool call's worker can be started again while it is leaving (`Worker::rerun`): JavaScript's ordering made that impossible, tasks do not.
 
+- `Engine::close` waits for run slots and settlements only. Tool workers and resolution retries are not tracked, as in `core.close`, so a tool that ignores cancellation cannot hang shutdown.
+
 ### To verify
 
 Not done in stage 1; each is work for stage 2.

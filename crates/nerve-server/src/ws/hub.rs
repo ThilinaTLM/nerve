@@ -3,7 +3,11 @@
 
 use crate::access::push::ProjectNames;
 use crate::access::service::AccessService;
-use nerve_contracts::{AccessPresenceReportParams, ConversationSummary};
+use nerve_config::agent::AgentService;
+use nerve_contracts::{
+    AccessPresenceReportParams, ConversationHistoryConfig, ConversationSnapshot,
+    ConversationSummary,
+};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::sync::{OnceLock, RwLock};
@@ -13,6 +17,8 @@ use nerve_core::{Change, ChangeSink};
 use nerve_protocol::ids::{dashed_id, iso_now};
 use nerve_protocol::ports::NoticeSink;
 use nerve_protocol::server::SessionSender;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -24,18 +30,23 @@ struct Session {
     delivery: Option<UnboundedSender<Message>>,
 }
 
+type Release = dyn Fn(&str) + Send + Sync;
+type Observe = dyn Fn(&ConversationSummary) + Send + Sync;
+
 #[derive(Default)]
 pub struct Hub {
     sessions: Mutex<HashMap<String, Session>>,
     /// Told about attention and presence; absent without device access.
     access: OnceLock<Arc<AccessService>>,
+    /// The cached agent fields shown with conversations.
+    agents: OnceLock<AgentService>,
     project_names: Arc<ProjectNameCache>,
     /// Release what a closed connection asked for.
-    on_removed: OnceLock<Box<dyn Fn(&str) + Send + Sync>>,
+    on_removed: OnceLock<Box<Release>>,
     /// Hears every changed conversation summary, on the database thread.
-    on_summary: OnceLock<Box<dyn Fn(&ConversationSummary) + Send + Sync>>,
+    on_summary: OnceLock<Box<Observe>>,
     /// As `on_summary`, for the completion sources.
-    on_child_summary: OnceLock<Box<dyn Fn(&ConversationSummary) + Send + Sync>>,
+    on_child_summary: OnceLock<Box<Observe>>,
 }
 
 #[derive(Default)]
@@ -102,6 +113,54 @@ impl Hub {
         }
     }
 
+    pub fn attach_agents(&self, agents: AgentService) {
+        let _ = self.agents.set(agents);
+    }
+
+    /// Overlays the cached agent fields. A display projection only: nothing is
+    /// loaded or resolved, and what is not cached stays unknown.
+    fn overlay<T: Serialize + DeserializeOwned>(&self, id: &str, value: &mut T) {
+        let Some(agents) = self.agents.get() else {
+            return;
+        };
+        let (Ok(Value::Object(mut merged)), Value::Object(cached)) =
+            (serde_json::to_value(&*value), agents.summary(id))
+        else {
+            return;
+        };
+        merged.extend(cached);
+        if let Ok(merged) = serde_json::from_value(Value::Object(merged)) {
+            *value = merged;
+        }
+    }
+
+    pub fn cached_summary(&self, summary: &mut ConversationSummary) {
+        let id = summary.id.clone();
+        self.overlay(&id, summary);
+    }
+
+    pub fn cached_config(&self, config: &mut ConversationHistoryConfig) {
+        let id = config.conversation_id.clone();
+        self.overlay(&id, config);
+    }
+
+    /// A snapshot as clients see it: the conversation's own prompt and
+    /// instructions, the cached fields and an explicit "no compaction".
+    pub async fn cached_snapshot(&self, snapshot: &mut ConversationSnapshot) {
+        snapshot.compaction.get_or_insert(None);
+        if let Some(agents) = self.agents.get()
+            && let Ok(Some(context)) = agents.context(&snapshot.conversation.id).await
+        {
+            let text = |key: &str| Some(context[key].as_str().map(str::to_owned));
+            snapshot.config.system_prompt = text("systemPrompt");
+            snapshot.config.instructions = text("instructions");
+        }
+        self.cached_config(&mut snapshot.config);
+        for child in &mut snapshot.children {
+            self.cached_summary(child);
+        }
+    }
+
     /// Connects Web Push: the summaries known now are its quiet baseline.
     pub fn attach_push(&self, access: Arc<AccessService>, known: Vec<ConversationSummary>) {
         access.push.seed(known, self.project_names.clone());
@@ -160,9 +219,22 @@ impl Hub {
 
 impl NoticeSink for Hub {
     fn publish(&self, event_type: &str, data: Value) {
+        // Changed agent and conversation settings are news of the conversations
+        // channel, in order with its other events.
+        let conversations = matches!(
+            event_type,
+            "agentConfiguration.changed" | "conversationDefaults.changed"
+        );
         for session in self.sessions().values() {
-            if session.delivery.is_none() {
-                session.sender.notify(notice(event_type, data.clone()));
+            match &session.delivery {
+                Some(delivery) if conversations => {
+                    let message = Message::Notice(event_type.to_owned(), data.clone());
+                    let _ = delivery.send(message);
+                }
+                None if !conversations => {
+                    session.sender.notify(notice(event_type, data.clone()));
+                }
+                _ => {}
             }
         }
     }

@@ -1,12 +1,12 @@
 //! The daemon process: claim the home, listen, prepare storage, mount.
 
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Instant;
 use std::ffi::OsString;
 use std::panic::AssertUnwindSafe;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
+use std::time::Instant;
 
 use anyhow::Context;
 use futures::FutureExt;
@@ -394,7 +394,7 @@ pub async fn run(options: Options) -> anyhow::Result<Ended> {
     } = options;
     let stop = Stop::default();
     let started_at = nerve_compat::date::to_iso_string(now_ms()).unwrap_or_default();
-    let daemon_id = format!("daemon_{}", random_hex()?);
+    let daemon_id = crate::diagnostics::ids::create("daemon");
 
     if let Some(parent) = home.parent() {
         nerve_storage::files::ensure_dir(parent, 0o700)
@@ -634,12 +634,6 @@ fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_millis() as i64)
-}
-
-fn random_hex() -> anyhow::Result<String> {
-    let mut bytes = [0u8; 12];
-    getrandom::fill(&mut bytes).map_err(|error| anyhow::anyhow!("no random bytes: {error}"))?;
-    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 /// SIGINT, SIGTERM, SIGBREAK and, when asked for, the end of stdin.

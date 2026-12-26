@@ -1,0 +1,119 @@
+// Stop on the lead stops its running sub-agent.
+{
+  "include": [
+    "_setup.json5"
+  ],
+  "provider": [
+    {
+      "when": {
+        "lastUser": "delegate"
+      },
+      "respond": {
+        "toolCalls": [
+          {
+            "id": "d_one",
+            "name": "subagent_prompt",
+            "args": {
+              "assignments": [
+                {
+                  "name": "sleeper",
+                  "profile": "explore",
+                  "prompt": "child job slow"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "lastUser": "child job slow"
+      },
+      "respond": {
+        "text": [
+          "Slow ",
+          "child."
+        ],
+        "gate": "slow"
+      }
+    },
+    {
+      "when": {},
+      "respond": {
+        "text": [
+          "Noted."
+        ]
+      }
+    }
+  ],
+  "steps": [
+    {
+      "subscribe": {
+        "stream": "conv/conv_compare"
+      }
+    },
+    {
+      "rpc": {
+        "method": "input.submit",
+        "params": {
+          "conversationId": "conv_compare",
+          "inputId": "in1",
+          "text": "delegate the work",
+          "source": "user"
+        }
+      }
+    },
+    {
+      "wait": {
+        "gate": "slow"
+      }
+    },
+    {
+      "wait": {
+        "db": "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'idle'"
+      }
+    },
+    {
+      "rpc": {
+        "method": "conversation.stop",
+        "params": {
+          "conversationId": "conv_compare"
+        }
+      }
+    },
+    {
+      "release": "slow"
+    },
+    {
+      "wait": {
+        "db": "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'idle'"
+      }
+    },
+    {
+      "rpc": {
+        "method": "conversation.getHistory",
+        "params": {
+          "conversationId": "conv_compare",
+          "limit": 500
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "conversation.getSnapshot",
+        "params": {
+          "conversationId": "conv_compare"
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "conversation.list",
+        "params": {
+          "projectId": "proj_compare"
+        }
+      }
+    }
+  ]
+}

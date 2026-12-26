@@ -61,7 +61,7 @@
             id: "call_3",
             name: "write",
             args: {
-              path: "${userHome}/outside/asked.txt",
+              path: "../outside/asked.txt",
               content: "x\n",
             },
           },
@@ -78,10 +78,11 @@
     },
   ],
   steps: [
+    { exec: ["rm", "-rf", "../outside"] },
     {
       fs: {
         write: "${home}/data/conversations/conv_compare/config/permissions.json",
-        content: '{"schemaVersion": 2, "overlays": [{"ruleSetId": "supervised", "rules": [{"id": "allow-project-writes", "enabled": true, "priority": 10, "enforcement": "overridable", "when": {"toolNames": ["write"], "targets": {"quantifier": "all", "matcher": {"kind": "path", "root": "project", "pattern": "**"}}}, "decision": "allow"}, {"id": "deny-secret", "enabled": true, "priority": 10, "enforcement": "overridable", "when": {"toolNames": ["bash"], "primaryArgument": {"operator": "glob", "value": "echo secret*"}}, "decision": "deny"}]}]}',
+        content: '{"schemaVersion": 2, "overlays": [{"ruleSetId": "supervised", "rules": [{"id": "allow-project-writes", "enabled": true, "priority": 10, "enforcement": "overridable", "when": {"toolNames": ["write"], "targets": {"quantifier": "all", "matcher": {"kind": "path", "root": "project", "pattern": "**"}}}, "decision": "allow"}, {"id": "deny-secret", "enabled": true, "priority": 11, "enforcement": "overridable", "when": {"toolNames": ["bash"], "primaryArgument": {"operator": "glob", "value": "echo secret*"}}, "decision": "deny"}]}]}',
       },
     },
     {

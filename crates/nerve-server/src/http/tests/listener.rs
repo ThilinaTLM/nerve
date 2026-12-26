@@ -9,14 +9,23 @@ use tokio_util::sync::CancellationToken;
 
 use super::*;
 use crate::http::client::{ClientResolution, ConnInfo};
-use crate::http::host::{HostAllowlist, NoHostSources};
+use crate::http::host::{HostAllowlist, HostSources};
+
+/// The tunnel listener answers to the tunnel's host only.
+struct Tunnel;
+
+impl HostSources for Tunnel {
+    fn tunnel_host(&self) -> Option<String> {
+        Some("localhost".to_owned())
+    }
+}
 
 fn front() -> Arc<Front> {
     let router = Router::new().route(
         "/via",
         get(|Extension(conn): Extension<ConnInfo>| async move { conn.via_tunnel.to_string() }),
     );
-    let allowlist = HostAllowlist::new("127.0.0.1", "", Arc::new(NoHostSources));
+    let allowlist = HostAllowlist::new("127.0.0.1", "", Arc::new(Tunnel));
     Front::new(allowlist, ClientResolution::default, router)
 }
 

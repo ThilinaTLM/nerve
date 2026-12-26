@@ -38,6 +38,9 @@ enum Later {
     PublishAgentSummary(String),
 }
 
+type ProjectDeleted = dyn Fn(&str) + Send + Sync;
+type Followup = dyn Fn() + Send + Sync;
+
 #[derive(Default)]
 pub struct Effects {
     /// Bumped by every change of providers or accounts. Area 04's admission and
@@ -58,9 +61,9 @@ pub struct Effects {
     job_notices: OnceLock<(Arc<Operations>, JobBell)>,
     extensions: OnceLock<Extensions>,
     /// What area 09 drops when a project is deleted.
-    on_project_deleted: OnceLock<Box<dyn Fn(&str) + Send + Sync>>,
+    on_project_deleted: OnceLock<Box<ProjectDeleted>>,
     /// The completion sources of area 10, and what else follows a change of sign-ins.
-    completions: OnceLock<(CompletionService, Box<dyn Fn() + Send + Sync>)>,
+    completions: OnceLock<(CompletionService, Box<Followup>)>,
     /// Speech and dictation take saved settings before the save replies.
     voice_settings: OnceLock<VoiceReconcile>,
 }

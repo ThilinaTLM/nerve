@@ -1,6 +1,7 @@
 //! `extensions.*` and `mcp.servers.*`: the operations of the signed-in user's Settings.
 //! Agents reach neither.
 
+use nerve_compat::json::WholeNumber as _;
 use nerve_config::extensions::{ExtensionSettings, SaveEntry, SaveOutcome, UpTo};
 use nerve_config::store::{Expected, MISSING};
 use nerve_config::trust::{bytes_digest, state_of, to_trusted_digest};
@@ -147,7 +148,7 @@ impl Extensions {
 
 fn expected(params: &Value) -> Expected {
     Expected {
-        revision: params["expected"]["revision"].as_u64().unwrap_or_default(),
+        revision: params["expected"]["revision"].whole_u64().unwrap_or_default(),
         digest: params["expected"]["digest"]
             .as_str()
             .unwrap_or_default()
@@ -162,9 +163,7 @@ pub fn register(
     let own = extensions.clone();
     registry.handle::<ExtensionsGet, _, _>(move |_, params| {
         let own = own.clone();
-        async move {
-            typed(own.view(&params.target).await.map_err(failed)?)
-        }
+        async move { typed(own.view(&params.target).await.map_err(failed)?) }
     })?;
     let own = extensions.clone();
     registry.handle::<ExtensionsSave, _, _>(move |_, params| {
@@ -195,11 +194,8 @@ pub fn register(
     registry.handle::<ExtensionsTrustProject, _, _>(move |_, params| {
         let own = own.clone();
         async move {
-            let reply = own.trust_project(
-                &params.project_id,
-                &params.expected_digest,
-                params.trusted,
-            );
+            let reply =
+                own.trust_project(&params.project_id, &params.expected_digest, params.trusted);
             typed(reply.await?)
         }
     })?;
@@ -270,7 +266,9 @@ fn register_mcp(
     registry.handle::<McpServersDisconnect, _, _>(move |_, params| {
         let own = own.clone();
         async move {
-            let done = own.disconnect(project_of(&params.target), &params.name).await;
+            let done = own
+                .disconnect(project_of(&params.target), &params.name)
+                .await;
             typed(json!({ "disconnected": done.map_err(failed)? }))
         }
     })?;

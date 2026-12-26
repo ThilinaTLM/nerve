@@ -102,7 +102,8 @@ export class StreamEventEncoder {
       case "text_delta":
       case "thinking_delta": {
         const delta = this.#join(event.contentIndex, event.delta);
-        if (delta)
+        // Empty because held back; pi's own empty deltas are passed on.
+        if (delta || !event.delta)
           this.emit({
             type: event.type,
             contentIndex: event.contentIndex,
@@ -131,7 +132,7 @@ export class StreamEventEncoder {
           ...(sent?.name !== call.name ? { name: call.name } : {}),
         };
         const delta = this.#join(event.contentIndex, event.delta);
-        if (!delta && Object.keys(changed).length === 0) break;
+        if (!delta && event.delta && Object.keys(changed).length === 0) break;
         this.#calls.set(event.contentIndex, { id: call.id, name: call.name });
         this.emit({
           type: event.type,

@@ -87,7 +87,7 @@ impl Engine {
             let (children, failures) =
                 store::conversations::list(unit.db, &conversation.project_id, Some(&key))?;
             for (child, message) in failures {
-                unit.report_failure(&child, "listConversations", &Error::internal(message));
+                unit.report_failure(&child, "list", &Error::internal(message));
             }
             Ok(ConversationSnapshot {
                 compaction: engine.compaction(&key).map(Some),

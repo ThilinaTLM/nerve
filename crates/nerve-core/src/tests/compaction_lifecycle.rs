@@ -224,13 +224,13 @@ async fn a_failed_compaction_keeps_its_draft_and_the_head() {
     assert!(f.operation().unwrap().summary_preview.contains("Repair"));
     f.h.respond(json!({ "throw": "provider down" }));
     eventually!(f.status() == Some(Status::Failed));
-    f.h.prompt(&f.id, "accepted", "Hello").await;
     let failed = f.operation().unwrap();
     assert!(failed.summary_preview.contains("Repair"));
     assert!(failed.ended_at.is_some() && failed.error_message.is_some());
     assert_eq!(f.compactions().await, 0);
     let snapshot = f.h.engine.snapshot(&f.id).await.unwrap();
     assert_eq!(snapshot.conversation.head_event_id.as_ref(), Some(&f.head));
+    f.h.prompt(&f.id, "accepted", "Hello").await;
 }
 
 #[tokio::test]

@@ -120,18 +120,15 @@ impl Service {
                 entries.push((entry, false, false));
             }
         }
-        let user_names: HashSet<&str> =
-            view.user.servers.iter().map(|s| s.name.as_str()).collect();
+        let user_names: HashSet<&str> = view.user.servers.iter().map(|s| s.name.as_str()).collect();
         let directory = project
             .as_ref()
             .map_or_else(home_directory, |p| p.directory.clone());
         let mut servers = Vec::new();
         for (entry, inherited, shadowed) in &entries {
-            let replaces = entry.scope == Scope::Project
-                && user_names.contains(entry.server.name.as_str());
-            let mut row = self
-                .row(entry, enablement.as_ref(), &directory)
-                .await;
+            let replaces =
+                entry.scope == Scope::Project && user_names.contains(entry.server.name.as_str());
+            let mut row = self.row(entry, enablement.as_ref(), &directory).await;
             row.insert("inherited".into(), (*inherited).into());
             row.insert("replacesUser".into(), replaces.into());
             row.insert("shadowed".into(), (*shadowed).into());
@@ -186,7 +183,11 @@ impl Service {
         row.insert("scope".into(), entry.scope.as_str().into());
         let transport = if entry.server.http { "http" } else { "stdio" };
         row.insert("transport".into(), transport.into());
-        let description = entry.server.config.get("description").and_then(Value::as_str);
+        let description = entry
+            .server
+            .config
+            .get("description")
+            .and_then(Value::as_str);
         if let Some(text) = description.filter(|text| !text.is_empty()) {
             row.insert("description".into(), text.into());
         }
@@ -272,9 +273,7 @@ impl Service {
         };
         let renamed = previous_name.filter(|previous| *previous != name);
         if renamed.is_some() && previous.contains_key(name) {
-            let problem = format!(
-                "server \"{name}\": the name is already used by another entry"
-            );
+            let problem = format!("server \"{name}\": the name is already used by another entry");
             return Ok(json!({ "status": "invalid", "problems": [problem] }));
         }
         let servers = file::with_entry(&previous, name, server.config.clone().into(), renamed);

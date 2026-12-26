@@ -20,12 +20,12 @@ use tokio_util::task::TaskTracker;
 use crate::access::service::AccessService;
 use crate::daemon::{Stop, Storage};
 use crate::diagnostics::crash;
-use crate::diagnostics::performance::{self, Counts};
 use crate::diagnostics::layer::LogSink;
 use crate::diagnostics::log_store::LogStore;
+use crate::diagnostics::performance::{self, Counts};
 use crate::http::auth::{self, ApiGate};
-use crate::http::static_files::StaticFiles;
 use crate::http::routes::status::{ClientConfig, NoDesktopTools};
+use crate::http::static_files::StaticFiles;
 use crate::http::{boot, detach, routes};
 use crate::lifecycle::startup::Controls;
 use crate::network::Network;
@@ -108,8 +108,8 @@ impl Shell {
                 router.merge(routes::logs::router(store))
             }
             None => router
-                .route("/api/logs", any(StatusCode::NOT_FOUND))
-                .route("/api/logs/{*rest}", any(StatusCode::NOT_FOUND)),
+                .route("/api/logs", any(logs_off))
+                .route("/api/logs/{*rest}", any(logs_off)),
         };
         let (services, channels) = Services::start(
             &self.environment,
@@ -218,4 +218,11 @@ impl Counts for StateCounts {
             "launches": self.launches.list(None, None).len(),
         })
     }
+}
+
+/// The reply of an unknown route, byte for byte the reference's.
+async fn logs_off() -> impl axum::response::IntoResponse {
+    let kind = "text/plain; charset=UTF-8";
+    let headers = [(axum::http::header::CONTENT_TYPE, kind)];
+    (StatusCode::NOT_FOUND, headers, "404 Not Found")
 }

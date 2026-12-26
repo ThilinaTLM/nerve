@@ -72,22 +72,31 @@ fn executor() -> Executor {
 }
 
 async fn run_with(code: &str, timeout: Option<f64>, policy: Arc<Policy>) -> ScriptResult {
-    let input = ScriptInput {
-        arguments: ScriptArguments {
-            code: code.into(),
-            timeout_seconds: timeout,
-        },
-        host: RunHost {
-            cwd: PathBuf::from("/work"),
-            conversation_dir: None,
-            availability: BTreeMap::new(),
-            ports: Default::default(),
-        },
-        authorizer: policy,
-        live: Box::new(|_| {}),
-        cancel: CancellationToken::new(),
-    };
-    executor().run(input).await.unwrap()
+    // Only so many scripts run at once in one process, and tests run in parallel.
+    loop {
+        let input = ScriptInput {
+            arguments: ScriptArguments {
+                code: code.into(),
+                timeout_seconds: timeout,
+            },
+            host: RunHost {
+                cwd: PathBuf::from("/work"),
+                conversation_dir: None,
+                availability: BTreeMap::new(),
+                ports: Default::default(),
+            },
+            authorizer: policy.clone(),
+            live: Box::new(|_| {}),
+            cancel: CancellationToken::new(),
+        };
+        match executor().run(input).await {
+            Ok(result) => return result,
+            Err(error) if error.0.contains("already running") => {
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+            Err(error) => panic!("{}", error.0),
+        }
+    }
 }
 
 async fn run(code: &str) -> ScriptResult {
@@ -203,16 +212,22 @@ async fn printed_values_share_one_compact_format() {
     let mixed = run("[{ a: 1 }, { b: 2 }, { c: 3 }]").await;
     assert_eq!(mixed.content, r#"[{"a":1},{"b":2},{"c":3}]"#);
     let unawaited = run("console.log({ p: sleep(1) })").await;
-    assert!(unawaited.content.contains("not awaited"), "{}", unawaited.content);
+    assert!(
+        unawaited.content.contains("not awaited"),
+        "{}",
+        unawaited.content
+    );
 }
 
 #[tokio::test]
 async fn long_values_are_cut_with_a_note_and_a_string_result_is_not() {
-    let result = run(
-        r#"({ big: "x".repeat(2030), list: Array.from({ length: 105 }, (_, i) => i) })"#,
-    )
-    .await;
-    assert!(result.content.contains("…[+30 chars]"), "{}", result.content);
+    let result =
+        run(r#"({ big: "x".repeat(2030), list: Array.from({ length: 105 }, (_, i) => i) })"#).await;
+    assert!(
+        result.content.contains("…[+30 chars]"),
+        "{}",
+        result.content
+    );
     assert!(result.content.ends_with(r#","[+5 more of 105]"]}"#));
     let whole = run(r#""z".repeat(16384)"#).await;
     assert_eq!(whole.content.len(), 16384);

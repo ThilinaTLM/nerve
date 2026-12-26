@@ -78,7 +78,10 @@ fn the_port_path_fixed_parameters_and_single_values_must_match() {
     let target = derive_target(&authorization(fixed)).unwrap();
     let pasted = format!(" {fixed}&code=abc&state=expected-state ");
     let url = validate_redirect(&target, &pasted).unwrap();
-    assert!(url.query_pairs().any(|(name, value)| name == "code" && value == "abc"));
+    assert!(
+        url.query_pairs()
+            .any(|(name, value)| name == "code" && value == "abc")
+    );
     for redirect in [
         "http://localhost:1456/auth/callback?fixed=yes&code=abc&state=expected-state",
         "http://localhost:1455/other?fixed=yes&code=abc&state=expected-state",

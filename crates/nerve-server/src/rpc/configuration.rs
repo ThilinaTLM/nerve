@@ -687,6 +687,7 @@ fn notice(domain: Domain, target: &Target) -> (&'static str, Value) {
 
 /// Tells the services, then the clients, about every change of a scoped document.
 fn watch(agents: &AgentService, hub: &Arc<Hub>, effects: &Arc<Effects>) {
+    hub.attach_agents(agents.clone());
     let (hub, effects) = (hub.clone(), Arc::downgrade(effects));
     agents.subscribe(Arc::new(move |event| {
         let (domain, target) = match event {

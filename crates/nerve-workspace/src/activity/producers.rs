@@ -240,16 +240,13 @@ impl UnreadableConversations {
         let count = conversations.len();
         let plural = if count == 1 { "" } else { "s" };
         let title = format!("{count} conversation{plural} couldn't be loaded");
-        if let Err(error) =
-            self.activities
-                .report_notice(Notice {
-                    id,
-                    kind: "conversation.unreadable".to_owned(),
-                    title,
-                    unreadable_conversations: Some(conversations),
-                    ..Default::default()
-                })
-        {
+        if let Err(error) = self.activities.report_notice(Notice {
+            id,
+            kind: "conversation.unreadable".to_owned(),
+            title,
+            unreadable_conversations: Some(conversations),
+            ..Default::default()
+        }) {
             tracing::warn!("{error}");
         }
     }

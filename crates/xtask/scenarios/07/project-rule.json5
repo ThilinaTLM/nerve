@@ -1,0 +1,354 @@
+// Rules of the project and the user saved through the protocol.
+{
+  "include": [
+    "../12/_setup.json5"
+  ],
+  "normalize": [
+    {
+      "at": "database/data/nerve.sqlite/tables/asset/*/digest",
+      "rule": "ignore",
+      "reason": "the digest of a result.json that names the tool call or a duration, which differ per run"
+    },
+    {
+      "at": "replies/*/reply/ok/*/payload/supervision/approval/policyAuthorityDigest",
+      "rule": "ignore",
+      "reason": "the digest of the project's permission trust record, whose id and time differ per run"
+    },
+    {
+      "at": "events/notice:conversations:conversation.toolCall/*/event/data/toolCall/supervision/approval/policyAuthorityDigest",
+      "rule": "ignore",
+      "reason": "the digest of the project's permission trust record, whose id and time differ per run"
+    },
+    {
+      "at": "events/stream:conv:conv_compare/*/event/data/payload/supervision/approval/policyAuthorityDigest",
+      "rule": "ignore",
+      "reason": "the digest of the project's permission trust record, whose id and time differ per run"
+    },
+    {
+      "at": "database/data/nerve.sqlite/tables/conversation_event/*/payload/supervision/approval/policyAuthorityDigest",
+      "rule": "ignore",
+      "reason": "the digest of the project's permission trust record, whose id and time differ per run"
+    }
+  ],
+  "provider": [
+    {
+      "when": {
+        "lastUser": "write by rule"
+      },
+      "respond": {
+        "toolCalls": [
+          {
+            "id": "call_1",
+            "name": "write",
+            "args": {
+              "path": "ruled/a.txt",
+              "content": "ok\n"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "toolResultFor": "call_1"
+      },
+      "respond": {
+        "text": [
+          "Done write by rule."
+        ]
+      }
+    },
+    {
+      "when": {
+        "lastUser": "tell the secret"
+      },
+      "respond": {
+        "toolCalls": [
+          {
+            "id": "call_2",
+            "name": "bash",
+            "args": {
+              "command": "echo secret-1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "toolResultFor": "call_2"
+      },
+      "respond": {
+        "text": [
+          "Done tell the secret."
+        ]
+      }
+    },
+    {
+      "when": {
+        "lastUser": "run true"
+      },
+      "respond": {
+        "toolCalls": [
+          {
+            "id": "call_3",
+            "name": "bash",
+            "args": {
+              "command": "true"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "toolResultFor": "call_3"
+      },
+      "respond": {
+        "text": [
+          "Done run true."
+        ]
+      }
+    },
+    {
+      "when": {
+        "lastUser": "write elsewhere"
+      },
+      "respond": {
+        "toolCalls": [
+          {
+            "id": "call_4",
+            "name": "write",
+            "args": {
+              "path": "other.txt",
+              "content": "x\n"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "toolResultFor": "call_4"
+      },
+      "respond": {
+        "text": [
+          "Done write elsewhere."
+        ]
+      }
+    }
+  ],
+  "steps": [
+    {
+      "subscribe": {
+        "stream": "conv/conv_compare"
+      }
+    },
+    {
+      "rpc": {
+        "method": "permission.rule.save",
+        "params": {
+          "scope": "project",
+          "projectId": "proj_compare",
+          "ruleSetId": "supervised",
+          "rule": {
+            "id": "allow-ruled",
+            "enabled": true,
+            "priority": 10,
+            "enforcement": "overridable",
+            "when": {
+              "toolNames": [
+                "write"
+              ],
+              "primaryTarget": {
+                "kind": "path",
+                "root": "project",
+                "pattern": "ruled/**"
+              }
+            },
+            "decision": "allow",
+            "description": "Ruled files may be written."
+          }
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "permission.rule.save",
+        "params": {
+          "scope": "project",
+          "projectId": "proj_compare",
+          "ruleSetId": "supervised",
+          "rule": {
+            "id": "deny-secret",
+            "enabled": true,
+            "priority": 20,
+            "enforcement": "overridable",
+            "when": {
+              "toolNames": [
+                "bash"
+              ],
+              "primaryArgument": {
+                "operator": "glob",
+                "value": "echo secret*"
+              }
+            },
+            "decision": "deny"
+          }
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "permission.rule.save",
+        "params": {
+          "scope": "user",
+          "ruleSetId": "supervised",
+          "rule": {
+            "id": "allow-true",
+            "enabled": true,
+            "priority": 5,
+            "enforcement": "overridable",
+            "when": {
+              "toolNames": [
+                "bash"
+              ],
+              "primaryArgument": {
+                "operator": "equals",
+                "value": "true"
+              }
+            },
+            "decision": "allow"
+          }
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "input.submit",
+        "params": {
+          "conversationId": "conv_compare",
+          "inputId": "input_1",
+          "text": "write by rule",
+          "source": "user"
+        }
+      }
+    },
+    {
+      "wait": {
+        "providerRequests": 2
+      }
+    },
+    {
+      "wait": {
+        "db": "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'idle'"
+      }
+    },
+    {
+      "rpc": {
+        "method": "input.submit",
+        "params": {
+          "conversationId": "conv_compare",
+          "inputId": "input_2",
+          "text": "tell the secret",
+          "source": "user"
+        }
+      }
+    },
+    {
+      "wait": {
+        "providerRequests": 4
+      }
+    },
+    {
+      "wait": {
+        "db": "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'idle'"
+      }
+    },
+    {
+      "rpc": {
+        "method": "input.submit",
+        "params": {
+          "conversationId": "conv_compare",
+          "inputId": "input_3",
+          "text": "run true",
+          "source": "user"
+        }
+      }
+    },
+    {
+      "wait": {
+        "providerRequests": 6
+      }
+    },
+    {
+      "wait": {
+        "db": "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'idle'"
+      }
+    },
+    {
+      "rpc": {
+        "method": "input.submit",
+        "params": {
+          "conversationId": "conv_compare",
+          "inputId": "input_4",
+          "text": "write elsewhere",
+          "source": "user"
+        }
+      }
+    },
+    {
+      "wait": {
+        "db": "SELECT * FROM tool_call WHERE state = 'awaiting_approval'"
+      },
+      "bind": {
+        "a1": "$"
+      }
+    },
+    {
+      "wait": {
+        "db": "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'waiting'"
+      }
+    },
+    {
+      "rpc": {
+        "method": "interaction.resolve",
+        "params": {
+          "toolCallId": "${a1.id}",
+          "resolutionRequestId": "resolve_1",
+          "resolution": {
+            "kind": "approval",
+            "decision": "approve"
+          }
+        }
+      }
+    },
+    {
+      "wait": {
+        "providerRequests": 8
+      }
+    },
+    {
+      "wait": {
+        "db": "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'idle'"
+      }
+    },
+    {
+      "rpc": {
+        "method": "permission.configuration.get",
+        "params": {
+          "projectId": "proj_compare"
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "conversation.getHistory",
+        "params": {
+          "conversationId": "conv_compare",
+          "limit": 500
+        }
+      }
+    }
+  ]
+}

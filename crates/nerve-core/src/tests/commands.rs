@@ -219,7 +219,10 @@ async fn a_finished_command_queues_one_notice_with_its_exit_code() {
         eventually!(row(&h, &run).await.status == status);
         assert_eq!(row(&h, &run).await.exit_code, exit_code);
         let snapshot = h.engine.snapshot(&run.conversation).await.unwrap();
-        assert!(pending_work(&h, &run.conversation).await);
+        assert!(
+            !pending_work(&h, &run.conversation).await,
+            "a paused queue is no pending work"
+        );
         let queue = serde_json::to_value(&snapshot.queue).unwrap();
         assert_eq!(queue.as_array().unwrap().len(), 1);
         let notice = &queue[0]["content"];

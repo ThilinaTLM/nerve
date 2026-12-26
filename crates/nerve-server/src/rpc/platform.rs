@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use nerve_contracts::ApiError;
 use nerve_contracts::operations::*;
-use nerve_tools::catalog::Catalog;
 use nerve_protocol::ports::{OperationRegistry, Register, RegisterError};
+use nerve_tools::catalog::Catalog;
 
 use crate::diagnostics::layer::LogSink;
 use crate::diagnostics::log_store;

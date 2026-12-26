@@ -245,4 +245,3 @@ async fn a_spawn_failure_names_the_folder_and_not_the_command() {
     assert!(error.message.contains("missing-directory"));
     assert!(!error.message.contains("PRIVATE_SUBMITTED_COMMAND"));
 }
-

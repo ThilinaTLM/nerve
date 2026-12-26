@@ -113,11 +113,9 @@ pub fn parse(args: &[String]) -> anyhow::Result<WebOptions> {
                 continue;
             }
         };
-        let text = inline.map(str::to_owned).or_else(|| {
-            rest.next()
-                .filter(|value| !value.starts_with('-'))
-                .cloned()
-        });
+        let text = inline
+            .map(str::to_owned)
+            .or_else(|| rest.next().filter(|value| !value.starts_with('-')).cloned());
         *value = Some(text.ok_or_else(|| anyhow!("Option '{name} <value>' argument missing"))?);
     }
     let pair = positionals.first() == Some(&"pair");

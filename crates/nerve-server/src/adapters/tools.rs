@@ -347,3 +347,7 @@ impl Processes for Commands {
         }))
     }
 }
+
+#[cfg(test)]
+#[path = "tests/tools.rs"]
+mod tests;

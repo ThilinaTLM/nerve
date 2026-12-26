@@ -142,7 +142,10 @@ fn free_allowances_are_read_in_both_shapes_and_no_quota_is_no_snapshot() {
         (quota.id.as_str(), quota.used, quota.used_percent),
         ("chat", Some(Some(38.0)), Some(76.0))
     );
-    assert_eq!(parse_copilot(&json!({ "copilot_plan": "individual" })), None);
+    assert_eq!(
+        parse_copilot(&json!({ "copilot_plan": "individual" })),
+        None
+    );
     assert_eq!(copilot_api_host(Some("acme.ghe.com")), "api.acme.ghe.com");
     assert_eq!(
         copilot_api_host(Some("https://acme.ghe.com/")),

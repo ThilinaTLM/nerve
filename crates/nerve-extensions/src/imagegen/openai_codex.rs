@@ -2,9 +2,7 @@
 //! `openai-codex-image-generation.provider.ts`.
 
 use super::CodexAuth;
-use crate::host::{
-    ErrorCode, ExtensionError, GeneratedImage, ImageRequest, ImageResponse,
-};
+use crate::host::{ErrorCode, ExtensionError, GeneratedImage, ImageRequest, ImageResponse};
 use nerve_compat::{base64, json as compat_json, text, utf16};
 use nerve_net::NetworkSettings;
 use serde_json::{Value, json};
@@ -104,10 +102,12 @@ fn error_message(status: u16, body: &str) -> String {
     };
     let remote = remote.filter(|message| !message.is_empty());
     match (status, remote) {
-        (401, _) => "ChatGPT rejected the OpenAI Codex OAuth session. Reconnect OpenAI Codex in Settings.".to_owned(),
-        (429, remote) => {
-            remote.unwrap_or_else(|| "ChatGPT image generation is currently rate limited.".to_owned())
+        (401, _) => {
+            "ChatGPT rejected the OpenAI Codex OAuth session. Reconnect OpenAI Codex in Settings."
+                .to_owned()
         }
+        (429, remote) => remote
+            .unwrap_or_else(|| "ChatGPT image generation is currently rate limited.".to_owned()),
         (_, Some(remote)) => format!("ChatGPT image generation failed ({status}): {remote}"),
         (_, None) => format!("ChatGPT image generation failed with HTTP {status}."),
     }

@@ -135,6 +135,33 @@ async fn shutdown_preserves_executions_and_interactions_for_recovery() {
 }
 
 #[tokio::test]
+async fn shutdown_does_not_wait_for_a_tool_that_ignores_cancellation() {
+    let mut h = Harness::new().await;
+    {
+        let mut knobs = h.fakes.knobs();
+        knobs.hold = true;
+        knobs.stubborn = true;
+        knobs.replay_safe = false;
+    }
+    let id = h.conversation().await;
+    h.respond(tool_call("call", "echo", json!({ "text": "a" })));
+    h.prompt(&id, "input", "go").await;
+    eventually!(h.fakes.dispatches() == 1);
+    tokio::time::timeout(Duration::from_secs(5), h.shutdown())
+        .await
+        .expect("shutdown hangs on the tool");
+    let before = h.events(&id).await.len();
+    h.fakes.finish_executions();
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    assert_eq!(h.events(&id).await.len(), before);
+    h.respond(text("done"));
+    h.restart().await;
+    let responses = responses(&h, &id).await;
+    assert_eq!(responses.len(), 1);
+    assert_eq!(responses[0]["outcome"], "indeterminate");
+}
+
+#[tokio::test]
 async fn an_approval_is_acknowledged_before_execution_and_its_failure_recorded() {
     let h = Harness::new().await;
     h.fakes.knobs().hold = true;

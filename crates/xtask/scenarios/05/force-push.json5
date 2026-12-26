@@ -1,0 +1,212 @@
+// Force push while an answer streams and while a tool runs.
+{
+  "include": [
+    "_setup.json5"
+  ],
+  "provider": [
+    {
+      "when": {
+        "lastUser": "old question"
+      },
+      "respond": {
+        "text": [
+          "Old ",
+          "answer."
+        ],
+        "gate": "g1"
+      }
+    },
+    {
+      "when": {
+        "lastUser": "new question"
+      },
+      "respond": {
+        "text": [
+          "New answer."
+        ]
+      }
+    },
+    {
+      "when": {
+        "lastUser": "sleep long"
+      },
+      "respond": {
+        "toolCalls": [
+          {
+            "id": "f_sleep",
+            "name": "bash",
+            "args": {
+              "command": "sleep 30"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "lastUser": "replace it"
+      },
+      "respond": {
+        "text": [
+          "Replaced the tool."
+        ]
+      }
+    },
+    {
+      "when": {},
+      "respond": {
+        "text": [
+          "Noted."
+        ]
+      }
+    }
+  ],
+  "steps": [
+    {
+      "subscribe": {
+        "stream": "conv/conv_compare"
+      }
+    },
+    {
+      "rpc": {
+        "method": "input.submit",
+        "params": {
+          "conversationId": "conv_compare",
+          "inputId": "in1",
+          "text": "old question",
+          "source": "user"
+        }
+      }
+    },
+    {
+      "wait": {
+        "gate": "g1"
+      }
+    },
+    {
+      "rpc": {
+        "method": "input.submit",
+        "params": {
+          "conversationId": "conv_compare",
+          "inputId": "in2",
+          "text": "new question",
+          "source": "user"
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "conversation.forcePush",
+        "params": {
+          "conversationId": "conv_compare"
+        }
+      }
+    },
+    {
+      "release": "g1"
+    },
+    {
+      "wait": {
+        "db": "SELECT * FROM conversation_event WHERE conversation_id = 'conv_compare' AND payload LIKE '%New answer.%' AND event_type = 'assistant_message'"
+      }
+    },
+    {
+      "wait": {
+        "db": "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'idle'"
+      }
+    },
+    {
+      "rpc": {
+        "method": "conversation.getHistory",
+        "params": {
+          "conversationId": "conv_compare",
+          "limit": 500
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "input.submit",
+        "params": {
+          "conversationId": "conv_compare",
+          "inputId": "in3",
+          "text": "sleep long",
+          "source": "user"
+        }
+      }
+    },
+    {
+      "wait": {
+        "db": "SELECT * FROM tool_call WHERE state = 'running'"
+      }
+    },
+    {
+      "rpc": {
+        "method": "input.submit",
+        "params": {
+          "conversationId": "conv_compare",
+          "inputId": "in4",
+          "text": "replace it",
+          "source": "user"
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "conversation.forcePush",
+        "params": {
+          "conversationId": "conv_compare"
+        }
+      }
+    },
+    {
+      "wait": {
+        "db": "SELECT * FROM conversation_event WHERE conversation_id = 'conv_compare' AND payload LIKE '%Replaced the tool.%' AND event_type = 'assistant_message'"
+      }
+    },
+    {
+      "wait": {
+        "db": "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'idle'"
+      }
+    },
+    {
+      "rpc": {
+        "method": "conversation.getHistory",
+        "params": {
+          "conversationId": "conv_compare",
+          "limit": 500
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "conversation.getSnapshot",
+        "params": {
+          "conversationId": "conv_compare"
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "conversation.forcePush",
+        "params": {
+          "conversationId": "conv_compare"
+        }
+      }
+    },
+    {
+      "wait": {
+        "db": "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'idle'"
+      }
+    },
+    {
+      "rpc": {
+        "method": "conversation.getHistory",
+        "params": {
+          "conversationId": "conv_compare",
+          "limit": 500
+        }
+      }
+    }
+  ]
+}

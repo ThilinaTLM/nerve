@@ -185,7 +185,10 @@ async fn push_subscriptions_stay_off_views_and_leave_with_the_device() {
     let views = serde_json::to_string(&store.list(None)).unwrap();
     assert!(!views.contains("push.example"));
     let reopened = fixture.store().await;
-    assert_eq!(reopened.push_subscription(&a.id), Some(subscription.clone()));
+    assert_eq!(
+        reopened.push_subscription(&a.id),
+        Some(subscription.clone())
+    );
     assert_eq!(reopened.subscribed().len(), 1);
     let path = fixture.dir.path().join("devices.json");
     let text = || std::fs::read_to_string(&path).unwrap();

@@ -1,8 +1,8 @@
 //! Reading the installed extensions of one folder and loading the ones the user allowed.
 //! Port of `read-installed.ts`, `load-installed.ts` and `content-hash.ts`.
 
-use nerve_config::skills::ignore::{IGNORE_FILE_NAMES, IgnoreRules};
 use crate::host::Extension;
+use nerve_config::skills::ignore::{IGNORE_FILE_NAMES, IgnoreRules};
 use nerve_contracts::{Diagnostic, InstalledExtensionManifest};
 use nerve_sandbox::{PersistentOptions, PersistentSandbox, SandboxLimits, runtime_slots};
 use serde_json::{Map, Value, json};

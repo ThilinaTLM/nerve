@@ -7,10 +7,10 @@ use std::sync::{Arc, OnceLock};
 use async_trait::async_trait;
 use nerve_config::agent::resources::Layers;
 use nerve_config::agent::service::AgentService;
-use nerve_extensions::imagegen::{CodexAuth, ImageGeneration};
 use nerve_extensions::host::{
     Deltas, ErrorCode, ExtensionError, ExtensionModels, ImageRequest, ImageResponse, Selection,
 };
+use nerve_extensions::imagegen::{CodexAuth, ImageGeneration};
 use nerve_pi::credentials::{CredentialStore, CredentialType, ProviderCredentials};
 use nerve_pi::hosts::{
     CurrentProviders, HostAnswer, HostError, HostModel, ModelHosts, TextRequest, VisionRequest,

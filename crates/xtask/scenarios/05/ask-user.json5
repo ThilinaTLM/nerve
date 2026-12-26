@@ -1,0 +1,200 @@
+// ask_user answered, answered again, and dismissed.
+{
+  "include": [
+    "_setup.json5"
+  ],
+  "provider": [
+    {
+      "when": {
+        "lastUser": "ask me"
+      },
+      "respond": {
+        "toolCalls": [
+          {
+            "id": "q_one",
+            "name": "ask_user",
+            "args": {
+              "question": "Which colour?"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "lastUser": "ask again"
+      },
+      "respond": {
+        "toolCalls": [
+          {
+            "id": "q_two",
+            "name": "ask_user",
+            "args": {
+              "question": "And now?"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {},
+      "respond": {
+        "text": [
+          "Noted."
+        ]
+      }
+    }
+  ],
+  "steps": [
+    {
+      "subscribe": {
+        "stream": "conv/conv_compare"
+      }
+    },
+    {
+      "rpc": {
+        "method": "input.submit",
+        "params": {
+          "conversationId": "conv_compare",
+          "inputId": "in1",
+          "text": "ask me",
+          "source": "user"
+        }
+      }
+    },
+    {
+      "wait": {
+        "db": "SELECT * FROM tool_call WHERE state = 'awaiting_input'"
+      },
+      "bind": {
+        "call": "$"
+      }
+    },
+    {
+      "wait": {
+        "db": "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'waiting'"
+      }
+    },
+    {
+      "rpc": {
+        "method": "conversation.getSnapshot",
+        "params": {
+          "conversationId": "conv_compare"
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "interaction.resolve",
+        "params": {
+          "toolCallId": "${call.id}",
+          "resolutionRequestId": "r1",
+          "resolution": {
+            "kind": "user_input",
+            "answers": {
+              "answer": "  Blue  "
+            }
+          }
+        }
+      }
+    },
+    {
+      "wait": {
+        "db": "SELECT * FROM conversation_event WHERE conversation_id = 'conv_compare' AND payload LIKE '%Noted.%' AND event_type = 'assistant_message'"
+      }
+    },
+    {
+      "wait": {
+        "db": "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'idle'"
+      }
+    },
+    {
+      "rpc": {
+        "method": "conversation.getHistory",
+        "params": {
+          "conversationId": "conv_compare",
+          "limit": 500
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "interaction.resolve",
+        "params": {
+          "toolCallId": "${call.id}",
+          "resolutionRequestId": "r1",
+          "resolution": {
+            "kind": "user_input",
+            "answers": {
+              "answer": "  Blue  "
+            }
+          }
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "input.submit",
+        "params": {
+          "conversationId": "conv_compare",
+          "inputId": "in2",
+          "text": "ask again",
+          "source": "user"
+        }
+      }
+    },
+    {
+      "wait": {
+        "db": "SELECT * FROM tool_call WHERE state = 'awaiting_input'"
+      },
+      "bind": {
+        "call": "$"
+      }
+    },
+    {
+      "wait": {
+        "db": "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'waiting'"
+      }
+    },
+    {
+      "rpc": {
+        "method": "interaction.resolve",
+        "params": {
+          "toolCallId": "${call.id}",
+          "resolutionRequestId": "r2",
+          "resolution": {
+            "kind": "user_input",
+            "dismissed": true
+          }
+        }
+      }
+    },
+    {
+      "wait": {
+        "providerRequests": 4
+      }
+    },
+    {
+      "wait": {
+        "db": "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'idle'"
+      }
+    },
+    {
+      "rpc": {
+        "method": "conversation.getHistory",
+        "params": {
+          "conversationId": "conv_compare",
+          "limit": 500
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "conversation.getSnapshot",
+        "params": {
+          "conversationId": "conv_compare"
+        }
+      }
+    }
+  ]
+}

@@ -241,3 +241,7 @@ pub(super) fn describe_declarations(
         .join("\n\n");
     format!("{joined}\n")
 }
+
+#[cfg(test)]
+#[path = "tests/dts.rs"]
+mod tests;

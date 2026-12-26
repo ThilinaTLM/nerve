@@ -101,7 +101,10 @@ async fn a_rollback_ends_in_a_final_failed_state() {
 async fn starts_in_the_starting_state_and_ends_ready() {
     let startup = startup();
     startup.phases().succeed.store(true, Ordering::SeqCst);
-    assert_eq!(startup.lifecycle.get().state, ServerLifecycleState::Starting);
+    assert_eq!(
+        startup.lifecycle.get().state,
+        ServerLifecycleState::Starting
+    );
     startup.start().await;
     assert_eq!(startup.lifecycle.get().state, ServerLifecycleState::Ready);
 }

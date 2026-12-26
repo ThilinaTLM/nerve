@@ -8,8 +8,8 @@
 //! know, and the order of `headers` and `compat` reaches the provider request. Entries must
 //! have the contract defaults applied (area 04 parses the file).
 
-use nerve_compat::json::WholeNumber as _;
 use crate::ports::{HeaderSecrets, SecretError};
+use nerve_compat::json::WholeNumber as _;
 use serde_json::{Map, Value, json};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};

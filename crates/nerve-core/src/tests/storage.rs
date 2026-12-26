@@ -62,6 +62,33 @@ fn message(text: &str, source: &str, sender: Value) -> Value {
     })
 }
 
+/// A row written past the event schema, as the reference's narrow fixtures are.
+fn raw(
+    unit: &mut Unit<'_>,
+    conversation_id: &str,
+    id: &str,
+    previous: Option<&str>,
+    kind: Kind,
+    payload: Value,
+) -> crate::Result<()> {
+    let kind = serde_json::to_value(kind)?;
+    unit.db.execute(
+        "INSERT INTO conversation_event (id, conversation_id, sequence, previous_event_id, \
+         event_type, llm_representation, payload, created_at) VALUES (?1, ?2, \
+         (SELECT COALESCE(MAX(sequence), 0) + 1 FROM conversation_event WHERE conversation_id = ?2), \
+         ?3, ?4, 'user', ?5, ?6)",
+        nerve_storage::db::rusqlite::params![
+            id,
+            conversation_id,
+            previous,
+            kind.as_str(),
+            payload.to_string(),
+            at(1)
+        ],
+    )?;
+    Ok(())
+}
+
 async fn hello(h: &Harness, conversation: &str) {
     let id = conversation.to_owned();
     job(h, move |unit| {
@@ -147,11 +174,17 @@ async fn pages_stop_at_the_byte_limit_omit_agent_projections_and_make_progress()
         let mut previous: Option<String> = None;
         for (index, length) in [3 << 20, 1 << 20, 1 << 20, 1 << 20].into_iter().enumerate() {
             let event = format!("page-{index}");
+            // The head is validated, so the rows are complete.
             let payload = json!({
-                "text": "x".repeat(length),
+                "toolCallId": "tool_1", "providerCallId": null, "toolName": "bash",
+                "arguments": {}, "origin": "user", "assistantEventId": null,
+                "contentIndex": null, "outcome": "completed",
                 "agentProjection": [{ "type": "text", "text": "hidden" }],
+                "userProjection": { "argsPreview": {}, "resultPreview": "x".repeat(length) },
+                "supervision": null, "interactionResolution": null,
+                "resolutionRequestId": null, "assetIds": [],
             });
-            append(
+            raw(
                 unit,
                 &conversation,
                 &event,
@@ -201,7 +234,7 @@ async fn the_tree_lists_every_branch_without_cache_refreshes() {
     job(&h, move |unit| {
         let c = conversation.as_str();
         let mut add = |id: &str, previous, kind, payload| {
-            append(unit, c, id, previous, kind, payload).map(drop)
+            raw(unit, c, id, previous, kind, payload).map(drop)
         };
         let ask = json!({ "text": "expanded", "originalText": "Two\nlines" });
         add("ask", None, Kind::UserMessage, ask)?;
@@ -219,7 +252,7 @@ async fn the_tree_lists_every_branch_without_cache_refreshes() {
         let branch = json!({ "originalText": "Other" });
         add("other", Some("reply"), Kind::UserMessage, branch)?;
         let elsewhere = json!({ "originalText": "No" });
-        append(
+        raw(
             unit,
             &other,
             "elsewhere",
@@ -279,7 +312,7 @@ async fn usage_covers_every_branch_and_agent_once() {
     ] {
         let (event, conversation, payload) = (event, conversation.clone(), spent.clone());
         job(&h, move |unit| {
-            append(
+            raw(
                 unit,
                 &conversation,
                 event,
@@ -294,8 +327,8 @@ async fn usage_covers_every_branch_and_agent_once() {
     job(&h, move |unit| {
         let mut notice = payload.clone();
         notice["subtype"] = "notification".into();
-        append(unit, &key, "non-response", None, Kind::Compaction, payload)?;
-        append(unit, &key, "notice", None, Kind::SystemEvent, notice)
+        raw(unit, &key, "non-response", None, Kind::Compaction, payload)?;
+        raw(unit, &key, "notice", None, Kind::SystemEvent, notice)
     })
     .await;
     let own = json!({
@@ -329,7 +362,7 @@ async fn usage_covers_every_branch_and_agent_once() {
     } });
     let key = lead.clone();
     job(&h, move |unit| {
-        append(unit, &key, "warm", None, Kind::SystemEvent, warm)
+        raw(unit, &key, "warm", None, Kind::SystemEvent, warm)
     })
     .await;
     let own = usage().await["own"].clone();

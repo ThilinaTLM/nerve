@@ -6,8 +6,8 @@ use axum::extract::{Path, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use nerve_core::{Engine, ErrorKind};
 use nerve_core::store::{assets, conversations, projects};
+use nerve_core::{Engine, ErrorKind};
 use nerve_storage::db::{Db, DbError};
 use serde_json::{Value, json};
 
@@ -91,11 +91,12 @@ async fn project(
     State(records): State<Records>,
     Path(id): Path<String>,
 ) -> Result<Response, HttpError> {
+    let missing = id.clone();
     let found = records.db.call(move |session| {
         Ok::<_, DbError>(projects::get(session.conn(), &id).map_err(|e| e.to_string()))
     });
     let found = found.await.map_err(internal)?.map_err(internal)?;
-    let project = found.ok_or_else(|| internal("Project not found"))?;
+    let project = found.ok_or_else(|| internal(format!("Project not found: {missing}")))?;
     Ok(json_response(StatusCode::OK, &json!(project)))
 }
 

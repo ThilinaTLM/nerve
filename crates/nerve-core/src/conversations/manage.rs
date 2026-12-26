@@ -262,7 +262,7 @@ impl Engine {
             .read_db(move |db| store::conversations::list(db, &project_id, parent.as_deref()))
             .await?;
         for (id, message) in failures {
-            self.report_failure(&id, "listConversations", &Error::internal(message));
+            self.report_failure(&id, "list", &Error::internal(message));
         }
         Ok(summaries)
     }

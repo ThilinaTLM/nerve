@@ -26,6 +26,11 @@ const PATTERN: &str = concat!(
     // Launches: `launch_<milliseconds>_<random>`.
     r"|(?P<launch>\blaunch_\d{13}_[a-z0-9]+)",
     r"|(?P<token>\bnt_[A-Za-z0-9_-]{20,})",
+    // Paired devices and their credentials.
+    r"|(?P<credential>\bnd_dev_[0-9a-f]{16}\.[A-Za-z0-9_-]+)",
+    r"|(?P<device>\bdev_[0-9a-f]{16}\b)",
+    // Protocol message ids made by a server.
+    r"|(?P<message>\bmsg_[0-9a-f]{32}\b)",
     r"|(?P<time>\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2}))",
     // As in file names: `2026-01-02T03-04-05-006Z`.
     r"|(?P<stamp>\b\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z)",
@@ -84,6 +89,8 @@ impl Normalizer {
                     Some(kind) => kind.as_str().to_owned(),
                     None if found.name("uuid").is_some() => "uuid".to_owned(),
                     None if found.name("launch").is_some() => "launch".to_owned(),
+                    None if found.name("device").is_some() => "dev".to_owned(),
+                    None if found.name("message").is_some() => "msg".to_owned(),
                     None => "secret".to_owned(),
                 };
                 seen.entry(whole)

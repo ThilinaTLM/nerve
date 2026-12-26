@@ -127,8 +127,8 @@ fn a_view_names_its_own_arguments_unique_sections_and_streams_only_into_text() {
 /// for an earlier Nerve declares.
 #[tokio::test]
 async fn the_sdk_built_extension_loads_after_consent_even_with_pages() {
-    let built = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("src/catalog/tests/fixtures/sdk-probe/dist");
+    let built =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("src/catalog/tests/fixtures/sdk-probe/dist");
     let home = tempfile::tempdir().unwrap();
     let dist = home.path().join("sdk-probe").join("dist");
     std::fs::create_dir_all(dist.join("docs")).unwrap();

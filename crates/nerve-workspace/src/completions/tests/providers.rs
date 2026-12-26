@@ -263,4 +263,3 @@ async fn only_running_children_of_the_conversation_are_offered() {
     let unscoped = f.service.search(params("agent:", None)).await.unwrap();
     assert!(unscoped.items.iter().all(|item| item.status.is_none()));
 }
-

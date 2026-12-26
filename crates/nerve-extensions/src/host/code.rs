@@ -1,11 +1,11 @@
 //! An extension's code in a persistent QuickJS runtime, one per extension per run. Port of
 //! `tools/src/extension-host/sandbox-adapter.ts`.
 
-use crate::catalog::ErrorLog;
-use super::error::ErrorCode;
 use super::context::{CallName, Context};
 use super::definition::Extension;
+use super::error::ErrorCode;
 use super::error::ExtensionError;
+use crate::catalog::ErrorLog;
 use async_trait::async_trait;
 use nerve_sandbox::{
     HostCalls, InvocationStatus, PersistentOptions, PersistentSandbox, SandboxLimits, runtime_slots,

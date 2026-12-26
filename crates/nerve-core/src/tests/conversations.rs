@@ -268,22 +268,13 @@ async fn deleting_a_damaged_conversation_removes_descendants_work_and_files() {
         let (first, second) = (bad.clone(), child.clone());
         h.engine
             .unit(move |unit| {
-                crate::store::events::append(
-                    unit.db,
-                    crate::store::events::NewEvent {
-                        id: "evt_bad".into(),
-                        conversation_id: first,
-                        previous_event_id: None,
-                        kind: nerve_contracts::ConversationEventType::UserMessage,
-                        llm_representation: nerve_contracts::LlmRepresentation::User,
-                        turn_id: None,
-                        input_id: None,
-                        payload: json!({ "originalText": "probe" }),
-                        created_at: "2026-10-10T00:00:00.000Z".into(),
-                    },
-                )?;
                 unit.db.execute_batch(&format!(
                     "PRAGMA ignore_check_constraints=ON; \
+                     INSERT INTO conversation_event (id, conversation_id, sequence, event_type, \
+                       llm_representation, payload, created_at) \
+                     VALUES ('evt_bad', '{first}', 1, 'user_message', 'user', \
+                       '{{\"originalText\":\"probe\"}}', '2026-10-10T00:00:00.000Z'); \
+                     UPDATE conversation SET head_event_id = 'evt_bad' WHERE id = '{first}'; \
                      INSERT INTO input_queue (input_id, conversation_id, acceptance_sequence, \
                        source, sender_conversation_id, content, delivery_target, \
                        target_execution_id, wake_when_idle, accepted_at) \

@@ -63,6 +63,7 @@ pub async fn agent_configuration(
         agent_browser,
         browser_valet,
     };
+    let _ = tools.skills.set(sources.clone());
     let builder = TurnBuilder {
         home: home.to_owned(),
         agents: agents.clone(),

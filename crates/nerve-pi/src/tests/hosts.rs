@@ -103,8 +103,14 @@ async fn an_explanation_streams_thinking_and_text_apart_and_returns_the_text() {
             format!("data: {}\n\n", json!({ "id": "c", "choices": [choice] }))
         };
         let body = [
-            chunk(json!({ "reasoning_content": "Inspecting image details." }), Value::Null),
-            chunk(json!({ "content": "## Result\n\nA settings screen." }), Value::Null),
+            chunk(
+                json!({ "reasoning_content": "Inspecting image details." }),
+                Value::Null,
+            ),
+            chunk(
+                json!({ "content": "## Result\n\nA settings screen." }),
+                Value::Null,
+            ),
             chunk(json!({}), json!("stop")),
             "data: [DONE]\n\n".to_owned(),
         ];

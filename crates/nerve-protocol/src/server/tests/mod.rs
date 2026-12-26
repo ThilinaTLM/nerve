@@ -337,7 +337,10 @@ async fn shutdown_says_goodbye_once() {
 async fn a_notice_with_a_secret_is_not_sent() {
     let mut client = open(|config| config, Operations::new());
     client.handshake().await;
-    client.notice("scratchNote.changed", json!({ "projectId": "p", "token": "t" }));
+    client.notice(
+        "scratchNote.changed",
+        json!({ "projectId": "p", "token": "t" }),
+    );
     client.notice("scratchNote.changed", json!({ "projectId": "p2" }));
     let sent = client.expect("event.notify").await.data;
     assert_eq!(sent["events"].as_array().map(Vec::len), Some(1));

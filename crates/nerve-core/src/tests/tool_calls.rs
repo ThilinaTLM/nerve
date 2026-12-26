@@ -166,6 +166,7 @@ async fn the_producers_reduction_is_recorded_when_this_pass_reduces_nothing() {
     let response = first_response(&h, &id).await;
     assert_eq!(response["agentProjectionSnapshot"], producer);
 
+    eventually!(h.history(&id).await.iter().any(|name| name == "completed"));
     h.fakes.knobs().fast_path = false;
     h.respond(tool_call("again", "echo", json!({})));
     h.respond(text("done"));
@@ -301,9 +302,19 @@ async fn answers_are_trimmed_and_missing_ones_skipped() {
 
 pub(super) fn ready(name: &str) -> Value {
     json!({ "status": "ready", "preview": {
+        "targetDefinition": {
+            "schemaVersion": 1, "name": name, "whenToUse": "Implementing",
+            "usableBy": "both", "instructions": "Implement the plan.",
+        },
+        "changedFields": [],
+        "unchangedRequirements": [],
         "targetProfile": { "name": name, "digest": "0".repeat(64) },
+        "source": "user",
         "expectedRevision": 0,
         "expectedDigest": "missing",
+        "recommendations": {},
+        "requirements": {},
+        "resolution": { "settings": {}, "provenance": {}, "diagnostics": [] },
     } })
 }
 

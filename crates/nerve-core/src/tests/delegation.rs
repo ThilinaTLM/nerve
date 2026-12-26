@@ -4,7 +4,9 @@
 
 use super::fakes::{Harness, eventually, response, text, tool_call};
 use crate::ports::CreateConversation;
-use nerve_contracts::{ConversationSnapshot, ConversationStatus};
+use nerve_contracts::{
+    ConversationEventType, ConversationSnapshot, ConversationStatus, LlmRepresentation,
+};
 use serde_json::{Value, json};
 
 struct Lead {
@@ -31,11 +33,44 @@ fn explore(name: &str, prompt: &str) -> Value {
 }
 
 impl Lead {
-    async fn run(&self, tool: &str, arguments: Value) -> Outcome {
-        let call = self.h.insert_command(&self.id, tool, "").await;
+    async fn model_call(&self, tool: &str, arguments: Value) -> String {
+        let call = self.h.engine.new_id("tool");
+        let (id, row, name) = (self.id.clone(), call.clone(), tool.to_owned());
         self.h
-            .patch_call(&call, json!({ "arguments": arguments }))
-            .await;
+            .engine
+            .unit(move |unit| {
+                let turn = unit.engine.new_id("turn");
+                let mut message = response(json!([{
+                    "type": "toolCall", "id": row, "name": name, "arguments": arguments,
+                }]));
+                message.as_object_mut().unwrap().remove("role");
+                let source = unit.append_event(
+                    &id,
+                    ConversationEventType::AssistantMessage,
+                    LlmRepresentation::Assistant,
+                    Some(turn.clone()),
+                    None,
+                    message,
+                )?;
+                let inserted = serde_json::from_value(json!({
+                    "id": row, "conversationId": id, "turnId": turn, "providerCallId": row,
+                    "assistantEventId": source.id, "contentIndex": 0, "origin": "model",
+                    "toolName": name, "arguments": arguments, "state": "supervising",
+                    "supervision": null, "interaction": null, "executionClaim": null,
+                    "updatedAt": unit.engine.now(),
+                }))?;
+                crate::store::tool_calls::insert(unit.db, &inserted)?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+        call
+    }
+
+    async fn run(&self, tool: &str, arguments: Value) -> Outcome {
+        // A call of the model: its arguments stay whole in the response, and the
+        // sub-agent's profile is read from there.
+        let call = self.model_call(tool, arguments).await;
         self.h
             .engine
             .start_calls(std::slice::from_ref(&call))
@@ -81,23 +116,25 @@ impl Lead {
 
     /// The texts of the task notices, delivered or still queued.
     async fn notices(&self) -> Vec<String> {
-        let mut notices: Vec<String> = self
-            .h
-            .payloads(&self.id, "system_event")
+        // Both in one job: a delivery moves a notice from the queue to the history.
+        let id = self.id.clone();
+        self.h
+            .db(move |db| {
+                let events = crate::store::events::since(db, &id, 0).unwrap();
+                let delivered = events
+                    .into_iter()
+                    .map(|event| event.payload)
+                    .filter(|payload| payload["subtype"] == "task_result")
+                    .map(|payload| payload["text"].clone());
+                let queue = crate::store::inputs::list(db, &id).unwrap();
+                let queued = serde_json::to_value(queue).unwrap();
+                let queued = queued.as_array().unwrap().clone();
+                delivered
+                    .chain(queued.into_iter().map(|row| row["content"]["text"].clone()))
+                    .filter_map(|text| text.as_str().map(str::to_owned))
+                    .collect()
+            })
             .await
-            .into_iter()
-            .filter(|payload| payload["subtype"] == "task_result")
-            .map(|payload| payload["text"].as_str().unwrap().to_owned())
-            .collect();
-        let queue = serde_json::to_value(self.snapshot().await.queue).unwrap();
-        notices.extend(
-            queue
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter_map(|row| row["content"]["text"].as_str().map(str::to_owned)),
-        );
-        notices
     }
 
     async fn status(&self, child: &str) -> ConversationStatus {

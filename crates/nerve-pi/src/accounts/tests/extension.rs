@@ -308,7 +308,12 @@ impl Definitions for Installed {
 
 async fn installed(
     run: Arc<Runtime>,
-) -> (tempfile::TempDir, CredentialVault, Arc<Installed>, ProviderAccount) {
+) -> (
+    tempfile::TempDir,
+    CredentialVault,
+    Arc<Installed>,
+    ProviderAccount,
+) {
     let home = tempfile::tempdir().unwrap();
     let db = Db::open(home.path().join("db.sqlite"), Arc::new(|_| {})).unwrap();
     let key = MasterKey::load_or_create(home.path()).await.unwrap();

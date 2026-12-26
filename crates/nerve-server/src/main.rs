@@ -24,7 +24,11 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     if args.first().is_some_and(|arg| {
-        arg == "pair" || arg == "web" || arg == "storage" || arg == "migrate" || arg == cli::GIT_READER
+        arg == "pair"
+            || arg == "web"
+            || arg == "storage"
+            || arg == "migrate"
+            || arg == cli::GIT_READER
     }) {
         return subcommand(&args);
     }
@@ -119,8 +123,8 @@ fn run(
 fn contain_processes() -> anyhow::Result<serde_json::Value> {
     let is = |name: &str| std::env::var_os(name).is_some_and(|value| value == "1");
     let delegated = is("NERVE_LINUX_DELEGATED_CGROUP");
-    let promised = delegated
-        || std::env::var_os("NERVE_CGROUP_ROOT").is_some_and(|value| !value.is_empty());
+    let promised =
+        delegated || std::env::var_os("NERVE_CGROUP_ROOT").is_some_and(|value| !value.is_empty());
     let allow = is("NERVE_ALLOW_UNCONTAINED_PROCESSES")
         || cfg!(target_os = "macos")
         || (cfg!(target_os = "linux") && !promised);

@@ -128,7 +128,7 @@ pub fn register(
     effects: &Arc<Effects>,
 ) -> Result<(), RegisterError> {
     let (e, h, changed) = (engine.clone(), hub.clone(), effects.clone());
-    on::<ProjectCreate, _, _, _>(registry, move |_, params| {
+    on::<ProjectCreate, _, _, _>(registry, move |ctx, params| {
         let (engine, names) = (e.clone(), h.clone());
         let changed = changed.clone();
         async move {
@@ -139,18 +139,25 @@ pub fn register(
             };
             let created = engine.create_project(project).await.map_err(failed)?;
             names.project_named(&created.id, &created.name);
+            names.watch(ctx.monitor_owner.as_deref(), &created.id);
             changed.projects_changed();
             Ok(created)
         }
     })?;
-    let e = engine.clone();
-    on::<ProjectList, _, _, _>(registry, move |_, _| {
-        let engine = e.clone();
-        async move { engine.list_projects().await.map_err(failed) }
+    let (e, h) = (engine.clone(), hub.clone());
+    on::<ProjectList, _, _, _>(registry, move |ctx, _| {
+        let (engine, hub) = (e.clone(), h.clone());
+        async move {
+            let projects = engine.list_projects().await.map_err(failed)?;
+            for project in &projects {
+                hub.watch(ctx.monitor_owner.as_deref(), &project.id);
+            }
+            Ok(projects)
+        }
     })?;
     let (e, h) = (engine.clone(), hub.clone());
     on::<ConversationCreate, _, _, _>(registry, move |ctx, params| {
-        let engine = e.clone();
+        let (engine, hub) = (e.clone(), h.clone());
         h.watch(ctx.monitor_owner.as_deref(), &params.project_id);
         async move {
             let config = params.config;
@@ -166,33 +173,36 @@ pub fn register(
                 overrides: params.overrides,
                 ..CreateConversation::default()
             };
-            engine.create_conversation(input).await.map_err(failed)
+            let mut snapshot = engine.create_conversation(input).await.map_err(failed)?;
+            hub.cached_snapshot(&mut snapshot).await;
+            Ok(snapshot)
         }
     })?;
     let (e, h) = (engine.clone(), hub.clone());
     on::<ConversationList, _, _, _>(registry, move |ctx, params| {
-        let engine = e.clone();
+        let (engine, hub) = (e.clone(), h.clone());
         h.watch(ctx.monitor_owner.as_deref(), &params.project_id);
         async move {
             let parent = params.parent_conversation_id.flatten();
-            engine
+            let mut rows = engine
                 .list_conversations(&params.project_id, parent.as_deref())
                 .await
-                .map_err(failed)
+                .map_err(failed)?;
+            for row in &mut rows {
+                hub.cached_summary(row);
+            }
+            Ok(rows)
         }
     })?;
     let (e, h) = (engine.clone(), hub.clone());
-    on::<ConversationGetSnapshot, _, _, _>(registry, move |ctx, params| {
+    on::<ConversationGetSnapshot, _, _, _>(registry, move |_, params| {
         let (engine, hub) = (e.clone(), h.clone());
         async move {
-            let snapshot = engine
+            let mut snapshot = engine
                 .snapshot(&params.conversation_id)
                 .await
                 .map_err(failed)?;
-            hub.watch(
-                ctx.monitor_owner.as_deref(),
-                &snapshot.conversation.project_id,
-            );
+            hub.cached_snapshot(&mut snapshot).await;
             Ok(snapshot)
         }
     })?;
@@ -390,12 +400,18 @@ fn register_history(
             .map_err(failed)?;
         Ok(Value::Null)
     });
-    call!(ConversationFork, engine, params, {
-        engine
-            .fork(&params.conversation_id, &params.event_id)
-            .await
-            .map_err(failed)
-    });
+    let (e, h) = (engine.clone(), hub.clone());
+    on::<ConversationFork, _, _, _>(registry, move |_, params| {
+        let (engine, hub) = (e.clone(), h.clone());
+        async move {
+            let mut snapshot = engine
+                .fork(&params.conversation_id, &params.event_id)
+                .await
+                .map_err(failed)?;
+            hub.cached_snapshot(&mut snapshot).await;
+            Ok(snapshot)
+        }
+    })?;
     call!(ConversationSetAgentProfile, engine, params, {
         let confirmation =
             serde_json::to_value(&params).map_err(|error| ApiError::internal(error.to_string()))?;
@@ -404,13 +420,18 @@ fn register_history(
             .await
             .map_err(failed)
     });
-    call!(ProjectGet, engine, params, {
-        let projects = engine.list_projects().await.map_err(failed)?;
-        projects
-            .into_iter()
-            .find(|project| project.id == params.project_id)
-            .ok_or_else(|| ApiError::new(404, "NOT_FOUND", "Project not found"))
-    });
+    let (e, h) = (engine.clone(), hub.clone());
+    on::<ProjectGet, _, _, _>(registry, move |ctx, params| {
+        let (engine, hub) = (e.clone(), h.clone());
+        async move {
+            hub.watch(ctx.monitor_owner.as_deref(), &params.project_id);
+            let projects = engine.list_projects().await.map_err(failed)?;
+            projects
+                .into_iter()
+                .find(|project| project.id == params.project_id)
+                .ok_or_else(|| ApiError::new(404, "NOT_FOUND", "Project not found"))
+        }
+    })?;
     let (e, h, changed) = (engine.clone(), hub.clone(), effects.clone());
     on::<ProjectUpdate, _, _, _>(registry, move |_, params| {
         let (engine, names) = (e.clone(), h.clone());

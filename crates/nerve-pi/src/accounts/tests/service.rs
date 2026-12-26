@@ -1,13 +1,13 @@
 use super::*;
+use crate::accounts::blob::{CredentialBlob, seal_credential};
 use crate::accounts::health::{AccountTests, IntegrationHealth, TestResult};
+use crate::accounts::provider::ProviderError;
+use crate::accounts::provider::{Outcome, Ready};
 use crate::accounts::refresh::{self, JobNotices};
+use crate::accounts::repository::{AccountStatus, NewAccount};
 use crate::accounts::uses::PlatformUseInputs;
 use crate::test_support::Recorder;
 use serde_json::json;
-use crate::accounts::provider::{Outcome, Ready};
-use crate::accounts::repository::{AccountStatus, NewAccount};
-use crate::accounts::blob::{CredentialBlob, seal_credential};
-use crate::accounts::provider::ProviderError;
 use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -408,7 +408,13 @@ async fn scene(definitions: Vec<AccountDefinition>) -> Scene {
 
 impl Scene {
     /// A signed-in account whose credential was granted `read:user`.
-    async fn signed_in(&self, id: &str, kind: &str, project: Option<&str>, expires_in: Option<i64>) {
+    async fn signed_in(
+        &self,
+        id: &str,
+        kind: &str,
+        project: Option<&str>,
+        expires_in: Option<i64>,
+    ) {
         let key = MasterKey::load(self.home.path()).await.unwrap();
         let mut blob = CredentialBlob::new(BTreeMap::new());
         blob.state = Some(json!({ "accessToken": "t" }));
@@ -551,14 +557,41 @@ async fn a_user_scope_selection_never_reaches_a_project_account() {
     let scene = scene(levels()).await;
     let accounts = &scene.accounts;
     let user = accounts.save(save("tavily", "U", None)).await.unwrap();
-    let one = accounts.save(save("tavily", "P1", Some("p1"))).await.unwrap();
-    let two = accounts.save(save("tavily", "P2", Some("p2"))).await.unwrap();
-    assert_eq!((one.level, one.project_id.as_deref()), ("project", Some("p1")));
+    let one = accounts
+        .save(save("tavily", "P1", Some("p1")))
+        .await
+        .unwrap();
+    let two = accounts
+        .save(save("tavily", "P2", Some("p2")))
+        .await
+        .unwrap();
+    assert_eq!(
+        (one.level, one.project_id.as_deref()),
+        ("project", Some("p1"))
+    );
     let reader = accounts.reader(Some("p1"));
-    assert!(reader.get("tavily", &one.id, false).await.unwrap().is_some());
+    assert!(
+        reader
+            .get("tavily", &one.id, false)
+            .await
+            .unwrap()
+            .is_some()
+    );
     assert!(reader.get("tavily", &one.id, true).await.unwrap().is_none());
-    assert!(reader.get("tavily", &user.id, true).await.unwrap().is_some());
-    assert!(reader.get("tavily", &two.id, false).await.unwrap().is_none());
+    assert!(
+        reader
+            .get("tavily", &user.id, true)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        reader
+            .get("tavily", &two.id, false)
+            .await
+            .unwrap()
+            .is_none()
+    );
     assert_eq!(accounts.views(Some("p1")).await.unwrap().len(), 2);
     assert_eq!(accounts.views(None).await.unwrap().len(), 3);
 }
@@ -590,7 +623,10 @@ async fn moving_copying_and_clearing_handle_the_credential() {
     let scene = scene(levels()).await;
     let accounts = &scene.accounts;
     let id = accounts.save(save("tavily", "A", None)).await.unwrap().id;
-    accounts.set_secrets("tavily", &id, secret("key")).await.unwrap();
+    accounts
+        .set_secrets("tavily", &id, secret("key"))
+        .await
+        .unwrap();
     accounts.move_to("tavily", &id, Some("p1")).await.unwrap();
     let user = accounts.reader(None);
     assert!(user.get("tavily", &id, false).await.unwrap().is_none());
@@ -598,7 +634,11 @@ async fn moving_copying_and_clearing_handle_the_credential() {
     assert!(project.apply("tavily", &id, &hop()).await.unwrap().is_ok());
     accounts.move_to("tavily", &id, None).await.unwrap();
     let nowhere = accounts.move_to("tavily", &id, Some("nope")).await;
-    assert!(code(nowhere.map(drop).unwrap_err()).1.contains("does not exist"));
+    assert!(
+        code(nowhere.map(drop).unwrap_err())
+            .1
+            .contains("does not exist")
+    );
 
     let copy = accounts.duplicate("tavily", &id, Some("p2"), None);
     let copy = copy.await.unwrap();
@@ -632,7 +672,10 @@ async fn an_account_of_a_removed_definition_is_unavailable_and_names_the_extensi
     let view = view.unwrap();
     assert_eq!(view.state, "unavailable");
     let error = view.error.unwrap();
-    assert!(error.contains("the GitHub extension that is off or gone"), "{error}");
+    assert!(
+        error.contains("the GitHub extension that is off or gone"),
+        "{error}"
+    );
     let reader = scene.accounts.reader(None);
     assert_eq!(
         reader.apply("github-device", "a", &hop()).await.unwrap(),
@@ -663,7 +706,9 @@ async fn an_enabled_extension_that_adds_scopes_needs_a_new_sign_in() {
     assert_eq!(scene.state("github-device", "a").await, "ready");
 
     enable("", vec!["csv-sync"]);
-    scene.signed_in("proj", "github-device", Some("p1"), None).await;
+    scene
+        .signed_in("proj", "github-device", Some("p1"), None)
+        .await;
     assert_eq!(scene.state("github-device", "a").await, "needs_sign_in");
     assert_eq!(scene.state("github-device", "proj").await, "ready");
 }
@@ -677,7 +722,9 @@ async fn a_projects_definition_of_a_platform_is_offered_only_there() {
     .await;
     let kinds = |project| {
         let kinds = scene.accounts.reader(project).platform_kinds("github");
-        let names = kinds.iter().map(|kind| kind["kind"].as_str().unwrap().to_owned());
+        let names = kinds
+            .iter()
+            .map(|kind| kind["kind"].as_str().unwrap().to_owned());
         names.collect::<Vec<_>>()
     };
     assert_eq!(kinds(Some("p1")), ["github-device", "work-gh-token"]);
@@ -711,7 +758,9 @@ async fn the_sweep_summarizes_and_reports_the_accounts_that_need_sign_in() {
     let kind = json!({ "kind": "svc", "label": "Service", "provider": "extension" });
     let scene = scene(vec![definition(kind, None)]).await;
     for (id, expires) in [("a1", 1), ("a2", 2), ("a3", 3)] {
-        scene.signed_in(id, "svc", None, Some(expires * 60_000)).await;
+        scene
+            .signed_in(id, "svc", None, Some(expires * 60_000))
+            .await;
     }
     scene.world.refreshes.lock().unwrap().extend([
         Ok(Outcome::NeedsSignIn(Some("Revoked.".into()))),
@@ -737,7 +786,10 @@ async fn the_sweep_summarizes_and_reports_the_accounts_that_need_sign_in() {
         ]
     );
     let text = reported.join("\n").to_lowercase();
-    assert!(!text.contains("token") && !text.contains("secret"), "{text}");
+    assert!(
+        !text.contains("token") && !text.contains("secret"),
+        "{text}"
+    );
     let changed: Vec<String> = scene.effects.take();
     assert!(changed.contains(&"account_changed a1".to_owned()));
     assert!(changed.contains(&"account_changed a2".to_owned()));
@@ -764,7 +816,10 @@ async fn a_notice_is_cleared_once_the_account_is_ready_or_gone() {
     let scene = scene(vec![definition(bearer_kind("svc"), None)]).await;
     let accounts = &scene.accounts;
     let ready = accounts.save(save("svc", "ready", None)).await.unwrap().id;
-    accounts.set_secrets("svc", &ready, secret("t")).await.unwrap();
+    accounts
+        .set_secrets("svc", &ready, secret("t"))
+        .await
+        .unwrap();
     let broken = accounts.save(save("svc", "broken", None)).await.unwrap().id;
     let bell = Bell::default();
     for id in [ready.as_str(), &broken, "deleted"] {
@@ -794,8 +849,15 @@ async fn only_testable_kinds_are_checked_and_a_change_drops_the_result() {
     ])
     .await;
     let accounts = &scene.accounts;
-    let id = accounts.save(save("atlassian", "NER", None)).await.unwrap().id;
-    accounts.set_secrets("atlassian", &id, secret("t")).await.unwrap();
+    let id = accounts
+        .save(save("atlassian", "NER", None))
+        .await
+        .unwrap()
+        .id;
+    accounts
+        .set_secrets("atlassian", &id, secret("t"))
+        .await
+        .unwrap();
     let other = accounts.save(save("tavily", "T", None)).await.unwrap().id;
     let tests = Arc::new(Tests::default());
     let health = IntegrationHealth::new(accounts.clone(), tests.clone(), Arc::new(|| START));
@@ -813,13 +875,18 @@ async fn only_testable_kinds_are_checked_and_a_change_drops_the_result() {
     assert!(health.list().await.unwrap().is_empty());
     let refused = health.check("atlassian", &id).await.unwrap_err();
     assert!(code(refused).1.contains("Sign in or add"));
-    accounts.set_secrets("atlassian", &id, secret("t")).await.unwrap();
+    accounts
+        .set_secrets("atlassian", &id, secret("t"))
+        .await
+        .unwrap();
     assert_eq!(health.list().await.unwrap().len(), 1);
     let mut moved = SaveAccount {
         id: Some(id.clone()),
         ..save("atlassian", "NER", None)
     };
-    moved.fields.insert("siteUrl".into(), "https://other".into());
+    moved
+        .fields
+        .insert("siteUrl".into(), "https://other".into());
     accounts.save(moved).await.unwrap();
     assert!(health.list().await.unwrap().is_empty());
 }

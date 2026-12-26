@@ -43,7 +43,10 @@ fn aggregates_metrics_and_resets_the_window_but_not_gauges() {
     assert_eq!(handler["totalDurationMs"], 13.0);
     assert_eq!(handler["maxDurationMs"], 9.0);
     assert_eq!(&taken["operations"]["rpc.handler:project.list"], handler);
-    assert_eq!(taken["metrics"]["launch.outputBytes"], json!({ "count": 12.0 }));
+    assert_eq!(
+        taken["metrics"]["launch.outputBytes"],
+        json!({ "count": 12.0 })
+    );
     assert_eq!(taken["metrics"]["rpc.error"], json!({ "count": 1.0 }));
     assert_eq!(
         collector.snapshot_and_reset(),

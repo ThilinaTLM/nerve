@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use tokio::task::JoinHandle;
@@ -579,12 +579,27 @@ fn any_order_of_jobs_keeps_the_invariants() {
     if let Ok(seed) = std::env::var("NERVE_SIM_SEED") {
         return run_seed(seed.parse().unwrap());
     }
-    let seeds = std::env::var("NERVE_SIM_SEEDS")
-        .ok()
-        .and_then(|seeds| seeds.parse().ok())
-        .unwrap_or(50);
-    for seed in 1..=seeds {
-        let outcome = std::panic::catch_unwind(|| run_seed(seed));
-        assert!(outcome.is_ok(), "replay with NERVE_SIM_SEED={seed}");
-    }
+    let number = |name: &str| std::env::var(name).ok().and_then(|value| value.parse().ok());
+    let seeds: u64 = number("NERVE_SIM_SEEDS").unwrap_or(50);
+    // Seeds are independent; a large run spreads them over `NERVE_SIM_THREADS`.
+    let threads = number("NERVE_SIM_THREADS").unwrap_or(1).max(1);
+    let next = AtomicU64::new(1);
+    let failed = Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        for _ in 0..threads {
+            scope.spawn(|| {
+                loop {
+                    let seed = next.fetch_add(1, Ordering::Relaxed);
+                    if seed > seeds || !failed.lock().unwrap().is_empty() {
+                        break;
+                    }
+                    if std::panic::catch_unwind(|| run_seed(seed)).is_err() {
+                        failed.lock().unwrap().push(seed);
+                    }
+                }
+            });
+        }
+    });
+    let failed = failed.into_inner().unwrap();
+    assert!(failed.is_empty(), "replay with NERVE_SIM_SEED of {failed:?}");
 }

@@ -156,7 +156,9 @@ fn declared_reasoning_levels_constrain_the_model_the_list_and_every_clamp() {
     let model = snapshot.resolve("declared-levels", "low", &custom).unwrap();
     assert_eq!(supported_thinking_levels(&model), ["off", "low"]);
     let listed = snapshot.list(&custom);
-    let entry = listed.iter().find(|entry| entry.provider == "declared-levels");
+    let entry = listed
+        .iter()
+        .find(|entry| entry.provider == "declared-levels");
     assert_eq!(entry.unwrap().supported_thinking_levels, ["off", "low"]);
     for level in ["medium", "high", "xhigh", "max"] {
         assert_eq!(clamp_thinking_level(&model, level), "low");
@@ -183,7 +185,12 @@ fn a_custom_declaration_shadows_a_builtin_model_without_changing_it() {
 
 #[test]
 fn a_model_without_reasoning_advertises_no_declared_level() {
-    let custom = [declared("declared-non-reasoning", "off", false, &["off", "high"])];
+    let custom = [declared(
+        "declared-non-reasoning",
+        "off",
+        false,
+        &["off", "high"],
+    )];
     let snapshot = snapshot();
     let model = snapshot
         .resolve("declared-non-reasoning", "off", &custom)

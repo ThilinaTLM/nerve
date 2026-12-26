@@ -657,33 +657,17 @@ No question is open. Decisions taken for this area:
 
 Packages 1 to 14 are written and `nerve-server` wires them: adapters, operations, auth routes, `AccountEffects`, model calls of extensions, ChatGPT dictation, `storage copy-secrets` and `oauth-status`. Images use `nerve-media` directly. Image preparation, usage parsers and cache, account health, levels, platform uses, the scripted and dev bench providers and `home_copy` were compared with the reference by reading; no difference in behaviour was found beyond the dev bench gate and the usage shutdown, both fixed.
 
-To verify (stage 2):
+Verified in stage 2:
 
-- Clippy, and run the tests of `nerve-pi` and `js/pi-sidecar`: the cases added from the reference are type-checked only (last run before them: 86 passed, 1 ignored).
-- `nerve-server` with area 06 wired has never compiled as a whole, so `cli/secrets.rs`, the dev bench gate and the shutdown order are untested.
-- Scenarios `crates/xtask/scenarios/06/` against both servers. Under `--self`, `turn` differs between two runs in `database/data/nerve.sqlite/tables/asset/1/digest`; the other six pass.
-- The catalog comparison (`src/tests/catalog_differential.rs`) reads `src/tests/fixtures/reference_catalog.json.gz`; regenerate it with `reference_catalog.ts` when pi-ai changes. The `opencode-go`/`hy4-flash` run (`src/tests/live.rs`, ignored) matched the reference; repeat it on the finished server.
+- Clippy and tests of `nerve-pi` (156, the live one ignored) and `js/pi-sidecar` (31).
+- `xtask compare` of `06/*`: `providers`, `api-keys`, `signin` and `usage` pass. What remains in the others and in `12/*` is outside this area: the order of `agentConfiguration.changed` and `conversation.changed` notices, `previewOverflow/hidden`, a `transcription.changed` notice, and the digest of a stored `result.json`, which also differs between two reference runs.
+- A sidecar killed in mid-stream fails that turn with "The model runtime stopped unexpectedly."; the next turn works. Its partial answer is not stored.
+- Six `opencode-go`/`hy4-flash` turns on a copy of a real home: the usage fields, their totals and the growth of `cacheRead` match the reference. The first request is 136 tokens shorter because the system prompt lacks a skill the reference lists, and `async_bash` comes before the `subagent_*` tools instead of after them; neither is made here.
+
+To verify:
+
 - `storage copy-secrets` against the script it replaces (`nerve-qa/scripts/copy-secrets.ts`).
 - Second-agent review of the parts the first one did not cover.
-
-### Test checklist
-
-Every case of the reference's test files of this area has a counterpart in `nerve-pi` or `js/pi-sidecar/test`, except:
-
-| Reference case                                                                    | Why not here                                                                           |
-| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `image-explanation`: a throwing progress callback                                 | The Rust callback cannot fail                                                          |
-| `text-models`: `defaultModel`                                                     | The adapter in `nerve-server` reads the agent configuration                            |
-| `resolution`: the complete OpenRouter list                                        | The catalog comparison covers the whole list                                           |
-| `pi-ai-credential-store`: concurrent refresh modifications                        | The lease (`store.rs`) and `refresh.rs` cases                                          |
-| `credential-vault`: serialized operations, a failing one does not block           | The account lock is a `tokio` mutex guard; only the waiting is tested                  |
-| `github-device-flow`: the example is valid manifest data                          | Manifest schema of area 08                                                             |
-| `platforms`: platform consent (two cases)                                         | `nerve-extensions` (`catalog/consent.rs`), area 08                                     |
-| `integration-health`: `extensionAccountTester` (two cases)                        | The server's `AccountTests` adapter                                                    |
-| `chatgpt-transcription-engine`: request fields; cancel while credentials are read | `nerve-workspace` voice builds the request and reads the credentials                   |
-| `auth.test.ts` (HTTP): stored token and mutual exclusion                          | `credentials/tests/store.rs`                                                           |
-| `auth.test.ts`: the same device id across processes                               | `signin/tests/provider.rs` checks the stored id; it is read back from the secret store |
-| Image generation tests                                                            | Area 08                                                                                |
 
 Ports the server implements:
 

@@ -1,9 +1,9 @@
 //! Owns the sidecar process: handshake, requests in both directions, ping, restart and
 //! shutdown.
 
-use nerve_compat::json::WholeNumber as _;
 use super::frame::{self, Binary};
 use super::protocol::{ErrorCode, Hello, PROTOCOL_VERSION, StreamEvent, WireError};
+use nerve_compat::json::WholeNumber as _;
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::future::Future;

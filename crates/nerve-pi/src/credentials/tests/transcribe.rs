@@ -1,8 +1,8 @@
 use super::*;
-use std::time::Duration;
-use tokio::io::AsyncReadExt;
 use crate::sidecar::{HostFuture, SidecarHost};
 use crate::test_support::{fake_service, real_sidecar};
+use std::time::Duration;
+use tokio::io::AsyncReadExt;
 
 struct Host;
 

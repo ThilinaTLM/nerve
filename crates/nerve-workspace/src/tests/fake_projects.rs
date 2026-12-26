@@ -21,7 +21,12 @@ impl FakeProjects {
     }
 
     pub(crate) fn move_to(&self, id: &str, directory: &Path) {
-        for held in self.0.lock().unwrap_or_else(PoisonError::into_inner).iter_mut() {
+        for held in self
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter_mut()
+        {
             if held.0 == id {
                 held.1 = directory.to_string_lossy().into_owned();
             }

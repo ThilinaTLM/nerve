@@ -71,7 +71,10 @@ impl Tailscale for Arc<Fake> {
         })
     }
     async fn serve(&self, port: u64, target: &str) -> Result<(), TunnelProblem> {
-        self.calls.lock().unwrap().push(format!("serve {port} {target}"));
+        self.calls
+            .lock()
+            .unwrap()
+            .push(format!("serve {port} {target}"));
         if let Some(problem) = held(&self.serve_problem) {
             return Err(problem);
         }

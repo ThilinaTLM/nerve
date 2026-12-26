@@ -8,7 +8,7 @@ use anyhow::Context;
 use nerve_config::agent::documents::Files;
 use nerve_config::agent::resources::ResourceSource;
 use nerve_config::agent::service::AgentService;
-use nerve_config::capture::Captures;
+use nerve_config::capture::{Captures, SkillSources};
 use nerve_config::paths::ConfigPaths;
 use nerve_config::permissions::{
     PermissionDependencies, PermissionSource, trust_shipped_user_overlay,
@@ -25,6 +25,7 @@ use nerve_tools::host::{EngineHost, HostServices};
 
 use super::extensions::{Extensions, McpResources, Parts};
 use super::facts::{CatalogTools, Facts};
+use super::resources::SkillResources;
 use super::permissions::SourcePermissions;
 use super::policy::ToolsPolicy;
 use super::tools::{Commands, ConversationSettings, CredentialEpoch};
@@ -32,6 +33,8 @@ use crate::assets::Assets;
 
 pub struct ToolPorts {
     pub captures: Arc<OnceLock<Captures>>,
+    /// Filled once the skill catalogs are loaded; settings list their skills.
+    pub skills: Arc<OnceLock<SkillSources>>,
     /// What the agent configuration shares with permissions and tools.
     pub agents: AgentService,
     pub files: Files,
@@ -95,6 +98,16 @@ pub async fn tool_ports(
         names: extensions.mcp_names.clone(),
         facts: facts.clone(),
     });
+    let shipped: Arc<OnceLock<SkillSources>> = Arc::default();
+    let resources = Arc::new(SkillResources {
+        inner: resources,
+        facts: facts.clone(),
+        home: files.paths.home.clone(),
+        user_home: files.paths.user_home.clone(),
+        shipped: shipped.clone(),
+        files: Default::default(),
+        changed: Default::default(),
+    });
     let agents = AgentService::new(files.clone(), resources, facts.clone());
     extensions.bind_agents(agents.clone());
     let source = PermissionSource::new(PermissionDependencies {
@@ -141,6 +154,7 @@ pub async fn tool_ports(
         extensions,
         agents,
         captures,
+        skills: shipped,
         files,
         source: source.clone(),
         facts: facts.clone(),

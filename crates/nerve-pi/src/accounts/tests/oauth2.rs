@@ -269,7 +269,9 @@ fn client(extra: Value, fields: Value, base: &str) -> ProviderAccount {
 }
 
 fn form(body: &str) -> HashMap<String, String> {
-    form_urlencoded::parse(body.as_bytes()).into_owned().collect()
+    form_urlencoded::parse(body.as_bytes())
+        .into_owned()
+        .collect()
 }
 
 /// Opens the redirect of a browser flow as the service would, with `answer` as query.
@@ -344,7 +346,10 @@ async fn a_device_code_is_shown_and_polled_through_pending_and_slow_down() {
         (_, 0) => (400, json!({ "error": "authorization_pending" })),
         // GitHub answers polls with 200 and an error.
         (_, 1) => (200, json!({ "error": "slow_down" })),
-        _ => (200, json!({ "access_token": "dev-access", "refresh_token": "dev-refresh" })),
+        _ => (
+            200,
+            json!({ "access_token": "dev-access", "refresh_token": "dev-refresh" }),
+        ),
     })
     .await;
     let waits = Arc::new(Mutex::new(Vec::new()));
@@ -453,7 +458,9 @@ async fn refresh_rotates_the_token_sends_the_secret_and_takes_the_scopes() {
     let account = client(json!({}), json!({}), &base);
     let provider = provider();
     let mut credential = signed(Some("r-old"));
-    credential.secrets.insert("clientSecret".into(), "shh".into());
+    credential
+        .secrets
+        .insert("clientSecret".into(), "shh".into());
     let refresh = || provider.refresh(&account, &credential, CancellationToken::new());
     let Ok(Outcome::Ready(rotated)) = refresh().await else {
         panic!("not ready");

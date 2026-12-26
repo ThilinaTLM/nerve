@@ -71,7 +71,10 @@ async fn a_preview_is_a_read_only_capability_until_it_is_revoked() {
         send(&app, "POST", "/api/filesystem/html-preview", None, input).await;
     assert_eq!(status, StatusCode::OK, "{created}");
     let created: Value = serde_json::from_str(&created).unwrap();
-    let (id, url) = (created["id"].as_str().unwrap(), created["url"].as_str().unwrap());
+    let (id, url) = (
+        created["id"].as_str().unwrap(),
+        created["url"].as_str().unwrap(),
+    );
 
     let (status, headers, document) = send(&app, "GET", url, None, "").await;
     assert_eq!(status, StatusCode::OK);
@@ -89,7 +92,10 @@ async fn a_preview_is_a_read_only_capability_until_it_is_revoked() {
         StatusCode::METHOD_NOT_ALLOWED
     );
     let page = format!("/html-preview/{id}/assets/demo.html");
-    assert_eq!(send(&app, "GET", &page, None, "").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        send(&app, "GET", &page, None, "").await.0,
+        StatusCode::NOT_FOUND
+    );
 
     let revoke = format!("/api/filesystem/html-preview/{id}");
     assert_eq!(

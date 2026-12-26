@@ -680,6 +680,7 @@ impl Models for Fakes {
             model: json!({
                 "contextWindow": self.knobs().context_window,
                 "maxTokens": 8_000,
+                "reasoning": true,
             }),
             ..ResolvedModel::default()
         })

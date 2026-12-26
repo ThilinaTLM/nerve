@@ -136,7 +136,8 @@ impl Engine {
                 let engine = self.clone();
                 let input = input.clone();
                 let key = id.clone();
-                self.spawn(async move {
+                // Neither is waited for at shutdown: either may wait for a tool.
+                self.spawn_untracked(async move {
                     let result = engine.resolve(input).await;
                     engine.live().resolutions.remove(&key);
                     let _ = sender.send(Some(result));
@@ -395,7 +396,7 @@ impl Engine {
                 let id = call.id.clone();
                 self.unit(move |unit| unit.update_call(&mut next)).await?;
                 let engine = self.clone();
-                self.spawn(async move {
+                self.spawn_untracked(async move {
                     if let Err(error) = engine.start_calls(&[id]).await {
                         tracing::error!(%error, "resumed tool worker failed");
                     }

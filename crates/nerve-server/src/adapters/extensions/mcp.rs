@@ -5,17 +5,15 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nerve_config::agent::documents::Target;
 use nerve_config::ConfigError;
+use nerve_config::agent::documents::Target;
 use nerve_config::agent::resources::{Layers, ResourceSource, ResourceValues};
-use nerve_config::fence::Fence;
 use nerve_config::agent::service::{AgentService, Effective};
+use nerve_config::fence::Fence;
 use nerve_config::ports::{McpNames, ProjectLookup};
 use nerve_config::store::Health;
 use nerve_config::trust::TrustStore;
-use nerve_contracts::{
-    McpGrantSnapshot, TrustDecision, TrustState, TrustedResourceKind,
-};
+use nerve_contracts::{McpGrantSnapshot, TrustDecision, TrustState, TrustedResourceKind};
 use nerve_extensions::mcp::catalog::{Catalog, Enablement, TrustStore as McpTrustPort};
 use nerve_extensions::mcp::names::ServerNames;
 use nerve_extensions::mcp::service::ServiceHost;

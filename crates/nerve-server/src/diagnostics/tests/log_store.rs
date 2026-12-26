@@ -205,7 +205,10 @@ async fn prunes_everything_or_only_the_matches_and_numbers_on() {
     };
     store.write(tagged(ApplicationLogLevel::Info, "keep me", "alpha"), false);
     store.write(tagged(ApplicationLogLevel::Warn, "drop me", "beta"), false);
-    store.write(tagged(ApplicationLogLevel::Warn, "keep warning", "alpha"), false);
+    store.write(
+        tagged(ApplicationLogLevel::Warn, "keep warning", "alpha"),
+        false,
+    );
     let request = serde_json::from_value(json!({ "level": "warn", "contains": "beta" }));
     let response = store.prune(request.unwrap()).await.unwrap();
     assert_eq!((response.pruned, response.remaining), (1, 2));
@@ -291,9 +294,5 @@ async fn forgetting_a_conversation_keeps_the_order_and_unreadable_lines() {
     let kept: Vec<_> = kept.trim_end().lines().collect();
     assert_eq!(kept.len(), 2501);
     assert_eq!(kept.last(), Some(&"malformed diagnostic line"));
-    assert!(
-        kept[..2500]
-            .iter()
-            .all(|line| line.contains("conv_keep"))
-    );
+    assert!(kept[..2500].iter().all(|line| line.contains("conv_keep")));
 }

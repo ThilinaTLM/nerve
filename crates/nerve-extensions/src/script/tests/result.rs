@@ -25,7 +25,10 @@ fn cases(cases: &[(&str, &str)]) {
 #[test]
 fn the_last_expression_statement_is_returned() {
     cases(&[
-        (r#"jira.issues.get("X")"#, r#"return (jira.issues.get("X"))"#),
+        (
+            r#"jira.issues.get("X")"#,
+            r#"return (jira.issues.get("X"))"#,
+        ),
         (
             "const r = await a();\nr.map((x) => x.key); // keys\n",
             "const r = await a();\nreturn (r.map((x) => x.key)); // keys\n",

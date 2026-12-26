@@ -224,7 +224,8 @@ impl Engine {
     }
 
     /// Stops all work without writing, so that recovery continues it at the next start.
-    /// The server closes the database afterwards.
+    /// The server closes the database afterwards. A tool that ignores its cancellation is
+    /// not waited for: whatever it returns later is discarded.
     pub async fn close(&self) -> Result<()> {
         if self.inner.closed.swap(true, Ordering::AcqRel) {
             return Ok(());
@@ -239,10 +240,11 @@ impl Engine {
             for worker in live.workers.values() {
                 worker.cancel.cancel(Reason::Shutdown);
             }
+            // Payloads being written are finished; no response is committed any more.
             live.slots
                 .values()
                 .map(|slot| slot.done.clone())
-                .chain(live.workers.values().map(|worker| worker.done.clone()))
+                .chain(live.settlements.values().cloned())
                 .collect::<Vec<_>>()
         };
         for mut done in done {

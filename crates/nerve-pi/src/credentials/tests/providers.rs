@@ -68,7 +68,10 @@ fn openai_warns_before_and_after_connecting_and_codex_does_not() {
     assert!(before[0].supports_oauth && before[0].supports_api_key);
     assert!(before[1].supports_oauth);
     assert_eq!(before[1].warning, None);
-    let after = listed(&HashMap::from([("openai".to_owned(), CredentialType::Oauth)]));
+    let after = listed(&HashMap::from([(
+        "openai".to_owned(),
+        CredentialType::Oauth,
+    )]));
     assert!(after[0].configured);
     assert_eq!(after[0].credential_type.as_deref(), Some("oauth"));
     assert_eq!(after[0].warning, Some(warning));
@@ -99,7 +102,13 @@ async fn every_subscription_provider_of_the_catalog_is_offered() {
     sidecar.shutdown().await;
     let snapshot = crate::catalog::Snapshot::parse(&result);
     let custom = BTreeMap::new();
-    let items = list(snapshot.providers(), &custom, &[], &HashMap::new(), &HashMap::new());
+    let items = list(
+        snapshot.providers(),
+        &custom,
+        &[],
+        &HashMap::new(),
+        &HashMap::new(),
+    );
     let mut subscriptions: Vec<_> = items
         .iter()
         .filter(|item| item.supports_oauth)
