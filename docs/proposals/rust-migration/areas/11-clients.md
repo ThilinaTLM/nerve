@@ -368,3 +368,11 @@ Written without a wasm build, test run or browser:
 - `cargo check --target` for `aarch64-apple-darwin` and `x86_64-pc-windows-msvc`, without `video-ffmpeg`, with stand-ins for the C compiler and Metal shaders: Rust code only.
 - Browser client served by the Rust server, headless Chromium: `#pair` link, a conversation, reconnect after a server restart, `?open=`, phone width (inbox, settings pages, status), push on and test notification, sign out.
 - Not run: the desktop client (area 02), media, PDF, HTML preview, read aloud, dictation, real phones.
+
+Desktop client on a test slot (Xvfb), 11.12:
+
+- File editor (edit, save, undo, external change, find), search in files, Files, Search, Launches, Conversations, Git changes and Notes panels, moving a panel to the bottom, tabs, layout and project after a restart, shortcuts, zoom, six themes; server stopped, restarted and replaced on another port while the client was open.
+- Scrolling a long conversation: GPUI (`profiling` build) frame draw p50 9.7 ms, p95 14.6 ms; the Svelte client in headless Chromium, frame interval p50 16.7 ms, p95 66.7 ms. Software rendering both, not the same measure.
+- Fixed: rename field focus; raw HTML shown in rendered Markdown (the web client left it out). The duplicate a11y node panic was the duplicate message fixed in `5d1384a9f`.
+- Not checked: window size and position after a restart, the Pull Requests panel, phone touch, background-tab presence, failed git, file and launch actions, settings with inherited values, each tool view beside Svelte; browser scenarios not moved.
+
