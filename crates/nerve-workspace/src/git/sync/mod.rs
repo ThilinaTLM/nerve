@@ -613,6 +613,15 @@ impl GitWorkspaceSync {
                 .watches
                 .set_repositories(&owner, project_id, targets)
                 .await;
+            // The owner may have left while its directories were resolved.
+            if !self.lock().demands.owners_of(project_id).contains(&owner) {
+                let _ = self
+                    .inner
+                    .watches
+                    .clear_repositories(&owner, project_id)
+                    .await;
+                continue;
+            }
             let mut state = self.lock();
             let states = match watched {
                 Ok(states) => {
