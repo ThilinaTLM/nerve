@@ -21,11 +21,11 @@ use nerve_config::home::application::{
 use nerve_config::home::resources::HostFacts;
 use nerve_config::permissions::{PermissionSource, RuleTarget};
 use nerve_config::project::Project;
-use nerve_config::review::ReviewSource;
 use nerve_config::resources::{
     AgentResources, PermissionResources, ResourceContext, ResourceProvider, ResourceRegistry,
     SkillResources, needs_attention, reload_target,
 };
+use nerve_config::review::ReviewSource;
 use nerve_config::review::{ReviewService, ReviewTarget};
 use nerve_config::skills::discovery::{
     Catalogs, available_skills, project_skill_review, skill_roots_in,
@@ -568,6 +568,8 @@ pub struct Dependencies<'a> {
     pub tools: Arc<Catalog>,
     pub models: Catalogue,
     pub providers: Arc<ProviderSettings>,
+    /// The project's launch catalog, asked after the preferences.
+    pub launch_resources: Box<dyn ResourceProvider>,
     /// The providers of other areas, asked after these.
     pub more_resources: Vec<Box<dyn ResourceProvider>>,
     /// The reviewed kinds of other areas.
@@ -592,6 +594,7 @@ pub fn start(
         tools,
         models,
         providers,
+        launch_resources,
         more_resources,
         more_reviews,
     } = dependencies;
@@ -627,6 +630,7 @@ pub fn start(
         service: agents.clone(),
         permissions: permissions.clone(),
     }));
+    resources.register(launch_resources);
     resources.register(extensions.mcp_resources());
     resources.register(Box::new(SkillResources {
         home: files.paths.home.clone(),

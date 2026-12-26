@@ -244,14 +244,15 @@ impl ConfigurationAgent for ConversationConfiguration {
             let near = known
                 .iter()
                 .find(|name| name.to_lowercase() == tool.to_lowercase());
-            return Err(failed(match near {
+            let message = match near {
                 Some(near) => format!(
                     "No tool is named \"{tool}\"; names are case-sensitive. Use \"{near}\"."
                 ),
                 None => format!(
                     "No tool is named \"{tool}\". Take the name from configuration.tools.list()."
                 ),
-            }));
+            };
+            return Err(SdkError::new(HostErrorCode::BadRequest, message));
         }
         let admission = self.view.permissions.prepare(AdmissionRequest {
             tool_call_id: "configuration-explain".into(),

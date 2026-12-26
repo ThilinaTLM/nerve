@@ -243,10 +243,8 @@ impl Services {
                 tools: tool_catalog,
                 models: catalogue.clone(),
                 providers: providers.clone(),
-                more_resources: vec![
-                    Box::new(suggestion_resources.clone()),
-                    Box::new(launch_resources.clone()),
-                ],
+                launch_resources: Box::new(launch_resources.clone()),
+                more_resources: vec![Box::new(suggestion_resources.clone())],
                 more_reviews: vec![Arc::new(suggestion_resources.clone())],
             },
         )?;

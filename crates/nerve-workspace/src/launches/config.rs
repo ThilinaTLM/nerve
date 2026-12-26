@@ -46,14 +46,23 @@ impl ProjectType for LaunchDefinitionsType {
     }
     fn validate(&self, value: &Value) -> Result<Value, Unusable> {
         nerve_contracts::normalize::<LaunchDefinitionFile>(value).map_err(|issues| {
-            unusable(
-                issues
-                    .0
-                    .iter()
-                    .map(|issue| issue.message.as_str())
-                    .collect::<Vec<_>>()
-                    .join("; "),
-            )
+            let Some(first) = issues.0.first() else {
+                return unusable("Project configuration is invalid.");
+            };
+            let at: Vec<String> = first
+                .path
+                .iter()
+                .map(|key| key.as_str().map_or_else(|| key.to_string(), str::to_owned))
+                .collect();
+            let prefix = match at.join(".") {
+                at if at.is_empty() => at,
+                at => format!("{at}: "),
+            };
+            let more = match issues.0.len() {
+                1 => String::new(),
+                count => format!(" (+{} more)", count - 1),
+            };
+            unusable(format!("{prefix}{}{more}", first.message))
         })
     }
     fn fallback(&self) -> Value {

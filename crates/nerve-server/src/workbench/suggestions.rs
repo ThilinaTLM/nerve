@@ -217,12 +217,11 @@ pub(super) fn resource(status: &Value) -> Value {
         "kind": "prompt-suggestion",
         "id": status["name"],
         "scope": source,
-        "state": state,
-        "diagnostics": [],
     });
     if source != "builtin" {
         resource["path"] = status["path"].clone();
     }
+    resource["state"] = state.into();
     if let Some(by) = overridden.filter(|by| *by != "builtin") {
         resource["shadowedBy"] = by.into();
     }
@@ -230,12 +229,14 @@ pub(super) fn resource(status: &Value) -> Value {
     if waiting || declined {
         let approval = Approval::trust(APPROVAL_PLACE);
         resource["approval"] = json!({ "kind": approval.kind, "where": approval.place });
-        resource["diagnostics"] = json!([if waiting {
-            approval.waiting()
-        } else {
-            approval.declined()
-        }]);
     }
+    resource["diagnostics"] = if waiting {
+        json!([Approval::trust(APPROVAL_PLACE).waiting()])
+    } else if declined {
+        json!([Approval::trust(APPROVAL_PLACE).declined()])
+    } else {
+        json!([])
+    };
     resource
 }
 
