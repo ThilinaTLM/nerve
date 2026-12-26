@@ -14,7 +14,7 @@ use nerve_contracts::{HtmlPreviewCreateRequest, HtmlPreviewCreateResponse};
 use serde_json::{Value, json};
 
 use crate::ServiceError;
-use crate::files::{is_inside, project_directory, resolve};
+use crate::files::{fs_failed, is_inside, project_directory, resolve};
 use crate::ports::Projects;
 
 pub use document::prepare_document;
@@ -123,7 +123,7 @@ fn open_project_file(root: &Path, path: &str, mime: Option<&str>) -> Result<File
     let real = || {
         let real = requested
             .canonicalize()
-            .map_err(|error| ServiceError::internal(error.to_string()))?;
+            .map_err(fs_failed("realpath", &requested))?;
         if !is_inside(root, &real) || mime.is_some_and(|mime| asset_mime(&real) != Some(mime)) {
             return Err(missing());
         }
