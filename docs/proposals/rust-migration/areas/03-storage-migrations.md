@@ -507,7 +507,7 @@ Commands of package 7. `xtask` never links a server crate, `nerve-storage` inclu
 | Other `cs/*.test.ts`                                                                                                                                                                  | Areas 05 (conversation), 06 (account), 04 (trusted resource)                                                                                                       |
 | `scripts/storage-migrations/test/*`                                                                                                                                                   | `run.test.ts`: not needed. Copy, rehearse and baseline cases: `nerve-storage`. History cases: area 05's check                                                      |
 
-No real user home goes into the repository. The `data/snapshot-*` homes are for local rehearsal only.
+No real user home goes into the repository. The `data/snapshots/v*` homes are for local rehearsal only.
 
 Comparison scenarios:
 
