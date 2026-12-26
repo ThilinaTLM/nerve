@@ -2,6 +2,8 @@
 //! backend's default members, for named packages, for what changed and what
 //! depends on it, or for the clients too.
 
+use std::process::Command;
+
 use crate::check::CLIENT_PACKAGES;
 use crate::plan::{changed_paths, graph, plan};
 use crate::run::{cargo, run};
@@ -11,9 +13,9 @@ pub fn run_tests(args: &[String]) -> Result<(), String> {
         if args.len() > 1 {
             return Err("--full takes no other arguments".to_owned());
         }
-        run(cargo(["test"]))?;
+        run(tests())?;
         // A second build: the clients' features must not reach the backend.
-        let mut clients = cargo(["test"]);
+        let mut clients = tests();
         for package in CLIENT_PACKAGES {
             clients.args(["-p", package]);
         }
@@ -24,7 +26,7 @@ pub fn run_tests(args: &[String]) -> Result<(), String> {
     {
         return affected(base);
     }
-    let mut test = cargo(["test"]);
+    let mut test = tests();
     for package in args {
         if package.starts_with('-') {
             return Err(format!("unknown option `{package}`"));
@@ -32,6 +34,11 @@ pub fn run_tests(args: &[String]) -> Result<(), String> {
         test.args(["-p", package]);
     }
     run(test)
+}
+
+/// Goes on after a failure, so that one run reports every failing test.
+fn tests() -> Command {
+    cargo(["test", "--no-fail-fast"])
 }
 
 fn affected(base: &str) -> Result<(), String> {
@@ -46,7 +53,7 @@ fn affected(base: &str) -> Result<(), String> {
         .partition(|name| CLIENT_PACKAGES.contains(&name.as_str()));
     for group in [backend, clients] {
         if !group.is_empty() {
-            let mut test = cargo(["test"]);
+            let mut test = tests();
             for name in group {
                 test.args(["-p", name]);
             }

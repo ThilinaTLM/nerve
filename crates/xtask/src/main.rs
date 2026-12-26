@@ -106,12 +106,12 @@ fn finish(result: Result<(), String>) -> ExitCode {
 #[cfg(not(feature = "compare"))]
 fn with_compare_feature() -> ExitCode {
     let status = std::process::Command::new(env!("CARGO"))
-        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        // The caller's directory stays, so that relative paths mean the same.
         .args([
             "run",
             "--quiet",
-            "--package",
-            "xtask",
+            "--manifest-path",
+            concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"),
             "--features",
             "compare",
             "--",

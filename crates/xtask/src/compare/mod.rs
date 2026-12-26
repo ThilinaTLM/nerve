@@ -138,7 +138,13 @@ fn command(args: Vec<String>) -> Result<ExitCode, String> {
             program: program
                 .canonicalize()
                 .map_err(|e| format!("{}: {e}", program.display()))?,
-            assets,
+            // The server runs in the scenario's folder.
+            assets: assets
+                .map(|dir| {
+                    dir.canonicalize()
+                        .map_err(|e| format!("{}: {e}", dir.display()))
+                })
+                .transpose()?,
         },
         _ => return Err("give either --self or --candidate PATH".into()),
     };
