@@ -317,7 +317,7 @@ fn a_selection_adds_copy_and_quote_in_front() {
         false,
     );
     assert_eq!(
-        &labels(&lines)[..4],
+        &labels(&lines)[..5],
         [
             "Copy selection",
             "Quote selection",

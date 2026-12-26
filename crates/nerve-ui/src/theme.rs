@@ -342,7 +342,7 @@ fn syntax_inputs(id: ThemeId) -> [Oklch; 9] {
         ThemeId::NerveDark => [
             oklch(0.88, 0.015, 95.0),
             oklch(0.7, 0.02, 95.0),
-            oklch(0.66, 0.03, 110.0),
+            oklch(0.662, 0.03, 110.0),
             oklch(0.76, 0.13, 32.0),
             oklch(0.78, 0.13, 150.0),
             oklch(0.79, 0.12, 315.0),
