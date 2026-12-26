@@ -136,9 +136,36 @@ pub fn unseen_upgrade_reports(home: &Path) -> Vec<Value> {
             let bytes = fs::read(directory.join(name)).ok()?;
             let report: Value =
                 nerve_compat::json::parse(&nerve_compat::text::decode_utf8(&bytes)).ok()?;
-            (is_report(&report) && report["step"] == *step).then_some(report)
+            (is_report(&report) && report["step"] == *step).then(|| known_fields(&report))
         })
         .collect()
+}
+
+/// What the released schema keeps of a report: the frozen steps also write fields it does
+/// not name, such as `setAsideSummary`, and clients never saw them.
+fn known_fields(report: &Value) -> Value {
+    let pick = |value: &Value, keys: &[&str]| {
+        let fields = keys
+            .iter()
+            .filter_map(|key| Some(((*key).to_owned(), value.get(key)?.clone())));
+        Value::Object(fields.collect())
+    };
+    let mut known = pick(
+        report,
+        &["step", "description", "completedAt", "setAside", "losses"],
+    );
+    for (list, keys) in [
+        (
+            "setAside",
+            &["kind", "id", "title", "reason", "quarantinePath"][..],
+        ),
+        ("losses", &["reason", "count"][..]),
+    ] {
+        if let Some(items) = known[list].as_array_mut() {
+            items.iter_mut().for_each(|item| *item = pick(item, keys));
+        }
+    }
+    known
 }
 
 /// The released `upgradeReportSchema`.

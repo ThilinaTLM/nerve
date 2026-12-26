@@ -24,6 +24,13 @@ async fn unseen_reports_are_listed_once_and_damaged_ones_skipped() {
             .collect()
     };
     assert_eq!(steps(home.path()), ["0001-a", "0002-b"]);
+    // The steps write more than the released schema, which drops it.
+    let extra = report("0006-f").replace(r#""count":1"#, r#""count":1,"more":2"#);
+    let extra = extra.replace(r#""setAside":[]"#, r#""setAside":[],"setAsideSummary":[]"#);
+    fs::write(reports.join("0006-f.json"), extra).unwrap();
+    let listed = unseen_upgrade_reports(home.path()).pop().unwrap();
+    assert_eq!(listed.to_string(), report("0006-f"));
+    fs::remove_file(reports.join("0006-f.json")).unwrap();
 
     assert!(dismiss_report(home.path(), "0001-a").await.unwrap());
     assert!(!dismiss_report(home.path(), "0009-x").await.unwrap());
