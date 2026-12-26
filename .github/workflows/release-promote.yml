@@ -1,7 +1,7 @@
 name: "Release: Promote"
 run-name: Promote v${{ inputs.version }} to stable${{ inputs.rollback && ' (rollback)' || '' }}
 
-# Moves npm `latest` to an already published version for all thirteen release packages,
+# Moves npm `latest` to an already published version for every release package,
 # marks its GitHub release as latest and deploys the website from its tag.
 # Nothing is rebuilt: stable users get the bytes staging users tested.
 on:

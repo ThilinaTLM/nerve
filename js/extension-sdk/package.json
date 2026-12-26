@@ -42,7 +42,8 @@
     "build": "tsc -b && node scripts/bundle.mjs",
     "check": "tsc -b --pretty false",
     "prepack": "node ../tools/copy-license.mjs",
-    "test": "tsx --test \"test/**/*.test.ts\""
+    "test": "tsx --test \"test/**/*.test.ts\"",
+    "e2e": "tsx scripts/e2e-npm.ts"
   },
   "dependencies": {
     "@nervekit/extension-api": "workspace:*",

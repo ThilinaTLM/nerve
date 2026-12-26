@@ -3,9 +3,6 @@ name: CI
 # Pull requests and pushes run the jobs their changes affect (`cargo xtask
 # ci-plan`). Everything runs nightly (when the branch moved), on manual dispatch
 # and from Release: Cut.
-#
-# The TypeScript application under `packages/` is not built from this branch:
-# its native addon is gone. It is released from `release/0.44` only.
 on:
   pull_request:
   push:
@@ -125,7 +122,7 @@ jobs:
         run: pnpm exec oxfmt --check
       - name: Lint JavaScript
         if: ${{ !cancelled() }}
-        run: pnpm exec eslint js packages/contracts packages/extension-api packages/extension-sdk packages/primitives packages/test-kit packages/ui-kit packages/website
+        run: pnpm exec eslint js website
 
   rust:
     name: Rust ${{ matrix.part }} (${{ matrix.os }})
@@ -278,8 +275,6 @@ jobs:
         run: cargo xtask check packages
       - name: Test
         run: pnpm --filter @nervekit/extension-sdk... --filter @nervekit/extension-api run test
-      - name: Test components
-        run: pnpm --filter @nervekit/ui-kit test:components
 
   website:
     name: Website

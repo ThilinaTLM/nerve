@@ -321,8 +321,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release/npm-extensions
-          for pkg in extension-api ui-kit extension-sdk; do
-            (cd "packages/${pkg}" && pnpm pack --pack-destination ../../release/npm-extensions)
+          for pkg in extension-api extension-sdk; do
+            (cd "js/${pkg}" && pnpm pack --pack-destination ../../release/npm-extensions)
           done
           for tgz in release/npm-extensions/*.tgz; do
             if tar -xOzf "${tgz}" package/package.json | grep -q '"workspace:'; then
