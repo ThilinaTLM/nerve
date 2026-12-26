@@ -49,6 +49,27 @@
   ],
   "steps": [
     {
+      "rpc": {
+        "method": "agentConfiguration.get",
+        "params": {
+          "scope": { "scope": "conversation", "conversationId": "conv_compare" }
+        }
+      },
+      "bind": { "rev": "$.source.revision", "dig": "$.source.digest" }
+    },
+    {
+      "rpc": {
+        "method": "agentConfiguration.save",
+        "params": {
+          "scope": { "scope": "conversation", "conversationId": "conv_compare" },
+          "expectedRevision": "${rev}",
+          "expectedDigest": "${dig}",
+          "changes": { "tools": { "subagents": { "enabled": true } }, "subagents": { "explore": { "model": { "provider": "fake", "modelId": "fake-model" } } } },
+          "resets": []
+        }
+      }
+    },
+    {
       "subscribe": {
         "stream": "conv/conv_compare"
       }
