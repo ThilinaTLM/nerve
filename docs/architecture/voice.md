@@ -1,6 +1,8 @@
 # Voice (read aloud and dictation)
 
-The daemon runs two voice features on the shared ONNX Runtime: [read aloud](#read-aloud-text-to-speech) (text to speech) and [dictation](#dictation-speech-to-text). Both load their model on demand and are controlled by an `enabled` setting. User behavior is in the [Images and voice guide](../../packages/website/src/content/docs/guides/images-and-voice.md).
+> Written for the TypeScript server. Paths now name the Rust file or crate that owns the subject; names of functions and types, and the statements about them, have not been checked against it.
+
+The daemon runs two voice features on the shared ONNX Runtime: [read aloud](#read-aloud-text-to-speech) (text to speech) and [dictation](#dictation-speech-to-text). Both load their model on demand and are controlled by an `enabled` setting. User behavior is in the [Images and voice guide](../../website/src/content/docs/guides/images-and-voice.md).
 
 ## Read aloud (text-to-speech)
 
@@ -18,7 +20,7 @@ Assistant replies and Markdown previews are spoken by Kokoro, an English speech 
 ### Rules
 
 - **Speakable text is rule-based, no language model.** An LLM rewrite adds latency, memory and a second runtime, and can change what the assistant said. Improve the rules (tested per rule in `speakable-text.test.ts`) by listening to real replies.
-- **The synthesize API takes plain text** and returns a stream of `mark` frames (`[start, end)` offsets into the request text) each followed by its PCM frame ([`speech-stream.ts`](../../packages/contracts/src/domains/speech/speech-stream.ts)). New engines (for example a user-run OpenAI-compatible server) implement `SpeechEngine` and a new `engine.kind`; route, player and menus stay unchanged.
+- **The synthesize API takes plain text** and returns a stream of `mark` frames (`[start, end)` offsets into the request text) each followed by its PCM frame ([`speech-stream.ts`](../../crates/nerve-contracts/src/speech_stream.rs)). New engines (for example a user-run OpenAI-compatible server) implement `SpeechEngine` and a new `engine.kind`; route, player and menus stay unchanged.
 - **The engine is an on-demand service, not a [background job](background-jobs.md):** the lifecycle is `domains/voice/on-demand-engine.ts` (shared with dictation). It loads on the first request, synthesizes one request at a time (a concurrent one is rejected as busy), and unloads after 5 idle minutes or when read aloud is turned off. Native work never runs on the Node thread, and ONNX Runtime threads are capped so a reading does not starve conversations.
 - **`speech.enabled` means "the user wants it"**; it takes effect only while the model pack is installed. Starting a download saves `enabled: true`; cancelling or deleting saves `false`. Installation state is the pack folder, never a setting or a row.
 - **One reading app-wide, keyed by source** (message id, or `file:<tabId>` for a document). Long text is cut at block boundaries into pieces requested one at a time and scheduled on one audio clock, so there is no length limit and no gap. Pause suspends the `AudioContext`; nothing is synthesized again.
@@ -55,12 +57,12 @@ Packs are kind `transcription-model` with a `transcription` block (engine, file 
 - **Chunking** (`transcription/chunk.rs`): a clip up to `MAX_CHUNK_SECONDS` (30) is one chunk; a longer one is cut at the quietest `FRAME_MS` (100 ms) frame, searched from `MIN_CUT_SECONDS` (20) to 30 s into the remaining audio. Chunk texts are joined with a space. The decoder emits at most `MAX_TOKENS_PER_STEP` (10) tokens per frame step. No VAD model.
 - **Vocabulary post-correction is rule-based and conservative** (each rule has a test in `vocabulary-correction.test.ts`): windows of 1–4 words are compared with each term ignoring case, spaces and punctuation (`nerve kit` → `NerveKit`); a near miss is allowed an edit distance by term length (none up to 4 letters, 1 up to 9, then 2) and must keep its first letter; a tie between terms, or a case-only difference on one word, changes nothing.
 - **Languages:** v3 detects the language, so the languages setting is not passed to it; the page lists each model's languages and warns when a chosen language is not covered (110M is English only).
-- **`transcription.model` is a union** (`{ provider: "chatgpt", id }`, `{ provider: "local", pack }` or `null`). Config merges replace a union object when its tag (`kind`, `type` or `provider`) changes ([`merge.ts`](../../packages/workbench-server/src/infrastructure/configuration/merge.ts)), so the previous variant's fields never leak into the new one. Any new union setting should carry one of those tags.
+- **`transcription.model` is a union** (`{ provider: "chatgpt", id }`, `{ provider: "local", pack }` or `null`). Config merges replace a union object when its tag (`kind`, `type` or `provider`) changes ([`merge.rs`](../../crates/nerve-config/src/home/merge.rs)), so the previous variant's fields never leak into the new one. Any new union setting should carry one of those tags.
 - **Migration `0008-dictation-settings`** converts the old string `model`: `gpt-4o-transcribe` → `null`, other ChatGPT models → `{ provider: "chatgpt", id }`, an unknown value → `null` (reported as a loss). `enabled` stays unset, so existing homes must switch dictation on again.
 
 ### Benchmark
 
-Linux x64, 20 cores, default cap of 4 threads; `packages/native/test/transcription/parakeet.bench.ts`. RTF is processing time ÷ audio length.
+Linux x64, 20 cores, default cap of 4 threads; `crates/nerve-files`. RTF is processing time ÷ audio length.
 
 | Model   | Load  | RTF 10 s / 1 min / 8 min | Peak RSS | With Kokoro loaded | English WER 1 min / 8 min |
 | ------- | ----- | ------------------------ | -------- | ------------------ | ------------------------- |

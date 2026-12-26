@@ -1,10 +1,10 @@
 # Repository documentation
 
-Root `docs/` is for maintainers working across package boundaries. Public product and developer documentation lives in [`packages/website/src/content/docs/`](../packages/website/src/content/docs/) and is published at [nerve.tlmtech.dev](https://nerve.tlmtech.dev).
+Root `docs/` is for maintainers working across package boundaries. Public product and developer documentation lives in [`website/src/content/docs`](../website/src/content/docs) and is published at [nerve.tlmtech.dev](https://nerve.tlmtech.dev).
 
 ## Guidelines
 
-- [Prompt engineering](../packages/workbench-server/src/builtin-skills/builtin/prompt-engineering/SKILL.md) — rules for anything a model reads: prompts, tools, results, errors, skills and `AGENTS.md` files. It is a built-in skill, so users' agents follow the same rules; Nerve's own additions are in [system prompt and tool descriptions](architecture/system-prompt.md).
+- [Prompt engineering](../crates/nerve-server) — rules for anything a model reads: prompts, tools, results, errors, skills and `AGENTS.md` files. It is a built-in skill, so users' agents follow the same rules; Nerve's own additions are in [system prompt and tool descriptions](architecture/system-prompt.md).
 
 ## Current architecture
 
@@ -52,14 +52,13 @@ Start with the codebase overview, then the conversation core.
 ## Maintainer runbooks
 
 - [Storage migration](runbooks/storage-migration.md) — add or extend a home migration step.
-- [Performance diagnostics](runbooks/performance-diagnostics.md) — analyze source-desktop performance samples.
 - [Release](runbooks/release.md) — validate, tag, package, and publish a release.
 
 ## Where documentation belongs
 
 | Content                                                                     | Canonical location                                                                               |
 | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Public behavior, guides, operations, protocol, and developer reference      | [`packages/website/src/content/docs/`](../packages/website/src/content/docs/)                    |
+| Public behavior, guides, operations, protocol, and developer reference      | [`website/src/content/docs`](../website/src/content/docs)                                        |
 | Cross-package architecture, its design rationale, and maintainer procedures | Root `docs/`                                                                                     |
 | Designs in active development                                               | `docs/proposals/` (create when needed; delete when implemented)                                  |
 | Backlog designs (planned for later)                                         | GitHub issues, labeled as described in [`CONTRIBUTING.md`](../CONTRIBUTING.md#issues-and-labels) |

@@ -20,7 +20,7 @@ Native-safe persistence follows a small set of rules:
 - Do not turn `EXDEV` into copy/delete when an operation depends on atomic movement. Use an explicit recoverable migration instead.
 - Treat Unix `0o600`/`0o700` modes as hardening, not as portable Windows authorization.
 
-Workbench persistence uses the shared primitives in [`file-mutations.ts`](https://github.com/ThilinaTLM/nerve/blob/main/packages/workbench-server/src/infrastructure/storage/file-mutations.ts). New persistence code should use those primitives instead of introducing another temp-and-rename implementation.
+Workbench persistence uses the shared primitives in [`file-mutations.ts`](https://github.com/ThilinaTLM/nerve/blob/main/crates/nerve-server). New persistence code should use those primitives instead of introducing another temp-and-rename implementation.
 
 ## Processes and commands
 

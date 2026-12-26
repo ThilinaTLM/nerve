@@ -5,25 +5,13 @@ sidebar:
   order: 1
 ---
 
-The workbench is a browser application served by the Nerve daemon. Electron is the default host, but the same UI can open in a normal browser and be installed as a Progressive Web App.
+The workbench is a browser application served by the Nerve daemon. The desktop client is native; the same interface also runs in a browser (`npx @nervekit/web`) and can be installed as a Progressive Web App.
 
-The service worker registers outside Electron only. Electron deliberately disables it to avoid stale packaged assets and profile migration complexity. Installing the PWA caches the web interface; it does **not** install or host the daemon.
-
-## Desktop-only path drops
-
-Dragging files or folders onto the composer requires Electron's native path bridge, so it is unavailable in a normal browser or installed PWA. Browser users can type `@` to reference files and directories inside the active project instead.
+Installing the PWA caches the web interface; it does **not** install or host the daemon.
 
 ## Local browser development
 
-From a source checkout:
-
-```sh
-pnpm dev
-# or point only the UI at an existing daemon
-NERVE_HOME="$HOME/.nerve" NERVE_API_TARGET=http://127.0.0.1:3747 pnpm dev:ui
-```
-
-Repository development defaults to disposable `data/storage-1`, daemon HTTP `43967`, and Vite `127.0.0.1:5173`. Use `--slot N` for another home and port tuple. `pnpm dev:ui` without overrides requires a running slot daemon. Pair explicit local targets with their `NERVE_HOME` so the proxy reads the correct bearer token. Installed desktop/daemon defaults are unchanged.
+From a source checkout, `cargo xtask web --slot 2` builds the browser client, serves it with that dev slot's daemon and prints a sign-in link.
 
 ## Mobile and responsive use
 

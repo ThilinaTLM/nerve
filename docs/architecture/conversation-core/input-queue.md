@@ -1,5 +1,7 @@
 # Input queue
 
+> Written for the TypeScript server. Paths now name the Rust file or crate that owns the subject; names of functions and types, and the statements about them, have not been checked against it.
+
 The input queue holds prompts and system notices until a conversation can safely deliver them to history. People, parent conversations and internal producers share the same ordering mechanism. An input can be reserved for a particular execution—a span of model turns—or for a later execution; this is execution targeting. Targeting lets inputs wait for the right boundary without interrupting unfinished tool work.
 
 Part of [conversation core](README.md).
@@ -36,7 +38,7 @@ Cancellation removes an undelivered row without appending an event. Deduplicatio
 
 ## Where it lives
 
-| Concern                                     | Owner                                                                                                                          |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Sources, targeting and payloads             | [`queuedInputSchema`, `submitInputRequestSchema`, `systemNoticeSchema`](../../../packages/contracts/src/domains/core/input.ts) |
-| Acceptance, eligibility and atomic delivery | [`InputQueueService`](../../../packages/conversation-core/src/inputs/input-queue.service.ts)                                   |
+| Concern                                     | Owner                                                                                                                         |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Sources, targeting and payloads             | [`queuedInputSchema`, `submitInputRequestSchema`, `systemNoticeSchema`](../../../crates/nerve-contracts/src/domains/input.rs) |
+| Acceptance, eligibility and atomic delivery | [`InputQueueService`](../../../crates/nerve-core)                                                                             |

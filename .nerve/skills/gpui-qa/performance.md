@@ -63,7 +63,7 @@ Xvfb renders in software and has no GPU submit, so draw times here are CPU-side 
 | The report shows                                         | Likely cause                                                                                           | Next step                                                                                      |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
 | `perf idle` fails                                        | A timer, animation or daemon notice keeps notifying                                                    | The counters and the renders in its output name the source; find who calls `cx.notify()` there |
-| Views unrelated to the change at about 1.00 renders/draw | A view observes a model it does not show, a model notifies without a change, or the view is not cached | Apply the rules in `packages/nerve-gpui/AGENTS.md`                                             |
+| Views unrelated to the change at about 1.00 renders/draw | A view observes a model it does not show, a model notifies without a change, or the view is not cached | Apply the rules in `crates/nerve-app/AGENTS.md`                                                |
 | High p95 with one large `slow views` entry               | That view's `render()` or layout is expensive                                                          | `perf cpu` during the same interaction, then cut work in that view                             |
 | `slow work` task with large sum                          | Main-thread work in a spawned task or observer, outside drawing                                        | Open the location; move parsing or diffing to `cx.background_spawn`                            |
 | `main busy` high while draws are fast                    | Many small tasks or polls                                                                              | `perf cpu`; look at `small polls` in `--json`                                                  |
@@ -72,9 +72,7 @@ Xvfb renders in software and has no GPU submit, so draw times here are CPU-side 
 
 Two loads make runs comparable across changes. Each creates a conversation on a dev slot and runs it on that slot's default model, so ask the user first unless they already allowed model runs:
 
-```sh
-pnpm --dir packages/protocol exec tsx "$PWD/.nerve/skills/gpui-qa/load/start.mts" sub-agents --slot N --project DIR
-```
+Each load is one prompt, `load/<name>.md` beside this file. Send it as the first message of a new conversation on the slot, by pasting it into the composer:
 
 - **`sub-agents`**: three parallel sub-agents and two background commands, for about 3 minutes. It writes `DIR/perf-load`, which must not exist yet, so use a scratch project that is open on the slot.
 - **`long-answer`**: one streamed answer of about 4000 words with code blocks and tables. It writes nothing.
@@ -92,7 +90,7 @@ In both, `Workspace`, `Composer`, `TranscriptView` and `ActivityRow` render on e
 
 ## Measuring a user's session
 
-Load that only shows with real data (many conversations, sub-agents, background commands) is easier to record on the user's machine than to reproduce. Ask the user to run the perf build with a trace, use the app until it lags, and note roughly when. On a dev slot, `pnpm gpui:dev --slot N --perf` builds and runs it and prints the trace path and the summary command. Against their real daemon:
+Load that only shows with real data (many conversations, sub-agents, background commands) is easier to record on the user's machine than to reproduce. Ask the user to run the perf build with a trace, use the app until it lags, and note roughly when. On a dev slot, `cargo xtask dev --slot N --perf` builds and runs it and prints the trace path and the summary command. Against their real daemon:
 
 ```sh
 cargo build --profile profiling -p nerve-desktop --features perf

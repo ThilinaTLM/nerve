@@ -14,13 +14,13 @@ flowchart LR
 
 ## Packages
 
-Nineteen public npm packages share Nerve's version and move together. `cargo xtask release list X.Y.Z` is the single list of them, in publish order:
+Eighteen public npm packages share Nerve's version and move together. `cargo xtask release list X.Y.Z` is the single list of them, in publish order:
 
 - `@nervekit/server-<triple>` for `linux-x64-gnu`, `linux-arm64-gnu`, `darwin-x64`, `darwin-arm64`, `win32-x64-msvc` and `win32-arm64-msvc`: `nerve-server`, the model sidecar, the migrator, the browser client and the assets folder.
 - `@nervekit/gpui-<triple>` for the same six: `nerve-gpui`.
 - `@nervekit/web-linux-x64` and `-arm64`: a static `nerve-web-serve`.
 - `@nervekit/desktop` and `@nervekit/web`, the `npx` launchers (`js/launcher`), which pin the platform packages as optional dependencies.
-- `@nervekit/extension-api`, `@nervekit/ui-kit` and `@nervekit/extension-sdk` for extension authors. `cargo xtask check policies` fails when one differs from the workspace version. When a release breaks extensions, add a section to `packages/extension-sdk/UPGRADING.md` before cutting it.
+- `@nervekit/extension-api` and `@nervekit/extension-sdk` for extension authors. `cargo xtask check policies` fails when one differs from the workspace version. When a release breaks extensions, add a section to `js/extension-sdk/UPGRADING.md` before cutting it.
 
 Extensions that pin a caret range such as `^0.42.0` can resolve to a staging-only patch version. That is acceptable: patch versions are bug fixes and do not change the extension contract.
 
@@ -100,7 +100,7 @@ The repository must allow this: the `release` and `github-pages` environments an
 
 Each staging version releases its draft migration steps, so "all unreleased data changes since the latest release belong in one migration step" applies per staging version. A bug in a step that staging users have already applied is fixed by a new step. Promotion is safe: stable users apply the same steps in the same order. A home migrated by a staging version cannot be opened by an older stable version (the ledger rejects unknown step IDs); the install docs tell staging users to use a separate `NERVE_HOME`.
 
-Never validate a release or migration against the live home. Copy the source home to an isolated directory under `/tmp`, set an explicit `NERVE_HOME`, use explicit non-default ports, and give Electron a separate `userData` profile (`NERVE_ELECTRON_USER_DATA`) when desktop browser state must also be isolated. See [Storage, cleanup, and migration](https://nerve.tlmtech.dev/operations/storage-migration/) and the repository [storage architecture](../architecture/storage.md).
+Never validate a release or migration against the live home. Copy the source home to an isolated directory under `/tmp`, set an explicit `NERVE_HOME`, use explicit non-default ports. See [Storage, cleanup, and migration](https://nerve.tlmtech.dev/operations/storage-migration/) and the repository [storage architecture](../architecture/storage.md).
 
 ## Local validation
 
@@ -128,7 +128,7 @@ Requirements: Node.js 24+, pnpm 11.28.10, rustup with the toolchain pinned in `r
 - **Tag ruleset** on `refs/tags/v*` restricting creation, update and deletion, with the `nervekit-release` app as the only bypass actor (no repository admins), so release tags cannot be pushed by hand.
 - **`main` ruleset**: `GITHUB_TOKEN` must be able to fast-forward `main` (signed commits and linear history are satisfied by the API commit).
 - **`github-pages` environment**: allow deployments from `main` (workflows are dispatched from `main`).
-- **npm trusted publishers** (no npm token is stored). For each of the nineteen packages on npmjs.com (`cargo xtask release list`), Settings → Trusted Publisher → GitHub Actions, repository `ThilinaTLM/nerve`:
+- **npm trusted publishers** (no npm token is stored). For each of the eighteen packages on npmjs.com (`cargo xtask release list`), Settings → Trusted Publisher → GitHub Actions, repository `ThilinaTLM/nerve`:
   - workflow `release-publish.yml` with **npm publish** allowed;
   - workflow `release-promote.yml` with **npm dist-tag** allowed only (OIDC dist-tags need npm 11.21.0+; the workflow upgrades npm when needed).
 

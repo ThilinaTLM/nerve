@@ -1,5 +1,7 @@
 # Pull request sync
 
+> Written for the TypeScript server. Paths now name the Rust file or crate that owns the subject; names of functions and types, and the statements about them, have not been checked against it.
+
 The workbench server owns pull request state. A sync service keeps an in-memory snapshot of each watched GitHub repository's PRs and checks, refreshes it from GitHub, and notifies clients when it changes. It follows the snapshot, demand-watch and invalidate-then-reread model of [Git workspace sync](git-workspace-sync.md#design-decisions); this doc keeps only the PR-specific rules. Every PR surface renders from one shared store, so all surfaces agree.
 
 ```mermaid
@@ -30,10 +32,10 @@ flowchart LR
 
 ## Where it lives
 
-| Concern                                  | Owner                                                                                                                                                                                                     |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Snapshot, watch and event contracts      | [`git.ts`](../../packages/contracts/src/domains/git/git.ts); [`operations.ts`](../../packages/contracts/src/domains/git/operations.ts); [`events.ts`](../../packages/contracts/src/domains/git/events.ts) |
-| Conditional probes and batched summaries | [`git-github-sync.ts`](../../packages/tools/src/git/git-github-sync.ts)                                                                                                                                   |
-| Sync service and signal matching         | [`pr-sync/`](../../packages/workbench-server/src/domains/git/pr-sync/); [`create-runtime-services.ts`](../../packages/workbench-server/src/app/bootstrap/create-runtime-services.ts)                      |
-| Tiers, backoff and retention             | [`pr-sync-policy.ts`](../../packages/workbench-server/src/domains/git/pr-sync/pr-sync-policy.ts)                                                                                                          |
-| Client store and watch delivery          | [`pr-store.svelte.ts`](../../packages/workbench-app/src/lib/features/git/state/pr-store.svelte.ts); [`pr-store-model.ts`](../../packages/workbench-app/src/lib/features/git/state/pr-store-model.ts)      |
+| Concern                                  | Owner                                                                                                                                                             |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Snapshot, watch and event contracts      | [`git.rs`](../../crates/nerve-contracts/src/domains/git.rs); [`nerve-contracts`](../../crates/nerve-contracts); [`nerve-contracts`](../../crates/nerve-contracts) |
+| Conditional probes and batched summaries | [`nerve-tools`](../../crates/nerve-tools)                                                                                                                         |
+| Sync service and signal matching         | [`pr-sync/`](../../crates/nerve-workspace/src/git/pr_sync/mod.rs); [`nerve-server`](../../crates/nerve-server)                                                    |
+| Tiers, backoff and retention             | [`nerve-server`](../../crates/nerve-server)                                                                                                                       |
+| Client store and watch delivery          | [`nerve-app`](../../crates/nerve-app); [`nerve-app`](../../crates/nerve-app)                                                                                      |

@@ -1,5 +1,7 @@
 # Events and context
 
+> Written for the TypeScript server. Paths now name the Rust file or crate that owns the subject; names of functions and types, and the statements about them, have not been checked against it.
+
 A conversation stores durable facts as events, then selects some of those facts as context for a model request. The selected history can branch, and compaction can summarize older context while preserving the original events. Separating stored meaning from provider formatting lets the same history work across model providers.
 
 Part of [conversation core](README.md).
@@ -64,15 +66,15 @@ Files are copied before the rows commit in one transaction; a crash in between l
 
 ## Where it lives
 
-| Concern                                | Owner                                                                                                                  |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Event shapes and valid representations | [`conversationEventSchema`](../../../packages/contracts/src/domains/core/event.ts)                                     |
-| Context selection and projection       | [`selectContextEvents`, `projectModelMessages`](../../../packages/conversation-core/src/context/context-projection.ts) |
-| Harness message conversion             | [`convertToLlm`](../../../packages/harness/src/messages/messages.ts)                                                   |
-| Clearing old tool output               | [`planToolOutputClearing`](../../../packages/conversation-core/src/context/tool-output-clearing.ts)                    |
-| Compaction planning and settings       | [`prepareCompaction`, `runCompaction`](../../../packages/conversation-core/src/context/compaction.ts)                  |
-| Append order and branch reads          | [`ConversationEventRepository`](../../../packages/conversation-core/src/storage/conversation-event.repository.ts)      |
-| Head-selection safety                  | [`ConversationService.selectHead`](../../../packages/conversation-core/src/conversations/conversation.service.ts)      |
-| Forking                                | [`ConversationForker`](../../../packages/conversation-core/src/conversations/conversation-fork.ts)                     |
-| Execution transitions                  | [`StatusService`](../../../packages/conversation-core/src/runtime/status.ts)                                           |
-| Prompt cache warming                   | [`CacheWarmer`](../../../packages/conversation-core/src/runtime/cache-warmer.ts)                                       |
+| Concern                                | Owner                                                                                    |
+| -------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Event shapes and valid representations | [`conversationEventSchema`](../../../crates/nerve-contracts)                             |
+| Context selection and projection       | [`selectContextEvents`, `projectModelMessages`](../../../crates/nerve-core)              |
+| Harness message conversion             | [`convertToLlm`](../../../crates/nerve-core)                                             |
+| Clearing old tool output               | [`planToolOutputClearing`](../../../crates/nerve-core)                                   |
+| Compaction planning and settings       | [`prepareCompaction`, `runCompaction`](../../../crates/nerve-core/src/compaction/mod.rs) |
+| Append order and branch reads          | [`ConversationEventRepository`](../../../crates/nerve-core)                              |
+| Head-selection safety                  | [`ConversationService.selectHead`](../../../crates/nerve-core)                           |
+| Forking                                | [`ConversationForker`](../../../crates/nerve-core)                                       |
+| Execution transitions                  | [`StatusService`](../../../crates/nerve-core)                                            |
+| Prompt cache warming                   | [`CacheWarmer`](../../../crates/nerve-core)                                              |

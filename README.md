@@ -9,8 +9,8 @@
 [Website](https://nerve.tlmtech.dev/) · [Docs](https://nerve.tlmtech.dev/start/) · [Install](https://nerve.tlmtech.dev/start/install/)
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="packages/website/src/assets/screenshots/desktop/conversation-dark.webp">
-  <img src="packages/website/src/assets/screenshots/desktop/conversation-light.webp" alt="The Nerve desktop workbench with a tool-call transcript, subagent assignments, prompt composer, and Git changes panel">
+  <source media="(prefers-color-scheme: dark)" srcset="website/src/assets/screenshots/desktop/conversation-dark.webp">
+  <img src="website/src/assets/screenshots/desktop/conversation-light.webp" alt="The Nerve desktop workbench with a tool-call transcript, subagent assignments, prompt composer, and Git changes panel">
 </picture>
 
 ## Get started

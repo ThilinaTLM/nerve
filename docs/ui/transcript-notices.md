@@ -1,8 +1,10 @@
 # Transcript notices
 
+> Written for the TypeScript server. Paths now name the Rust file or crate that owns the subject; names of functions and types, and the statements about them, have not been checked against it.
+
 System events in a conversation timeline (background tasks, run retries and failures, compaction, branch summaries, subagent updates, and anything added later) are **notices**. A notice is a process the reader cares about, exactly like a tool call, so it renders through the same card.
 
-`$lib/presentation/cards` (in `packages/workbench-app`) owns `CardShell`, `CardHeader`, `CardFooter`, `StatusGlyph`, `MetaChip` and `LifecycleFrame`, and both tool calls and notices compose them. A pure mapper in `$lib/presentation/transcript/notice` turns the payload into a `TranscriptNoticeModel` (`kind`, `tone`, `glyph`, `busy`, `badge`, `arg`, `statusLabel`, `summary`, `error`, `chips`, `action`); `NoticeCard.svelte` binds it to `CardShell`. Adding a notice kind is a mapper, a thin card and one `TranscriptRow` branch — never a new look.
+`$lib/presentation/cards` (in `crates/nerve-app`) owns `CardShell`, `CardHeader`, `CardFooter`, `StatusGlyph`, `MetaChip` and `LifecycleFrame`, and both tool calls and notices compose them. A pure mapper in `$lib/presentation/transcript/notice` turns the payload into a `TranscriptNoticeModel` (`kind`, `tone`, `glyph`, `busy`, `badge`, `arg`, `statusLabel`, `summary`, `error`, `chips`, `action`); `NoticeCard.svelte` binds it to `CardShell`. Adding a notice kind is a mapper, a thin card and one `TranscriptRow` branch — never a new look.
 
 - **Same anatomy as a tool call.** No border box, no tinted surface: 14px tone-coloured glyph, mono event name in the tool-name slot, muted argument, recessed `well` body, chips plus a right-aligned footer pill.
 - **The glyph is the only difference.** Tool calls own the circled check/x/alert family; notices own the bell family (`bell` for terminal events, `bell-ring` for ready/recovered, `bell-dot` when something needs attention) plus `layers` for compaction, `git-branch` for branch summaries, `users` for subagent updates, `refresh` for retries and `info` for generic system events (`CardGlyph` in `cards/card-presentation.ts`). A `busy` notice animates its glyph while in flight.

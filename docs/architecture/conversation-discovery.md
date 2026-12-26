@@ -1,5 +1,7 @@
 # Conversation discovery
 
+> Written for the TypeScript server. Paths now name the Rust file or crate that owns the subject; names of functions and types, and the statements about them, have not been checked against it.
+
 The conversation list answers at a glance which conversation this is, whether it needs the user, and where its work went, through titles, list sections and PR/issue references. Each reuses existing state where it can, so discovery adds one table, one user setting and no new status machine.
 
 ```mermaid
@@ -49,16 +51,16 @@ Search is one input with no syntax, run client-side over the loaded summaries. `
 
 ## Owners
 
-| Concern                                | Owner                                                                                                                            |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Local title and image marker           | [deriveConversationTitle](../../packages/conversation-core/src/conversations/conversation-title.ts)                              |
-| AI title policy, input and validation  | [ai-title](../../packages/conversation-core/src/conversations/ai-title.ts)                                                       |
-| AI title provider call and queue       | [ConversationTitleService](../../packages/workbench-server/src/domains/conversation-titles/title.service.ts)                     |
-| Title setting and page                 | [settings contracts](../../packages/contracts/src/domains/settings/settings.ts)                                                  |
-| Reference parsing and extraction       | [github](../../packages/conversation-core/src/conversations/references/github.ts)                                                |
-| Reference storage and summary delivery | [ConversationReferenceRepository](../../packages/conversation-core/src/storage/conversation-reference.repository.ts)             |
-| Sections, ordering, search and tags    | [conversation-list](../../packages/workbench-app/src/lib/presentation/conversations/conversation-list.ts)                        |
-| List panel                             | [ProjectConversationNavigator](../../packages/workbench-app/src/lib/features/projects/views/ProjectConversationNavigator.svelte) |
+| Concern                                | Owner                                                                      |
+| -------------------------------------- | -------------------------------------------------------------------------- |
+| Local title and image marker           | [deriveConversationTitle](../../crates/nerve-core)                         |
+| AI title policy, input and validation  | [ai-title](../../crates/nerve-core)                                        |
+| AI title provider call and queue       | [ConversationTitleService](../../crates/nerve-server)                      |
+| Title setting and page                 | [settings contracts](../../crates/nerve-contracts/src/domains/settings.rs) |
+| Reference parsing and extraction       | [github](../../crates/nerve-core/src/conversations/references/github.rs)   |
+| Reference storage and summary delivery | [ConversationReferenceRepository](../../crates/nerve-core)                 |
+| Sections, ordering, search and tags    | [conversation-list](../../crates/nerve-app/src/conversation_list.rs)       |
+| List panel                             | [ProjectConversationNavigator](../../crates/nerve-app)                     |
 
 ## Deliberate limits
 

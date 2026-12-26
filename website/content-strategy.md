@@ -6,7 +6,7 @@
 
 ## Objective and outcome
 
-Maintain the private workspace package, `packages/website`, as a static public site at `https://nerve.tlmtech.dev`. The site will combine a concise marketing homepage with comprehensive, task-oriented product and developer documentation. Content discovery and claim correction come first; visual customization remains intentionally minimal until the documentation corpus is coherent and reviewed.
+Maintain the private workspace package, `website`, as a static public site at `https://nerve.tlmtech.dev`. The site will combine a concise marketing homepage with comprehensive, task-oriented product and developer documentation. Content discovery and claim correction come first; visual customization remains intentionally minimal until the documentation corpus is coherent and reviewed.
 
 This plan supersedes the earlier “strategy only” boundary because the product owner explicitly approved beginning the website package, while retaining the requirement that content quality take priority over styling.
 
@@ -26,14 +26,14 @@ The initial selection used Astro 7 and Starlight 0.41.5. Read `package.json` and
 
 - Publish through GitHub Pages as part of the tagged Release workflow.
 - Set Astro `site` to `https://nerve.tlmtech.dev` with no `base` path.
-- Add `packages/website/public/CNAME` containing `nerve.tlmtech.dev`.
+- Add `website/public/CNAME` containing `nerve.tlmtech.dev`.
 - External setup required after merge: configure Cloudflare DNS `nerve` as a CNAME to `thilinatlm.github.io` (DNS-only while GitHub validates), choose **GitHub Actions** as the Pages source, set the custom domain, then enable HTTPS. These are deployment operations, not repository code.
 
 ### Content ownership
 
-- `packages/website/src/content/docs/` is canonical for all public user, operations, integration, troubleshooting, architecture, protocol, and developer-reference prose.
-- `packages/website/diagrams/` owns editable architecture sources; generated SVGs in `packages/website/public/diagrams/` are website assets.
-- `packages/website/content-strategy.md` records the evidence inventory, editorial priorities, migration map, known claim constraints, and page backlog. It is package planning material, not a public page.
+- `website/src/content/docs` is canonical for all public user, operations, integration, troubleshooting, architecture, protocol, and developer-reference prose.
+- `website/diagrams` owns editable architecture sources; generated SVGs in `website/public/diagrams` are website assets.
+- `website/content-strategy.md` records the evidence inventory, editorial priorities, migration map, known claim constraints, and page backlog. It is package planning material, not a public page.
 - Root `docs/` is reserved for maintainer and development workflow documents such as release engineering and performance profiling.
 - `README.md` remains a concise repository landing page and quick start. It links to the website for detail instead of duplicating guides.
 - Source schemas, catalogs, implementation, and focused tests remain authoritative for changing API/tool/limit behavior. Public prose explains those behaviors but is not an independent schema catalog.
@@ -115,7 +115,7 @@ The composer now uses one card and a single bottom toolbar (`ComposerShell.svelt
 | --------------------------------------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
 | Coding and Planning profiles                  | Separate implementation from researched planning                                                   | `policy.ts`; planning tools; plan storage                                                                  | Planning is enforced as well as prompted: file writes only in plan storage, limited shell guardrails, no mutating integrations or process launches. Bash restrictions are guardrails, not a security sandbox.                                                                 | P0       |
 | Read-only, supervised, autonomous permissions | Match agent authority to risk tolerance                                                            | `tools/src/policy/rule-sets/read_only.json`; permission evaluator and profile availability checks          | Read only explicitly allows interaction, read-risk tools, and `subagent_prompt`/`subagent_stop`; it does not mean “no delegation.” Child profile availability and effective policy still apply. Permission rules are tool policy, not an OS sandbox.                          | P0       |
-| Shared conversation execution                 | Follow streaming, queued input, tool calls, and delegation                                         | `packages/conversation-core/src/core.ts`; `ports.ts`; `storage/core-storage.ts`                            | Conversation-core owns execution and durable conversation state; server host ports connect providers/tools/processes. pi-ai supplies provider streaming, not the whole application runtime.                                                                                   | P0       |
+| Shared conversation execution                 | Follow streaming, queued input, tool calls, and delegation                                         | `crates/nerve-core`; `ports.ts`; `storage/core-storage.ts`                                                 | Conversation-core owns execution and durable conversation state; server host ports connect providers/tools/processes. pi-ai supplies provider streaming, not the whole application runtime.                                                                                   | P0       |
 | Automatic context compaction                  | Continue long sessions with bounded context                                                        | conversation-core `runtime/conversation-runner.ts`; `context/compaction.ts`                                | Effective compaction settings govern pre-turn compaction; the runner also retries context overflow after compaction once per turn. Summaries can omit details. Do not carry forward the retired three-auto-continuation guarantee.                                            | P1       |
 | Resource and skill loading                    | Add project/user and opt-in Built-in Nerve guidance without modifying the harness                  | `@nervekit/skills`; `resource-loader.ts`; skill tests                                                      | Project definitions win by name; built-ins are disabled by default; `.nerve`/`.agents` precedence must be documented exactly. Legacy `.pi` is not loaded. Capability changes are resolved for subsequent provider requests; previously loaded instructions remain in history. | P1       |
 | Provider authentication                       | Use API keys or supported subscriptions                                                            | auth schemas/manager/OAuth flow                                                                            | API key and OAuth are mutually exclusive per provider. OAuth flows vary and only one callback-server flow can be active for selected providers. Credentials use encrypted secret storage.                                                                                     | P0       |
@@ -126,7 +126,7 @@ The composer now uses one card and a single bottom toolbar (`ComposerShell.svelt
 | Usage and subscription windows                | Observe tokens, cost, context, and selected plan limits                                            | composer usage UI; subscription service                                                                    | Per-conversation values require provider usage events. Subscription windows exist only for OAuth Anthropic and OpenAI Codex; not general API-key billing.                                                                                                                     | P1       |
 | Copilot subscription usage                    | See GitHub Copilot monthly allowance and overage next to Anthropic/Codex windows                   | `contracts/src/domains/usage/usage.ts`; server `copilot-client`; `SubscriptionQuotaList`                   |
 | Image-capable model calls                     | Analyze images when a model supports them                                                          | model definition modalities; harness image blocks                                                          | Composer does not gate image paste by selected model, and public model info omits modality. Copy must tell users to select a model known to support images.                                                                                                                   | P1       |
-| Native image preparation                      | Resize and re-encode model images to provider limits; unpreparable images become text placeholders | `packages/native/src/image/`; `harness/src/models/image/`                                                  |
+| Native image preparation                      | Resize and re-encode model images to provider limits; unpreparable images become text placeholders | `crates/nerve-media/src/image/mod.rs`; `harness/src/models/image/`                                         |
 
 ### Tools and integrations
 
@@ -136,10 +136,10 @@ The composer now uses one card and a single bottom toolbar (`ComposerShell.svelt
 | Bash and asynchronous commands               | Run validation without blocking conversation work                                                                                                                                                  | `core/shell.tools.ts`; `orchestration/process.tools.ts`; conversation-core async-bash                                                                                                                                                                                 | Explicit background execution or configured automatic promotion; completion notices, retained output, `async_bash` list/logs/stop. Use launch definitions for recurring project servers.                                                                                                                  | P0       |
 | Finite Python                                | Perform data/script work with artifacts                                                                                                                                                            | Python catalog/executor                                                                                                                                                                                                                                               | Optional runtime and globally disableable; exactly one code/file input; ≤600s; no stdin; env secret-name rejection. Planning guards are not a hard sandbox.                                                                                                                                               | P1       |
 | Web search/fetch                             | Research current external information                                                                                                                                                              | `web_fetch` core tool; Web Search extension (`web-search/`, Tavily provider)                                                                                                                                                                                          |
-| Jira (extension namespace)                   | Read and update delivery work through Quick script                                                                                                                                                 | `packages/extensions/src/atlassian/jira/`; `jira` method table and docs; `quick-script-broker.ts`                                                                                                                                                                     |
-| Confluence (extension namespace)             | Read and publish project knowledge through Quick script                                                                                                                                            | `packages/extensions/src/atlassian/confluence/`; `storage` builders                                                                                                                                                                                                   |
+| Jira (extension namespace)                   | Read and update delivery work through Quick script                                                                                                                                                 | `crates/nerve-extensions`; `jira` method table and docs; `quick-script-broker.ts`                                                                                                                                                                                     |
+| Confluence (extension namespace)             | Read and publish project knowledge through Quick script                                                                                                                                            | `crates/nerve-extensions`; `storage` builders                                                                                                                                                                                                                         |
 | Quick script (code mode)                     | Batch multi-step integration, file, image and document work in one sandboxed script; nested per-call authorization                                                                                 | `tools/src/quick-script/` (runtime, registry, scanner); native `sandbox/`; `quick-script-broker.ts`; tool card `quick-script-calls.ts`; `docs/architecture/code-mode.md`                                                                                              |
-| Extensions platform                          | Per-extension switches, settings, accounts, trust, and scope; five built-ins plus installed sandboxed extensions with dock panels, page tabs, file previews, themes, and `quick_script` namespaces | `packages/extension-api`; `packages/extension-sdk` (`nerve-ext`); `packages/extensions/src/`; `workbench-server/src/core-host/extensions/`; `extensions-view.ts`; `docs/architecture/extension-platform.md`                                                           | Installed extensions load only after content-hash consent; project extensions re-consent on any change; `dist/` is not committed.                                                                                                                                                                         |
+| Extensions platform                          | Per-extension switches, settings, accounts, trust, and scope; five built-ins plus installed sandboxed extensions with dock panels, page tabs, file previews, themes, and `quick_script` namespaces | `js/extension-api`; `js/extension-sdk` (`nerve-ext`); `crates/nerve-extensions/src/lib.rs`; `workbench-server/src/core-host/extensions/`; `extensions-view.ts`; `docs/architecture/extension-platform.md`                                                             | Installed extensions load only after content-hash consent; project extensions re-consent on any change; `dist/` is not committed.                                                                                                                                                                         |
 | Image explanation (extension)                | Let a text-only model understand images through a chosen vision model                                                                                                                              | `extensions/src/image-explanation/`; `models.vision` host capability                                                                                                                                                                                                  |
 | Image generation and diagrams                | Create images (ChatGPT subscription) and render Kroki diagrams as artifacts                                                                                                                        | `extensions/src/imagegen/`; `extensions/src/diagram/`                                                                                                                                                                                                                 |
 | Questions                                    | Resolve ambiguity                                                                                                                                                                                  | host tools/contracts                                                                                                                                                                                                                                                  | `ask_user` suspends for a reply.                                                                                                                                                                                                                                                                          | P0       |
@@ -174,8 +174,8 @@ The composer now uses one card and a single bottom toolbar (`ComposerShell.svelt
 
 ### Native computation and performance claim boundaries
 
-- `packages/native` exposes Git reads, managed processes, monitoring, and lexical search through one Rust N-API addon. `createSearchIndex` indexes typed documents, not only file paths; TypeScript owns discovery, freshness, permissions, contextual ranking, and selection effects. Git mutations still use the CLI.
-- Recent history: `6dd2e0dc3` introduced native completion indexing and single-pass storage accounting; current search ownership is documented by `packages/native/README.md` and `src/search/`. `d4229718a` reduced full-history status reads and skips migration-worker startup for a validated, current ledger. Storage accounting remains TypeScript (`storage-usage.service.ts`, `storage-files.ts`), not a Rust rewrite.
+- `crates/nerve-files` exposes Git reads, managed processes, monitoring, and lexical search through one Rust N-API addon. `createSearchIndex` indexes typed documents, not only file paths; TypeScript owns discovery, freshness, permissions, contextual ranking, and selection effects. Git mutations still use the CLI.
+- Recent history: `6dd2e0dc3` introduced native completion indexing and single-pass storage accounting; current search ownership is documented by `crates/nerve-files` and `src/search/`. `d4229718a` reduced full-history status reads and skips migration-worker startup for a validated, current ledger. Storage accounting remains TypeScript (`storage-usage.service.ts`, `storage-files.ts`), not a Rust rewrite.
 - Describe targeted work and observable workflows. Do not publish synthetic benchmark numbers as product-wide speedups, imply all computation is native, or treat execution-environment proposals as shipped behavior.
 
 ## Audience and journey taxonomy
@@ -268,7 +268,7 @@ User pages open with one sentence on what the reader will accomplish, organize s
 
 #### Redirect map
 
-Configured with Astro `redirects` in `astro.config.mjs`; `scripts/check-content.ts` verifies every target is a known route and no internal link points at a source.
+Configured with Astro `redirects` in `astro.config.mjs`; `crates/xtask/src` verifies every target is a known route and no internal link points at a source.
 
 | Old route                        | New route                                                                                    |
 | -------------------------------- | -------------------------------------------------------------------------------------------- |
@@ -356,7 +356,7 @@ The tables are editorial briefs for the existing corpus and refresh backlog, not
 | `/operations/security/`                   | Local-first boundary, token auth, permissions vs sandboxing, network tools, credentials, LAN threats, Electron hardening           | All users → integrations/LAN/SECURITY.md         | Trust-boundary diagram; beta/no-untrusted-network warning                                     |
 | `/operations/diagnostics/`                | Logs UI/files, desktop/daemon JSONL, crash reports, storage inspection/cleanup, redacted proxy diagnostics                         | Failure symptom → troubleshooting                | Logs pane screenshot; crash files may contain sensitive operational context                   |
 | `/troubleshooting/`                       | Symptom decision tree linking focused pages                                                                                        | None → all troubleshooting pages                 | No screenshot; collect version/platform/redacted logs first                                   |
-| `/troubleshooting/install-and-proxy/`     | Electron download, corporate proxy/CA/mirror/cache, missing binary                                                                 | Install → diagnostics                            | Command blocks for shell/PowerShell; never commit proxy credentials                           |
+| `/troubleshooting/install-and-proxy/`     | Corporate proxy and CA, missing platform package                                                                                   | Install → diagnostics                            | Command blocks for shell/PowerShell; never commit proxy credentials                           |
 | `/troubleshooting/connectivity/`          | Port conflicts, daemon health, token/cookie, LAN certificate, remote reconnect                                                     | Operations guides → diagnostics                  | Connection flow; never post token-bearing URLs                                                |
 | `/troubleshooting/providers/`             | API-key/OAuth failures, callback concurrency, TLS/proxy/PKCE restart, missing/truncated models, voice auth                         | Provider guide → diagnostics                     | OAuth states; Anthropic paid-extra-usage disclosure                                           |
 | `/troubleshooting/platform/`              | Linux Wayland/XWayland, Windows/macOS process caveats, Electron profile reset boundaries                                           | Install → storage                                | No screenshot; platform support does not mean signed installers                               |
@@ -368,7 +368,7 @@ The tables are editorial briefs for the existing corpus and refresh backlog, not
 | Route                                | Purpose and key sections                                                                                                                                                                                   | Prerequisites / cross-links                | Visual / warning                                                                                                          |
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
 | `/developers/architecture/`          | Runtime topology, package responsibilities, data/control boundaries                                                                                                                                        | Source checkout → package map/protocol     | Rendered system/desktop diagrams corrected to remove ACK claims                                                           |
-| `/developers/packages/`              | Contracts, protocol, conversation-core, harness, tools, server hosts, app, shell, ui-kit responsibilities and allowed dependencies                                                                         | Architecture → contribution guide          | Dependency diagram sourced from corrected PlantUML                                                                        |
+| `/developers/crates`                 | Contracts, protocol, conversation-core, harness, tools, server hosts, app, shell, ui-kit responsibilities and allowed dependencies                                                                         | Architecture → contribution guide          | Dependency diagram sourced from corrected PlantUML                                                                        |
 | `/developers/harness/`               | conversation-core execution and host ports, pi-ai boundary, input queues, compaction, recovery, delegation and resources                                                                                   | Architecture → tools/models                | Agent/run sequence diagram; distinguish underlying library capabilities                                                   |
 | `/developers/tools-policy/`          | Manifest, local/host executors, risk traits, lifecycle, approvals, planning/read-only enforcement                                                                                                          | Harness → tool catalog/extension model     | Policy decision diagram; policy is not OS sandboxing                                                                      |
 | `/developers/tool-output-lifecycle/` | Execution states, durable vs live events, output budgets, result projection                                                                                                                                | Tools and policy → harness                 | Lifecycle diagram                                                                                                         |
@@ -389,18 +389,17 @@ The tables are editorial briefs for the existing corpus and refresh backlog, not
 
 ## Canonical-source map
 
-| Current item                               | Canonical owner | Boundary                                                                                                                 |
-| ------------------------------------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `packages/website/src/content/docs/**`     | Website package | Public user, operations, architecture, protocol, lifecycle, reliability, troubleshooting, and developer-reference prose. |
-| `packages/website/diagrams/**`             | Website package | Editable architecture sources; update the generated SVGs in the same change.                                             |
-| `packages/website/public/diagrams/**`      | Website package | Static visuals embedded by public pages; generated from the editable sources.                                            |
-| `packages/website/content-strategy.md`     | Website package | Editorial evidence, page backlog, and claim-review plan; not a public route.                                             |
-| `docs/runbooks/release.md`                 | Root docs       | Maintainer release procedure, signing, packaging, and publication operations.                                            |
-| `docs/runbooks/performance-diagnostics.md` | Root docs       | Development-only diagnostics and incident analysis procedure.                                                            |
-| `docs/architecture/**`                     | Root docs       | Concise current cross-package architecture that links owning code.                                                       |
-| `docs/decisions/**`                        | Root docs       | Accepted cross-package design rationale without copied catalogs or schemas.                                              |
-| `docs/README.md`                           | Root docs       | Index explaining the root/website/package ownership boundary.                                                            |
-| `CONTRIBUTING.md`, `SECURITY.md`           | Repository root | Governance and vulnerability reporting; website pages summarize and link to these files.                                 |
+| Current item                     | Canonical owner | Boundary                                                                                                                 |
+| -------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `website/src/content/docs`       | Website package | Public user, operations, architecture, protocol, lifecycle, reliability, troubleshooting, and developer-reference prose. |
+| `website/diagrams`               | Website package | Editable architecture sources; update the generated SVGs in the same change.                                             |
+| `website/public/diagrams`        | Website package | Static visuals embedded by public pages; generated from the editable sources.                                            |
+| `website/content-strategy.md`    | Website package | Editorial evidence, page backlog, and claim-review plan; not a public route.                                             |
+| `docs/runbooks/release.md`       | Root docs       | Maintainer release procedure, signing, packaging, and publication operations.                                            |
+| `docs/architecture/**`           | Root docs       | Concise current cross-package architecture that links owning code.                                                       |
+| `docs/decisions/**`              | Root docs       | Accepted cross-package design rationale without copied catalogs or schemas.                                              |
+| `docs/README.md`                 | Root docs       | Index explaining the root/website/package ownership boundary.                                                            |
+| `CONTRIBUTING.md`, `SECURITY.md` | Repository root | Governance and vulnerability reporting; website pages summarize and link to these files.                                 |
 
 Duplicate-source rules:
 
@@ -444,7 +443,7 @@ The steps below are retained as historical planning context. They are not curren
 
 ### 1. Create the editorial source of truth first
 
-Maintain `packages/website/content-strategy.md` as the evidence inventory, audience taxonomy, IA, backlog, cleanup map, known constraints, screenshot checklist, and page-status record (`not started`, `drafted`, `evidence reviewed`, `copy reviewed`, `published`). Keep `docs/README.md` as the short root ownership index.
+Maintain `website/content-strategy.md` as the evidence inventory, audience taxonomy, IA, backlog, cleanup map, known constraints, screenshot checklist, and page-status record (`not started`, `drafted`, `evidence reviewed`, `copy reviewed`, `published`). Keep `docs/README.md` as the short root ownership index.
 
 This commit stage makes claim review possible before visual work and ensures another writer can trace every important statement to implementation.
 
@@ -452,12 +451,12 @@ This commit stage makes claim review possible before visual work and ensures ano
 
 Create:
 
-- `packages/website/package.json` (`@nervekit/website`, private, Node >=24; scripts `dev`, `build`, `check`, `preview`)
-- `packages/website/astro.config.mjs` (static output, `site`, Starlight, sitemap, title/description, GitHub/social/edit links, sidebar)
-- `packages/website/tsconfig.json`
-- `packages/website/src/content.config.ts`
-- `packages/website/README.md` (authoring, ownership, local commands, deployment, screenshot guidance)
-- `packages/website/public/CNAME`
+- `website/package.json` (`@nervekit/website`, private, Node >=24; scripts `dev`, `build`, `check`, `preview`)
+- `website/astro.config.mjs` (static output, `site`, Starlight, sitemap, title/description, GitHub/social/edit links, sidebar)
+- `website/tsconfig.json`
+- `website/src/content.config.ts`
+- `website/README.md` (authoring, ownership, local commands, deployment, screenshot guidance)
+- `website/public/CNAME`
 - minimal brand assets copied from canonical root `assets/brand` only where Astro public delivery requires them
 
 Keep the package independent of contracts, UI kit, Svelte, and runtime packages. The website documents the product; it does not import product runtime code into the static build.
@@ -509,7 +508,7 @@ Convert existing README troubleshooting into symptom-oriented pages, correcting 
 - Move prompt suggestions, tasks, protocol v1, and public screenshots to their canonical website locations.
 - Update all repository links before deleting obsolete public-doc files.
 - Correct `README.md` migration wording, notes/fork terminology where retained, protocol ACK wording, and links to the new site.
-- Keep ACK wording in `packages/website/diagrams/01-system-context.puml`, `02-package-dependencies.puml`, and `03-desktop-runtime.puml` aligned with Protocol v1 and current contracts.
+- Keep ACK wording in `website/diagrams/01-system-context.puml`, `02-package-dependencies.puml`, and `03-desktop-runtime.puml` aligned with Protocol v1 and current contracts.
 - Correct any release/native-validation overclaims in `docs/runbooks/release.md` and `/developers/platform-reliability/` to match current workflows.
 - Preserve only release and performance-profiling workflow documents in root `docs/`; public architecture and lifecycle material belongs to the website package.
 
@@ -522,7 +521,7 @@ Add the website build and deployment jobs to `.github/workflows/release.yml`:
 - keep a `github-pages` concurrency group with in-progress cancellation;
 - checkout, use pnpm 11.28.10 and Node 24, and install the frozen root workspace;
 - run `pnpm --filter @nervekit/website check` and `build` after release validation;
-- upload `packages/website/dist` with `actions/upload-pages-artifact` and deploy with `actions/deploy-pages` after npm publication;
+- upload `website` with `actions/upload-pages-artifact` and deploy with `actions/deploy-pages` after npm publication;
 - use the `github-pages` environment and expose the deployment URL.
 
 Do not modify the existing CI workflow’s permissions for deployment. Root CI will naturally include website package checks/tests through recursive scripts.
@@ -570,7 +569,7 @@ During implementation, validate incrementally with focused package commands, the
 
 ## Phased content-writing and review plan (historical)
 
-1. **Phase A — inventory and terminology (first artifact):** maintain `packages/website/content-strategy.md`, correct high-risk factual drift, establish canonical ownership and glossary.
+1. **Phase A — inventory and terminology (first artifact):** maintain `website/content-strategy.md`, correct high-risk factual drift, establish canonical ownership and glossary.
 2. **Phase B — successful first hour:** homepage + Start Here + agent controls/reviews. Review with a clean-home user journey.
 3. **Phase C — daily coding workflow:** workbench, composer, conversation history, context/files/notes, Git/PRs, tasks, skills/suggestions, import/export. Review against UI and focused tests.
 4. **Phase D — models and integrations:** auth, model scopes/thinking/usage, custom providers, media/voice, Web/Python/Atlassian/Agent Browser/editors. Review credentials, data flow, and provider limitations.

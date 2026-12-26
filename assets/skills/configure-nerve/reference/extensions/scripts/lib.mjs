@@ -3,7 +3,7 @@
 // Maintainer note. The SDK version is Nerve's version, found in this order:
 //   1. NERVE_EXTENSION_SDK_SPEC: an npm spec used verbatim (a `file:` folder, a tarball path or a
 //      dist-tag). It replaces the registry version for `init` and for the project's dependency.
-//      Dev slots set it to `file:<repo>/packages/extension-sdk` (the checkout's SDK, linked; its
+//      Dev slots set it to `file:<repo>/js/extension-sdk` (the checkout's SDK, linked; its
 //      dependencies resolve through the workspace). For a packed SDK whose dependencies
 //      (@nervekit/extension-api) are not published, also set
 //      NERVE_EXTENSION_NPM_OVERRIDES to a JSON object (package -> spec); it is written to the

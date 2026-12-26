@@ -23,10 +23,23 @@
 | `storage copy-secrets --slot N`                              | API keys and accounts into a stopped slot, never a refresh token                                                                                   |
 | `release list\|checksums\|verify\|dist-tag\|prepare\|commit` | What the release workflows run                                                                                                                     |
 
-`pnpm check:focused` and `pnpm fix:focused` run `check --base HEAD` and `fix --base HEAD`.
-
 `cargo xtask js build` makes the whole assets folder the server needs for development (`pi-sidecar`, `migrator`, `sandbox`, `skills`); `dev`, `server` and `web` run it.
 
 The policies are in `src/policies/`, one module per rule with a passing and a failing case. Which paths select which parts is `src/plan.rs`.
 
-The TypeScript application in `packages/` is not built from this branch; it is released from `release/0.44`.
+The TypeScript application is not in this branch; it is released from `release/0.44`.
+
+## The reference
+
+`compare`, `inventory`, `js/migrator/build.mjs` and `crates/nerve-server/src/adapters/tests/random-policy.mjs` read the TypeScript server as it was at the tag `rust-migration-base`. It is not in this branch; set it up once, in the main checkout:
+
+```sh
+git fetch origin tag rust-migration-base
+git worktree add .nerve/worktrees/reference rust-migration-base
+cd .nerve/worktrees/reference
+pnpm install --frozen-lockfile
+pnpm build:native   # the native addon; needs rustup
+pnpm build
+```
+
+Nothing builds or writes there afterwards. `compare` checks that the worktree is at the tag and that `packages/workbench-server/dist/main.js` exists; `--reference DIR` names another one, also from a linked worktree. `--candidate-only` needs no reference.

@@ -1,5 +1,7 @@
 # Startup and reconnection
 
+> Written for the TypeScript server. Paths now name the Rust file or crate that owns the subject; names of functions and types, and the statements about them, have not been checked against it.
+
 Startup brings a Nerve home into a usable state and connects the user to it. The daemon owns storage initialization and upgrades; the web app shows progress and recovery actions. The desktop shell launches or attaches to a daemon and supervises its process, so browser and desktop users share the same storage recovery flow.
 
 ```mermaid
@@ -54,14 +56,14 @@ The GPUI client combines both roles. It supervises the daemon it started, and dr
 
 ## Where it lives
 
-| Concern                            | Owner                                                                                                                                                                                                                          |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Lifecycle contract                 | [`ServerLifecycle`](../../packages/contracts/src/domains/status/lifecycle.ts)                                                                                                                                                  |
-| Early bind and runtime handoff     | [`main`](../../packages/workbench-server/src/main.ts); [`createBootApp`](../../packages/workbench-server/src/app/lifecycle/boot-app.ts)                                                                                        |
-| Storage/fatal failure split        | [`createStartupSequence`](../../packages/workbench-server/src/app/lifecycle/startup-sequence.ts)                                                                                                                               |
-| Initialization and worker boundary | [`initializeStorage`](../../packages/workbench-server/src/infrastructure/storage-bootstrap/initialize.ts); [`runMigrationsInWorker`](../../packages/workbench-server/src/infrastructure/migrations/framework/worker-client.ts) |
-| Recovery actions                   | [`storageRecoveryControls`](../../packages/workbench-server/src/app/lifecycle/storage-recovery.ts)                                                                                                                             |
-| Web boot gate and reconnection     | [`waitForServerReady`](../../packages/workbench-app/src/lib/application/startup/server-lifecycle.svelte.ts) and its lifecycle monitor                                                                                          |
-| Admission failure page             | [`errorHtml`](../../packages/desktop-shell/src/window/loading-pages.ts)                                                                                                                                                        |
-| GPUI startup and recovery          | [`backend.rs`](../../crates/nerve-app/src/backend.rs), [`startup_failure.rs`](../../crates/nerve-app/src/startup_failure.rs), [`supervisor.rs`](../../crates/nerve-client/src/supervisor.rs)                                   |
-| Shell supervision                  | [`DesktopRuntime`](../../packages/desktop-shell/src/app/desktop-runtime.ts)                                                                                                                                                    |
+| Concern                            | Owner                                                                                                                                                                                        |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lifecycle contract                 | [`ServerLifecycle`](../../crates/nerve-contracts/src/lifecycle.rs)                                                                                                                           |
+| Early bind and runtime handoff     | [`main`](../../crates/nerve-server); [`createBootApp`](../../crates/nerve-server)                                                                                                            |
+| Storage/fatal failure split        | [`createStartupSequence`](../../crates/nerve-server)                                                                                                                                         |
+| Initialization and worker boundary | [`initializeStorage`](../../crates/nerve-server); [`runMigrationsInWorker`](../../crates/nerve-server)                                                                                       |
+| Recovery actions                   | [`storageRecoveryControls`](../../crates/nerve-server)                                                                                                                                       |
+| Web boot gate and reconnection     | [`waitForServerReady`](../../crates/nerve-app) and its lifecycle monitor                                                                                                                     |
+| Admission failure page             | [`errorHtml`](../../crates/nerve-desktop)                                                                                                                                                    |
+| GPUI startup and recovery          | [`backend.rs`](../../crates/nerve-app/src/backend.rs), [`startup_failure.rs`](../../crates/nerve-app/src/startup_failure.rs), [`supervisor.rs`](../../crates/nerve-client/src/supervisor.rs) |
+| Shell supervision                  | [`DesktopRuntime`](../../crates/nerve-desktop)                                                                                                                                               |

@@ -1,4 +1,4 @@
-# Removal of the old stack (12.10, 12.11): prepared, not run
+# Removal of the old stack (12.10, 12.11)
 
 Run it as [phase 4](areas/12-repository-releases.md#phase-4-removal) describes, after sign-off. Every list below is `git ls-files` of the named path; run the references check again before deleting.
 
@@ -19,7 +19,7 @@ Run it as [phase 4](areas/12-repository-releases.md#phase-4-removal) describes, 
 - `scripts/**`, `tests/**`, `release/**`
 - Root: `playwright.config.ts knip.jsonc tsconfig.json tsconfig.base.json .c8rc.json` (`package.json`, rewritten, and `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.nvmrc`, `eslint.config.js`, `.oxfmtrc.json` stay)
 - Workflows: the old jobs of phase 4 step 8.
-- One-off generators that import the reference: `crates/nerve-tools/tests/golden/*.mjs`, `crates/nerve-tools/compat/export-catalog.mjs`, `crates/nerve-extensions/js/from-reference.mjs`, `crates/nerve-core/src/conversations/title/tests/golden.mjs`, `crates/nerve-pi/src/tests/live_reference.ts`, `js/migrator/build.mjs` (keep its committed `dist/`). Their checked-in output stays. `crates/xtask/src/compare/` and `inventory/` go too.
+- One-off generators that import the reference: `crates/nerve-tools/tests/golden/*.mjs`, `crates/nerve-tools/compat/export-catalog.mjs`, `crates/nerve-extensions/js/from-reference.mjs`, `crates/nerve-core/src/conversations/title/tests/golden.mjs`, `crates/nerve-pi/src/tests/live_reference.ts` Their checked-in output stays. `crates/xtask/src/compare/`, `inventory/`, `js/migrator/build.mjs` and `random-policy.mjs` stay: they take a reference checkout as an argument ([set-up](../../../crates/xtask/README.md#the-reference)).
 
 ## What still references them (must change in the same step)
 
@@ -63,16 +63,27 @@ Not yet rewritten (each links into `packages/`; check every statement against th
 - `docs/ui/{settings,styling,transcript-notices}.md`
 - `docs/runbooks/storage-migration.md`; `full-qa-plan.md` and `performance-diagnostics.md` describe the Electron app: delete or rewrite for `gpui-qa`.
 
-| Old                                                 | New                                                                       |
-| --------------------------------------------------- | ------------------------------------------------------------------------- |
-| `packages/contracts`                                | `crates/nerve-contracts`                                                  |
-| `packages/protocol`                                 | `crates/nerve-protocol`, `nerve-client`                                   |
-| `packages/conversation-core`, `harness`             | `crates/nerve-core`, `nerve-pi`                                           |
-| `packages/tools`                                    | `crates/nerve-tools`, `nerve-extensions`, `nerve-sandbox`                 |
-| `packages/workbench-server`                         | `crates/nerve-server`, `nerve-workspace`, `nerve-config`, `nerve-storage` |
-| `packages/native`                                   | `crates/nerve-{files,git,media,net,process}`                              |
-| `packages/workbench-app`, `ui-kit`, `desktop-shell` | `crates/nerve-{app,ui,desktop,web}`                                       |
+| Old                                                     | New                                                                       |
+| ------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `packages/contracts`                                    | `crates/nerve-contracts`                                                  |
+| `packages/protocol`                                     | `crates/nerve-protocol`, `nerve-client`                                   |
+| `packages/conversation-core`, `harness`                 | `crates/nerve-core`, `nerve-pi`                                           |
+| `packages/tools`                                        | `crates/nerve-tools`, `nerve-extensions`, `nerve-sandbox`                 |
+| `packages/workbench-server`                             | `crates/nerve-server`, `nerve-workspace`, `nerve-config`, `nerve-storage` |
+| `packages/native`                                       | `crates/nerve-{files,git,media,net,process}`                              |
+| `packages/workbench-app`, `ui-kit`, `desktop-shell`     | `crates/nerve-{app,ui,desktop,web}`                                       |
+| `packages/extensions`, `extension-api`, `extension-sdk` | `crates/nerve-extensions`, `js/extension-api`, `js/extension-sdk`         |
+| `packages/website`, `nerve-gpui`                        | `website/`, `crates/nerve-app`                                            |
+| `scripts/`, `tests/`                                    | `cargo xtask` (`crates/xtask/src`), `js/tools`                            |
 
 ## Check
 
 `git grep -nE 'packages/|scripts/' -- . ':!docs/proposals' ':!Cargo.lock' ':!pnpm-lock.yaml' ':!js/migrator/dist'` returns nothing that is a path into this repository.
+
+## Differences from this plan, as carried out
+
+- The screenshot tooling of the website drove the removed application and is deleted; the committed images stay, and nothing seeds or captures new ones.
+- The generator of the skill's JSON Schemas read the removed contracts. The committed schemas stay; nothing checks them against `nerve-contracts`.
+- The extension SDK's end-to-end test lost its UI half with `ui-kit`.
+- `docs/architecture` and `docs/ui` got their links remapped by file or crate name. Their statements and symbol names were not checked, and each says so.
+- Website pages other than the developer setup, package and check pages, and the four diagrams, still describe the Electron application.

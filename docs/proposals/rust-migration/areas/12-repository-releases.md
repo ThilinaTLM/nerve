@@ -218,6 +218,8 @@ Same slots, ports, copy rules and ownership rules as today (table above); the re
 
 Modules `crates/xtask/src/{compare,fake_provider}/`. The runner speaks plain HTTP, WebSocket and JSON and uses no `nerve-*` crate, so a fault in the new contracts or protocol code cannot hide itself. It runs on Linux, macOS and Windows. Dependencies behind the `compare` feature: `tokio`, `axum` 0.8.9, `tokio-tungstenite` 0.30.0, `rusqlite` 0.44.0 (bundled), `json5` 1.3.8, `similar` 3.3.0, `process-wrap` 11.1.0 (process groups and Windows job objects).
 
+Setting up the reference: [crates/xtask/README.md](../../../../crates/xtask/README.md#the-reference).
+
 **The two servers.**
 
 - Reference: `node <ref>/packages/workbench-server/dist/main.js`. `<ref>` is `.nerve/worktrees/reference` of the main checkout (found through `git rev-parse --git-common-dir`), or `--reference`. The runner checks that its HEAD is `rust-migration-base` and that `dist` exists. `--reference-server <path>` uses the server of a published 0.44.x package instead, for the [way back](../verification.md#the-way-back). It never builds or writes there.

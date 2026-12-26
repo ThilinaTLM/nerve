@@ -1,5 +1,7 @@
 # Data model
 
+> Written for the TypeScript server. Paths now name the Rust file or crate that owns the subject; names of functions and types, and the statements about them, have not been checked against it.
+
 A conversation owns its history and pending work, while its project groups conversations and shared resources. The storage model separates relational records, configuration files and large result files so each has a clear lifecycle. This page explains those ownership boundaries and how deletion follows them.
 
 Part of [conversation core](README.md).
@@ -77,13 +79,13 @@ Project deletion deletes conversations before the project row; project-owned scr
 
 ## Where it lives
 
-| Concern                      | Owner                                                                                                             |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Physical schema and versions | [`coreMigrations`](../../../packages/conversation-core/src/storage/migrations.ts) (SQL in `schema*.ts` beside it) |
-| Event reads and writes       | [`ConversationEventRepository`](../../../packages/conversation-core/src/storage/conversation-event.repository.ts) |
-| Trust decisions              | [`TrustedResourceRepository`](../../../packages/conversation-core/src/storage/trusted-resource.repository.ts)     |
-| Application shapes           | [Core contracts](../../../packages/contracts/src/domains/core/)                                                   |
-| Atomic updates               | [`CoreStorage.transaction`](../../../packages/conversation-core/src/storage/core-storage.ts)                      |
-| Conversation deletion        | [`ConversationService.delete`](../../../packages/conversation-core/src/conversations/conversation.service.ts)     |
-| File cleanup                 | [`AssetStore.cleanupOrphans`](../../../packages/conversation-core/src/assets/asset-store.ts)                      |
-| Project deletion             | [`ProjectService.delete`](../../../packages/conversation-core/src/conversations/project.service.ts)               |
+| Concern                      | Owner                                                                          |
+| ---------------------------- | ------------------------------------------------------------------------------ |
+| Physical schema and versions | [`coreMigrations`](../../../crates/nerve-core) (SQL in `schema*.ts` beside it) |
+| Event reads and writes       | [`ConversationEventRepository`](../../../crates/nerve-core)                    |
+| Trust decisions              | [`TrustedResourceRepository`](../../../crates/nerve-core)                      |
+| Application shapes           | [Core contracts](../../../crates/nerve-contracts)                              |
+| Atomic updates               | [`CoreStorage.transaction`](../../../crates/nerve-core)                        |
+| Conversation deletion        | [`ConversationService.delete`](../../../crates/nerve-core)                     |
+| File cleanup                 | [`AssetStore.cleanupOrphans`](../../../crates/nerve-core)                      |
+| Project deletion             | [`ProjectService.delete`](../../../crates/nerve-core)                          |

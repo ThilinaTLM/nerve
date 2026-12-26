@@ -1,5 +1,7 @@
 # Agent profiles and delegation
 
+> Written for the TypeScript server. Paths now name the Rust file or crate that owns the subject; names of functions and types, and the statements about them, have not been checked against it.
+
 A **profile** is a named, reusable agent definition containing instructions and recommended or required preferences. Nerve supplies built-in profiles such as Coding and Planning; users and projects can define their own. A **lead** is the user-facing conversation, and a **child** (or sub-agent) is a conversation the lead creates through `subagent_prompt` to carry out delegated work. The host resolves configuration and trust, while conversation core runs both kinds of conversation and owns their history.
 
 ## Catalog and applied snapshots
@@ -12,7 +14,7 @@ An **applied snapshot** is the copy of a profile's identity and contributions sa
 
 ## Preference contributions
 
-Per setting, a profile requirement outranks an explicit conversation choice, which outranks a profile recommendation; process, project, user and built-in defaults rank below those (order in [`resolveAgentConfiguration`](../../../packages/contracts/src/domains/agent-configuration/resolver.ts)).
+Per setting, a profile requirement outranks an explicit conversation choice, which outranks a profile recommendation; process, project, user and built-in defaults rank below those (order in [`resolveAgentConfiguration`](../../../crates/nerve-contracts)).
 
 A profile may leave a setting alone, recommend a value or require it. Requirements control the effective value while preserving the underlying choice, so switching away restores that choice. Reset removes a local override so inheritance can resume.
 
@@ -79,13 +81,13 @@ Final responses have a bounded inline form, with the full report saved as a conv
 
 ## Where it lives
 
-| Concern                                   | Owner                                                                                                                                                                                                                                                                                                       |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Catalog shadowing and trust               | [`AgentProfileCatalog`](../../../packages/workbench-server/src/infrastructure/configuration/agent-configuration/profile-catalog.ts)                                                                                                                                                                         |
-| Preference precedence, reset and freezing | [`resolveAgentConfiguration`, `applySettingsMutation`, `freezeChildPreferences`](../../../packages/contracts/src/domains/agent-configuration/resolver.ts)                                                                                                                                                   |
-| Profile preview and application           | [`createProfileTransitions`](../../../packages/workbench-server/src/infrastructure/configuration/agent-configuration/profile-transitions.ts) and [transition tests](../../../packages/workbench-server/src/infrastructure/configuration/agent-configuration/profile-transitions.test.ts)                    |
-| Initial selection and child configuration | [`scopedConversationCreation`](../../../packages/workbench-server/src/core-host/configuration/scoped-conversation-creation.ts)                                                                                                                                                                              |
-| Built-in profile contributions            | [Built-in definitions](../../../packages/workbench-server/src/infrastructure/configuration/agent-configuration/builtins/)                                                                                                                                                                                   |
-| Delegation and host boundary              | [`createDelegationTools`](../../../packages/conversation-core/src/delegation/delegation-tools.ts), [`SubagentHost`](../../../packages/conversation-core/src/delegation/subagent-host.ts) and [lifecycle tests](../../../packages/conversation-core/src/delegation/delegation-tools.test.ts)                 |
-| Child tool and input restrictions         | [`scopedTurnResources`](../../../packages/workbench-server/src/core-host/resources/scoped-turn-resources.ts), [`ToolCallService`](../../../packages/conversation-core/src/tool-calls/tool-call.service.ts) and [`InputQueueService`](../../../packages/conversation-core/src/inputs/input-queue.service.ts) |
-| Limits and report storage                 | [Sub-agent constants](../../../packages/contracts/src/domains/subagents/constants.ts) and [`inlineReport`](../../../packages/conversation-core/src/delegation/child-report.ts)                                                                                                                              |
+| Concern                                   | Owner                                                                                                                                                        |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Catalog shadowing and trust               | [`AgentProfileCatalog`](../../../crates/nerve-server)                                                                                                        |
+| Preference precedence, reset and freezing | [`resolveAgentConfiguration`, `applySettingsMutation`, `freezeChildPreferences`](../../../crates/nerve-contracts)                                            |
+| Profile preview and application           | [`createProfileTransitions`](../../../crates/nerve-server) and [transition tests](../../../crates/nerve-server)                                              |
+| Initial selection and child configuration | [`scopedConversationCreation`](../../../crates/nerve-server)                                                                                                 |
+| Built-in profile contributions            | [Built-in definitions](../../../crates/nerve-workspace/src/suggestions/builtins.rs)                                                                          |
+| Delegation and host boundary              | [`createDelegationTools`](../../../crates/nerve-core), [`SubagentHost`](../../../crates/nerve-core) and [lifecycle tests](../../../crates/nerve-core)        |
+| Child tool and input restrictions         | [`scopedTurnResources`](../../../crates/nerve-server), [`ToolCallService`](../../../crates/nerve-core) and [`InputQueueService`](../../../crates/nerve-core) |
+| Limits and report storage                 | [Sub-agent constants](../../../crates/nerve-contracts) and [`inlineReport`](../../../crates/nerve-core)                                                      |

@@ -1,6 +1,6 @@
 ---
 name: gpui-mock
-description: Use when the user wants to see or choose a design for the native GPUI client (`crates/nerve-app`) before it is built, such as a mock, a wireframe, a prototype, layout options or "how could this look". Builds clickable options with the real theme in the mock lab and presents them for feedback. For checking or screenshotting the real client use gpui-qa; for the Svelte app use its Design Lab.
+description: Use when the user wants to see or choose a design for the native GPUI client (`crates/nerve-app`) before it is built, such as a mock, a wireframe, a prototype, layout options or "how could this look". Builds clickable options with the real theme in the mock lab and presents them for feedback. For checking or screenshotting the real client use gpui-qa.
 ---
 
 # GPUI mocks

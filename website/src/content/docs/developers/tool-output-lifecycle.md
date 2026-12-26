@@ -25,7 +25,7 @@ A running call has an execution claim. Recovery retries only tools declared safe
 | Agent projection      | Apply the catalog's semantic result policy and byte/line/item strategy.                             |
 | Transcript projection | Transfer at most six tool-appropriate lines/items; retrieve details on demand.                      |
 
-The contracts define the durable facts and live delta shapes. `packages/tools/src/result-projection/` owns semantic candidates, profiles and strategies; conversation-core owns settlement, asset references and history transfer. The app renders these projections rather than maintaining another execution lifecycle.
+The contracts define the durable facts and live delta shapes. `crates/nerve-tools` owns semantic candidates, profiles and strategies; conversation-core owns settlement, asset references and history transfer. The app renders these projections rather than maintaining another execution lifecycle.
 
 ## Final results and process logs
 

@@ -1,5 +1,7 @@
 # Conversation state and attention
 
+> Written for the TypeScript server. Paths now name the Rust file or crate that owns the subject; names of functions and types, and the statements about them, have not been checked against it.
+
 Users must notice when any conversation needs them or has finished, including conversations they have not opened and requests from sub-agents. The composer must also behave consistently in draft and saved panes, so shortcuts and the status bar reflect the pane in front of the user. The server owns configuration and execution truth; the client turns that truth into editing controls, activity indicators and attention signals.
 
 ```mermaid
@@ -56,13 +58,13 @@ Creation failure leaves the draft available for another attempt. The server rema
 
 ### Owners
 
-| Concern                         | Owner                                                                                                                                            |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Pane composition and promotion  | [ConversationCenterHost](../../packages/workbench-app/src/lib/app/composition/centers/ConversationCenterHost.svelte)                             |
-| Composer resolution and editing | [createComposerView](../../packages/workbench-app/src/lib/application/composer/composer-view.svelte.ts)                                          |
-| Active pane and consumers       | [activeComposer](../../packages/workbench-app/src/lib/application/composer/active-composer.svelte.ts)                                            |
-| Draft state and submission      | [PendingConversationState](../../packages/workbench-app/src/lib/application/workspace/pending-conversations.svelte.ts)                           |
-| Server configuration resolution | [AgentConfigurationService](../../packages/workbench-server/src/infrastructure/configuration/agent-configuration/agent-configuration-service.ts) |
+| Concern                         | Owner                                                  |
+| ------------------------------- | ------------------------------------------------------ |
+| Pane composition and promotion  | [ConversationCenterHost](../../crates/nerve-app)       |
+| Composer resolution and editing | [createComposerView](../../crates/nerve-app)           |
+| Active pane and consumers       | [activeComposer](../../crates/nerve-app)               |
+| Draft state and submission      | [PendingConversationState](../../crates/nerve-app)     |
+| Server configuration resolution | [AgentConfigurationService](../../crates/nerve-server) |
 
 ## Server execution status
 
@@ -74,10 +76,10 @@ Clearing status records `statusClearedAt`, so only newer terminal events remain 
 
 ### Owners
 
-| Concern                                     | Owner                                                                                                    |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Status derivation and execution transitions | [StatusService.refresh / transition](../../packages/conversation-core/src/runtime/status.ts)             |
-| Clear-status update and publication         | [ConversationService.update](../../packages/conversation-core/src/conversations/conversation.service.ts) |
+| Concern                                     | Owner                                                         |
+| ------------------------------------------- | ------------------------------------------------------------- |
+| Status derivation and execution transitions | [StatusService.refresh / transition](../../crates/nerve-core) |
+| Clear-status update and publication         | [ConversationService.update](../../crates/nerve-core)         |
 
 ## Summary activity across the conversation tree
 
@@ -88,16 +90,16 @@ Two summary fields expose work and human requests without requiring a client to 
 
 A child change can therefore change its ancestors' summaries. Publication includes the changed conversation and every ancestor so root rows show descendant requests even when no transcript is open. Status, queue and async-Bash changes use this path. Completion and follow-up wake inputs are handed off transactionally, avoiding a brief false impression that all work has finished. The conversation channel forwards summaries as `conversation.changed` for subscribed projects, adding cached configuration fields.
 
-The client derives row activity from each summary and its unseen-result marker; [summaryActivity](../../packages/workbench-app/src/lib/presentation/conversations/conversation-activity.ts) owns the precedence. Human input needed locally or in a descendant ranks first, so a descendant's request stays visible ahead of other root activity. It is presentation logic, not another persisted status machine.
+The client derives row activity from each summary and its unseen-result marker; [summaryActivity](../../crates/nerve-app) owns the precedence. Human input needed locally or in a descendant ranks first, so a descendant's request stays visible ahead of other root activity. It is presentation logic, not another persisted status machine.
 
 ### Owners
 
-| Concern                                    | Owner                                                                                                       |
-| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| Summary contract and query                 | [conversationSummarySchema](../../packages/contracts/src/domains/core/conversation.ts)                      |
-| Ancestor publication and protocol delivery | [publishSummary](../../packages/conversation-core/src/runtime/publish-summary.ts)                           |
-| Transactional work handoffs                | [StatusService.transition](../../packages/conversation-core/src/runtime/status.ts)                          |
-| Client row activity                        | [summaryActivity](../../packages/workbench-app/src/lib/presentation/conversations/conversation-activity.ts) |
+| Concern                                    | Owner                                                                                 |
+| ------------------------------------------ | ------------------------------------------------------------------------------------- |
+| Summary contract and query                 | [conversationSummarySchema](../../crates/nerve-contracts/src/domains/conversation.rs) |
+| Ancestor publication and protocol delivery | [publishSummary](../../crates/nerve-core)                                             |
+| Transactional work handoffs                | [StatusService.transition](../../crates/nerve-core)                                   |
+| Client row activity                        | [summaryActivity](../../crates/nerve-app)                                             |
 
 ## Attention edges and unseen results
 
@@ -117,16 +119,16 @@ Viewing includes the active conversation, a pending tab's created conversation a
 
 ### Owners
 
-| Concern                                | Owner                                                                                                                    |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Attention edges and baseline lifecycle | [ConversationAttention](../../packages/workbench-app/src/lib/application/activity/conversation-attention.ts)             |
-| Viewing, unseen state and local Stop   | [startConversationAttention](../../packages/workbench-app/src/lib/application/activity/conversation-attention.svelte.ts) |
+| Concern                                | Owner                                                |
+| -------------------------------------- | ---------------------------------------------------- |
+| Attention edges and baseline lifecycle | [ConversationAttention](../../crates/nerve-app)      |
+| Viewing, unseen state and local Stop   | [startConversationAttention](../../crates/nerve-app) |
 
 ## Presence, delivery and surfaces
 
 Presence decides how intrusive delivery should be: do not interrupt someone already watching, but reach someone working elsewhere or away from the app. A visible, focused window with recent input counts as active; viewing the target conversation or its descendant distinguishes watching from elsewhere.
 
-Watching (active and viewing the target) gets no intrusive delivery. Elsewhere (active, viewing something else) gets a sound and an Open toast. Away (hidden, unfocused or idle past the presence threshold) gets a sound and a system notification. ([attention-policy](../../packages/workbench-app/src/lib/application/notifications/attention-policy.ts) owns the thresholds.)
+Watching (active and viewing the target) gets no intrusive delivery. Elsewhere (active, viewing something else) gets a sound and an Open toast. Away (hidden, unfocused or idle past the presence threshold) gets a sound and a system notification. ([attention-policy](../../crates/nerve-app) owns the thresholds.)
 
 System notifications disabled or unavailable normally fall back to an Open toast. Sounds use existing event preferences, coalesce nearby events by urgency and are throttled per window. Session-local mute suppresses sounds, toasts and system notifications, not passive indicators. Notification settings and their test action use this delivery path.
 
@@ -147,13 +149,13 @@ The dock/taskbar badge is another passive projection, not a presence-triggered n
 
 ### Owners
 
-| Concern                              | Owner                                                                                                                                 |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Presence, urgency, mute and delivery | [attention-policy](../../packages/workbench-app/src/lib/application/notifications/attention-policy.ts)                                |
-| Rows, tabs and projects              | [ConversationActivityIndicator](../../packages/workbench-app/src/lib/presentation/conversations/ConversationActivityIndicator.svelte) |
-| Bell and inbox derivation            | [deriveNeedsYou](../../packages/workbench-app/src/lib/application/activity/needs-you.ts)                                              |
-| Bell island arrivals, Later          | [attention-island](../../packages/workbench-app/src/lib/application/attention-island/attention-island.ts)                             |
-| Desktop notifications and badge      | [notifications IPC](../../packages/desktop-shell/src/ipc/notifications-ipc.ts)                                                        |
+| Concern                              | Owner                                                   |
+| ------------------------------------ | ------------------------------------------------------- |
+| Presence, urgency, mute and delivery | [attention-policy](../../crates/nerve-app)              |
+| Rows, tabs and projects              | [ConversationActivityIndicator](../../crates/nerve-app) |
+| Bell and inbox derivation            | [deriveNeedsYou](../../crates/nerve-app)                |
+| Bell island arrivals, Later          | [attention-island](../../crates/nerve-app)              |
+| Desktop notifications and badge      | [notifications IPC](../../crates/nerve-desktop)         |
 
 ## Deliberate limits
 
@@ -163,6 +165,6 @@ The client does not resolve configuration policy, and attention does not add a s
 
 ## Web Push
 
-Paired phones can receive the same edges while the app is closed. The edge rules live once in [`AttentionEdgeTracker`](../../packages/contracts/src/domains/core/attention.ts), used by the app's `ConversationAttention` and by the daemon's [`PushService`](../../packages/workbench-server/src/domains/access/push-service.ts), which follows conversation summaries in-process from a quiet baseline. A push is what an "away" system notification would have been: every connected client reports `access.presence.report` (`active` when focused with recent input, and its mute state), reports end with the connection, and the daemon pushes only when no client is active and none is muted. A Stop suppresses the following finished or interrupted edge for 30 seconds, like the app's local suppression.
+Paired phones can receive the same edges while the app is closed. The edge rules live once in [`AttentionEdgeTracker`](../../crates/nerve-contracts), used by the app's `ConversationAttention` and by the daemon's [`PushService`](../../crates/nerve-server/src/access/push/mod.rs), which follows conversation summaries in-process from a quiet baseline. A push is what an "away" system notification would have been: every connected client reports `access.presence.report` (`active` when focused with recent input, and its mute state), reports end with the connection, and the daemon pushes only when no client is active and none is muted. A Stop suppresses the following finished or interrupted edge for 30 seconds, like the app's local suppression.
 
-Subscriptions are stored on the device record (never sent to clients; revoking the device removes it) and signed with VAPID keys in `secrets/vapid-keys.json`. Payloads carry only ids, the reason, titles and the project name; the [service worker](../../packages/workbench-app/src/sw.ts) writes the text, tags by conversation and opens `/?open=<conversation>` on tap.
+Subscriptions are stored on the device record (never sent to clients; revoking the device removes it) and signed with VAPID keys in `secrets/vapid-keys.json`. Payloads carry only ids, the reason, titles and the project name; the [service worker](../../crates/nerve-app) writes the text, tags by conversation and opens `/?open=<conversation>` on tap.

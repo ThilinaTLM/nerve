@@ -1,5 +1,7 @@
 # Tool-call lifecycle
 
+> Written for the TypeScript server. Paths now name the Rust file or crate that owns the subject; names of functions and types, and the statements about them, have not been checked against it.
+
 A tool call moves from proposed arguments through permission checks, execution and a durable result. Calls may wait for approval or user input, so unfinished work must survive restarts independently of a running model request. One lifecycle handles model-issued calls and direct user commands.
 
 Part of [conversation core](README.md).
@@ -56,12 +58,12 @@ Promotion to [async bash](async-bash-and-launches.md) settles the foreground cal
 
 ## Where it lives
 
-| Concern                                  | Owner                                                                                                                                                                                                                                                                                                                      |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Durable call and interaction shapes      | [`toolCallSchema`](../../../packages/contracts/src/domains/core/tool-call.ts)                                                                                                                                                                                                                                              |
-| Admission, transitions and call recovery | [`ToolCallService`](../../../packages/conversation-core/src/tool-calls/tool-call.service.ts)                                                                                                                                                                                                                               |
-| Interaction handlers                     | [`interaction-handlers.ts`](../../../packages/conversation-core/src/tool-calls/interaction-handlers.ts); [`InteractionHandler`](../../../packages/conversation-core/src/tool-calls/interaction-handler.ts); [`ToolCallInteractions`](../../../packages/conversation-core/src/tool-calls/tool-call-interactions.service.ts) |
-| Settlement and turn barrier              | [`ToolCallSettlement`](../../../packages/conversation-core/src/tool-calls/tool-call-settlement.service.ts)                                                                                                                                                                                                                 |
-| Startup recovery                         | [`recoverCore`](../../../packages/conversation-core/src/runtime/recovery.ts)                                                                                                                                                                                                                                               |
-| Stop and force push                      | [`ConversationScheduler`](../../../packages/conversation-core/src/runtime/scheduler.ts)                                                                                                                                                                                                                                    |
-| Direct-command routing                   | [`ConversationCore.submitInput`](../../../packages/conversation-core/src/core.ts)                                                                                                                                                                                                                                          |
+| Concern                                  | Owner                                                                                                                                                |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Durable call and interaction shapes      | [`toolCallSchema`](../../../crates/nerve-contracts/src/domains/tool_call.rs)                                                                         |
+| Admission, transitions and call recovery | [`ToolCallService`](../../../crates/nerve-core)                                                                                                      |
+| Interaction handlers                     | [`nerve-core`](../../../crates/nerve-core); [`InteractionHandler`](../../../crates/nerve-core); [`ToolCallInteractions`](../../../crates/nerve-core) |
+| Settlement and turn barrier              | [`ToolCallSettlement`](../../../crates/nerve-core)                                                                                                   |
+| Startup recovery                         | [`recoverCore`](../../../crates/nerve-core/src/recovery.rs)                                                                                          |
+| Stop and force push                      | [`ConversationScheduler`](../../../crates/nerve-core/src/scheduler.rs)                                                                               |
+| Direct-command routing                   | [`ConversationCore.submitInput`](../../../crates/nerve-core)                                                                                         |

@@ -1,5 +1,7 @@
 # Storage migrations
 
+> Written for the TypeScript server. Paths now name the Rust file or crate that owns the subject; names of functions and types, and the statements about them, have not been checked against it.
+
 Home migrations upgrade persistent data when a release changes how Nerve stores it. They coordinate database, file and configuration changes in the Nerve home before the normal runtime opens storage. The daemon runs the upgrade and preserves recovery state. Damage that can be attributed to one item is set aside automatically, so a single broken conversation or settings file cannot keep the application closed.
 
 Home migrations own the home only: the database, conversation history, assets, user-level settings and credentials. They never read or write project files. Project configuration lives outside the home, may be shared through Git or restored independently, and is upgraded lazily when a feature loads it; see [project configuration versions](configuration.md#project-configuration-versions).
@@ -36,7 +38,7 @@ Preservation uses retained sources and a journal of original file state, not a f
 
 ## Admission and unsupported homes
 
-Admission checks the home manifest and, for legacy homes, the expected SQLite migration ledger before any step runs. Each rejection has a typed kind (too old, invalid manifest, unexpected ledger, unrecognized layout), so an old home is not reported the same way as a damaged one. The supported baseline is 0.34.1 (see [`ledger.ts`](../../packages/workbench-server/src/infrastructure/migrations/framework/ledger.ts)).
+Admission checks the home manifest and, for legacy homes, the expected SQLite migration ledger before any step runs. Each rejection has a typed kind (too old, invalid manifest, unexpected ledger, unrecognized layout), so an old home is not reported the same way as a damaged one. The supported baseline is 0.34.1 (see [`ledger.rs`](../../crates/nerve-storage/src/home/ledger.rs)).
 
 Homes older than the baseline are not converted, because that would keep compatibility code for layouts Nerve no longer understands. Retry is offered only for transient failures, since retrying cannot change an incompatible format. [Startup](startup.md#failures-and-recovery) owns how these failures are presented.
 
@@ -48,7 +50,7 @@ A **home step** coordinates an on-disk conversion across stores or files in the 
 
 All unreleased home changes since the root `package.json` release version belong in one draft step, so the next release has one coherent conversion from its released predecessor. Releases without storage changes need no step.
 
-Steps use frozen local shapes and helpers so later application refactors cannot reinterpret an old conversion. Validate each source with the shape its released writer actually produced, at that source's scope; a stricter or differently scoped validator turns valid history into false set-asides. Legacy core conversion details live in the [0001 step README](../../packages/workbench-server/src/infrastructure/migrations/steps/0001-conversation-core/README.md).
+Steps use frozen local shapes and helpers so later application refactors cannot reinterpret an old conversion. Validate each source with the shape its released writer actually produced, at that source's scope; a stricter or differently scoped validator turns valid history into false set-asides. Legacy core conversion details live in the [0001 step README](../../crates/nerve-server).
 
 ## Registry integrity
 
@@ -68,7 +70,7 @@ Only home-level problems stop the upgrade: an untrusted manifest or ledger, a fa
 
 Each completed step writes a report of set-aside units and recorded losses. Losses describe intentional or unavoidable changes, such as a dropped legacy field, and are aggregated by a path-independent reason so a large home produces a short list. Set-aside entries keep their individual quarantine receipts for recovery.
 
-After the workbench connects, one header activity notice (the [`storage-upgrade` feature](../../packages/workbench-app/src/lib/features/storage-upgrade/index.ts)) summarizes the reports. Its details open the upgrade report dialog, and dismissal is stored in the home's report files so the notice does not return. No dialog appears before the application opens.
+After the workbench connects, one header activity notice (the [`storage-upgrade` feature](../../crates/nerve-app)) summarizes the reports. Its details open the upgrade report dialog, and dismissal is stored in the home's report files so the notice does not return. No dialog appears before the application opens.
 
 ## Commit and rollback
 
@@ -92,17 +94,17 @@ Exception-injected phase tests do not cover every process-kill or filesystem dur
 
 The history validator parses every stored event and tool-call row against the current contracts. It runs offline, outside the frozen steps, so a later contract change that old history no longer satisfies is caught before release rather than surfacing as unreadable conversations.
 
-| Concern                                        | Owner                                                                                                                                                                                                                                                                       |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Admission classification                       | [`admission.ts`](../../packages/workbench-server/src/infrastructure/storage-bootstrap/admission.ts); [`HomeAdmissionError`](../../packages/contracts/src/domains/settings/home-admission.ts)                                                                                |
-| Planning and home ledger                       | [`readMigrationHome`, `planMigrations` and `recordMigration`](../../packages/workbench-server/src/infrastructure/migrations/framework/ledger.ts)                                                                                                                            |
-| Registry and frozen checksums                  | [step registry](../../packages/workbench-server/src/infrastructure/migrations/steps/index.ts); [`migrations.lock.json`](../../packages/workbench-server/src/infrastructure/migrations/migrations.lock.json); [migration checker](../../scripts/storage-migrations/check.ts) |
-| Registration metadata and checksum calculation | [`MIGRATION_METADATA`](../../packages/workbench-server/src/infrastructure/migrations/framework/registry-metadata.ts); [`hashStepFolder`](../../packages/workbench-server/src/infrastructure/migrations/framework/lock.ts)                                                   |
-| Phase ordering, set-aside and commit boundary  | [`runMigrations`](../../packages/workbench-server/src/infrastructure/migrations/framework/runner.ts)                                                                                                                                                                        |
-| Step and unit API                              | [`MigrationStep` and `StepContext`](../../packages/workbench-server/src/infrastructure/migrations/framework/step.ts); [`runUnit`](../../packages/workbench-server/src/infrastructure/migrations/framework/toolkit.ts)                                                       |
-| Reports and loss aggregation                   | [`report.ts`](../../packages/workbench-server/src/infrastructure/migrations/framework/report.ts); [failure handling notes](../../packages/workbench-server/src/infrastructure/migrations/framework/README.md)                                                               |
-| File preservation                              | [`MigrationFilesystem`](../../packages/workbench-server/src/infrastructure/migrations/framework/filesystem.ts); [`RollbackJournal`](../../packages/workbench-server/src/infrastructure/migrations/framework/rollback-journal.ts)                                            |
-| Shared startup exclusion                       | [`acquireStorageStartupLock`](../../packages/workbench-server/src/infrastructure/storage-bootstrap/startup-lock.ts)                                                                                                                                                         |
-| Recovery decisions                             | [`discardFailedItems` and `rollbackFailedMigration`](../../packages/workbench-server/src/infrastructure/migrations/framework/recovery.ts)                                                                                                                                   |
-| Core SQL migration boundary                    | [`coreMigrations` and `migrate`](../../packages/conversation-core/src/storage/migrations.ts)                                                                                                                                                                                |
-| History validation and rehearsal tooling       | [`validate-history.ts`](../../scripts/storage-migrations/validate-history.ts); [`storage-copy.ts`](../../scripts/storage-migrations/storage-copy.ts)                                                                                                                        |
+| Concern                                        | Owner                                                                                                                                |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Admission classification                       | [`nerve-server`](../../crates/nerve-server); [`HomeAdmissionError`](../../crates/nerve-contracts)                                    |
+| Planning and home ledger                       | [`readMigrationHome`, `planMigrations` and `recordMigration`](../../crates/nerve-storage/src/home/ledger.rs)                         |
+| Registry and frozen checksums                  | [step registry](../../crates/nerve-server); [`nerve-server`](../../crates/nerve-server); [migration checker](../../crates/xtask/src) |
+| Registration metadata and checksum calculation | [`MIGRATION_METADATA`](../../crates/nerve-server); [`hashStepFolder`](../../crates/nerve-storage/src/lock.rs)                        |
+| Phase ordering, set-aside and commit boundary  | [`runMigrations`](../../crates/nerve-server)                                                                                         |
+| Step and unit API                              | [`MigrationStep` and `StepContext`](../../crates/nerve-server); [`runUnit`](../../crates/nerve-server)                               |
+| Reports and loss aggregation                   | [`report.rs`](../../crates/nerve-server/src/diagnostics/report.rs); [failure handling notes](../../crates/nerve-server)              |
+| File preservation                              | [`MigrationFilesystem`](../../crates/nerve-server); [`RollbackJournal`](../../crates/nerve-server)                                   |
+| Shared startup exclusion                       | [`acquireStorageStartupLock`](../../crates/nerve-server)                                                                             |
+| Recovery decisions                             | [`discardFailedItems` and `rollbackFailedMigration`](../../crates/nerve-server)                                                      |
+| Core SQL migration boundary                    | [`coreMigrations` and `migrate`](../../crates/nerve-core)                                                                            |
+| History validation and rehearsal tooling       | [`src`](../../crates/xtask/src); [`src`](../../crates/xtask/src)                                                                     |

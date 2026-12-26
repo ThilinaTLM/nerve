@@ -1,6 +1,8 @@
 # Settings UI patterns
 
-Design rules for settings pages in `packages/workbench-app`. `settings-typography.test.ts` enforces the heading rules.
+> Written for the TypeScript server. Paths now name the Rust file or crate that owns the subject; names of functions and types, and the statements about them, have not been checked against it.
+
+Design rules for settings pages in `crates/nerve-app`. `settings-typography.test.ts` enforces the heading rules.
 
 **Page primitives.** The generic layout pieces live in `@nervekit/ui-kit/components/composites/page` so extension pages can look like settings pages: `PageHeader`, `PageSection` (`divided`, `surface`), `FieldRow` (with `SelectField` as its control for choices), `ToggleRow`, `PageList` + `PageItem`, `PageEmptyState`, `PageStatGrid`. They know nothing about layers or origins. Rows read the section's `data-page-surface` / `data-page-divided` attributes, and the divided two-column row layout reacts to an ancestor `@container/page` (the settings shell declares it). `SettingsSection` (section anchor id, info hint, layer labels, split labels) and `SettingsSelectRow` wrap them; everything else on this page is app-only. The rest of this page names the primitives by their ui-kit names.
 

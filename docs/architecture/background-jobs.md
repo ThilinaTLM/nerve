@@ -1,8 +1,10 @@
 # Background jobs
 
+> Written for the TypeScript server. Paths now name the Rust file or crate that owns the subject; names of functions and types, and the statements about them, have not been checked against it.
+
 The daemon has one way to run work that no request or conversation started. A **background job** is a named piece of daemon work that runs periodically, and Settings shows every job with its state. The only job today is [account credential refresh](#account-credential-refresh). Later jobs (scheduled workflows, extension background work, git fetch for open projects, maintenance) use the same mechanism.
 
-Code: [`BackgroundJobService`](../../packages/workbench-server/src/domains/background-jobs/background-jobs.service.ts) and [`BackgroundJobNotices`](../../packages/workbench-server/src/domains/background-jobs/background-job-notices.ts); contracts in [`background-jobs`](../../packages/contracts/src/domains/background-jobs/). UI: [settings](../ui/settings.md#background-jobs).
+Code: [`BackgroundJobService`](../../crates/nerve-server) and [`BackgroundJobNotices`](../../crates/nerve-server); contracts in [`background_jobs.rs`](../../crates/nerve-contracts/src/domains/background_jobs.rs). UI: [settings](../ui/settings.md#background-jobs).
 
 ## Rules
 
@@ -52,7 +54,7 @@ State is in memory only and rebuilt on start:
 
 ## Account credential refresh
 
-[`createCredentialRefreshJob`](../../packages/workbench-server/src/domains/accounts/credential-refresh-job.ts) keeps OAuth and extension-provider accounts signed in so a task does not meet an expired token ([accounts](extension-platform.md#credential-vault)):
+[`createCredentialRefreshJob`](../../crates/nerve-server) keeps OAuth and extension-provider accounts signed in so a task does not meet an expired token ([accounts](extension-platform.md#credential-vault)):
 
 - Every 5 minutes it asks the vault to refresh accounts that are `ready`, expire within 10 minutes and were used in the last 30 days (`last_used_at`), one by one, through the vault's single-flight refresh. Rows without a refresh token are skipped.
 - Summary: how many were refreshed of how many were due, how many need sign-in, how many were unreachable (transient; the row is unchanged and the next sweep retries).
@@ -60,4 +62,4 @@ State is in memory only and rebuilt on start:
 
 ## Later jobs
 
-Each needs its own design. They fit the mechanism as sweeps: scheduled workflows (start the workflows due since the last run; needs workflow files, permissions for unattended runs and notification), extension background work (needs manifest declaration, consent and sandbox limits), git fetch for open projects (fits [workspace sync](../../packages/workbench-server/src/domains/git/workspace-sync/git-workspace-sync-service.ts)) and maintenance (artifact retention, cache cleanup). When a later job is user-configurable, the page gains an on/off switch for it.
+Each needs its own design. They fit the mechanism as sweeps: scheduled workflows (start the workflows due since the last run; needs workflow files, permissions for unattended runs and notification), extension background work (needs manifest declaration, consent and sandbox limits), git fetch for open projects (fits [workspace sync](../../crates/nerve-server)) and maintenance (artifact retention, cache cleanup). When a later job is user-configurable, the page gains an on/off switch for it.

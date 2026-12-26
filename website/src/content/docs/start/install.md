@@ -61,7 +61,7 @@ Want to run Nerve from source? See [Development setup](/developers/development/)
 
 ## If installation fails
 
-Corporate proxies can allow package installation while blocking the separate Electron binary download. See [Install and proxy troubleshooting](/troubleshooting/install-and-proxy/). Linux users who experience Wayland copy or drag freezes should see [Platform troubleshooting](/troubleshooting/platform/).
+Behind a corporate proxy, see [Install and proxy troubleshooting](/troubleshooting/install-and-proxy/). Linux users who experience Wayland copy or drag freezes should see [Platform troubleshooting](/troubleshooting/platform/).
 
 ## Next steps
 

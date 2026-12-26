@@ -14,7 +14,7 @@ Install Node.js 24+, pnpm 11.28.10, and rustup (toolchain pinned in `rust-toolch
 
 `cargo xtask check` compares with `origin/main`; `--base HEAD` checks only uncommitted work and `--dry-run` shows what it would check. See [crates/xtask/README.md](crates/xtask/README.md).
 
-The TypeScript application in `packages/` is not built from this branch; change it on `release/0.44`.
+The TypeScript application is not in this branch; change it on `release/0.44`.
 
 ## Development storage
 
