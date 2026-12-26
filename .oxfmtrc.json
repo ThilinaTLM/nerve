@@ -25,14 +25,6 @@
     "crates/nerve-server/src/http/routes/mobile/**",
     "assets/skills/**",
     "crates/*/js/**",
-    "crates/**/tests/fixtures/**",
-    "packages/workbench-server/test/extensions/installed/sdk-fixture/**",
-    "packages/website/.screenshots/**",
-    "packages/workbench-app/src/lib/app/design-lab/wireframes/**"
-  ],
-  "svelte": {
-    "allowShorthand": true,
-    "indentScriptAndStyle": false,
-    "sortOrder": "none"
-  }
+    "crates/**/tests/fixtures/**"
+  ]
 }
