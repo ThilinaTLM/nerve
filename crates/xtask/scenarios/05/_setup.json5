@@ -71,5 +71,18 @@
         }
       }
     }
+  ],
+  // 06 and 12 compare the pieces themselves.
+  "normalize": [
+    {
+      "at": "events/notice:conversations:conversation.live",
+      "rule": "join",
+      "reason": "How a growing text is cut into notices depends on time"
+    },
+    {
+      "at": "events/notice:conversations:conversation.compaction",
+      "rule": "join",
+      "reason": "How often a running compaction is reported depends on time"
+    }
   ]
 }

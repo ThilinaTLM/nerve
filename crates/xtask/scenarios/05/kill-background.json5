@@ -38,7 +38,10 @@
       "respond": {
         "text": [
           "Noted."
-        ]
+        ],
+        // Held until the client is connected again.
+        "gate": "g1",
+        "gateAfter": 0
       }
     }
   ],
@@ -76,9 +79,17 @@
       "server": "start"
     },
     {
+      "wait": {
+        "gate": "g1"
+      }
+    },
+    {
       "subscribe": {
         "stream": "conv/conv_compare"
       }
+    },
+    {
+      "release": "g1"
     },
     {
       "wait": {

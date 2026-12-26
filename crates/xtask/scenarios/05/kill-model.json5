@@ -35,7 +35,10 @@
       "respond": {
         "text": [
           "Queued one answered."
-        ]
+        ],
+        // Held until the client is connected again.
+        "gate": "g2",
+        "gateAfter": 0
       }
     },
     {
@@ -87,12 +90,20 @@
       "server": "start"
     },
     {
+      "wait": {
+        "gate": "g2"
+      }
+    },
+    {
       "subscribe": {
         "stream": "conv/conv_compare"
       }
     },
     {
       "release": "g1"
+    },
+    {
+      "release": "g2"
     },
     {
       "wait": {

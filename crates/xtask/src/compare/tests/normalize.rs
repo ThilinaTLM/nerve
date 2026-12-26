@@ -171,3 +171,34 @@ fn elapsed_seconds_are_volatile() {
         "scout · idle · <seconds> ago"
     );
 }
+
+#[test]
+fn joined_pieces_of_a_live_text_are_compared_as_a_whole() {
+    let read = |pieces: &[(&str, &str)]| {
+        let notices = pieces
+            .iter()
+            .map(|(call, chunk)| {
+                json!({ "event": { "data": { "conversationId": "c", "delta": {
+                    "type": "tool_progress",
+                    "toolCallId": call,
+                    "update": { "chunk": chunk, "stream": "stdout" },
+                } } } })
+            })
+            .collect();
+        let rules = [Normalize {
+            at: "events/live".into(),
+            rule: "join".into(),
+            reason: "test".into(),
+        }];
+        Normalizer::new(Vec::new(), 1).value(&Value::Array(notices), "events/live", &rules)
+    };
+    assert_eq!(
+        read(&[("a", "one two")]),
+        read(&[("a", "one "), ("a", "two")])
+    );
+    assert_ne!(read(&[("a", "one two")]), read(&[("a", "one ")]));
+    assert_ne!(
+        read(&[("a", "one two")]),
+        read(&[("a", "one "), ("b", "two")])
+    );
+}

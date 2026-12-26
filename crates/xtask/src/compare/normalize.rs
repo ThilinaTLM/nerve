@@ -87,6 +87,52 @@ fn settle_summaries(notices: &mut Vec<Value>) {
     notices.dedup();
 }
 
+/// Adds a live notice, joined with the one before it when both carry the same text further: how
+/// often a growing text is sent depends on time. The whole text is still compared.
+fn join_piece(mut joined: Vec<Value>, next: Value) -> Vec<Value> {
+    let whole = joined.last().and_then(|last| {
+        let (old, new) = (last.pointer("/event/data")?, next.pointer("/event/data")?);
+        let same = |keys: &[&str]| keys.iter().all(|key| old.pointer(key) == new.pointer(key));
+        let text = |data: &Value, key: &str| Some(data.pointer(key)?.as_str()?.to_owned());
+        if !same(&["/conversationId", "/delta/type"]) {
+            return None;
+        }
+        if old.get("compaction").is_some() {
+            let running = old.pointer("/compaction/status")?.as_str()? == "running";
+            let same = same(&["/compaction/id", "/compaction/status"]);
+            return (running && same).then(|| last.clone());
+        }
+        let block = ["/delta/turnId", "/delta/contentIndex"];
+        let (key, value) = match old.pointer("/delta/type")?.as_str()? {
+            "tool_call_arguments" if same(&block) => {
+                let key = "/delta/partialArgsText";
+                let grown = text(new, key)?;
+                if !grown.starts_with(&text(old, key)?) {
+                    return None;
+                }
+                (key, grown)
+            }
+            "tool_progress" if same(&["/delta/toolCallId", "/delta/update/stream"]) => {
+                let key = "/delta/update/chunk";
+                (key, text(old, key)? + &text(new, key)?)
+            }
+            "assistant_text" | "assistant_thinking" if same(&block) => {
+                let key = "/delta/delta";
+                (key, text(old, key)? + &text(new, key)?)
+            }
+            _ => return None,
+        };
+        let mut whole = next.clone();
+        *whole.pointer_mut("/event/data")?.pointer_mut(key)? = Value::String(value);
+        Some(whole)
+    });
+    match whole {
+        Some(whole) => *joined.last_mut().expect("a notice before") = whole,
+        None => joined.push(next),
+    }
+    joined
+}
+
 /// Keys whose number is a time, a duration or a process id.
 fn volatile_number(key: &str) -> Option<&'static str> {
     if key == "pid" || key.ends_with("Pid") || key == "processGroupId" {
@@ -166,6 +212,7 @@ impl Normalizer {
         let mut ignore = false;
         let mut unordered = false;
         let mut last_only = false;
+        let mut join = false;
         for (number, rule) in rules.iter().enumerate() {
             if !selects(&rule.at, path) {
                 continue;
@@ -175,6 +222,7 @@ impl Normalizer {
                 "ignore" => ignore = true,
                 "unordered" => unordered = true,
                 "lastOnly" => last_only = true,
+                "join" => join = true,
                 _ => {}
             }
         }
@@ -208,6 +256,9 @@ impl Normalizer {
                 if repeats {
                     out.dedup();
                 }
+                if join {
+                    out = out.into_iter().fold(Vec::new(), join_piece);
+                }
                 if path.ends_with(":conversation.changed") {
                     settle_summaries(&mut out);
                 }
@@ -237,7 +288,10 @@ impl Normalizer {
                     // A process id's start time, as in `linux:780590`.
                     let process =
                         matches!(key.as_str(), "processRef" | "process_ref") && item.is_string();
+                    // Each run of a call has a new id; its number would depend on other calls.
+                    let claim = key == "executionClaim" && item.is_string();
                     let item = match volatile_number(key) {
+                        _ if claim => Value::String("<claim>".to_owned()),
                         _ if process => Value::String("<process>".to_owned()),
                         Some(placeholder) if item.is_number() => {
                             Value::String(placeholder.to_owned())
