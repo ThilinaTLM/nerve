@@ -63,11 +63,7 @@ impl PromptSuggestions {
             .list_statuses(project)
             .await
             .map_err(|error| ConfigError::msg(error.to_string()))?;
-        let scope = if project.is_some() {
-            "project"
-        } else {
-            "user"
-        };
+        let scope = if project.is_some() { "project" } else { "user" };
         let status = statuses
             .iter()
             .map(|status| serde_json::to_value(status).unwrap_or_default())
@@ -96,8 +92,7 @@ impl PromptSuggestions {
         };
         let digest = sha256(&bytes);
         let raw = decode_utf8(&bytes);
-        let (definition, diagnostics) =
-            parse_suggestion(&source, path, &raw, Some(digest.clone()));
+        let (definition, diagnostics) = parse_suggestion(&source, path, &raw, Some(digest.clone()));
         let Some(definition) = definition else {
             let reasons: Vec<String> = diagnostics.iter().map(|d| d.message.clone()).collect();
             let file = Path::new(path)
