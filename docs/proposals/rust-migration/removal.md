@@ -17,7 +17,7 @@ Run it as [phase 4](areas/12-repository-releases.md#phase-4-removal) describes, 
 
 - `packages/**` (what was not moved): `contracts conversation-core desktop-shell extension-api extension-sdk extensions harness native nerve-gpui primitives protocol test-kit tools ui-kit workbench-app workbench-server`. `ui-kit` goes because extension UI is dropped.
 - `scripts/**`, `tests/**`, `release/**`
-- Root: `package.json pnpm-lock.yaml pnpm-workspace.yaml playwright.config.ts knip.jsonc tsconfig.json tsconfig.base.json .c8rc.json` (`.nvmrc`, `eslint.config.js`, `.oxfmtrc.json` stay)
+- Root: `playwright.config.ts knip.jsonc tsconfig.json tsconfig.base.json .c8rc.json` (`package.json`, rewritten, and `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.nvmrc`, `eslint.config.js`, `.oxfmtrc.json` stay)
 - Workflows: the old jobs of phase 4 step 8.
 - One-off generators that import the reference: `crates/nerve-tools/tests/golden/*.mjs`, `crates/nerve-tools/compat/export-catalog.mjs`, `crates/nerve-extensions/js/from-reference.mjs`, `crates/nerve-core/src/conversations/title/tests/golden.mjs`, `crates/nerve-pi/src/tests/live_reference.ts`, `js/migrator/build.mjs` (keep its committed `dist/`). Their checked-in output stays. `crates/xtask/src/compare/` and `inventory/` go too.
 
@@ -43,7 +43,7 @@ Comments in `crates/**` that name `packages/` paths are harmless to the build; r
 ## New root files
 
 - `AGENTS.md`: [rules](areas/12-repository-releases.md#rules-for-the-rewritten-root-agentsmd); plus `js/AGENTS.md`.
-- `package.json`: private, `packageManager`, `engines`, dev tools for `js/` and `website/` only (eslint, oxfmt, typescript, tsx, esbuild, zod, sharp, png-to-ico). Removing it entirely, as phase 4 step 6 says, would leave `eslint js` and `oxfmt` without a home: **decide**.
+- `package.json`: keep a small one (decided): private, `packageManager`, `engines` and the dev tools for `js/` and `website/` only (eslint, oxfmt, typescript, tsx, esbuild, zod, sharp, png-to-ico). This replaces "delete root `package.json`" in phase 4 step 6; `pnpm-workspace.yaml` and the lock file stay with it.
 - `pnpm-workspace.yaml`: `js/*`, `website`; remove the `!js/extension-sdk` exclusion; keep the overrides still used. New `pnpm-lock.yaml`.
 - `README.md`, `.gitignore`: as above. The release version is `Cargo.toml`'s.
 
