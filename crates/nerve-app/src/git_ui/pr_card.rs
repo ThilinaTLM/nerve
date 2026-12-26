@@ -284,7 +284,7 @@ impl RenderOnce for PrCard {
                         )
                         .on_click(move |_, _, cx| {
                             cx.stop_propagation();
-                            cx.open_url(&open_url);
+                            crate::markdown::links::open_web(&open_url, cx);
                         }),
                     ),
             );

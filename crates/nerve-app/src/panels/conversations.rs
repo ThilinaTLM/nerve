@@ -615,7 +615,7 @@ pub fn conversation_entries(
         for (label, url) in links {
             let url = url.to_string();
             entries.push(
-                MenuEntry::item(label, move |_, cx| cx.open_url(&url)).icon(IconName::ExternalLink),
+                MenuEntry::item(label, move |_, cx| crate::markdown::links::open_web(&url, cx)).icon(IconName::ExternalLink),
             );
         }
     }

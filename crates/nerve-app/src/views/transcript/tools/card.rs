@@ -533,7 +533,11 @@ impl ToolCard {
             Some(target) => {
                 let range = arg_start..arg_start + arg_text.len();
                 InteractiveText::new(ElementId::Name("tool-arg".into()), styled)
-                    .on_click(vec![range], move |_, _, cx| target.open(cx))
+                    .on_click(vec![range], move |_, _, cx| {
+                        // The link alone: not also the header's toggle.
+                        cx.stop_propagation();
+                        target.open(cx)
+                    })
                     .into_any_element()
             }
             None => styled.into_any_element(),

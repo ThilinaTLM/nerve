@@ -407,7 +407,9 @@ impl RemoteAccessPage {
                             Button::new("remote-tunnel-link", label)
                                 .style(ButtonStyle::Outlined)
                                 .size(ControlSize::Small)
-                                .on_click(move |_, _, cx| cx.open_url(&href))
+                                .on_click(move |_, _, cx| {
+                                    crate::markdown::links::open_web(&href, cx)
+                                })
                         }))
                         .when(view.retry, |el| {
                             el.child(

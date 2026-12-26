@@ -134,7 +134,7 @@ impl PackRow<'_> {
                                     .child(label)
                                     .on_click(move |_, _, cx| {
                                         cx.stop_propagation();
-                                        cx.open_url(&url)
+                                        crate::markdown::links::open_web(&url, cx)
                                     }),
                             )
                         })),

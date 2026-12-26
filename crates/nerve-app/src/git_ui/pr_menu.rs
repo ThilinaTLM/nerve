@@ -205,7 +205,7 @@ impl PrMenu {
         {
             let url = pr.url.clone();
             entries.push(
-                MenuEntry::item("Open on GitHub", move |_, cx| cx.open_url(&url))
+                MenuEntry::item("Open on GitHub", move |_, cx| crate::markdown::links::open_web(&url, cx))
                     .icon(IconName::ExternalLink),
             );
         }

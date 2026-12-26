@@ -139,7 +139,7 @@ fn link_button(id: &'static str, label: &'static str, url: String) -> Button {
     Button::new(id, label)
         .style(ButtonStyle::Outlined)
         .size(ControlSize::Small)
-        .on_click(move |_, _, cx| cx.open_url(&url))
+        .on_click(move |_, _, cx| crate::markdown::links::open_web(&url, cx))
 }
 
 fn command(id: &'static str, label: &'static str, command: String, cx: &gpui::App) -> AnyElement {
@@ -251,7 +251,7 @@ impl SettingsPage for AboutPage {
                     .summary(summary)
                     .on_open(
                         format!("Open {} in the browser", title.to_lowercase()),
-                        move |_, cx| cx.open_url(url),
+                        move |_, cx| crate::markdown::links::open_web(url, cx),
                     )
             }));
         vec![

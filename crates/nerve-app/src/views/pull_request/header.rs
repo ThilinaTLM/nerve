@@ -102,7 +102,7 @@ impl PullRequestPane {
                         )
                         .on_click(move |_, _, cx| {
                             if let Some(url) = &open_url {
-                                cx.open_url(url);
+                                crate::markdown::links::open_web(url, cx);
                             }
                         }),
                     )
@@ -324,7 +324,7 @@ impl PullRequestPane {
             let url = core.url.clone();
             Button::new("pr-ready", "Ready for review")
                 .style(ButtonStyle::Solid)
-                .on_click(move |_, _, cx| cx.open_url(&url))
+                .on_click(move |_, _, cx| crate::markdown::links::open_web(&url, cx))
         });
         h_flex()
             .gap_1p5()
