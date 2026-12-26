@@ -52,10 +52,25 @@ fn a_folder_adds_new_and_paste_when_there_is_something_to_paste() {
         is_dir: true,
         symlink: false,
     };
-    let with = actions(&build_menu(target, true, None, &shortcuts(), Default::default()));
+    let with = actions(&build_menu(
+        target,
+        true,
+        None,
+        &shortcuts(),
+        Default::default(),
+    ));
     assert_eq!(&with[..3], [Open, NewFile, NewFolder]);
     assert!(with.contains(&Paste));
-    assert!(!actions(&build_menu(target, false, None, &shortcuts(), Default::default())).contains(&Paste));
+    assert!(
+        !actions(&build_menu(
+            target,
+            false,
+            None,
+            &shortcuts(),
+            Default::default()
+        ))
+        .contains(&Paste)
+    );
 }
 
 #[test]
@@ -86,16 +101,37 @@ fn a_symlinked_folder_cannot_be_opened_or_extended() {
 fn the_root_menu_is_new_paste_native_and_path() {
     use MenuAction::*;
     assert_eq!(
-        actions(&build_menu(MenuTarget::Root, true, None, &shortcuts(), Default::default())),
+        actions(&build_menu(
+            MenuTarget::Root,
+            true,
+            None,
+            &shortcuts(),
+            Default::default()
+        )),
         [NewFile, NewFolder, Paste, OpenDefault, Reveal, CopyPath]
     );
-    assert!(!actions(&build_menu(MenuTarget::Root, false, None, &shortcuts(), Default::default())).contains(&Paste));
+    assert!(
+        !actions(&build_menu(
+            MenuTarget::Root,
+            false,
+            None,
+            &shortcuts(),
+            Default::default()
+        ))
+        .contains(&Paste)
+    );
 }
 
 #[test]
 fn a_selection_menu_counts_items_and_trashes_them() {
     use MenuAction::*;
-    let menu = build_menu(MenuTarget::Selection { count: 3 }, true, None, &shortcuts(), Default::default());
+    let menu = build_menu(
+        MenuTarget::Selection { count: 3 },
+        true,
+        None,
+        &shortcuts(),
+        Default::default(),
+    );
     assert_eq!(menu[0], MenuItem::Header("3 items selected".into()));
     assert_eq!(
         actions(&menu),
@@ -110,6 +146,7 @@ fn trash_is_destructive_and_shows_the_platform_key() {
         false,
         None,
         &Shortcuts::for_platform(true),
+        Default::default(),
     );
     assert!(matches!(
         menu.last(),
@@ -131,7 +168,13 @@ fn undo_shows_in_every_menu_with_what_it_reverses() {
         },
         MenuTarget::Selection { count: 2 },
     ] {
-        let menu = build_menu(target, false, Some("Undo move"), &shortcuts(), Default::default());
+        let menu = build_menu(
+            target,
+            false,
+            Some("Undo move"),
+            &shortcuts(),
+            Default::default(),
+        );
         assert!(menu.iter().any(|i| matches!(
             i,
             MenuItem::Action { action: MenuAction::Undo, label, shortcut: Some("Ctrl+Z"), .. }

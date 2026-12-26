@@ -23,6 +23,7 @@ pub fn call(name: &str, args: Value, result: Value) -> ToolRow {
         overflow: None,
         live_output: LiveOutput::default(),
         interaction: None,
+        outcome_unknown: false,
         supervising: false,
         supervision: None,
         started_at: Some("2026-10-12T00:00:00.000Z".into()),

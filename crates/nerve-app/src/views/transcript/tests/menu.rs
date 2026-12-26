@@ -147,6 +147,7 @@ fn tool(id: &str, name: &str, status: ToolStatus) -> ToolRow {
         overflow: None,
         live_output: LiveOutput::default(),
         interaction: None,
+        outcome_unknown: false,
         supervising: false,
         supervision: None,
         started_at: None,

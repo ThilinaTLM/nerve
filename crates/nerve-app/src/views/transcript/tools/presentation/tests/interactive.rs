@@ -23,6 +23,7 @@ fn row(name: &str, status: ToolStatus, args: Value, result: Value) -> ToolRow {
         overflow: None,
         live_output: LiveOutput::default(),
         interaction: None,
+        outcome_unknown: false,
         supervising: false,
         supervision: None,
         started_at: None,
