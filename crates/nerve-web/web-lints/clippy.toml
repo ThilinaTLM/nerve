@@ -1,4 +1,4 @@
-# Lints for the browser build (`pnpm gpui:check-web`, through CLIPPY_CONF_DIR).
+# Lints for the browser build (`cargo xtask check web`, through CLIPPY_CONF_DIR).
 # These compile for wasm32-unknown-unknown but panic or fail when called.
 disallowed-methods = [
   { path = "std::time::Instant::now", reason = "panics in a browser; use web_time::Instant" },

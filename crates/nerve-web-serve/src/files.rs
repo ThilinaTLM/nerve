@@ -1,7 +1,7 @@
 //! The browser build: embedded in the program, or read from a directory while
 //! developing (`--dist`).
 //!
-//! `scripts/build-web.ts` puts everything but `index.html`, the manifest and the
+//! `cargo xtask web-build` puts everything but `index.html`, the manifest and the
 //! icons in a directory named after its contents, so those files can be cached
 //! for good. A `.br` file is
 //! the Brotli form of the file without that suffix.

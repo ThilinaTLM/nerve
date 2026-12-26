@@ -3,7 +3,7 @@
   "version": "0.44.2",
   "private": true,
   "type": "module",
-  "description": "Repository scripts: brand and file icon generators, font conversion and the reference text inventory.",
+  "description": "Repository scripts: brand and file icon generators and font conversion.",
   "devDependencies": {
     "@fontsource/iosevka": "5.2.5",
     "material-icon-theme": "^5.37.0",

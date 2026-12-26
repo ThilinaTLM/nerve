@@ -9,7 +9,7 @@ use crate::theme::ActiveTheme;
 pub const FONT_SANS: &str = "Outfit";
 /// Monospace face for code, logs and paths; bundled in `assets/fonts`.
 pub const FONT_MONO: &str = "Iosevka";
-/// Iosevka drawn at 0.9 of the font size (`scripts/bundle-iosevka.py`), for
+/// Iosevka drawn at 0.9 of the font size (`js/tools/bundle-iosevka.py`), for
 /// inline code in prose: GPUI shapes a line at one size, and the web sets
 /// inline `code` at `0.9em`.
 pub const FONT_MONO_INLINE: &str = "Iosevka Inline";

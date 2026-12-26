@@ -3,7 +3,7 @@
 //!
 //! ```sh
 //! nerve-gpui                 # $NERVE_HOME or ~/.nerve
-//! nerve-gpui --slot 3        # <repo>/data/storage-3 on the slot's ports (`pnpm gpui:dev --slot 3` also builds and prepares it)
+//! nerve-gpui --slot 3        # <repo>/data/storage-3 on the slot's ports (`cargo xtask dev --slot 3` also builds and prepares it)
 //! nerve-gpui --home <dir>    # any Nerve home
 //! nerve-gpui --attach        # only connect; never start a daemon
 //! nerve-gpui --connect <url> [--pair-code <code>]  # a daemon on another machine

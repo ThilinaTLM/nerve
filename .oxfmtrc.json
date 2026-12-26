@@ -21,7 +21,6 @@
     "data/**",
     "about.hbs",
     "crates/xtask/scenarios/**",
-    "crates/xtask/inventory/**",
     "crates/nerve-server/src/http/routes/mobile/**",
     "assets/skills/**",
     "crates/*/js/**",

@@ -1,5 +1,5 @@
 //! Embeds the browser build named by `NERVE_WEB_DIST`, which
-//! `scripts/build-web.ts` writes. Without it the program still builds, for
+//! `cargo xtask web-build` writes. Without it the program still builds, for
 //! checks and for `--dist`.
 
 use std::fmt::Write as _;

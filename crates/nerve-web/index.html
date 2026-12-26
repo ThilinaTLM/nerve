@@ -11,7 +11,7 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/png" href="./pwa-192x192.png" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
-    <!-- `scripts/build-web.ts` rewrites these, as it does `./boot.js`. -->
+    <!-- `cargo xtask web-build` rewrites these, as it does `./boot.js`. -->
     <link
       rel="preload"
       href="./Outfit-Regular.ttf"
@@ -678,7 +678,7 @@
         </g>
       </svg>
       <p id="status-text" role="status">Loading Nerve</p>
-      <!-- `scripts/build-web.ts` fills in the size of the client. -->
+      <!-- `cargo xtask web-build` fills in the size of the client. -->
       <div
         id="progress"
         role="progressbar"

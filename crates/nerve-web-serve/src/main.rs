@@ -66,7 +66,9 @@ async fn main() -> Result<()> {
     let files = match args.dist {
         Some(dist) => Files::Directory(dist),
         None if Files::embedded_available() => Files::Embedded,
-        None => bail!("this build has no browser client; use `pnpm gpui:web-serve` or --dist"),
+        None => {
+            bail!("this build has no browser client; use `cargo xtask web-build --serve` or --dist")
+        }
     };
     // This machine only. Other devices come in through Tailscale, whose HTTPS
     // the page needs: browsers give no clipboard to a page without it.

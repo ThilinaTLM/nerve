@@ -11,15 +11,15 @@ const FONTS: &[&[u8]] = &[
     include_bytes!("../../../assets/fonts/Outfit-Regular.ttf"),
     include_bytes!("../../../assets/fonts/Outfit-Medium.ttf"),
     include_bytes!("../../../assets/fonts/Outfit-SemiBold.ttf"),
-    // Slanted copies (scripts/slant-outfit.py): Outfit has no italic design.
+    // Slanted copies (js/tools/slant-outfit.py): Outfit has no italic design.
     include_bytes!("../../../assets/fonts/Outfit-Italic.ttf"),
     include_bytes!("../../../assets/fonts/Outfit-MediumItalic.ttf"),
     include_bytes!("../../../assets/fonts/Outfit-SemiBoldItalic.ttf"),
-    // Subset from the web's copy (scripts/bundle-iosevka.py), plus the
+    // Subset from the web's copy (js/tools/bundle-iosevka.py), plus the
     // smaller "Iosevka Inline" for inline code.
     include_bytes!("../../../assets/fonts/Iosevka-Regular.ttf"),
     include_bytes!("../../../assets/fonts/Iosevka-Medium.ttf"),
-    // Slanted copy (scripts/slant-outfit.py) for italic code comments.
+    // Slanted copy (js/tools/slant-outfit.py) for italic code comments.
     include_bytes!("../../../assets/fonts/Iosevka-Italic.ttf"),
     include_bytes!("../../../assets/fonts/IosevkaInline-Regular.ttf"),
     include_bytes!("../../../assets/fonts/IosevkaInline-Medium.ttf"),

@@ -13940,7 +13940,6 @@ dependencies = [
  "futures",
  "json5",
  "libc",
- "regex",
  "reqwest",
  "rusqlite",
  "serde",

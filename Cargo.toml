@@ -184,7 +184,7 @@ debug = false
 [profile.dev.package.rquickjs-sys]
 opt-level = 3
 
-# `pnpm gpui:web`: an unoptimised wasm module is too slow and large to use.
+# `cargo xtask web`: an unoptimised wasm module is too slow and large to use.
 [profile.web-dev]
 inherits = "release"
 opt-level = 1

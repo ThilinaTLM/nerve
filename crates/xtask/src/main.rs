@@ -4,16 +4,13 @@ use std::process::ExitCode;
 
 mod check;
 mod clean_agents;
-#[cfg(feature = "compare")]
-mod compare;
 mod copy_secrets;
 mod dev;
-#[cfg(feature = "compare")]
+#[cfg(feature = "scenario")]
 mod fake_provider;
 mod files;
 mod fix;
 mod gen_ts;
-mod inventory;
 mod js;
 mod lab;
 mod licenses;
@@ -22,6 +19,8 @@ mod plan;
 mod policies;
 mod release;
 mod run;
+#[cfg(feature = "scenario")]
+mod scenario;
 mod slot;
 mod storage;
 mod test;
@@ -33,7 +32,7 @@ const USAGE: &str = "usage: xtask <command>
   lab [mock] [lab args]
   check [rust|desktop|web|js|packages|website|policies|format]... [--base REV] [--dry-run]
   fix [--base REV]
-  ci-plan [--base REV]
+  ci-plan [--base REV] [--no-macos]
   clean-agents [--below GB] [--stale-hours N] [--dry-run]
   js [build|check|test] [--out DIR]
   pack server|gpui|web|launchers [--triple T --bin FILE] [--out DIR]
@@ -44,11 +43,8 @@ const USAGE: &str = "usage: xtask <command>
   storage copy-secrets --slot N [--source HOME] [--access-tokens]
   release list|checksums|verify|dist-tag|prepare|commit [args]
   test [--full | --base REV | <package>...]
-  inventory [--reference DIR] [--out DIR]
   gen-ts [--check]
-  compare <scenario>... | --all | --list | --coverage
-      (--self | --candidate PATH) [--candidate-only] [--assets DIR]
-      [--reference DIR] [--keep]
+  scenario [<name>...] --server PATH [--assets DIR] [--keep]
   fake-provider --script FILE [--port N]";
 
 fn main() -> ExitCode {
@@ -77,14 +73,13 @@ fn main() -> ExitCode {
                 _ => storage::run_storage(&args),
             })
         }
-        Some("inventory") => inventory::run(args),
         Some("gen-ts") => finish(gen_ts::run_gen_ts(&args.collect::<Vec<_>>())),
-        #[cfg(feature = "compare")]
-        Some("compare") => compare::run(args.collect()),
-        #[cfg(feature = "compare")]
+        #[cfg(feature = "scenario")]
+        Some("scenario") => scenario::run(args.collect()),
+        #[cfg(feature = "scenario")]
         Some("fake-provider") => fake_provider::run(args.collect()),
-        #[cfg(not(feature = "compare"))]
-        Some("compare" | "fake-provider") => with_compare_feature(),
+        #[cfg(not(feature = "scenario"))]
+        Some("scenario" | "fake-provider") => with_scenario_feature(),
         _ => {
             eprintln!("{USAGE}");
             ExitCode::FAILURE
@@ -102,9 +97,9 @@ fn finish(result: Result<(), String>) -> ExitCode {
     }
 }
 
-/// Runs the same command line in an `xtask` built with the `compare` feature.
-#[cfg(not(feature = "compare"))]
-fn with_compare_feature() -> ExitCode {
+/// Runs the same command line in an `xtask` built with the `scenario` feature.
+#[cfg(not(feature = "scenario"))]
+fn with_scenario_feature() -> ExitCode {
     let status = std::process::Command::new(env!("CARGO"))
         // The caller's directory stays, so that relative paths mean the same.
         .args([
@@ -113,7 +108,7 @@ fn with_compare_feature() -> ExitCode {
             "--manifest-path",
             concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"),
             "--features",
-            "compare",
+            "scenario",
             "--",
         ])
         .args(std::env::args_os().skip(1))

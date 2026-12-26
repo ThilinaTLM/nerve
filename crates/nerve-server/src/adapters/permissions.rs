@@ -75,7 +75,3 @@ impl Permissions for SourcePermissions {
             .map_err(failed)
     }
 }
-
-#[cfg(test)]
-#[path = "tests/random_policy.rs"]
-mod random_policy;

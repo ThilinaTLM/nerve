@@ -1,5 +1,5 @@
 //! A model provider over HTTP that answers from a script and records every
-//! request, so two servers can be compared on what they send to a model.
+//! request.
 
 pub mod request;
 pub mod script;
@@ -8,7 +8,7 @@ pub mod wire;
 
 use std::process::ExitCode;
 
-pub use server::{FakeProvider, Recorded};
+pub use server::FakeProvider;
 
 /// `xtask fake-provider --script FILE [--port N]`: the same server alone, for
 /// manual and client QA.

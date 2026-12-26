@@ -7,7 +7,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::extract::State;
-use axum::http::{HeaderMap, Method, StatusCode, Uri, header};
+use axum::http::{StatusCode, Uri, header};
 use axum::response::Response;
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, watch};
@@ -19,9 +19,7 @@ use super::wire::{Api, Stream, encode};
 /// One request as it arrived.
 #[derive(Clone, Debug)]
 pub struct Recorded {
-    pub method: String,
     pub path: String,
-    pub headers: BTreeMap<String, String>,
     pub body: String,
     /// The rule that answered; absent: none matched.
     pub rule: Option<usize>,
@@ -149,28 +147,13 @@ fn plain(status: u16, headers: &BTreeMap<String, String>, body: String) -> Respo
         .unwrap_or_else(|_| Response::new(Body::empty()))
 }
 
-async fn answer(
-    State(shared): State<Shared>,
-    method: Method,
-    uri: Uri,
-    headers: HeaderMap,
-    body: Bytes,
-) -> Response {
+async fn answer(State(shared): State<Shared>, uri: Uri, body: Bytes) -> Response {
     let path = uri
         .path_and_query()
         .map_or_else(|| uri.path().to_owned(), ToString::to_string);
     let text = String::from_utf8_lossy(&body).into_owned();
-    let headers: BTreeMap<String, String> = headers
-        .iter()
-        .map(|(name, value)| {
-            let value = String::from_utf8_lossy(value.as_bytes()).into_owned();
-            (name.as_str().to_owned(), value)
-        })
-        .collect();
     let mut record = Recorded {
-        method: method.to_string(),
         path: path.clone(),
-        headers,
         body: text.clone(),
         rule: None,
         closed_early: false,

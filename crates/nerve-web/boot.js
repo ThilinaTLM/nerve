@@ -581,7 +581,7 @@ function createChooser({ last, opened, onChosen }) {
 
 /** Offers to reload once the web server has another build than this page runs.
  * An installed app can stay open for weeks and has no reload control. The
- * build's directory is named after its contents (`scripts/build-web.ts`). */
+ * build's directory is named after its contents (`cargo xtask web-build`). */
 function watchForUpdates() {
   const build = (text) => /([0-9a-f]{16})\/boot\.js/.exec(text)?.[1];
   const running = build(import.meta.url);
