@@ -316,7 +316,10 @@ impl Services {
             &activities,
         )?;
         let projects: Arc<dyn nerve_workspace::ports::Projects> =
-            Arc::new(files_git::StoredProjects(storage_db.clone()));
+            Arc::new(workbench::CachedProjects::new(
+                Arc::new(files_git::StoredProjects(storage_db.clone())),
+                effects.resources.clone(),
+            ));
         let path_indexes = causes.path_indexes();
         let workbench = Workbench::start(
             &mut registry,

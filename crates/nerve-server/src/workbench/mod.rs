@@ -5,8 +5,10 @@
 mod completions;
 mod launches;
 mod maintenance;
+mod projects;
 mod suggestions;
 mod voice;
+pub use projects::CachedProjects;
 
 pub use self::suggestions::SuggestionResources;
 pub use launches::LaunchResources;
@@ -128,16 +130,10 @@ fn read<T: Send + 'static>(
     db: &Db,
     job: impl FnOnce(&nerve_storage::db::Session) -> Result<T, ServiceError> + Send + 'static,
 ) -> Result<T, ServiceError> {
-    // On a thread of its own: a blocking read may not wait on a runtime thread.
-    let found = std::thread::scope(|scope| {
-        scope
-            .spawn(|| db.blocking_call(move |session| Ok::<_, DbError>(job(session))))
-            .join()
-    });
-    match found {
-        Ok(found) => found.map_err(internal)?,
-        Err(_) => Err(internal("the database read failed")),
-    }
+    // Waits here for the database thread: a thread per read cost each search more than
+    // the read. Unconstrained, or a task out of budget would never see the reply.
+    let call = db.call(move |session| Ok::<_, DbError>(job(session)));
+    futures::executor::block_on(tokio::task::unconstrained(call)).map_err(internal)?
 }
 
 pub struct Dependencies<'a> {
