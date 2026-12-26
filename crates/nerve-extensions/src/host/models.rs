@@ -178,7 +178,7 @@ impl<'a> Services<'a> {
         }
         let image = self
             .context
-            .read_handle(&request["image"], MAX_MODEL_IMAGE_BYTES)
+            .read_image(&request["image"], MAX_MODEL_IMAGE_BYTES)
             .await?;
         let prompt = request["prompt"].as_str().map(str::to_owned);
         let deltas = self.deltas(&request["progress"]);
@@ -205,7 +205,7 @@ impl<'a> Services<'a> {
         for handle in request["inputs"].as_array().into_iter().flatten() {
             let data = self
                 .context
-                .read_handle(handle, MAX_MODEL_IMAGE_BYTES)
+                .read_image(handle, MAX_MODEL_IMAGE_BYTES)
                 .await?;
             let Some((mime, _)) = image_kind(&data) else {
                 return Err(ExtensionError::bad(format!(

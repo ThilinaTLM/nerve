@@ -229,6 +229,20 @@ impl Context {
         Ok(info.len())
     }
 
+    /// An image for a model: the same read, with advice that fits images.
+    pub(crate) async fn read_image(
+        &self,
+        handle: &Value,
+        limit: u64,
+    ) -> Result<Vec<u8>, ExtensionError> {
+        self.read_handle(handle, limit).await.map_err(|mut error| {
+            error.message = error
+                .message
+                .replace("Split or compress it.", "Use a smaller image.");
+            error
+        })
+    }
+
     pub(crate) async fn read_handle(
         &self,
         handle: &Value,
@@ -455,7 +469,12 @@ impl Context {
             }
             "progress" => {
                 let section = text(arg(0), "section")?;
-                (self.progress)(section, text(arg(1), "chunk")?);
+                if !(self.progress)(section, text(arg(1), "chunk")?) {
+                    tracing::warn!(
+                        extension = %self.extension.id,
+                        "ctx.progress: '{section}' is not a live section of the running tool; ignored."
+                    );
+                }
                 null
             }
             "report.created" | "report.updated" | "report.deleted" => {
@@ -466,7 +485,16 @@ impl Context {
                 self.report(method, text(arg(0), "text")?.to_owned());
                 null
             }
-            "log.debug" | "log.warn" => null,
+            "log.debug" => {
+                let message = text(arg(0), "message")?;
+                tracing::debug!(extension = %self.extension.id, data = %arg(1), "{message}");
+                null
+            }
+            "log.warn" => {
+                let message = text(arg(0), "message")?;
+                tracing::warn!(extension = %self.extension.id, data = %arg(1), "{message}");
+                null
+            }
             _ => {
                 return Err(ExtensionError::denied(format!(
                     "Unknown host method {method}."
