@@ -281,6 +281,13 @@
         "gate": "g1"
       }
     },
+    // The preview travels on after the provider holds back.
+    {
+      "wait": {
+        "event": "conversation.live",
+        "match": { "delta": { "delta": "Hung " } }
+      }
+    },
     {
       "rpc": {
         "method": "conversation.retryResponse",

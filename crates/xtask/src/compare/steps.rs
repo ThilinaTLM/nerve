@@ -209,7 +209,15 @@ impl<'a> Session<'a> {
                 .ok_or("subscribe needs a stream")?;
             let channel = subscribe["on"].as_str().unwrap_or("conversations");
             let after = subscribe["after"].as_u64().unwrap_or(0);
-            self.connection(channel).await?.subscribe(stream, after);
+            self.connection(channel).await?;
+            let answers = self.subscription_answers();
+            self.connections[channel].subscribe(stream, after);
+            // Later steps count on being subscribed. A server that does not answer shows
+            // in the comparison.
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while self.subscription_answers() == answers && Instant::now() < deadline {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
         } else if let Some(raw) = step.get("raw") {
             let text = raw["text"].as_str().ok_or("raw needs `text`")?.to_owned();
             let channel = raw["on"].as_str().unwrap_or("conversations");
@@ -368,6 +376,14 @@ impl<'a> Session<'a> {
             self.bindings.insert(name.clone(), value.clone());
         }
         Ok(())
+    }
+
+    fn subscription_answers(&self) -> usize {
+        let inbox = self.inbox.lock().expect("inbox");
+        inbox
+            .iter()
+            .filter(|e| e.kind == "stream.subscription.updated")
+            .count()
     }
 
     async fn wait(&mut self, wait: &Value, step: &Value) -> Result<(), String> {

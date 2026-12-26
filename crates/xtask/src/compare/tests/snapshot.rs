@@ -6,7 +6,15 @@ fn an_asset_digest_must_fit_its_file_and_rows_are_listed_per_conversation() {
     std::fs::create_dir_all(home.join("data")).unwrap();
     std::fs::write(home.join("data/a"), "a").unwrap();
     let right = "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb";
-    let row = |conversation: &str, path: &str, digest: &str| json!({ "conversation_id": conversation, "logical_path": path, "digest": digest });
+    let sized = |conversation: &str, path: &str, digest: &str, size: Value| {
+        json!({
+            "conversation_id": conversation,
+            "logical_path": path,
+            "digest": digest,
+            "byte_length": size,
+        })
+    };
+    let row = |conversation, path, digest| sized(conversation, path, digest, json!(1));
     let mut rows = [
         row("two", "a", "wrong"),
         row("one", "a", right),
@@ -17,8 +25,13 @@ fn an_asset_digest_must_fit_its_file_and_rows_are_listed_per_conversation() {
     assert_eq!(
         rows,
         [
-            row("one", "a", "<digest of the file>"),
-            row("two", "a", "wrong"),
+            sized(
+                "one",
+                "a",
+                "<digest of the file>",
+                json!("<size of the file>")
+            ),
+            sized("two", "a", "wrong", json!("<size of the file>")),
             row("two", "missing", right),
         ]
     );

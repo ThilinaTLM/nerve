@@ -142,8 +142,8 @@ fn rows(connection: &Connection, sql: &str) -> Result<Vec<Value>, rusqlite::Erro
 }
 
 /// Conversations write their rows independently, so rows are listed per conversation, in the order
-/// written. Files hold ids and times of the run, so the digest of an asset is checked against its
-/// file here; the text of the file is compared with the other files.
+/// written. Files hold ids and times of the run, so digest and size of an asset are checked against
+/// its file here; the text of the file is compared with the other files.
 fn settle_rows(table: &str, rows: &mut [Value], home: &Path) {
     rows.sort_by_cached_key(|row| {
         row["conversation_id"]
@@ -167,6 +167,9 @@ fn settle_rows(table: &str, rows: &mut [Value], home: &Path) {
             .collect();
         if row["digest"] == json!(digest) {
             row["digest"] = json!("<digest of the file>");
+        }
+        if row["byte_length"] == json!(bytes.len()) {
+            row["byte_length"] = json!("<size of the file>");
         }
     }
 }
