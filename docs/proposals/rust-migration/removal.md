@@ -83,7 +83,7 @@ Not yet rewritten (each links into `packages/`; check every statement against th
 ## Differences from this plan, as carried out
 
 - The screenshot tooling of the website drove the removed application and is deleted; the committed images stay, and nothing seeds or captures new ones.
-- The generator of the skill's JSON Schemas read the removed contracts. The committed schemas stay; nothing checks them against `nerve-contracts`.
+- The generator of the skill's JSON Schemas read the removed contracts. The committed schemas are edited by hand; `crates/nerve-contracts/tests/skill_schemas.rs` fails when one differs from its type.
 - The extension SDK's end-to-end test lost its UI half with `ui-kit`.
 - `docs/architecture` and `docs/ui` got their links remapped by file or crate name. Their statements and symbol names were not checked, and each says so.
 - Website pages other than the developer setup, package and check pages, and the four diagrams, still describe the Electron application.
