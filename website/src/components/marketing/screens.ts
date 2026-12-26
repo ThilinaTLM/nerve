@@ -1,5 +1,4 @@
-/* Every product capture the homepage shows, in one place. Pairs come from
- * `scripts/screenshots/run.ts` (see its README for scene ids). */
+/* Every product capture the homepage shows, in one place. */
 import type { ImageMetadata } from "astro";
 
 import filesDark from "../../assets/screenshots/desktop/files-dark.webp";

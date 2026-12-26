@@ -31,7 +31,7 @@ The OpenAI Codex provider uses your ChatGPT subscription's image access and limi
 2. Speak. A recording chip marks where the text will land.
 3. Stop recording. The transcript replaces the chip, and nothing is sent until you press send.
 
-You can also dictate an answer to an agent's question, or use **Quote & dictate** on selected text. Cancel a recording with `Escape` or by right-clicking it.
+You can also dictate an answer to an agent's question, or use **Quote and dictate** on selected text. Cancel a recording with `Escape` or by right-clicking it.
 
 Dictation is off until you switch it on in **Settings → App → Dictation**. Until it's ready, the microphone opens that page instead of recording, and its tooltip says what's missing.
 
