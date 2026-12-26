@@ -208,6 +208,13 @@ impl Models for PiModels {
                     id,
                     name,
                 } => {
+                    // The call shows as soon as it begins, before its first arguments.
+                    sink(StreamEvent::ToolCallDelta {
+                        content_index: content_index as u64,
+                        delta: String::new(),
+                        id: id.clone(),
+                        name: name.clone(),
+                    });
                     calls.insert(content_index, (id, name));
                 }
                 PiEvent::ToolcallDelta {

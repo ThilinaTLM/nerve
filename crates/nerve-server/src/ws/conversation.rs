@@ -409,6 +409,12 @@ impl Delivery {
                         if kept.is_err() {
                             self.session.close(1013, "resync_required");
                         }
+                        // The first of an interval goes out at once, before what is queued.
+                        let now = tokio::time::Instant::now();
+                        if self.previews.deadline().is_some_and(|due| due <= now) {
+                            let previews = self.previews.due();
+                            self.send_previews(previews).await;
+                        }
                     }
                     // Reaches the client before the previews of the new attempt.
                     LiveDelta::AssistantReset { .. } => {

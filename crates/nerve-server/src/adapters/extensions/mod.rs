@@ -201,15 +201,16 @@ impl Extensions {
             host: host.clone(),
         });
         let _ = host.engine.set(Arc::downgrade(&engine));
+        // Listed before the built-in extensions' tools, as clients see them.
+        parts.tools.register(
+            nerve_extensions::host::quick_script_definition().map_err(anyhow::Error::msg)?,
+        )?;
         for definition in builtin_tools(&catalog)? {
             // Some built-in tools are already in the core catalog.
             if parts.tools.definition(&definition.name, None).is_none() {
                 parts.tools.register(definition)?;
             }
         }
-        parts.tools.register(
-            nerve_extensions::host::quick_script_definition().map_err(anyhow::Error::msg)?,
-        )?;
         Ok(Self {
             catalog,
             engine,

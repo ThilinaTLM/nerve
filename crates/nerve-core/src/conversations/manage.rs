@@ -332,7 +332,7 @@ impl Engine {
         let bytes = self.read_asset(&payload.id).await?;
         let mut result =
             nerve_compat::json::parse(&String::from_utf8_lossy(&bytes)).map_err(Error::from)?;
-        if let Some(blocks) = result["contentBlocks"].as_array_mut() {
+        if let Some(blocks) = result.get_mut("contentBlocks").and_then(Value::as_array_mut) {
             for block in blocks {
                 if block["type"] != "image" {
                     continue;

@@ -224,13 +224,15 @@ pub fn register(
             let projects = engine.list_projects().await;
             let projects = projects.map_err(|error| ApiError::internal(error.to_string()))?;
             // Only projects are counted; the other numbers are a leftover on the wire.
+            // The schema requires all five.
             shaped(json!({
                 "dataDir": paths.home,
                 "sqlitePath": paths.sqlite,
                 "counts": {
                     "projects": projects.len(),
                     "conversations": 0,
-                    "entries": 0,
+                    "agents": 0,
+                    "events": 0,
                     "launches": 0,
                 },
             }))

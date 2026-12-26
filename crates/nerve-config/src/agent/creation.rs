@@ -161,6 +161,7 @@ impl Creation {
         parent_id: Option<&str>,
         choices: Option<&Value>,
         target_digest: Option<&str>,
+        preview: bool,
     ) -> Result<Resolution> {
         let child = parent_id.is_some();
         loop {
@@ -202,7 +203,10 @@ impl Creation {
             };
             layers.conversation = conversation.as_ref();
             let resolved = defaults.snapshot.resolve(layers)?;
-            require_ready(&resolved)?;
+            // A preview shows a configuration that cannot run yet, with its diagnostics.
+            if !preview {
+                require_ready(&resolved)?;
+            }
             let frozen = if child {
                 let rules = resolved.settings["permissionRuleSetId"]
                     .as_str()
@@ -339,7 +343,7 @@ impl Creation {
             .flat_map(Map::keys);
         for name in names {
             // One unavailable candidate does not hide the usable ones.
-            let resolved = self.resolve(&project_id, name, Some(parent_id), None, None);
+            let resolved = self.resolve(&project_id, name, Some(parent_id), None, None, false);
             if resolved.await.is_ok() {
                 usable.push(name.clone());
             }
@@ -369,7 +373,7 @@ impl Creation {
             }
         }
         let resolution = self
-            .resolve(&project_id, profile, Some(parent_id), None, None)
+            .resolve(&project_id, profile, Some(parent_id), None, None, false)
             .await?;
         let settings = &resolution.resolved.settings;
         let token = crate::ids::create_id("launch");
@@ -388,7 +392,11 @@ impl Creation {
         }))
     }
 
-    async fn resolve_request(&self, request: &CreationRequest) -> Result<Resolution> {
+    async fn resolve_request(
+        &self,
+        request: &CreationRequest,
+        preview: bool,
+    ) -> Result<Resolution> {
         if let Some(parent) = &request.parent_id {
             let token = request
                 .application
@@ -407,7 +415,14 @@ impl Creation {
                 ));
             };
             return self
-                .resolve(&request.project_id, &profile, Some(parent), None, None)
+                .resolve(
+                    &request.project_id,
+                    &profile,
+                    Some(parent),
+                    None,
+                    None,
+                    preview,
+                )
                 .await;
         }
         let creation = self
@@ -427,7 +442,14 @@ impl Creation {
             ),
         };
         let choices = overrides_of(request)?;
-        self.resolve(&request.project_id, name, None, Some(&choices), digest)
+        self.resolve(
+            &request.project_id,
+            name,
+            None,
+            Some(&choices),
+            digest,
+            preview,
+        )
             .await
     }
 
@@ -444,7 +466,7 @@ impl Creation {
             overrides: overrides.clone(),
             ..CreationRequest::default()
         };
-        self.resolve_request(&request).await
+        self.resolve_request(&request, true).await
     }
 
     /// Writes the documents of a new conversation. Repeating it changes nothing.
@@ -455,7 +477,7 @@ impl Creation {
             return Ok(());
         }
         let child = request.parent_id.is_some();
-        let resolution = self.resolve_request(request).await?;
+        let resolution = self.resolve_request(request, false).await?;
         // A sub-agent's extension settings are frozen like its tool settings: user,
         // project and child profile at creation, never the parent's layer.
         if let (true, Some(extensions)) = (child, &self.extensions) {
@@ -505,7 +527,7 @@ impl Creation {
 
     /// The configuration a new conversation would start from.
     pub async fn prepare(&self, request: &CreationRequest) -> Result<Value> {
-        let resolution = self.resolve_request(request).await?;
+        let resolution = self.resolve_request(request, false).await?;
         let settings = &resolution.resolved.settings;
         let directory = match &request.working_directory {
             Some(directory) => directory.clone(),
@@ -534,7 +556,7 @@ impl Creation {
         let name = creation["overrides"]["defaultAgentProfile"]
             .as_str()
             .unwrap_or_default();
-        let resolution = self.resolve(project_id, name, None, None, None).await?;
+        let resolution = self.resolve(project_id, name, None, None, None, false).await?;
         Ok((resolution.resolved.settings, name.to_owned()))
     }
 

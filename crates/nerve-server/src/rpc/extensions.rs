@@ -202,7 +202,7 @@ pub fn register(
     // Installed extensions no longer bring UI; clients still ask.
     registry.handle::<ExtensionsUiContributions, _, _>(|_, _| async {
         typed(json!({
-            "baseCssUrl": "/extension-ui/base.css",
+            "baseCssUrl": "/ext-frame/base.css",
             "previews": [],
             "pages": [],
             "panels": [],
