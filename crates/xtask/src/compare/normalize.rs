@@ -37,6 +37,10 @@ const PATTERN: &str = concat!(
     r"|(?P<date>\b\d{4}-\d{2}-\d{2}\b)",
 );
 
+/// Approved difference: the TypeScript server repeats these notices each time it only reads a
+/// profile again, the Rust server sends one per change. The set of changed scopes must be equal.
+const REPEATED_NOTICES: [&str; 2] = [":agentConfiguration.changed", ":agentProfiles.changed"];
+
 /// Keys whose number is a time, a duration or a process id.
 fn volatile_number(key: &str) -> Option<&'static str> {
     if key == "pid" || key.ends_with("Pid") || key == "processGroupId" {
@@ -144,8 +148,12 @@ impl Normalizer {
                         (!dropped(&child)).then(|| self.value(item, &child, rules))
                     })
                     .collect();
-                if unordered {
+                let repeats = REPEATED_NOTICES.iter().any(|name| path.ends_with(name));
+                if unordered || repeats {
                     out.sort_by_cached_key(Value::to_string);
+                }
+                if repeats {
+                    out.dedup();
                 }
                 Value::Array(out)
             }

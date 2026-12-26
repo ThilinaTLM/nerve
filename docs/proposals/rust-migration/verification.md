@@ -55,6 +55,7 @@ Area 12 builds the runner and the fake provider in phase 0b; each area writes it
 
 **Approved differences** are listed here with a reason, and every scenario entry points to one:
 
+- `agentConfiguration.changed` and `agentProfiles.changed` are sent once per change. The old server repeats them each time it reads a profile again, seven times in one turn; the runner compares the set of changed scopes
 - wording of regular expression errors that comes from the JavaScript engine
 - text of operating system errors beyond the codes `nerve-compat` covers
 - a broken half of a surrogate pair in text, which Rust replaces with U+FFFD when it decodes a value

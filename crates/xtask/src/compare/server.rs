@@ -63,6 +63,23 @@ pub struct Implementation {
     pub assets: Option<PathBuf>,
 }
 
+impl Implementation {
+    fn beside(&self) -> &Path {
+        self.program.parent().unwrap_or(Path::new("/"))
+    }
+
+    /// Where its built-in skills are.
+    pub fn skills(&self) -> PathBuf {
+        match &self.assets {
+            Some(assets) => assets.join("skills"),
+            None if self.program.extension().is_some_and(|end| end == "js") => {
+                self.beside().join("builtin-skills/builtin")
+            }
+            None => self.beside().join("skills"),
+        }
+    }
+}
+
 pub struct Surroundings<'a> {
     pub slot: &'a Slot,
     pub user_home: &'a Path,

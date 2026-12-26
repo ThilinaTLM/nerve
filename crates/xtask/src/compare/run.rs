@@ -296,10 +296,16 @@ async fn sides(
                 capture.refused
             ));
         }
-        let literals = vec![
+        let mut literals = vec![
             (places.run_id.clone(), "<run>".to_owned()),
             (fake.url(), "<provider>".to_owned()),
         ];
+        for implementation in [&options.reference, &options.candidate] {
+            literals.push((
+                implementation.skills().display().to_string(),
+                "<skills>".to_owned(),
+            ));
+        }
         let mut normalizer = Normalizer::new(literals, normalize.len());
         let surfaces: Vec<(&str, Value)> = capture
             .surfaces
