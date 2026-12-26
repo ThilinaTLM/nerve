@@ -209,6 +209,13 @@ async fn printed_values_share_one_compact_format() {
     );
     let rows = run(r#"[{ k: "A", n: 1 }, { k: "B", n: 2 }]"#).await;
     assert_eq!(rows.content, "k | n\nA | 1\nB | 2");
+    // A backslash before a pipe stays one, and the pipe stays escaped.
+    let piped = run(r#"[{ k: "a\\|b", n: "C:\\x" }]"#).await;
+    assert_eq!(
+        piped.content,
+        r#"k | n
+a\\\|b | C:\x"#
+    );
     let mixed = run("[{ a: 1 }, { b: 2 }, { c: 3 }]").await;
     assert_eq!(mixed.content, r#"[{"a":1},{"b":2},{"c":3}]"#);
     let unawaited = run("console.log({ p: sleep(1) })").await;

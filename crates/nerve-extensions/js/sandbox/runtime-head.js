@@ -301,7 +301,7 @@
   };
   const cellText = (v) => {
     if (v === null || v === undefined) return "";
-    const text = String(v).replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|");
+    const text = String(v).replace(/\s*\n\s*/g, " ").replace(/(\\*)\|/g, "$1$1\\|");
     return text.length > CELL_CAP ? text.slice(0, CELL_CAP) + "…[+" + (text.length - CELL_CAP) + " chars]" : text;
   };
   // Lines of an array's items that fit the value cap, cut between items, with what is missing and how to get it.
