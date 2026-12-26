@@ -32,9 +32,9 @@ pub fn present(name: &str, content_type: &str, bytes: &[u8]) -> Result<(), Strin
         } else {
             // A PDF opens in the browser's viewer; anything else is kept.
             if content_type == "application/pdf" {
-                body.append_child(&link(document, &url, "Open in a new tab", None)?)?;
+                body.append_child(&link(document, &url, "Open in a new tab", None)?.into())?;
             }
-            body.append_child(&link(document, &url, "Download", Some(name))?)?;
+            body.append_child(&link(document, &url, "Download", Some(name))?.into())?;
         }
         Ok(())
     })
@@ -46,7 +46,7 @@ pub fn present_link(name: &str, url: &str) -> Result<(), String> {
         name,
         || {},
         |document, body| {
-            body.append_child(&link(document, url, "Open the preview in a new tab", None)?)?;
+            body.append_child(&link(document, url, "Open the preview in a new tab", None)?.into())?;
             Ok(())
         },
     )

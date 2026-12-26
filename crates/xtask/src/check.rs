@@ -22,11 +22,13 @@ const WASM_TARGET: &str = "wasm32-unknown-unknown";
 const WEB_PACKAGES: [&str; 4] = ["nerve-client", "nerve-ui", "nerve-app", "nerve-web"];
 /// The workspace crates the browser build may link. Any other one, and SQLite,
 /// is backend code that leaked into it.
-const WEB_ALLOWED: [&str; 7] = [
+const WEB_ALLOWED: [&str; 8] = [
     "nerve-app",
     "nerve-client",
     "nerve-compat",
     "nerve-contracts",
+    // A macro: it runs in the build and is not linked.
+    "nerve-contracts-derive",
     "nerve-protocol",
     "nerve-ui",
     "nerve-web",

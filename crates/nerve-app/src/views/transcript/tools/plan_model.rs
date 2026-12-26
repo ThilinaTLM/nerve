@@ -71,6 +71,8 @@ fn clamp(level: ThinkingLevel, supported: &[ThinkingLevel]) -> ThinkingLevel {
         .unwrap_or(ThinkingLevel::Off)
 }
 
+type Confirmed = Box<dyn Fn(Chosen, &mut App)>;
+
 struct ImplementDialog {
     choices: ModelChoices,
     requirements: Requirements,
@@ -78,7 +80,7 @@ struct ImplementDialog {
     reasoning: ThinkingLevel,
     changed: bool,
     picker: Entity<Picker>,
-    on_confirm: Box<dyn Fn(Chosen, &mut App)>,
+    on_confirm: Confirmed,
     _picker: Subscription,
 }
 

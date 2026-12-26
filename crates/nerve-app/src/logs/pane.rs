@@ -217,6 +217,7 @@ impl LogsPane {
         ModalLayer::open(dialog, ModalOptions::default(), window, cx);
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn choose(
         &self,
         id: &'static str,

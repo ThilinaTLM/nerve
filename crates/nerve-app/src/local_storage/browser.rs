@@ -80,6 +80,11 @@ impl Store {
         }
     }
 
+    /// The page's storage needs no admission of a home.
+    pub fn ready(&mut self) -> bool {
+        true
+    }
+
     pub fn read(&mut self) -> Map<String, Value> {
         self.synced = items(&self.prefix).into_iter().collect();
         self.synced.clone()

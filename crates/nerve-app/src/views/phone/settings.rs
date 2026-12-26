@@ -26,7 +26,7 @@ pub struct PhoneSettings {
     #[cfg(target_family = "wasm")]
     pub(super) device: super::device::DeviceRow,
     #[cfg(target_family = "wasm")]
-    push: super::push::PushRow,
+    pub(super) push: super::push::PushRow,
 }
 
 impl PhoneSettings {

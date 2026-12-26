@@ -11,10 +11,12 @@ use web_sys::{Notification as Shown, NotificationOptions, NotificationPermission
 
 use crate::attention::system::{Notification, Response};
 
+type OnClick = Closure<dyn FnMut()>;
+
 pub struct Notifier {
     responses: mpsc::UnboundedSender<Response>,
     /// With each one's click listener, which lives as long as it does.
-    shown: HashMap<String, (Shown, Closure<dyn FnMut()>)>,
+    shown: HashMap<String, (Shown, OnClick)>,
 }
 
 /// Asks for the permission, if the user has not answered yet. Call it from a

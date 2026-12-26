@@ -35,8 +35,8 @@ fn text(value: &str) -> Option<String> {
 impl LogsModel {
     pub fn filters(&self) -> ApplicationLogPruneRequest {
         ApplicationLogPruneRequest {
-            level: self.level.clone(),
-            source: self.source.clone(),
+            level: self.level,
+            source: self.source,
             component: text(&self.component),
             contains: text(&self.contains),
             ..Default::default()
