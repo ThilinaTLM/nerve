@@ -1,5 +1,6 @@
 # The licences `cargo xtask pack` accepts in what it ships (cargo-about).
 accepted = [
+  "0BSD",
   "Apache-2.0",
   "Apache-2.0 WITH LLVM-exception",
   "BSD-2-Clause",
