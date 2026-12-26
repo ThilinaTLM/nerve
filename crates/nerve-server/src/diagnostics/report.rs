@@ -2,13 +2,18 @@
 //! supervisor collects from a daemon that stopped answering. A plain thread does
 //! it, so a blocked runtime cannot stop it.
 
-use std::path::{Path, PathBuf};
+#[cfg(unix)]
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::OnceLock;
 
+#[cfg(unix)]
 use serde_json::{Value, json};
 use tokio::runtime::Handle;
 
+#[cfg(unix)]
 use super::crash;
+#[cfg(unix)]
 use crate::access::clock;
 
 /// Set once the runtime exists. Reading its metrics takes no lock of it.
@@ -39,6 +44,7 @@ pub fn install(_: PathBuf) -> std::io::Result<()> {
     Ok(())
 }
 
+#[cfg(unix)]
 fn write(home: &Path, number: usize) -> std::io::Result<PathBuf> {
     let now = nerve_compat::date::to_iso_string(clock::system()()).unwrap_or_default();
     // `2026-01-31T10:20:30.000Z` as `20260131.102030`.
@@ -76,6 +82,7 @@ fn write(home: &Path, number: usize) -> std::io::Result<PathBuf> {
 }
 
 /// The `Vm*` lines of `/proc/self/status`; empty elsewhere.
+#[cfg(unix)]
 fn process_status() -> Value {
     let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
     status
@@ -87,6 +94,7 @@ fn process_status() -> Value {
         .into()
 }
 
+#[cfg(unix)]
 fn threads() -> Vec<Value> {
     let Ok(tasks) = std::fs::read_dir("/proc/self/task") else {
         return Vec::new();
