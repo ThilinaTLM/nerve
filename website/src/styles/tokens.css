@@ -1,10 +1,8 @@
 /* Brand tokens.
  *
- * Source of truth for the palette is `packages/ui-kit/src/styles/theme.css`
- * (the product workbench theme). Inputs, steps and derivation recipes are copied here on purpose: the website
- * is a standalone Astro package and does not import ui-kit, which would couple
- * it to Svelte and the app Tailwind graph. Keep names identical so the two
- * codebases stay legible together, and re-sync manually when the app rebrands.
+ * The colour inputs follow the app's Nerve themes in
+ * `crates/nerve-ui/src/theme.rs`; `scripts/check-token-parity.ts` fails when
+ * they differ. The steps and recipes below are the website's own.
  */
 
 :root,

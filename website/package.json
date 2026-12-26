@@ -8,7 +8,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ThilinaTLM/nerve.git",
-    "directory": "packages/website"
+    "directory": "website"
   },
   "homepage": "https://nerve.tlmtech.dev",
   "type": "module",
@@ -17,7 +17,6 @@
     "check": "tsx scripts/check-token-parity.ts && tsx scripts/check-content.ts && astro check",
     "test": "tsx --test \"scripts/**/*.test.ts\"",
     "dev": "astro dev --host 127.0.0.1",
-    "screenshots": "tsx scripts/screenshots/run.ts",
     "preview": "astro preview --host 127.0.0.1"
   },
   "dependencies": {
@@ -34,8 +33,6 @@
   },
   "devDependencies": {
     "@astrojs/check": "0.9.10",
-    "@nervekit/contracts": "workspace:*",
-    "playwright": "1.62.1",
     "tsx": "4.22.4",
     "typescript": "5.9.3"
   },

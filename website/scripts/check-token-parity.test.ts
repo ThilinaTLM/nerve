@@ -6,9 +6,8 @@ import { fileURLToPath } from "node:url";
 import { compareTokenParity } from "./check-token-parity.ts";
 
 const websiteRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
-const repoRoot = join(websiteRoot, "..", "..");
-const uiKitCss = readFileSync(
-  join(repoRoot, "packages/ui-kit/src/styles/theme.css"),
+const themeRust = readFileSync(
+  join(websiteRoot, "../crates/nerve-ui/src/theme.rs"),
   "utf8",
 );
 const websiteCss = readFileSync(
@@ -16,8 +15,8 @@ const websiteCss = readFileSync(
   "utf8",
 );
 
-test("website shared theme tokens match the UI-kit Nerve palette", () => {
-  assert.deepEqual(compareTokenParity(uiKitCss, websiteCss), []);
+test("website shared theme tokens match the Nerve themes of the app", () => {
+  assert.deepEqual(compareTokenParity(themeRust, websiteCss), []);
 });
 
 test("theme token drift is reported with its mode and token", () => {
@@ -30,7 +29,7 @@ test("theme token drift is reported with its mode and token", () => {
       .replace(/--primary: [^;]+;/, "--primary: oklch(0.1 0 0);");
   assert.notEqual(drifted, websiteCss);
   assert.match(
-    compareTokenParity(uiKitCss, drifted).join("\n"),
+    compareTokenParity(themeRust, drifted).join("\n"),
     /light --primary/,
   );
 });

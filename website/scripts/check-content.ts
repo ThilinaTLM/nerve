@@ -9,7 +9,7 @@ import {
   sep,
 } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CliError, defineCli } from "../../../scripts/cli/main.ts";
+import { CliError, defineCli } from "../../js/tools/cli/main.ts";
 import { redirects as siteRedirects } from "../redirects.mjs";
 
 const MARKDOWN_EXTENSION = /\.mdx?$/i;

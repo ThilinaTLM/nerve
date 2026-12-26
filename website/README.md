@@ -57,8 +57,6 @@ The sidebar in `astro.config.mjs` is organized by user task: Get started, Everyd
 
 ## Product screenshots
 
-Product captures come from the live loopback workbench at desktop and phone viewports. Generate them through `scripts/screenshots/run.ts`, which seeds synthetic projects in throwaway directories, starts an isolated daemon, captures scenes, checks captured text for sensitive or unexpected data, and optimizes the results. See [`scripts/screenshots/README.md`](scripts/screenshots/README.md) for scene names and capture options.
-
-Review scenes against the current UI: launch configurations replace the former Tasks workflow, subagents use Explore/Developer profiles, and background Bash activity has completion notices, log tabs, and a conversation activity island. The header Notifications popover and pending `ask_user` decision have dedicated scenes; pull-request reads are synthetic browser fixtures, so all scenes run without GitHub credentials. Describe what the capture actually shows; do not infer current behavior from an older screenshot or rename asset paths without updating their consumers. Screenshot refreshes do not require changes to landing-page source, layout, or marketing copy.
+The committed captures show the earlier web app. Nothing regenerates them yet: a capture pipeline for the native client has to be written (seeded demo home, driven by the `gpui-qa` driver). Do not infer current behaviour from a screenshot, and do not rename asset paths without updating their consumers.
 
 Optimized WebP sources live in `src/assets/screenshots/{desktop,mobile}/`; Astro generates responsive variants at build time. Documentation pages use `src/components/docs/DocsScreenshot.astro` for theme-aware responsive pairs. Every use needs descriptive alt text and a short “What to notice” caption so the image teaches a workflow rather than serving as decoration.

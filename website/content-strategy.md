@@ -247,7 +247,7 @@ Use these formulations consistently across the homepage, README, metadata, and d
 
 ### Screenshots
 
-Published screenshots are produced by the pipeline in `scripts/screenshots/` from synthetic demo data, not captured by hand from a real workspace. See `scripts/screenshots/README.md`.
+Published screenshots come from synthetic demo data, never from a real workspace; see "Product screenshots" in `README.md`.
 
 ### Documentation navigation
 
