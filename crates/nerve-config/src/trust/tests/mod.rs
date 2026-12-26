@@ -79,6 +79,27 @@ async fn a_repeated_decision_keeps_the_row_position() {
         .await
         .unwrap();
     assert_eq!(keys, ["/a", "/b"]);
+    // The same for the approval a Nerve edit carries over.
+    let path = dir.path().join("permissions.json");
+    let key = path.to_string_lossy().into_owned();
+    std::fs::write(&path, "one").unwrap();
+    store
+        .decide(decision(&key, "one", "trusted"), None)
+        .await
+        .unwrap();
+    store
+        .decide(decision("/c", "one", "trusted"), None)
+        .await
+        .unwrap();
+    edit(&store, &path, "two").await;
+    let last = db
+        .call(|session| {
+            let sql = "SELECT resource_key FROM trusted_resource ORDER BY rowid DESC LIMIT 1";
+            Ok::<_, ConfigError>(session.conn().query_row(sql, [], |row| row.get::<_, String>(0))?)
+        })
+        .await
+        .unwrap();
+    assert_eq!(last, "/c");
 }
 
 async fn edit(store: &TrustStore, path: &std::path::Path, next: &str) {

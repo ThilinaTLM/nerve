@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use nerve_contracts::{TrustedResourceKind, TrustedResourceStatus};
 use serde_json::json;
 
-use super::{TrustStore, bytes_digest, key, now_iso, parse_row, publish, readable, replace_row};
+use super::{TrustStore, bytes_digest, key, now_iso, parse_row, publish, readable, replace_row, update_row};
 use crate::error::{ConfigError, Result};
 use crate::store::TrustCommit as StoreCommit;
 
@@ -50,6 +50,7 @@ impl TrustCommit {
                         return Ok(());
                     }
                     let now = now_iso();
+                    let existed = before.is_some();
                     let row = match before {
                         Some(mut row) => {
                             row.content_digest = digest;
@@ -70,7 +71,11 @@ impl TrustCommit {
                             "updatedAt": now,
                         }))?,
                     };
-                    replace_row(session.conn(), &row)?;
+                    if existed {
+                        update_row(session.conn(), &row)?;
+                    } else {
+                        replace_row(session.conn(), &row)?;
+                    }
                     publish(session, &mirror, &generation, key)
                 })
             })
