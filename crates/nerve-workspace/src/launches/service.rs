@@ -725,6 +725,8 @@ impl Launches {
         let ended: Vec<_> = self
             .list(None, None)
             .into_iter()
+            // Oldest first, as launches were added.
+            .rev()
             .filter(|record| is_terminal(record.status))
             .map(|record| record.id)
             .collect();

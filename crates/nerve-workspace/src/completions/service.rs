@@ -35,6 +35,7 @@ const MAX_OVERLAY_UNITS: usize = 4 * 1024 * 1024;
 const MAX_LOADS: usize = 32;
 const MAX_QUERIES: u32 = 32;
 const MAX_ISSUED: usize = 128;
+const MEMORY_LOAD_GRACE: std::time::Duration = std::time::Duration::from_millis(5);
 const GLOBAL: u64 = 0;
 
 pub struct CompletionDependencies {
@@ -447,6 +448,13 @@ impl CompletionService {
         .await;
         let signals = self.inner.reader.read(&scope)?;
         let usage = self.inner.usage.scores(&project.id).await;
+        // In the old server a reload from memory finished before the results were read.
+        let local = self
+            .targets(context)
+            .filter(|&(_, provider)| !self.inner.providers[provider].remote())
+            .map(|(serial, provider)| settled(project, serial, provider));
+        let local = futures::future::join_all(local);
+        let _ = tokio::time::timeout(MEMORY_LOAD_GRACE, local).await;
         // The overlay and all index reads stay inside one turn of the project queue.
         let mut overlay = self.turn(project).await?;
         activate(project, &mut overlay, context).await?;

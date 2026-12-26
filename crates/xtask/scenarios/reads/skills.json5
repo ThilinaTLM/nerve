@@ -43,4 +43,7 @@
       },
     },
   ],
+  normalize: [
+    { at: "events/notice:workbench:completion.changed", rule: "drop", reason: "one notice per finished load and context; how many there are and their revisions are timing" },
+  ],
 }

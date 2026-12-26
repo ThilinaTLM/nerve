@@ -17,7 +17,7 @@
     { rpc: { method: "launchFolder.delete", params: { projectId: "proj_compare", expectedRevision: "${deleted.revision}", folderId: "${folder.folder.id}" } }, expect: "any" },
     { rpc: { method: "launchDefinition.list", params: { projectId: "proj_compare" } } },
 
-    { rpc: { method: "launch.start", params: { projectId: "proj_compare", name: "crash", cwd: "${project}", command: "printf 'one\\r\\ntwo \\033[31mred\\033[0m ü\\npartial'; echo 'error: broke' >&2; sleep 0.3; exit 3" } }, bind: { crash: "$.launch" } },
+    { rpc: { method: "launch.start", params: { projectId: "proj_compare", name: "crash", cwd: "${project}", command: "printf 'one\\r\\ntwo \\033[31mred\\033[0m ü\\npartial'; sleep 0.3; echo 'error: broke' >&2; sleep 0.3; exit 3" } }, bind: { crash: "$.launch" } },
     { wait: { event: "launch.failed" } },
     { rpc: { method: "launch.get", params: { launchId: "${crash.id}" } } },
     { rpc: { method: "launch.logs", params: { launchId: "${crash.id}" } } },
@@ -34,5 +34,12 @@
     { rpc: { method: "launch.get", params: { launchId: "${crash.id}" } }, expect: "any" },
     { rpc: { method: "launch.prune", params: {} } },
     { rpc: { method: "launch.list", params: {} } },
+  ],
+  normalize: [
+    { at: "events/notice:workbench:launch.output", rule: "drop", reason: "one notice per read of a pipe; the split and the order of the streams are timing. The logs compare the text" },
+    { at: "replies/19/reply/error/message", rule: "ignore", reason: "the detail of a regex syntax error is the engine's own" },
+    { at: "replies/*/reply/ok/revision", rule: "ignore", reason: "a digest of the catalog with its creation times" },
+    { at: "replies/*/reply/ok/catalog/revision", rule: "ignore", reason: "the same" },
+    { at: "events/notice:workbench:launchCatalog.changed/*/event/data/revision", rule: "ignore", reason: "the same" },
   ],
 }

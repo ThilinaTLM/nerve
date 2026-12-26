@@ -47,9 +47,17 @@ impl Filter {
             .regex
             .as_deref()
             .filter(|value| !value.is_empty())
-            .map(|pattern| BoundedRegex::new(pattern, "i", REGEX_LIMIT))
-            .transpose()
-            .map_err(|error| ServiceError::internal(error.to_string()))?;
+            .map(|pattern| {
+                BoundedRegex::new(pattern, "i", REGEX_LIMIT).map_err(|error| {
+                    // Worded as `new RegExp` does; the detail is this engine's.
+                    let detail = error.to_string();
+                    let detail = detail.trim_start_matches("SyntaxError: ");
+                    ServiceError::internal(format!(
+                        "Invalid regular expression: /{pattern}/i: {detail}"
+                    ))
+                })
+            })
+            .transpose()?;
         Ok((contains.is_some() || regex.is_some()).then_some(Self { contains, regex }))
     }
 

@@ -581,9 +581,6 @@ async fn logs(
         Ok(query) => query,
         Err(error) => return refusal(500, "INTERNAL_ERROR", &error.to_string()),
     };
-    if launches.get(&id).is_none() {
-        return refusal(404, "TASK_NOT_FOUND", &format!("Launch '{id}' not found."));
-    }
     match launches.logs(&id, query).await {
         Ok(found) => json_response(StatusCode::OK, &json!(found)),
         Err(error) => refusal(error.status, &error.code, &error.message),

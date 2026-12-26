@@ -5,7 +5,10 @@
   steps: [
     // The first search starts the sources; a second one sees what they loaded.
     { rpc: { method: "completion.search", params: { projectId: "proj_compare", q: "" } }, expect: "ok" },
-    { rpc: { method: "completion.search", params: { projectId: "proj_compare", q: "file:lib" } }, bind: { found: "$" } },
+    // Nothing tells which load is the last one, so the loads get a moment.
+    { exec: ["sleep", "3"] },
+    { rpc: { method: "completion.search", params: { projectId: "proj_compare", q: "file:lib" } } },
+    { rpc: { method: "completion.search", params: { projectId: "proj_compare", q: "skill:rev" } }, bind: { found: "$" } },
     { rpc: { method: "completion.select", params: { projectId: "proj_compare", documentId: "${found.items.0.documentId}", expectedVersion: "${found.items.0.version}", action: "select" } } },
     { rpc: { method: "completion.select", params: { projectId: "proj_compare", documentId: "${found.items.0.documentId}", expectedVersion: "stale", action: "select" } }, expect: "any" },
     { rpc: { method: "completion.search", params: { projectId: "proj_compare", q: "file:" } } },
@@ -20,6 +23,7 @@
     { rpc: { method: "completion.slash.list", params: { projectId: "proj_compare", conversationId: "conv_compare" } } },
   ],
   normalize: [
+    { at: "events/notice:workbench:completion.changed", rule: "drop", reason: "one notice per finished load and context; how many there are and their revisions are timing" },
     { at: "replies/*/reply/ok/revision", rule: "ignore", reason: "counts background loads" },
     { at: "replies/*/reply/ok/sources/*/updatedAt", rule: "ignore", reason: "time of the load" },
   ],
