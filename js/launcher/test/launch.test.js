@@ -99,7 +99,7 @@ test("--version and --help are answered without the binaries", () => {
 });
 
 test("the child's exit code and signal become the launcher's", async () => {
-  const run = async (script) => {
+  const run = async (script, stop) => {
     const host = Object.assign(new EventEmitter(), {
       pid: 1,
       killed: undefined,
@@ -109,11 +109,13 @@ test("the child's exit code and signal become the launcher's", async () => {
     });
     const child = spawn(process.execPath, ["-e", script]);
     forward(child, host);
+    if (stop) child.kill(stop);
     await new Promise((resolve) => child.once("exit", resolve));
     return host;
   };
   assert.equal((await run("process.exit(3)")).exitCode, 3);
-  const signalled = await run("process.kill(process.pid, 'SIGTERM')");
+  // Windows has no signals: only a child that its parent kills reports one.
+  const signalled = await run("setInterval(() => {}, 1000)", "SIGTERM");
   assert.equal(signalled.killed, "SIGTERM");
   assert.equal(signalled.listenerCount("SIGINT"), 0);
 });
