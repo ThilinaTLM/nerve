@@ -14,7 +14,7 @@ All work happens in the primary checkout `/home/tlm/Projects/nerve` on the branc
 
 **The reference** is the old server with the approved fixes, built in `.nerve/worktrees/reference` on the branch `release/0.44` (`main` plus the fix commits). Read it for behaviour and run it for comparisons. Only the coordinator changes it.
 
-**Commits.** Commit often, only your own paths, with `git commit -m "..." -- <paths>` (add new files first with `git add <paths>`). Other agents and the user have uncommitted changes in the same index: never use `git add -A`, `git commit -a`, `git stash` or `git checkout -- .`. If `index.lock` exists, wait a second and try again. Every commit compiles for the crates it touches.
+**Commits.** Commit often, only your own paths, with `git commit -m "..." -- <paths>` (add new files first with `git add <paths>`). Other agents and the user have uncommitted changes in the same index: never use `git add -A`, `git commit -a`, `git stash`, `git reset` or `git checkout -- .`. If `index.lock` exists, wait a second and try again. Every commit compiles for the crates it touches.
 
 **Builds.**
 
