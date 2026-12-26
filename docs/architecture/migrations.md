@@ -1,6 +1,6 @@
 # Storage migrations
 
-An upgrade changes the home before the server opens it. It owns the home only and never reads or writes project files; project files are converted when a feature reads them ([project configuration versions](configuration.md#project-configuration-versions)).
+An upgrade changes the home before the server opens it. It owns the home only and never reads or writes project files; project files are converted when a feature reads them ([project configuration versions](configuration.md#project-file-versions)).
 
 There are two ledgers:
 

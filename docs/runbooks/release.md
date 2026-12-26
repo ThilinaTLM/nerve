@@ -38,7 +38,7 @@ gh workflow run release-cut.yml --ref <branch> -f version=X.Y.Z -f dry_run=true
 1. **Prepare.** `cargo xtask release prepare X.Y.Z` on the dispatched commit checks that the version is above the current one, that `vX.Y.Z` does not exist and that no migration step is a draft, then bumps the Cargo workspace, `Cargo.lock` and the JavaScript manifests.
 2. **Commit.** `cargo xtask release commit` creates `release/vX.Y.Z` at the base and commits the changes through the GraphQL `createCommitOnBranch` mutation. GitHub signs it, which satisfies the `main` ruleset's signature rule.
 3. **Test**, in parallel: `ci.yml` with the commit as `ref` (every job), server and desktop release builds on a runner of each of the six platforms, the browser client and static `nerve-web-serve`, packing on Ubuntu (`cargo xtask pack`), an install smoke of the tarballs on all six platforms (`js/launcher/verify.mjs`), and the extension packages with the SDK end-to-end test.
-4. **Finalize**, only when everything passed and `dry_run` is false: fast-forward the branch the cut was started from to the release commit (fails when the branch moved during the run; rerun the cut), create the lightweight tag `vX.Y.Z` with the `nervekit-release` app token, and create a **draft** GitHub release with the nineteen tarballs and `SHA256SUMS`.
+4. **Finalize**, only when everything passed and `dry_run` is false: fast-forward the branch the cut was started from to the release commit (fails when the branch moved during the run; rerun the cut), create the lightweight tag `vX.Y.Z` with the `nervekit-release` app token, and create a **draft** GitHub release with the eighteen tarballs and `SHA256SUMS`.
 5. **Clean up.** `release/vX.Y.Z` is deleted whether the run passed, failed or was a dry run.
 
 A dry run may start from any branch; it tests the release commit built on that branch and stops before finalize. Real cuts must start from `main`, `release/0.44` or `rust-migration`.
@@ -132,7 +132,7 @@ Requirements: Node.js 24+, pnpm 11.28.10, rustup with the toolchain pinned in `r
   - workflow `release-publish.yml` with **npm publish** allowed;
   - workflow `release-promote.yml` with **npm dist-tag** allowed only (OIDC dist-tags need npm 11.21.0+; the workflow upgrades npm when needed).
 
-  Remove the old `release.yml` publishers. Trusted publishing can only be configured for a package that already exists on npm; a new package needs one manual first publish (publish a `0.0.1` placeholder with `npm publish --access public --tag bootstrap`; the six `server-*` names are new with the Rust stack).
+  Remove any trusted publisher that names another workflow. Trusted publishing can only be configured for a package that already exists on npm; a new package needs one manual first publish (publish a `0.0.1` placeholder with `npm publish --access public --tag bootstrap`; the six `server-*` names are new with the Rust stack).
 
 Do not unpublish desktop versions or legacy packages: pinned older installs may still need them.
 
