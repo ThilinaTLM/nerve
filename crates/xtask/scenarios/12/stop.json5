@@ -21,13 +21,15 @@
       },
     },
     { wait: { gate: "mid" } },
+    // The preview travels on after the provider holds back: a stop could overtake it.
+    { wait: { event: "conversation.live" } },
     {
       rpc: {
         method: "conversation.stop",
         params: { conversationId: "conv_compare" },
       },
     },
-    { release: "mid" },
+    // Never released: only the server closing the request ends the reply.
     { wait: { db: "SELECT * FROM conversation WHERE status = 'idle'" } },
     {
       rpc: {
