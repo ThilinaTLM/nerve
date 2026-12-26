@@ -236,7 +236,7 @@ impl Effects {
             titles.settings_changed();
         }
         self.invalidate_completions(Cause::SettingsChanged { project_id: None });
-        self.publish_credentials();
+        self.publish_dependencies();
     }
 
     /// The tunnel applies after the save has replied.
@@ -253,13 +253,19 @@ impl Effects {
     }
 
     fn publish_credentials(&self) {
+        self.publish_dependencies();
+        // Automatic dictation follows the sign-in; a settings save reconciles what it names.
+        if let Some((_, on_sign_in)) = self.completions.get() {
+            on_sign_in();
+        }
+    }
+
+    /// What prepared captures and completions depend on changed.
+    fn publish_dependencies(&self) {
         self.credential_epoch.fetch_add(1, Ordering::AcqRel);
         self.resources.bump();
         self.invalidate_configuration();
         self.invalidate_completions(Cause::ProvidersChanged);
-        if let Some((_, on_sign_in)) = self.completions.get() {
-            on_sign_in();
-        }
         self.later(Later::RetryBlockedWork(None));
     }
 
