@@ -1910,18 +1910,6 @@
     "area": "12"
   },
   {
-    "text": ". Use sha256, sha384, sha512, sha1 or md5.",
-    "source": "packages/tools/src/extension-host/http.ts",
-    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
-    "area": "12"
-  },
-  {
-    "text": "Unsupported digest algorithm ",
-    "source": "packages/tools/src/extension-host/http.ts",
-    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
-    "area": "12"
-  },
-  {
     "text": " MiB, so this credential code cannot read its bytes. Use digest() or a smaller upload.",
     "source": "packages/tools/src/extension-host/http.ts",
     "reason": "Rust holds the request body in memory, so credential code may read it; no separate cap.",
@@ -2546,12 +2534,6 @@
     "area": "12"
   },
   {
-    "text": "network.publicUrl must be http(s): ",
-    "source": "packages/workbench-server/src/domains/access/access-service.ts",
-    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
-    "area": "12"
-  },
-  {
     "text": "Push dispatch failed",
     "source": "packages/workbench-server/src/domains/access/push-service.ts",
     "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
@@ -2768,12 +2750,6 @@
     "area": "12"
   },
   {
-    "text": " are unavailable; ",
-    "source": "packages/workbench-server/src/infrastructure/configuration/agent-configuration/project-chains/store-ports.ts",
-    "reason": "Rust composes the same message from parts or words it equivalently.",
-    "area": "12"
-  },
-  {
     "text": "Reset requires defaults; manually fix the legacy file and Retry to preserve settings",
     "source": "packages/workbench-server/src/infrastructure/configuration/agent-configuration/scoped-legacy-repair.ts",
     "reason": "Unreachable in the reference: legacy file repair (areas/04-configuration.md).",
@@ -2928,5 +2904,11 @@
     "source": "packages/workbench-server/src/main.ts",
     "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
     "area": "12"
-  }
+  },
+  {
+    "text": "' not found.",
+    "source": "packages/workbench-server/src/adapters/http/routes/launch-log-routes.ts",
+    "reason": "Unreachable in the reference: the branch matches \"Launch not found\", but require() throws \"Unknown launch: <id>\".",
+    "area": "10"
+  },
 ]
