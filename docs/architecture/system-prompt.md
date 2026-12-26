@@ -38,7 +38,7 @@ The general rules for tool sets, names, schemas, results and errors are in the s
 
 - **Built-in skills link to each other by sibling path.** They ship as sibling folders, so a skill may point into another with a path from its own directory (`../prompt-engineering/reference/tools.md`). The file is readable whether or not the other skill is enabled, and it is always the built-in, never a user's skill of the same name. Link to the specific file, and keep every reference file readable on its own. [`catalog.test.ts`](../../packages/workbench-server/src/builtin-skills/catalog.test.ts) checks that these paths exist.
 - **Shipped docs work from npm.** Skills and docs that ship with Nerve or its npm packages (`configure-nerve`, `@nervekit/extension-sdk`) describe the installed layout (`node_modules/@nervekit/...`, the skill's generated `reference/`), never this repository's source, which users do not have. Local linking for development (`NERVE_EXTENSION_SDK_SPEC`, see `reference/extensions/scripts/lib.mjs` of the skill) stays in maintainer notes.
-- **Validate against real use.** Run the affected workflow in a dev instance (`nerve-qa` skill) or review conversation traces (`nerve-debug` skill). Watch for repeated tool calls, misread instructions, ignored rules, output the agent had to page through, and reads of Nerve's source that a user's installation would not have.
+- **Validate against real use.** Run the affected workflow in a dev instance (`gpui-qa` skill) or review conversation traces (`nerve-debug` skill). Watch for repeated tool calls, misread instructions, ignored rules, output the agent had to page through, and reads of Nerve's source that a user's installation would not have.
 
 ## Where it lives
 

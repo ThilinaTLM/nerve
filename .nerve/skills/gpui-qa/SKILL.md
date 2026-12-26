@@ -16,7 +16,9 @@ D="python3 .nerve/skills/gpui-qa/scripts/uidriver.py"
 
 Each session runs `nerve-gpui` in its own Xvfb display, with private session and accessibility (AT-SPI) buses and a temporary HOME, and no access to the sound cards, so it never touches the user's display, buses, speakers or data. Do not point it, or any other capture tool, at the user's display.
 
-The client does not start a daemon. It connects to the daemon of the Nerve home you pass, over loopback, so that daemon must already be running. Use a dev slot (`data/storage-N`), never the user's `~/.nerve`, which holds their real conversations.
+The client does not start a daemon. It connects to the daemon of the Nerve home you pass, over loopback, so that daemon must already be running. Use a dev slot (`data/storage-N`), never the user's `~/.nerve`, which holds their real conversations, and never the slot of the daemon hosting you (`$NERVE_HOME` names it).
+
+When a check creates conversations, do it in the project `/home/tlm/Projects/TestApp` (add it in the client if the slot lacks it), with the slot's model set to Haiku 5.5, or Sonnet 5.5 for delegation, plans and multi-step edits, so checks stay cheap and leave real projects alone.
 
 The tree comes from GPUI's AccessKit output: only elements with an `.id(..)` **and** a `.role(..)` appear, named by their `.aria_label(..)`. An element missing from the tree cannot be selected or audited. Treat that as a defect in the component (`crates/nerve-ui` or `crates/nerve-app/src/views`) and fix it there, because screen readers miss it too. AccessKit exposes neither the text of the composer nor `aria_expanded`, so confirm typed text and a project's collapsed state with a screenshot.
 
