@@ -318,7 +318,8 @@ impl StorageUsage {
                     "Invalid managed owner path segment '{segment}'."
                 )));
             }
-            sizes.push((format!("conv_{segment}"), *bytes));
+            // The folder is named after the conversation, prefix included.
+            sizes.push((segment.clone(), *bytes));
         }
         sizes.sort_by_key(|size| std::cmp::Reverse(size.1));
         let titles: HashMap<&str, Option<&str>> = listed

@@ -179,4 +179,6 @@ Given on 2026-12-25. The numbers are used in the area plans. No question is open
 | F6  | `edit` silently damages files that are not valid UTF-8 ([07](areas/07-tools-permissions.md))                                                                                                                                                                                                              |
 | F7  | Commands that hide a write behind a newline or an unusual operator are labelled `read` on the approval card ([07](areas/07-tools-permissions.md))                                                                                                                                                         |
 
+Fixed in Rust only, decided on 2026-12-26: `storage.usage.get` returned `conv_conv_…` ids, so Storage showed "Untitled conversation" and its links led nowhere.
+
 Decided without asking, and easy to change: four odd protocol behaviours stay ([01](areas/01-contracts-protocol.md)); processes left over after a crash stay as today, and dictation clips are kept ([10](areas/10-workbench-services.md)).

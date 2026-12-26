@@ -66,4 +66,18 @@
       },
     },
   ],
+  approved: [
+    {
+      at: "files/crashes/*/content/context/previousRuntime/argv/**",
+      kind: "fix",
+      reason: "The Rust server is not started as a Node script",
+      ref: "docs/proposals/rust-migration/verification.md#exact-checks",
+    },
+    {
+      at: "files/crashes/*/content/runtime/node",
+      kind: "fix",
+      reason: "The Rust server is not a Node program",
+      ref: "docs/proposals/rust-migration/verification.md#exact-checks",
+    },
+  ],
 }

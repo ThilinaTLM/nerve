@@ -60,6 +60,9 @@ Area 12 builds the runner and the fake provider in phase 0b; each area writes it
 - text of operating system errors beyond the codes `nerve-compat` covers
 - a broken half of a surrogate pair in text, which Rust replaces with U+FFFD when it decodes a value
 - HTML conversion that finishes where the old one timed out
+- `storage.info` answers. The old server fails to validate its own reply, so the request never worked
+- a crash report of an unclean stop has no `previousRuntime.argv` script path and `runtime.node` is `n/a`: the Rust server is not a Node program
+- `storage.usage.get` names conversations by their id, with their titles. The old server puts `conv_` in front of a folder name that already has it, so Storage showed every conversation as untitled
 
 ### Performance
 

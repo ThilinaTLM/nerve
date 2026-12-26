@@ -27,6 +27,32 @@
     { rpc: { method: "storage.info", params: {} }, expect: "any" },
     { rpc: { method: "storage.usage.get", params: {} } },
   ],
+  approved: [
+    {
+      at: "replies/7/reply/error/**",
+      kind: "fix",
+      reason: "The reference fails to validate its own storage.info reply",
+      ref: "docs/proposals/rust-migration/verification.md#exact-checks",
+    },
+    {
+      at: "replies/7/reply/ok",
+      kind: "fix",
+      reason: "The reference fails to validate its own storage.info reply",
+      ref: "docs/proposals/rust-migration/verification.md#exact-checks",
+    },
+    {
+      at: "replies/8/reply/ok/conversations/largest/*/conversationId",
+      kind: "fix",
+      reason: "The reference doubles the conv_ prefix",
+      ref: "docs/proposals/rust-migration/verification.md#exact-checks",
+    },
+    {
+      at: "replies/8/reply/ok/conversations/largest/*/title",
+      kind: "fix",
+      reason: "The reference finds no title under the doubled id",
+      ref: "docs/proposals/rust-migration/verification.md#exact-checks",
+    },
+  ],
   normalize: [
     // Logs and the database differ by a few bytes from run to run.
     {

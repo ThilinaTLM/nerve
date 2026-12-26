@@ -86,8 +86,8 @@ fn home() -> (tempfile::TempDir, StorageUsage) {
     let dir = tempfile::tempdir().expect("temp dir");
     let root = dir.path();
     write(root, "data/nerve.sqlite", 100);
-    write(root, "data/conversations/big/files/a", 40);
-    write(root, "data/conversations/small/b", 3);
+    write(root, "data/conversations/conv_big/files/a", 40);
+    write(root, "data/conversations/conv_small/b", 3);
     write(root, "data/stray", 7);
     write(root, "logs/application-2000-01-01.jsonl", 5);
     write(root, "logs/application-2999-01-01.jsonl", 6);
