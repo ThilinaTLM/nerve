@@ -43,3 +43,55 @@ fn rules_ignore_drop_and_reorder_only_what_they_select() {
         json!({ "x": { "noise": "<ignored>" }, "list": ["a", "b"], "noise": 2 })
     );
 }
+
+fn summaries(notices: &[(&str, &str, Option<&str>)]) -> Value {
+    let notices: Vec<Value> = notices
+        .iter()
+        .map(|(id, status, model)| {
+            let mut summary = serde_json::json!({ "id": id, "status": status });
+            if let Some(model) = model {
+                summary["model"] = Value::from(*model);
+            }
+            serde_json::json!({
+                "type": "conversation.changed",
+                "event": { "data": { "summary": summary } },
+            })
+        })
+        .collect();
+    Normalizer::new(Vec::new(), 0).value(
+        &Value::Array(notices),
+        "events/notice:conversations:conversation.changed",
+        &[],
+    )
+}
+
+#[test]
+fn the_moment_a_summary_cache_fills_is_no_difference() {
+    let late = summaries(&[
+        ("a", "idle", None),
+        ("a", "running", None),
+        ("b", "idle", Some("m")),
+        ("a", "running", Some("m")),
+        ("a", "idle", Some("m")),
+    ]);
+    let early = summaries(&[
+        ("a", "idle", None),
+        ("a", "running", Some("m")),
+        ("a", "idle", Some("m")),
+        ("b", "idle", Some("m")),
+    ]);
+    assert_eq!(late, early);
+}
+
+#[test]
+fn a_summary_value_that_is_wrong_lost_or_missing_is_a_difference() {
+    let expected = summaries(&[("a", "idle", None), ("a", "running", Some("m"))]);
+    for other in [
+        summaries(&[("a", "idle", None), ("a", "running", None)]),
+        summaries(&[("a", "idle", None), ("a", "running", Some("n"))]),
+        summaries(&[("a", "idle", Some("m")), ("a", "running", None)]),
+        summaries(&[("a", "running", None), ("a", "idle", Some("m"))]),
+    ] {
+        assert_ne!(expected, other);
+    }
+}

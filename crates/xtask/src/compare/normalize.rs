@@ -44,6 +44,47 @@ const PATTERN: &str = concat!(
 /// profile again, the Rust server sends one per change. The set of changed scopes must be equal.
 const REPEATED_NOTICES: [&str; 2] = [":agentConfiguration.changed", ":agentProfiles.changed"];
 
+/// Approved difference: a summary takes these from a display cache that fills shortly after a
+/// conversation starts, sooner in the Rust server.
+const CACHED_SUMMARY: [&str; 4] = [
+    "agentProfile",
+    "model",
+    "permissionRuleSetId",
+    "reasoningLevel",
+];
+
+/// Lists the notices per conversation, as conversations progress independently. Notices sent
+/// before the cache filled get the first value that followed, so a value that never arrives or
+/// is lost again still differs. A notice that then only repeats the one before it is left out.
+fn settle_summaries(notices: &mut Vec<Value>) {
+    const SUMMARY: &str = "/event/data/summary";
+    let id = |notice: &Value| {
+        notice
+            .pointer(SUMMARY)
+            .and_then(|summary| summary["id"].as_str())
+            .unwrap_or_default()
+            .to_owned()
+    };
+    notices.sort_by_cached_key(id);
+    for group in notices.chunk_by_mut(|a, b| id(a) == id(b)) {
+        for key in CACHED_SUMMARY {
+            let first = group.iter().enumerate().find_map(|(index, notice)| {
+                let value = notice.pointer(SUMMARY)?.get(key)?;
+                Some((index, value.clone()))
+            });
+            let Some((index, value)) = first else {
+                continue;
+            };
+            for notice in &mut group[..index] {
+                if let Some(Value::Object(summary)) = notice.pointer_mut(SUMMARY) {
+                    summary.insert(key.to_owned(), value.clone());
+                }
+            }
+        }
+    }
+    notices.dedup();
+}
+
 /// Keys whose number is a time, a duration or a process id.
 fn volatile_number(key: &str) -> Option<&'static str> {
     if key == "pid" || key.ends_with("Pid") || key == "processGroupId" {
@@ -88,7 +129,8 @@ impl Normalizer {
                 let whole = found[0].to_owned();
                 if ["time", "stamp", "compact"]
                     .iter()
-                    .any(|group| found.name(group).is_some()) {
+                    .any(|group| found.name(group).is_some())
+                {
                     return "<time>".to_owned();
                 }
                 if found.name("date").is_some() {
@@ -160,6 +202,9 @@ impl Normalizer {
                 }
                 if repeats {
                     out.dedup();
+                }
+                if path.ends_with(":conversation.changed") {
+                    settle_summaries(&mut out);
                 }
                 Value::Array(out)
             }
