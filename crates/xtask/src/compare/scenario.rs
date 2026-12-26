@@ -51,7 +51,8 @@ pub struct Normalize {
     /// Same selector as [`Approval::at`].
     pub at: String,
     /// `ignore` (the value becomes `<ignored>`), `unordered` (a list is
-    /// sorted), `lastOnly` (a list keeps its last item) or `drop` (removed).
+    /// sorted), `lastOnly` (a list keeps its last item), `join` (pieces of one
+    /// live text become one notice) or `drop` (removed).
     pub rule: String,
     /// Required, for the reader of the file.
     #[allow(dead_code)]
