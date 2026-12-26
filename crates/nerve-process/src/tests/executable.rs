@@ -4,7 +4,15 @@ use super::*;
 
 fn script(path: &Path, body: &str, mode: u32) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, format!("#!/bin/sh\n{body}\n")).unwrap();
+    // Another process writes the file: a child that a parallel test starts would inherit an
+    // open write handle of this one, and running the script then fails with "Text file busy".
+    let written = std::process::Command::new("/bin/sh")
+        .args(["-c", "printf '%s' \"$1\" > \"$0\""])
+        .arg(path)
+        .arg(format!("#!/bin/sh\n{body}\n"))
+        .status()
+        .unwrap();
+    assert!(written.success());
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
 }
 
@@ -54,6 +62,7 @@ async fn runs_with_its_folder_on_path_and_stops_at_the_time_limit() {
         0o755,
     );
     let done = run(&root.join("tool"), &[], Run::default()).await;
+    assert_eq!(done.error, None);
     assert_eq!(done.stdout, format!("{}\n", root.display()));
     assert_eq!((done.stderr.as_str(), done.status), ("no\n", Some(3)));
 
