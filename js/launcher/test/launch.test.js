@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
+import { join } from "node:path";
 import test from "node:test";
 import { ensureExecutable, forward, information, plan } from "../launch.js";
 import { platformBinaries } from "../platform.js";
@@ -31,21 +32,21 @@ test("every released platform resolves; others do not", () => {
 
 test("desktop passes the server to the client, web runs the server", () => {
   const desktop = plan({ ...base, entry: "desktop" });
-  assert.equal(desktop.program, "/pkg/gpui-linux-x64-gnu/nerve-gpui");
+  assert.equal(desktop.program, join("/pkg/gpui-linux-x64-gnu/nerve-gpui"));
   assert.deepEqual(desktop.args, [
     "--server",
-    "/pkg/server-linux-x64-gnu/nerve-server",
+    join("/pkg/server-linux-x64-gnu/nerve-server"),
     "--home",
     "/h",
   ]);
   assert.deepEqual(desktop.env, { PATH: "/p", NERVE_NODE: process.execPath });
 
   const web = plan({ ...base, entry: "web", args: ["pair"] });
-  assert.equal(web.program, "/pkg/server-linux-x64-gnu/nerve-server");
+  assert.equal(web.program, join("/pkg/server-linux-x64-gnu/nerve-server"));
   assert.deepEqual(web.args, [
     "web",
     "--web-serve",
-    "/pkg/web-linux-x64/nerve-web-serve",
+    join("/pkg/web-linux-x64/nerve-web-serve"),
     "pair",
   ]);
 });
