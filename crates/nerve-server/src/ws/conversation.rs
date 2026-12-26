@@ -281,6 +281,14 @@ impl Delivery {
         }
     }
 
+    /// Sends a state notice and waits until it is written: the session would
+    /// otherwise replace it with the next one of its scope, also when the two
+    /// were apart in the engine.
+    async fn notify_state(&self, event_type: &str, data: Value) {
+        self.notify(event_type, data);
+        self.session.flush().await;
+    }
+
     async fn change(&mut self, change: &Change) {
         match change {
             Change::EventAppended {
@@ -339,10 +347,11 @@ impl Delivery {
                 compaction,
             } => {
                 if self.is_live(conversation_id) {
-                    self.notify(
+                    self.notify_state(
                         "conversation.compaction",
                         json!({ "conversationId": conversation_id, "compaction": compaction }),
-                    );
+                    )
+                    .await;
                 }
             }
             Change::HeadChanged {
@@ -352,10 +361,11 @@ impl Delivery {
                 // Another branch: nothing of the turn being written belongs here.
                 let active = self.is_live(conversation_id);
                 self.previews.invalidate(conversation_id, true, active);
-                self.notify(
+                self.notify_state(
                     "conversation.head",
                     json!({ "conversationId": conversation_id, "headEventId": head_event_id }),
-                );
+                )
+                .await;
             }
             Change::ConfigChanged {
                 conversation_id,
@@ -363,10 +373,11 @@ impl Delivery {
             } => {
                 let mut config = config.clone();
                 self.hub.cached_config(&mut config);
-                self.notify(
+                self.notify_state(
                     "conversation.config",
                     json!({ "conversationId": conversation_id, "config": config }),
-                );
+                )
+                .await;
             }
             Change::ToolCallChanged {
                 conversation_id,
@@ -376,25 +387,32 @@ impl Delivery {
                     ToolCallChange::Updated(call) => json!(call),
                     ToolCallChange::Removed { id } => json!({ "id": id, "removed": true }),
                 };
-                self.notify(
+                self.notify_state(
                     "conversation.toolCall",
                     json!({ "conversationId": conversation_id, "toolCall": tool_call }),
-                );
+                )
+                .await;
             }
             Change::QueueChanged {
                 conversation_id,
                 queue,
-            } => self.notify(
-                "conversation.queue",
-                json!({ "conversationId": conversation_id, "queue": queue }),
-            ),
+            } => {
+                self.notify_state(
+                    "conversation.queue",
+                    json!({ "conversationId": conversation_id, "queue": queue }),
+                )
+                .await;
+            }
             Change::AsyncBashChanged {
                 conversation_id,
                 async_bash,
-            } => self.notify(
-                "conversation.asyncBash",
-                json!({ "conversationId": conversation_id, "asyncBash": async_bash }),
-            ),
+            } => {
+                self.notify_state(
+                    "conversation.asyncBash",
+                    json!({ "conversationId": conversation_id, "asyncBash": async_bash }),
+                )
+                .await;
+            }
             Change::Live {
                 conversation_id,
                 delta,
@@ -433,3 +451,7 @@ impl Delivery {
             .contains_key(&conversation_stream(conversation_id))
     }
 }
+
+#[cfg(test)]
+#[path = "tests/conversation.rs"]
+mod tests;

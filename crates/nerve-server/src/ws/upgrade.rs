@@ -10,12 +10,12 @@ use axum::extract::{Query, State};
 use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use futures::{SinkExt, StreamExt, future};
+use futures::{SinkExt, StreamExt, future, stream};
 use nerve_core::Engine;
 use nerve_protocol::dispatch::{Channel, Dispatcher, Operations};
 use nerve_protocol::ids::dashed_id;
 use nerve_protocol::server::{Outbound, ProtocolServerSession, SessionConfig};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
 use super::conversation::{self, Bounds, Message, Streams};
@@ -133,6 +133,12 @@ async fn run(
             })
         })
         .inspect(move |frame: &String| asked.receive(frame));
+    // Nothing is read, so no welcome is sent, before the hub knows the session:
+    // what changes after the welcome must reach it.
+    let (registered, registration) = oneshot::channel::<()>();
+    let inbound = stream::once(registration)
+        .filter_map(|_| future::ready(None::<String>))
+        .chain(inbound);
     let outbound = sink.with(|frame| {
         future::ready(Ok::<_, axum::Error>(match frame {
             Outbound::Text(text) => Frame::Text(text.into()),
@@ -188,6 +194,7 @@ async fn run(
             ));
         }
     }
+    let _ = registered.send(());
     let Some(tracked) = tracked else {
         return session.closed().await;
     };
