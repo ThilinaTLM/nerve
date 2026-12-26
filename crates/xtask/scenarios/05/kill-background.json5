@@ -14,7 +14,7 @@
             "id": "b_one",
             "name": "bash",
             "args": {
-              "command": "echo ready; sleep 30",
+              "command": "echo ready; sleep 15",
               "background": true,
               "ready": "ready"
             }
