@@ -303,6 +303,22 @@ async fn a_takeover_that_times_out_keeps_the_running_reading() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_request_dropped_while_it_waits_frees_the_lock() {
+    let context = setup();
+    let gate = context.fake.lock_gate();
+    let mut first = open(&context.speech, "first").await.expect("session");
+    let reading = tokio::spawn(async move { first.next().await });
+    until(|| context.fake.texts().len() == 1).await;
+    // Its client goes away while it waits for the reading it replaces.
+    let waiting = tokio::time::timeout(Duration::from_millis(5), open(&context.speech, "gone"));
+    assert!(waiting.await.is_err());
+    gate.add_permits(1);
+    assert!(reading.await.expect("first").expect("chunk").is_err());
+    tokio::time::sleep(super::super::ENGINE_IDLE_UNLOAD + Duration::from_secs(1)).await;
+    assert_eq!(context.fake.unloads.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test(start_paused = true)]
 async fn unloads_after_idling_when_turned_off_and_when_its_runtime_goes() {
     let context = setup();
     let session = open(&context.speech, "hi").await.expect("session");

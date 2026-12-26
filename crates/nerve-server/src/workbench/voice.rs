@@ -314,6 +314,16 @@ enum Reading {
     Done,
 }
 
+/// What ends a started reading. The old server gave these failures no code of their own.
+fn stream_error(error: &ServiceError) -> Value {
+    let (code, message) = match error.code.as_ref() {
+        "CANCELLED" => ("SPEECH_FAILED", "This operation was aborted"),
+        "INTERNAL_ERROR" => ("SPEECH_FAILED", error.message.as_ref()),
+        code => (code, error.message.as_ref()),
+    };
+    json!({ "code": code, "message": message })
+}
+
 /// The frames of one reading. Dropping the stream drops the session, which ends it.
 async fn next_frames(reading: Reading) -> Option<(Result<Bytes, std::io::Error>, Reading)> {
     match reading {
@@ -329,7 +339,7 @@ async fn next_frames(reading: Reading) -> Option<(Result<Bytes, std::io::Error>,
         Reading::Sentences(mut session) => match session.next().await {
             None => Some((Ok(frame(FRAME_END, &[])), Reading::Done)),
             Some(Err(error)) => {
-                let error = json!({ "code": error.code, "message": error.message });
+                let error = stream_error(&error);
                 let error = frame(FRAME_ERROR, error.to_string().as_bytes());
                 Some((Ok(error), Reading::Done))
             }

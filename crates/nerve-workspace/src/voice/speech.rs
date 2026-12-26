@@ -234,6 +234,13 @@ impl Lock {
     }
 }
 
+/// A request dropped before it has its reading must not keep the lock.
+impl Drop for Lock {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+
 /// A started reading. Dropping it releases the busy lock.
 pub struct SpeechSession {
     pub sample_rate: u32,

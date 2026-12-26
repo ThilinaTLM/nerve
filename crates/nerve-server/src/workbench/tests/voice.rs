@@ -182,3 +182,17 @@ async fn cancelling_the_response_releases_the_reading() {
     .expect("not held by the dropped reading");
     assert!(session.is_ok());
 }
+
+#[test]
+fn a_reading_that_fails_midway_is_reported_as_the_old_server_did() {
+    let failed = stream_error(&ServiceError::internal("The model failed."));
+    assert_eq!(
+        failed,
+        json!({ "code": "SPEECH_FAILED", "message": "The model failed." })
+    );
+    let replaced = stream_error(&ServiceError::new(499, "CANCELLED", "Cancelled"));
+    assert_eq!(
+        replaced,
+        json!({ "code": "SPEECH_FAILED", "message": "This operation was aborted" })
+    );
+}
