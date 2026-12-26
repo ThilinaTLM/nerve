@@ -278,6 +278,11 @@
   ],
   "normalize": [
     {
+      "at": "replies/*/reply/ok/pages",
+      "rule": "ignore",
+      "reason": "Extension pages are dropped (decision P1)"
+    },
+    {
       "at": "database/data/nerve.sqlite/tables/asset/*/digest",
       "rule": "ignore",
       "reason": "Tool results carry durations and memory use"
