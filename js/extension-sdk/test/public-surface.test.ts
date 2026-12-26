@@ -56,10 +56,7 @@ function declarations(): Map<string, string> {
   // The API's own declaration files are surface as they are.
   for (const source of program.getSourceFiles()) {
     const path = relative(root, source.fileName).split("\\").join("/");
-    if (
-      source.isDeclarationFile &&
-      path.startsWith("js/extension-api/src/")
-    )
+    if (source.isDeclarationFile && path.startsWith("js/extension-api/src/"))
       files.set(path, source.text.replace(/\/\*\*[\s\S]*?\*\//g, ""));
   }
   return files;

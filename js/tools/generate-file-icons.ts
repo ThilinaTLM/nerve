@@ -18,9 +18,7 @@ import { fileURLToPath } from "node:url";
 const RASTER_SIZE = 64;
 const root = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(root, "../..");
-const require = createRequire(
-  path.join(root, "package.json"),
-);
+const require = createRequire(path.join(root, "package.json"));
 const manifestPath = path.join(
   path.dirname(require.resolve("material-icon-theme/package.json")),
   "dist",

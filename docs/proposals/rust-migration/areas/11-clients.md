@@ -378,4 +378,3 @@ Desktop client on a test slot (Xvfb), 11.12:
 - Fixed: a touch drag could not leave the end of a transcript.
 - Open design questions: a failed action shows only in the notification list, with no sign on the bell (the web client toasts it); a rejected push shows the server's generic message, not the hook's text; a failed `grep` and a denied approval show no reason (both clients).
 - Not checked: browser scenarios not moved; real phones.
-

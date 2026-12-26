@@ -76,8 +76,7 @@ export default defineConfig({
         },
       ],
       editLink: {
-        baseUrl:
-          "https://github.com/ThilinaTLM/nerve/edit/main/website/",
+        baseUrl: "https://github.com/ThilinaTLM/nerve/edit/main/website/",
       },
       lastUpdated: true,
       disable404Route: true,
