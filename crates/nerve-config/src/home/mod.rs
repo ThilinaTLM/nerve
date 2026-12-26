@@ -296,6 +296,12 @@ impl HomeSettings {
         documents
     }
 
+    /// Reads every document again; one that is marked invalid now reads as its default.
+    pub async fn reread(&self) {
+        let documents = self.read_all().await;
+        self.set_current(documents);
+    }
+
     /// The read before the listener binds: a current home reads its documents, any other
     /// takes the defaults. Creates and writes nothing.
     pub async fn initialize_settings(&self, current_home: bool) -> Result<Settings> {

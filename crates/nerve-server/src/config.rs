@@ -134,7 +134,14 @@ pub fn resolve(
     }
     let public_url = Some(values.public_url)
         .filter(|url| !url.is_empty())
-        .map(|url| url::Url::parse(&url))
+        .map(|url| {
+            let parsed = url::Url::parse(&url)?;
+            // A saved value is checked here; the variable and flag already were.
+            if !matches!(parsed.scheme(), "http" | "https") {
+                bail!("network.publicUrl must be http(s): {url}");
+            }
+            Ok(parsed)
+        })
         .transpose()?;
     Ok(Bootstrap {
         host,

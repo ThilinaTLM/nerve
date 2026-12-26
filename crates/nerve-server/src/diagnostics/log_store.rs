@@ -75,12 +75,23 @@ enum Command {
     Flush(oneshot::Sender<()>),
 }
 
+fn rank(level: ApplicationLogLevel) -> u8 {
+    match level {
+        ApplicationLogLevel::Debug => 0,
+        ApplicationLogLevel::Info => 1,
+        ApplicationLogLevel::Warn => 2,
+        ApplicationLogLevel::Error => 3,
+    }
+}
+
 #[derive(Clone)]
 pub struct LogStore {
     directory: Arc<PathBuf>,
     /// The last number given out. Held while sending, so file order is number order.
     seq: Arc<Mutex<u64>>,
     writer: mpsc::UnboundedSender<Command>,
+    /// `logging.level`: records below it are not kept.
+    level: ApplicationLogLevel,
 }
 
 impl LogStore {
@@ -115,11 +126,20 @@ impl LogStore {
             directory: Arc::new(directory),
             seq: Arc::new(Mutex::new(last)),
             writer,
+            level: ApplicationLogLevel::Debug,
         })
+    }
+
+    pub fn with_level(mut self, level: ApplicationLogLevel) -> Self {
+        self.level = level;
+        self
     }
 
     /// Queues one record. Warnings and errors also reach stderr when `mirror` is set.
     pub fn write(&self, entry: Entry, mirror: bool) {
+        if rank(entry.level) < rank(self.level) {
+            return;
+        }
         let mut seq = self.seq.lock().unwrap_or_else(|e| e.into_inner());
         let record = ApplicationLogRecord {
             seq: *seq + 1,
@@ -450,10 +470,11 @@ impl Filter {
         self.equal
             .iter()
             .all(|(field, value)| json[field].as_str() == Some(value))
-            && self
-                .contains
-                .as_ref()
-                .is_none_or(|text| nerve_compat::json::stringify_value(&json).to_lowercase().contains(text))
+            && self.contains.as_ref().is_none_or(|text| {
+                nerve_compat::json::stringify_value(&json)
+                    .to_lowercase()
+                    .contains(text)
+            })
     }
 }
 

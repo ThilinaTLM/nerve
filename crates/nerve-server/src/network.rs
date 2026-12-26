@@ -16,11 +16,19 @@ struct Lan {
 #[derive(Default)]
 pub struct Network {
     lan: OnceLock<Lan>,
+    /// The host of `network.publicUrl`.
+    public: OnceLock<String>,
     /// The private tunnel's origin while it serves requests.
     tunnel: RwLock<Option<String>>,
 }
 
 impl Network {
+    pub fn set_public_url(&self, url: &url::Url) {
+        if let Some(host) = url.host_str() {
+            let _ = self.public.set(host.to_owned());
+        }
+    }
+
     pub fn set_tunnel_origin(&self, origin: Option<String>) {
         *self.tunnel.write().unwrap_or_else(PoisonError::into_inner) = origin;
     }
@@ -43,6 +51,10 @@ impl Network {
 }
 
 impl HostSources for Network {
+    fn public_host(&self) -> Option<String> {
+        self.public.get().cloned()
+    }
+
     fn tunnel_host(&self) -> Option<String> {
         let origin = url::Url::parse(&self.tunnel_origin()?).ok()?;
         origin.host_str().map(str::to_owned)

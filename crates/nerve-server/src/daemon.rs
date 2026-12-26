@@ -443,6 +443,9 @@ pub async fn run(options: Options) -> anyhow::Result<Ended> {
     let address = format!("{}:{port}", bootstrap.host);
     let files = Arc::new(StaticFiles::new(assets.web(), address.clone()));
     let network = Arc::new(Network::default());
+    if let Some(url) = &bootstrap.public_url {
+        network.set_public_url(url);
+    }
     let allowlist = HostAllowlist::new(&bootstrap.host, &bootstrap.allowed_hosts, network.clone());
 
     let lifecycle = Arc::new(Lifecycle::new(started_at.clone()));

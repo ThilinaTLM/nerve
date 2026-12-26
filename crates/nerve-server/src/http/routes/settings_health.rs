@@ -146,6 +146,13 @@ async fn apply(
         let path = HomePaths::new(&routes.home).permissions_config;
         routes.permissions.reload(Some(&[path])).await;
     }
+    let home = settings.clone();
+    settings
+        .serialize(async move {
+            home.reread().await;
+            Ok(())
+        })
+        .await?;
     let health = report(settings).await;
     if !settings.is_invalid(id) {
         if id == HomeDocument::Providers {

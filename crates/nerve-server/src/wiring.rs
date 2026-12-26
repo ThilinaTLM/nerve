@@ -93,17 +93,16 @@ impl Shell {
             router = router.merge(routes::access::router(access.clone()));
         }
         // The documents as the migration left them.
-        let retention = crate::config::saved_settings(&self.home)
-            .await?
-            .logging
-            .retention_days;
-        let retention = retention as u64;
+        let logging = crate::config::saved_settings(&self.home).await?.logging;
+        let retention = logging.retention_days as u64;
         if let Err(error) = crash::prune(&self.home, retention) {
             tracing::warn!(%error, "crash report retention failed");
         }
         router = match &self.logs {
             Some(sink) => {
-                let store = LogStore::open(self.home.join("logs"), retention).await?;
+                let store = LogStore::open(self.home.join("logs"), retention)
+                    .await?
+                    .with_level(logging.level);
                 let _ = sink.set(store.clone());
                 router.merge(routes::logs::router(store))
             }
