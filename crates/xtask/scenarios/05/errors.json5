@@ -113,15 +113,23 @@
   "steps": [
     {
       "rpc": {
-        "method": "settings.update",
+        "method": "agentConfiguration.get",
         "params": {
-          "retry": {
-            "enabled": true,
-            "maxRetries": 2,
-            "baseDelayMs": 20
-          }
-        },
-        "on": "workbench"
+          "scope": { "scope": "conversation", "conversationId": "conv_compare" }
+        }
+      },
+      "bind": { "rev": "$.source.revision", "dig": "$.source.digest" }
+    },
+    {
+      "rpc": {
+        "method": "agentConfiguration.save",
+        "params": {
+          "scope": { "scope": "conversation", "conversationId": "conv_compare" },
+          "expectedRevision": "${rev}",
+          "expectedDigest": "${dig}",
+          "changes": { "retry": { "enabled": true, "maxRetries": 2, "baseDelayMs": 20 } },
+          "resets": []
+        }
       }
     },
     {

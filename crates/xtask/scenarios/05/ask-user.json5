@@ -164,6 +164,7 @@
           "resolutionRequestId": "r2",
           "resolution": {
             "kind": "user_input",
+            "answers": {},
             "dismissed": true
           }
         }

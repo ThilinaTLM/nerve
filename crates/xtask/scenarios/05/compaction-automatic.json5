@@ -17,6 +17,7 @@
     {
       "when": {},
       "respond": {
+        "usage": { "input": 30000, "output": 10 },
         "text": [
           "Noted."
         ]
@@ -26,16 +27,23 @@
   "steps": [
     {
       "rpc": {
-        "method": "settings.update",
+        "method": "agentConfiguration.get",
         "params": {
-          "compaction": {
-            "auto": true,
-            "profile": "balanced",
-            "customTriggerPercent": 80,
-            "triggerTokenLimit": 20000
-          }
-        },
-        "on": "workbench"
+          "scope": { "scope": "conversation", "conversationId": "conv_compare" }
+        }
+      },
+      "bind": { "rev": "$.source.revision", "dig": "$.source.digest" }
+    },
+    {
+      "rpc": {
+        "method": "agentConfiguration.save",
+        "params": {
+          "scope": { "scope": "conversation", "conversationId": "conv_compare" },
+          "expectedRevision": "${rev}",
+          "expectedDigest": "${dig}",
+          "changes": { "compaction": { "auto": true, "profile": "balanced", "customTriggerPercent": 80, "triggerTokenLimit": 20000 } },
+          "resets": []
+        }
       }
     },
     {

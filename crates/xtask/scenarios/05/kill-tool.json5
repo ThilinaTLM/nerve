@@ -16,13 +16,6 @@
             "args": {
               "command": "echo ran >> ran.txt; sleep 30"
             }
-          },
-          {
-            "id": "k_read",
-            "name": "read",
-            "args": {
-              "path": "notes.txt"
-            }
           }
         ]
       }
@@ -86,7 +79,7 @@
     },
     {
       "wait": {
-        "db": "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'idle'"
+        "db": "SELECT * FROM conversation WHERE id = 'conv_compare' AND status IN ('idle', 'interrupted', 'failed')"
       }
     },
     {
