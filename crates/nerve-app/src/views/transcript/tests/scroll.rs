@@ -100,3 +100,12 @@ fn edge_fades_take_150ms_and_reduced_motion_jumps() {
         (0., 1., false)
     );
 }
+
+#[test]
+fn only_a_scroll_towards_the_end_resumes_following() {
+    // A touch step away from the end stays away.
+    assert!(!resumes(22., 0.));
+    assert!(!resumes(30., 22.));
+    assert!(resumes(12., 30.));
+    assert!(!resumes(40., 90.));
+}

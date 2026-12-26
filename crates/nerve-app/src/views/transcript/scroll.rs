@@ -42,6 +42,13 @@ pub fn at_end(following: bool, distance_from_end: f32) -> bool {
     following || distance_from_end <= RESUME_WITHIN
 }
 
+/// Whether a scroll that left the reader `distance` from the end, after
+/// `before`, resumes following: only one towards the end. A finger or a
+/// trackpad moves away in steps shorter than the resume zone.
+pub fn resumes(distance: f32, before: f32) -> bool {
+    distance <= RESUME_WITHIN && distance < before
+}
+
 /// A key that scrolls the transcript when it has focus.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScrollKey {
@@ -243,6 +250,8 @@ pub struct ScrollController {
     /// A row put at the very top that still has to come clear of the fade,
     /// and whether the rows around it are laid out.
     revealing: Option<(usize, bool)>,
+    /// The distance from the end at the last frame or scroll.
+    distance: f32,
 }
 
 impl ScrollController {
@@ -253,6 +262,7 @@ impl ScrollController {
             fades: EdgeFades::default(),
             jump: None,
             revealing: None,
+            distance: 0.,
         }
     }
 
@@ -289,10 +299,20 @@ impl ScrollController {
         self.resume_if_near_end();
     }
 
-    fn resume_if_near_end(&self) {
-        if !self.list.is_following_tail() && self.distance_from_end() <= RESUME_WITHIN {
+    fn resume_if_near_end(&mut self) {
+        let distance = self.distance_from_end();
+        if !self.list.is_following_tail() && resumes(distance, self.distance) {
             self.list.set_follow_mode(gpui::FollowMode::Tail);
         }
+        self.note_distance();
+    }
+
+    fn note_distance(&mut self) {
+        self.distance = if self.list.is_following_tail() {
+            0.
+        } else {
+            self.distance_from_end()
+        };
     }
 
     /// A scroll key aimed at the transcript.
@@ -383,6 +403,8 @@ impl ScrollController {
                 animating = true;
             }
         }
+        // Rows that arrive while the reader is away move the end.
+        self.note_distance();
         let jumping = self.jump.is_some();
         let away = !self.at_end() || jumping;
         let latest = self.latest.update(now, away);
