@@ -87,3 +87,73 @@ Not yet rewritten (each links into `packages/`; check every statement against th
 - The extension SDK's end-to-end test lost its UI half with `ui-kit`.
 - `docs/architecture` and `docs/ui` got their links remapped by file or crate name. Their statements and symbol names were not checked, and each says so.
 - Website pages other than the developer setup, package and check pages, and the four diagrams, still describe the Electron application.
+
+## Landing in a checkout that a server runs from
+
+A merge, rebase or `cherry-pick` deletes `packages/` from the working tree. While a server still runs from `packages/*/dist`, `node_modules` or `packages/nerve-gpui/target`, land by moving the branch ref and editing the index, with the script below. It was tried on a clone with the same staged, uncommitted and untracked files: no file disappeared, only added and modified paths were written, and the staged work of others stayed staged.
+
+Before: nobody else commits until it is done. Rebase the removal commits onto the checkout's `HEAD` in the clone that holds them (the script refuses otherwise). Then, as the coordinator:
+
+```sh
+bash land.sh <clone with removal-rehearsal> <checkout>
+```
+
+```sh
+set -euo pipefail
+src=$1
+cd "$2"
+test "$(git branch --show-current)" = rust-migration
+old=$(git rev-parse HEAD)
+git fetch -q "$src" removal-rehearsal
+new=$(git rev-parse FETCH_HEAD)
+git merge-base --is-ancestor "$old" "$new" || { echo "stop: rebase the removal onto $old first" >&2; exit 1; }
+work=$(git rev-parse --absolute-git-dir)/landing
+mkdir -p "$work"
+git diff --no-renames --name-only --diff-filter=D "$old" "$new" > "$work/deleted"
+git diff --no-renames --name-only --diff-filter=AMT "$old" "$new" > "$work/written"
+git diff --no-renames --name-only --diff-filter=A "$old" "$new" > "$work/added"
+
+# Nothing uncommitted and no existing file may sit where this writes.
+{ git diff --name-only HEAD; git ls-files --others; } | sort -u > "$work/dirty"
+clash=$(sort "$work/written" | comm -12 - "$work/dirty")
+[ -z "$clash" ] || { printf 'stop: uncommitted or untracked files in the way:\n%s\n' "$clash" >&2; exit 1; }
+
+# The user's staged work, kept aside whatever happens.
+git diff --cached --binary > "$work/staged.patch"
+echo "$old" > "$work/old"
+
+# What leaves the index stays on disk as untracked files: hide them from status, add and the policies.
+exclude=$(git rev-parse --git-common-dir)/info/exclude
+{
+  echo '# removal: delete these lines together with the files'
+  printf '/%s\n' packages/ scripts/ tests/
+  grep -vE '^(packages|scripts|tests)/' "$work/deleted" | sed 's#^#/#'
+} >> "$exclude"
+
+git update-ref -m 'land the removal' refs/heads/rust-migration "$new" "$old"
+git update-index --force-remove --stdin < "$work/deleted"
+git --literal-pathspecs restore --source="$new" --staged --worktree --pathspec-from-file="$work/written"
+echo "landed $old..$new"
+git status --short
+```
+
+It stops, before changing anything, when a path it would write has uncommitted changes or already exists untracked; commit or move that file, then rerun. A staged change to a deleted file leaves the index with it: `packages/nerve-gpui/README.md` keeps its edits on disk, they are in `crates/nerve-app/README.md`, and the patch is in `.git/landing/staged.patch`.
+
+To take it back (tried on the same clone, it ends in the state before), with no uncommitted edits in the landed paths:
+
+```sh
+git update-ref refs/heads/rust-migration "$(cat .git/landing/old)"
+git restore --source=HEAD --staged --pathspec-from-file=.git/landing/deleted
+git restore --source=HEAD --staged --worktree --pathspec-from-file=.git/landing/written
+git apply --cached --include=packages/nerve-gpui/README.md .git/landing/staged.patch
+sed -i '/^# removal:/,$d' .git/info/exclude
+```
+
+After, until the server runs from somewhere else:
+
+- Do not run `pnpm install` in the checkout: the workspace no longer lists `packages/`, so it can remove the `node_modules` the server loads.
+- pnpm installs on its own before `pnpm exec` and `pnpm run` when manifests changed. Set `pnpm_config_verify_deps_before_run=false` in every shell that works there.
+- The dependencies of `js/` and `website/` are not installed there, so `cargo xtask js` and `check js|website|packages` fail. Run them in a linked worktree.
+- No `git clean`.
+
+Once the server has moved: delete `packages/`, `scripts/`, `tests/` and the other untracked leftovers, remove the lines from `.git/info/exclude`, and run `pnpm install`.
