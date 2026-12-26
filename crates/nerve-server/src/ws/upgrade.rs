@@ -18,6 +18,7 @@ use nerve_protocol::server::{Outbound, ProtocolServerSession, SessionConfig};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
+use super::demand::Demand;
 use super::conversation::{self, Bounds, Message, Streams};
 use super::hub::Hub;
 use crate::access::gate::GateRequest;
@@ -119,6 +120,8 @@ async fn run(
     tracked: Option<Tracked>,
 ) {
     let (sink, stream) = socket.split();
+    let demand = Arc::new(Demand::default());
+    let asked = demand.clone();
     let inbound = stream
         .take_while(|frame| future::ready(frame.is_ok()))
         .filter_map(|frame| {
@@ -128,7 +131,8 @@ async fn run(
                 Ok(Frame::Binary(bytes)) => Some(String::from_utf8_lossy(&bytes).into_owned()),
                 _ => None,
             })
-        });
+        })
+        .inspect(move |frame: &String| asked.receive(frame));
     let outbound = sink.with(|frame| {
         future::ready(Ok::<_, axum::Error>(match frame {
             Outbound::Text(text) => Frame::Text(text.into()),
@@ -170,9 +174,10 @@ async fn run(
     config.on_closed = Some(Box::new(move || hub.remove(&closing)));
     let session = ProtocolServerSession::run(Box::pin(inbound), Box::pin(outbound), config);
     match delivery {
-        None => channels.hub.add(&owner, session.clone(), None),
+        None => channels.hub.add(&owner, session.clone(), None, demand),
         Some((messages, queue, bounds)) => {
-            channels.hub.add(&owner, session.clone(), Some(messages));
+            channels.hub
+                .add(&owner, session.clone(), Some(messages), demand);
             tokio::spawn(conversation::deliver(
                 channels.engine.clone(),
                 channels.hub.clone(),

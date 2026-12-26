@@ -77,7 +77,7 @@ operations! {
     ExtensionsUiThemes = "extensions.ui.themes", Read, Stateless, false, false, ExtensionsUiThemesParams, ExtensionsUiThemesResult;
     FilesystemDirectoriesCreate = "filesystem.directories.create", Mutation, Stateless, false, false, FilesystemDirectoriesCreateParams, FilesystemDirectoriesCreateResult;
     FilesystemDirectoriesList = "filesystem.directories.list", Read, Stateless, false, true, FilesystemDirectoriesListParams, FilesystemDirectoriesListResult;
-    FilesystemLocationsGet = "filesystem.locations.get", Read, Stateless, false, false, FilesystemLocationsGetParams, FilesystemLocationsGetResult;
+    FilesystemLocationsGet = "filesystem.locations.get", Read, Stateless, false, true, FilesystemLocationsGetParams, FilesystemLocationsGetResult;
     FilesystemProjectContentSearch = "filesystem.project.content.search", Read, Stateless, false, false, FilesystemProjectContentSearchParams, FilesystemProjectContentSearchResult;
     FilesystemProjectEntriesCopy = "filesystem.project.entries.copy", Mutation, Stateless, false, false, FilesystemProjectEntriesCopyParams, FilesystemProjectEntriesCopyResult;
     FilesystemProjectEntriesCreate = "filesystem.project.entries.create", Mutation, Stateless, false, false, FilesystemProjectEntriesCreateParams, FilesystemProjectEntriesCreateResult;

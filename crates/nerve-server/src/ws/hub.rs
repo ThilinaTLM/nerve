@@ -23,11 +23,14 @@ use serde_json::Value;
 use tokio::sync::mpsc::UnboundedSender;
 
 use super::conversation::Message;
+use super::demand::Demand;
 
 struct Session {
     sender: SessionSender,
     /// The delivery queue of a conversation session; `None` on the workbench.
     delivery: Option<UnboundedSender<Message>>,
+    /// Which project notices a workbench session asked for.
+    demand: Arc<Demand>,
 }
 
 type Release = dyn Fn(&str) + Send + Sync;
@@ -86,9 +89,14 @@ impl Hub {
         owner: &str,
         sender: SessionSender,
         delivery: Option<UnboundedSender<Message>>,
+        demand: Arc<Demand>,
     ) {
-        self.sessions()
-            .insert(owner.to_owned(), Session { sender, delivery });
+        let session = Session {
+            sender,
+            delivery,
+            demand,
+        };
+        self.sessions().insert(owner.to_owned(), session);
     }
 
     pub fn on_removed(&self, release: impl Fn(&str) + Send + Sync + 'static) {
@@ -239,7 +247,7 @@ impl NoticeSink for Hub {
                     let message = Message::Notice(event_type.to_owned(), data.clone());
                     let _ = delivery.send(message);
                 }
-                None if !conversations => {
+                None if !conversations && session.demand.accepts(event_type, &data) => {
                     session.sender.notify(notice(event_type, data.clone()));
                 }
                 _ => {}
@@ -250,7 +258,9 @@ impl NoticeSink for Hub {
     fn publish_to(&self, connections: &[String], event_type: &str, data: Value) {
         let sessions = self.sessions();
         for session in connections.iter().filter_map(|id| sessions.get(id)) {
-            session.sender.notify(notice(event_type, data.clone()));
+            if session.demand.accepts(event_type, &data) {
+                session.sender.notify(notice(event_type, data.clone()));
+            }
         }
     }
 }
