@@ -142,6 +142,7 @@ fn hand_over(dir: &Path, key: &str, folders: &[PathBuf]) -> Result<()> {
     bail!("Nerve is already running for this home but does not answer. Quit it, then try again.")
 }
 
+#[cfg(unix)]
 fn socket_path(dir: &Path, key: &str) -> PathBuf {
     dir.join(format!("{key}.sock"))
 }
