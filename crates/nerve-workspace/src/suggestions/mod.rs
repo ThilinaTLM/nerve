@@ -4,6 +4,7 @@
 mod builtins;
 mod document;
 mod evaluator;
+mod review;
 mod types;
 
 use std::collections::{HashMap, HashSet};

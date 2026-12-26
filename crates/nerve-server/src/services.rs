@@ -243,6 +243,7 @@ impl Services {
                 models: catalogue.clone(),
                 providers: providers.clone(),
                 more_resources: vec![Box::new(suggestion_resources.clone())],
+                more_reviews: vec![Arc::new(suggestion_resources.clone())],
             },
         )?;
         // What completions depend on hears of a change before clients do.

@@ -44,7 +44,7 @@ fn matches_when(when: &PromptSuggestionWhen, situation: &Situation) -> bool {
 }
 
 /// "Appears when…" for a declarative `when` and an optional predicate.
-fn summarize_when(when: &PromptSuggestionWhen, has_js: bool) -> String {
+pub(super) fn summarize_when(when: &PromptSuggestionWhen, has_js: bool) -> String {
     let choices = [
         (
             when.has_repos,

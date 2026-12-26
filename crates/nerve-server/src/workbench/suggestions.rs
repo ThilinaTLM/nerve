@@ -9,6 +9,7 @@ use async_trait::async_trait;
 use nerve_config::ConfigError;
 use nerve_config::agent::service::{AgentService, Effective};
 use nerve_config::resources::{Approval, ResourceContext, ResourceProvider};
+use nerve_config::review::{Resolved, ReviewSource, ReviewTarget};
 use nerve_contracts::operations::*;
 use nerve_core::store::conversations;
 use nerve_git::lanes::GitCtx;
@@ -168,6 +169,24 @@ impl SuggestionResources {
             service: Arc::default(),
             user_directory: user_directory(home),
         }
+    }
+}
+
+#[async_trait]
+impl ReviewSource for SuggestionResources {
+    fn kind(&self) -> &'static str {
+        "prompt-suggestion"
+    }
+
+    fn label(&self) -> &'static str {
+        "Prompt suggestion"
+    }
+
+    async fn resolve(&self, target: &ReviewTarget) -> Result<Resolved, ConfigError> {
+        let Some(service) = self.service.get() else {
+            return Err(ConfigError::msg("Nerve is still starting. Try again."));
+        };
+        service.review(target).await
     }
 }
 

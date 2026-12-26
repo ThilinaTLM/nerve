@@ -5,6 +5,7 @@ use std::sync::Mutex;
 
 use nerve_contracts::{PromptSuggestionSourceKind, TrustState};
 
+use super::document::sha256;
 use super::types::{Definition, GitContext, Situation};
 use super::*;
 
@@ -235,6 +236,17 @@ async fn project_files_and_choices_are_trusted_and_predicates_run() {
     assert_eq!(result.trust_requests.len(), 1);
     let migrated = std::fs::read_to_string(work.join("js.md")).expect("file");
     assert!(migrated.contains("enable-js") && migrated.contains("schemaVersion: 2"));
+
+    // The configuration review names the script and the bytes a decision trusts.
+    let target = nerve_config::review::ReviewTarget {
+        kind: "prompt-suggestion".into(),
+        id: "js".into(),
+        project_id: Some("proj_a".into()),
+    };
+    let review = suggestions.review(&target).await.expect("review");
+    assert_eq!(review.lines[0].short, "Runs a script");
+    assert_eq!(review.lines[2].text, "Always appears in this project");
+    assert_eq!(review.digest, sha256(migrated.as_bytes()));
 
     let update: PromptSuggestionEnabledUpdateParams = serde_json::from_value(json!({
         "definitionKey": "project:proj_a:hello", "enabled": false,

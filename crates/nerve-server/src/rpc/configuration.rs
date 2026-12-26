@@ -21,6 +21,7 @@ use nerve_config::home::application::{
 use nerve_config::home::resources::HostFacts;
 use nerve_config::permissions::{PermissionSource, RuleTarget};
 use nerve_config::project::Project;
+use nerve_config::review::ReviewSource;
 use nerve_config::resources::{
     AgentResources, PermissionResources, ResourceContext, ResourceProvider, ResourceRegistry,
     SkillResources, needs_attention, reload_target,
@@ -569,6 +570,8 @@ pub struct Dependencies<'a> {
     pub providers: Arc<ProviderSettings>,
     /// The providers of other areas, asked after these.
     pub more_resources: Vec<Box<dyn ResourceProvider>>,
+    /// The reviewed kinds of other areas.
+    pub more_reviews: Vec<Arc<dyn ReviewSource>>,
 }
 
 /// Connects the causes of configuration changes to their effects and notices, then
@@ -590,6 +593,7 @@ pub fn start(
         models,
         providers,
         more_resources,
+        more_reviews,
     } = dependencies;
     let agents = configuration.agents.clone();
     effects.bind_configuration(agents.clone(), permissions.clone());
@@ -610,7 +614,8 @@ pub fn start(
         engine: engine.clone(),
         effects: effects.clone(),
     });
-    let reviews = extensions.couple(&agents, &hub, &effects);
+    let mut reviews = extensions.couple(&agents, &hub, &effects);
+    reviews.extend(more_reviews);
     let review = ReviewService::new(agents.clone(), permissions.engine(), decided, reviews);
 
     // Order matters for reload: rule sets before the preferences that select them.
