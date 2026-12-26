@@ -5,11 +5,6 @@
   ],
   "normalize": [
     {
-      "at": "database/data/nerve.sqlite/tables/asset/*/digest",
-      "rule": "ignore",
-      "reason": "the digest of a result.json that names the tool call or a duration, which differ per run"
-    },
-    {
       "at": "database/data/nerve.sqlite/tables/asset/*/byte_length",
       "rule": "ignore",
       "reason": "a script's progress line and result carry how long each call took"

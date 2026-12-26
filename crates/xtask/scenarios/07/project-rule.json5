@@ -5,11 +5,6 @@
   ],
   "normalize": [
     {
-      "at": "database/data/nerve.sqlite/tables/asset/*/digest",
-      "rule": "ignore",
-      "reason": "the digest of a result.json that names the tool call or a duration, which differ per run"
-    },
-    {
       "at": "replies/*/reply/ok/*/payload/supervision/approval/policyAuthorityDigest",
       "rule": "ignore",
       "reason": "the digest of the project's permission trust record, whose id and time differ per run"

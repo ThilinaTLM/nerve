@@ -3,23 +3,6 @@
   "include": [
     "../12/_setup.json5"
   ],
-  "normalize": [
-    {
-      "at": "database/data/nerve.sqlite/tables/asset/*/digest",
-      "rule": "ignore",
-      "reason": "the digest of a result.json that names the tool call or a duration, which differ per run"
-    },
-    {
-      "at": "database/data/nerve.sqlite/tables/async_bash/*/process_ref",
-      "rule": "ignore",
-      "reason": "the process reference holds a process id"
-    },
-    {
-      "at": "events/notice:conversations:conversation.asyncBash/*/event/data/asyncBash/*/processRef",
-      "rule": "ignore",
-      "reason": "the process reference holds a process id"
-    }
-  ],
   "provider": [
     {
       "when": {

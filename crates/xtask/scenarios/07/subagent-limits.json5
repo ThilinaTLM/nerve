@@ -3,33 +3,6 @@
   "include": [
     "../12/_setup.json5"
   ],
-  "normalize": [
-    {
-      "at": "replies/*/reply/ok/*/inputId",
-      "rule": "ignore",
-      "reason": "an input id made from an event id (input_evt_<ulid>), which the id pattern does not match"
-    },
-    {
-      "at": "events/notice:conversations:conversation.queue/*/event/data/queue/*/inputId",
-      "rule": "ignore",
-      "reason": "an input id made from an event id (input_evt_<ulid>), which the id pattern does not match"
-    },
-    {
-      "at": "events/stream:conv:conv_sub/*/event/data/inputId",
-      "rule": "ignore",
-      "reason": "an input id made from an event id (input_evt_<ulid>), which the id pattern does not match"
-    },
-    {
-      "at": "database/data/nerve.sqlite/tables/conversation_event/*/input_id",
-      "rule": "ignore",
-      "reason": "an input id made from an event id (input_evt_<ulid>), which the id pattern does not match"
-    },
-    {
-      "at": "database/data/nerve.sqlite/tables/asset/*/digest",
-      "rule": "ignore",
-      "reason": "the digest of a result.json that names ids or times"
-    }
-  ],
   "provider": [
     {
       "when": {
