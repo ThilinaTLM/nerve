@@ -59,6 +59,7 @@ Area 12 builds the runner and the fake provider in phase 0b; each area writes it
 - in `conversation.changed`, the model, profile, rule set and reasoning level appear sooner after a conversation starts, because the display cache they come from fills sooner. The runner compares these notices per conversation, fills the earlier ones with the first value that follows, and leaves out a notice that changes nothing but a time
 - requests of the server itself use `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`. The old server sets `NODE_USE_ENV_PROXY=1` for this at startup, but Node reads it before the program runs, so its requests went direct unless the user had set it. Requests guarded against private addresses (`web_fetch`, guarded extension requests) stay direct
 - wording of regular expression errors that comes from the JavaScript engine
+- wording of certificate errors on direct requests, which comes from the TLS library; it still names the reason and the `--use-system-ca` hint
 - wording of the reason a settings file is not JSON (the text of the JavaScript engine); the Rust message still says line and column
 - text of operating system errors beyond the codes `nerve-compat` covers
 - a broken half of a surrogate pair in text, which Rust replaces with U+FFFD when it decodes a value
