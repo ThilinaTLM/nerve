@@ -113,7 +113,11 @@ async fn guarded<T>(
         () = cancel.cancelled() => Err(DownloadError::Cancelled),
         result = tokio::time::timeout(stall, work) => match result {
             Err(_) => Err(DownloadError::Interrupted(STALLED.to_owned())),
-            Ok(result) => result.map_err(|error| DownloadError::Interrupted(error.to_string())),
+            Ok(result) => result.map_err(|error| {
+                tracing::debug!(%error, "pack download request failed");
+                // What the old server reports for any failed request.
+                DownloadError::Interrupted("fetch failed".to_owned())
+            }),
         },
     }
 }
