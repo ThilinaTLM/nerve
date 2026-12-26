@@ -3,13 +3,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::check::CLIENT_PACKAGES;
 use crate::run::{command, repository_root};
 
 /// Files whose change can affect anything.
 const EVERYTHING: [&str; 4] = [".cargo/", ".github/", "crates/xtask/", "rust-toolchain"];
+const SYSTEMS: [&str; 3] = ["ubuntu-latest", "macos-latest", "windows-latest"];
 const WEB_CRATES: [&str; 2] = ["nerve-web", "nerve-web-serve"];
 
 #[derive(Debug, Default, PartialEq)]
@@ -176,14 +177,22 @@ pub fn git(args: &[&str]) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// `xtask ci-plan [--base REV]`: `name=true|false` lines for `$GITHUB_OUTPUT`.
+/// `xtask ci-plan [--base REV] [--no-macos]`: `name=value` lines for `$GITHUB_OUTPUT`.
 /// Without a base, or when the base is unknown, everything is selected.
+/// `--no-macos` is for pull requests: those runners are scarce.
 pub fn run_ci_plan(args: &[String]) -> Result<(), String> {
-    let base = match args {
-        [] => None,
-        [flag, base] if flag == "--base" => Some(base),
-        _ => return Err("usage: xtask ci-plan [--base REV]".to_owned()),
-    };
+    let (mut base, mut systems) = (None, SYSTEMS.to_vec());
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        match (arg.as_str(), args.as_slice()) {
+            ("--base", [rev, ..]) => {
+                base = Some(rev);
+                args.next();
+            }
+            ("--no-macos", _) => systems.retain(|system| !system.starts_with("macos")),
+            _ => return Err("usage: xtask ci-plan [--base REV] [--no-macos]".to_owned()),
+        }
+    }
     let graph = graph()?;
     let plan = match base.map(|base| changed_paths(base)) {
         Some(Ok(paths)) => plan(&paths, &graph),
@@ -204,7 +213,26 @@ pub fn run_ci_plan(args: &[String]) -> Result<(), String> {
     ] {
         println!("{name}={value}");
     }
+    println!("systems={}", json!(systems));
+    println!("rust_matrix={}", rust_matrix(&plan, &systems));
     Ok(())
+}
+
+/// The Rust jobs of a plan. Only selected ones: a job that starts to find out
+/// that it has nothing to do still waits for a macOS runner.
+fn rust_matrix(plan: &Plan, systems: &[&str]) -> Value {
+    let mut jobs = Vec::new();
+    for (part, selected) in [("backend", plan.rust), ("clients", plan.desktop)] {
+        if selected {
+            for os in systems {
+                jobs.push(json!({ "os": os, "part": part }));
+            }
+        }
+    }
+    if plan.web {
+        jobs.push(json!({ "os": "ubuntu-latest", "part": "web" }));
+    }
+    json!({ "include": jobs })
 }
 
 #[cfg(test)]

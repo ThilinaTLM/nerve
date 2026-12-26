@@ -2,7 +2,7 @@ name: CI
 
 # Pull requests and pushes run the jobs their changes affect (`cargo xtask
 # ci-plan`). Everything runs nightly (when the branch moved), on manual dispatch
-# and from Release: Cut.
+# and from Release: Cut. macOS runners are scarce, so pull requests skip them.
 on:
   pull_request:
   push:
@@ -29,15 +29,19 @@ concurrency:
 permissions:
   contents: read
 
+# No debug information: smaller caches and faster linking.
+env:
+  CARGO_PROFILE_DEV_DEBUG: "0"
+
 jobs:
   changes:
     name: Changes
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
-      rust: ${{ steps.plan.outputs.rust }}
-      desktop: ${{ steps.plan.outputs.desktop }}
-      web: ${{ steps.plan.outputs.web }}
+      rust: ${{ steps.plan.outputs.rust == 'true' || steps.plan.outputs.desktop == 'true' || steps.plan.outputs.web == 'true' }}
+      rust_matrix: ${{ steps.plan.outputs.rust_matrix }}
+      systems: ${{ steps.plan.outputs.systems }}
       js: ${{ steps.plan.outputs.js }}
       packages: ${{ steps.plan.outputs.packages }}
       website: ${{ steps.plan.outputs.website }}
@@ -69,7 +73,7 @@ jobs:
         run: |
           set -euo pipefail
           case "${EVENT}" in
-            pull_request) cargo xtask ci-plan --base "${PR_BASE}" ;;
+            pull_request) cargo xtask ci-plan --base "${PR_BASE}" --no-macos ;;
             push) cargo xtask ci-plan --base "${PUSH_BEFORE}" ;;
             schedule)
               # Nothing to cover when the branch has not moved since last night.
@@ -126,73 +130,75 @@ jobs:
   rust:
     name: Rust ${{ matrix.part }} (${{ matrix.os }})
     needs: changes
-    if: needs.changes.outputs.rust == 'true' || needs.changes.outputs.desktop == 'true' || needs.changes.outputs.web == 'true'
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        part: [backend, clients]
-        include:
-          - os: ubuntu-latest
-            part: web
-    env:
-      SELECTED: ${{ (matrix.part == 'backend' && needs.changes.outputs.rust == 'true') || (matrix.part == 'clients' && needs.changes.outputs.desktop == 'true') || (matrix.part == 'web' && needs.changes.outputs.web == 'true') }}
+      matrix: ${{ fromJSON(needs.changes.outputs.rust_matrix) }}
     steps:
       - name: Check out repository
-        if: env.SELECTED == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}
       # Building needs no Node. The backend's tests run the JavaScript the
       # server runs: the model sidecar and the migrator.
       - name: Set up pnpm
-        if: env.SELECTED == 'true' && matrix.part == 'backend'
+        if: matrix.part == 'backend'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 11.28.10
       - name: Set up Node.js
-        if: env.SELECTED == 'true' && matrix.part == 'backend'
+        if: matrix.part == 'backend'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
       - name: Set up Rust
-        if: env.SELECTED == 'true'
         uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable 2026-08-05
         with:
           toolchain: 1.100.1
           components: clippy, rustfmt
       - name: Install Linux build dependencies
-        if: env.SELECTED == 'true' && runner.os == 'Linux' && matrix.part != 'web'
+        if: runner.os == 'Linux' && matrix.part != 'web'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libasound2-dev libfontconfig-dev libfreetype-dev libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev libvulkan-dev
       - name: Cache Rust dependencies
-        if: env.SELECTED == 'true'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: rust-${{ matrix.part }}-${{ runner.os }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install dependencies
-        if: env.SELECTED == 'true' && matrix.part == 'backend'
+        if: matrix.part == 'backend'
         run: pnpm install --frozen-lockfile
 
       - name: Lint backend
-        if: env.SELECTED == 'true' && matrix.part == 'backend' && runner.os == 'Linux'
+        if: matrix.part == 'backend' && runner.os == 'Linux'
         run: cargo xtask check rust
       - name: Test backend
-        if: env.SELECTED == 'true' && matrix.part == 'backend'
+        if: matrix.part == 'backend'
         run: cargo xtask test
+      # One conversation through a running server: connect, prompt, `read`
+      # behind a real permission check, streamed answer.
+      - name: One conversation
+        if: matrix.part == 'backend' && runner.os == 'Linux'
+        run: |
+          cargo build
+          cargo xtask js build
+          cargo xtask scenario --server target/debug/nerve-server --assets target/assets
       - name: Lint desktop client
-        if: env.SELECTED == 'true' && matrix.part == 'clients'
+        if: matrix.part == 'clients'
         run: cargo xtask check desktop
       - name: Test client protocol
-        if: env.SELECTED == 'true' && matrix.part == 'clients'
+        if: matrix.part == 'clients'
         run: cargo xtask test nerve-client
+      # GPUI's own test platform: no display, the same on every system.
+      - name: Test desktop client
+        if: matrix.part == 'clients' && runner.os == 'Linux'
+        run: cargo xtask test nerve-ui nerve-app nerve-desktop
       - name: Check browser client
-        if: env.SELECTED == 'true' && matrix.part == 'web'
+        if: matrix.part == 'web'
         run: cargo xtask check web
 
   js:
@@ -204,7 +210,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(needs.changes.outputs.systems) }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -359,49 +365,9 @@ jobs:
       - name: Install and run them
         run: cargo xtask verify-packages
 
-  # One conversation through the new server, without the reference: connect,
-  # prompt, `read` behind a real permission check, streamed answer.
-  skeleton:
-    name: Skeleton
-    needs: changes
-    if: needs.changes.outputs.rust == 'true' || needs.changes.outputs.js == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref }}
-      - name: Set up pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 11.28.10
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: pnpm
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable 2026-08-05
-        with:
-          toolchain: 1.100.1
-      - name: Cache Rust dependencies
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          shared-key: rust-skeleton
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Build
-        run: |
-          cargo build -p nerve-server
-          cargo xtask js build
-      - name: One conversation
-        run: cargo xtask compare 12/turn --candidate-only --candidate target/debug/nerve-server --assets target/assets
-
   gate:
     name: CI / Gate
-    needs: [changes, lint, rust, js, packages, website, package, skeleton]
+    needs: [changes, lint, rust, js, packages, website, package]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     steps:

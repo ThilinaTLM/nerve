@@ -64,3 +64,25 @@ fn packaging_paths_select_the_tarball_check() {
     assert!(of(&["about.toml"]).package);
     assert!(!of(&["js/migrator/src/main.ts"]).package);
 }
+
+#[test]
+fn only_selected_rust_jobs_get_a_runner() {
+    let jobs = |paths: &[&str]| -> Vec<String> {
+        rust_matrix(&of(paths), &SYSTEMS)["include"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|job| format!("{} {}", job["part"], job["os"]).replace('"', ""))
+            .collect()
+    };
+    assert_eq!(
+        jobs(&["crates/nerve-pi/src/lib.rs"]),
+        [
+            "backend ubuntu-latest",
+            "backend macos-latest",
+            "backend windows-latest"
+        ]
+    );
+    assert_eq!(jobs(&["crates/nerve-contracts/src/lib.rs"]).len(), 7);
+    assert!(jobs(&["docs/a.md"]).is_empty());
+}
