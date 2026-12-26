@@ -11,27 +11,10 @@
       "respond": {
         "toolCalls": [
           {
-            "id": "w_plan",
-            "name": "write",
-            "args": {
-              "path": "${home}/data/plans/compare.md",
-              "content": "# Plan\n\n1. Do it.\n"
-            }
-          }
-        ]
-      }
-    },
-    {
-      "when": {
-        "toolResultFor": "w_plan"
-      },
-      "respond": {
-        "toolCalls": [
-          {
             "id": "p_one",
             "name": "plan_present",
             "args": {
-              "file_path": "${home}/data/plans/compare.md"
+              "file_path": "/tmp/nerve-compare-05-plan.md"
             }
           }
         ]
@@ -47,7 +30,7 @@
             "id": "p_two",
             "name": "plan_present",
             "args": {
-              "file_path": "${home}/data/plans/compare.md"
+              "file_path": "/tmp/nerve-compare-05-plan.md"
             }
           }
         ]
@@ -73,6 +56,12 @@
     }
   ],
   "steps": [
+    {
+      "fs": {
+        "write": "/tmp/nerve-compare-05-plan.md",
+        "content": "# Plan\n\n1. Do it.\n"
+      }
+    },
     {
       "rpc": {
         "method": "conversation.previewAgentProfile",
