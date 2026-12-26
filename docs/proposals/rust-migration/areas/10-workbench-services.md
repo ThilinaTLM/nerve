@@ -467,12 +467,20 @@ No open questions for the user. Orphan processes after a crash stay as today and
 
 `xtask compare 10/*`, `reads/skills` and `reads/launches` pass. Run on slot 70 against the reference: launches with real processes, suggestions with trust, pack download cancel and failure behind a proxy, read aloud and local dictation with the installed packs (same PCM bytes and text), ChatGPT dictation against a fake answer (same requests and error codes), maintenance.
 
-Latency on this repository, release build, load average about 50: server CPU per query is equal or lower in Rust (1.1/1.9/4.2 ms against 1.2/2.4/4.0 for `file:`, all, paths); median wall time 4.2/5.7/9.5 ms against 2.9/5.7/7.7. An earlier run on a quiet machine had Rust at or below the reference.
+Latency on this repository (release build of `97eff6a9c`, both servers running, queries alternated A B B A, the project watched as by a UI). Wall p50 in ms, reference / Rust, then the median paired difference; idle is 1200 pairs, directly after a change 1000:
+
+| Query | Idle | After a change |
+|---|---|---|
+| completion `file:` | 7.60 / 7.25 (-0.41) | 5.10 / 5.12 (0.00) |
+| completion, all | 9.05 / 7.65 (-1.25) | 5.43 / 0.62 (-2.80) |
+| completion in a conversation | 9.07 / 7.77 (-1.23) | 6.55 / 5.48 (-1.01) |
+| path search | 1.62 / 1.56 (-0.09) | 0.82 / 0.77 (-0.05) |
+
+Identical servers on both sides differ by at most 0.14 ms. A created file is listed after 316 ms (reference 327). Two things had made Rust slower: a new thread per database read, and one blocking-pool handoff per index query of a completion request.
 
 Proposed for the approved list: the detail of a launch log regex syntax error is the engine's own.
 
 ### Not verified
 
 - A complete pack download in a running server (catalog URLs are built in; unit tests cover it).
-- Latency of the final build on a quiet machine.
 - macOS and Windows.
