@@ -154,6 +154,12 @@
       }
     },
     {
+      "wait": {
+        "event": "conversation.live",
+        "match": { "delta": { "type": "tool_progress" } }
+      }
+    },
+    {
       "rpc": {
         "method": "conversation.stop",
         "params": {
