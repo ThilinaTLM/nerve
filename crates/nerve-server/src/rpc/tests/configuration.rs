@@ -1,6 +1,10 @@
+use std::collections::BTreeMap;
+
 use nerve_contracts::{
     AgentConfigurationChangedNotice, AgentProfilesChangedNotice, ConversationDefaultsChangedNotice,
 };
+use nerve_extensions::catalog::Catalog as Extensions;
+use nerve_extensions::quick::Registry as ScriptRegistry;
 use nerve_tools::catalog::Catalog;
 
 use super::*;
@@ -93,5 +97,24 @@ fn no_agent_tool_reaches_a_trust_moving_operation() {
     for tool in tools {
         let name = tool.name.as_str().unwrap_or_default().to_owned();
         assert!(!TRUST_MOVING.contains(&name.as_str()), "{name}");
+    }
+}
+
+#[tokio::test]
+async fn no_script_method_or_extension_screen_reaches_a_trust_moving_operation() {
+    let composed = Extensions::new(None).unwrap().compose(None).await;
+    let namespaces = nerve_extensions::host::namespaces(&composed.extensions);
+    let registry = ScriptRegistry::new(|_| None, namespaces, BTreeMap::new()).unwrap();
+    let mut scripts = registry.method_names();
+    scripts.extend(registry.namespaces.iter().map(|space| space.id.clone()));
+    assert!(scripts.iter().any(|id| id == "configuration.reload"));
+    let screens: Vec<&str> = operations()
+        .into_iter()
+        .filter_map(|operation| operation.strip_prefix("extensions.ui."))
+        .collect();
+    assert!(!screens.is_empty());
+    for operation in TRUST_MOVING {
+        assert!(!scripts.iter().any(|id| id == operation), "{operation}");
+        assert!(!screens.contains(&operation), "{operation}");
     }
 }
