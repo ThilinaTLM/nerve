@@ -333,14 +333,14 @@ Decided while writing the code:
 
 Run before a stable release (P7). Record each result here.
 
-| Where | Check |
-| ----- | ----- |
-| macOS | Install, start and stop the daemon; login-shell `PATH`; `open` with a folder; Dock reopen; shortcuts, also with a non-US layout; a notification from the bundle and its click; the Dock badge; dictation; video; drop a folder and files; quit |
-| Windows | The same, without the bundle and badge: a notification and its click (app identity); a second launch opens in the first window |
-| Linux, Wayland and X11 | A notification and its click; the launcher count; a second launch; drop a folder |
-| Suspend and resume | Desktop and phone reconnect, live state is current, no duplicate notifications |
-| Firefox, Safari, Chrome | Pair, typing with IME, clipboard, media, PDF, read aloud, dictation, notifications, reload keeps drafts |
-| Android and iPhone | Install to the home screen, pair, push on, test and tap, touch (long press, menus, back), keyboard, background tab reports inactive, sign out |
+| Where                   | Check                                                                                                                                                                                                                                          |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| macOS                   | Install, start and stop the daemon; login-shell `PATH`; `open` with a folder; Dock reopen; shortcuts, also with a non-US layout; a notification from the bundle and its click; the Dock badge; dictation; video; drop a folder and files; quit |
+| Windows                 | The same, without the bundle and badge: a notification and its click (app identity); a second launch opens in the first window                                                                                                                 |
+| Linux, Wayland and X11  | A notification and its click; the launcher count; a second launch; drop a folder                                                                                                                                                               |
+| Suspend and resume      | Desktop and phone reconnect, live state is current, no duplicate notifications                                                                                                                                                                 |
+| Firefox, Safari, Chrome | Pair, typing with IME, clipboard, media, PDF, read aloud, dictation, notifications, reload keeps drafts                                                                                                                                        |
+| Android and iPhone      | Install to the home screen, pair, push on, test and tap, touch (long press, menus, back), keyboard, background tab reports inactive, sign out                                                                                                  |
 
 ## To verify
 
@@ -368,4 +368,3 @@ Written without a wasm build, test run or browser:
 - `cargo check --target` for `aarch64-apple-darwin` and `x86_64-pc-windows-msvc`, without `video-ffmpeg`, with stand-ins for the C compiler and Metal shaders: Rust code only.
 - Browser client served by the Rust server, headless Chromium: `#pair` link, a conversation, reconnect after a server restart, `?open=`, phone width (inbox, settings pages, status), push on and test notification, sign out.
 - Not run: the desktop client (area 02), media, PDF, HTML preview, read aloud, dictation, real phones.
-

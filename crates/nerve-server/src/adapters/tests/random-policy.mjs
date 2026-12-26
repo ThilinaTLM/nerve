@@ -192,7 +192,15 @@ const valueMatcher = () => {
 };
 const targetMatcher = () => {
   const matcher = {};
-  const kind = pick(["path", "path", "url", "agent", "resource", "whole_tool", undefined]);
+  const kind = pick([
+    "path",
+    "path",
+    "url",
+    "agent",
+    "resource",
+    "whole_tool",
+    undefined,
+  ]);
   if (kind) matcher.kind = kind;
   if ((!kind || kind === "path") && chance(0.6))
     matcher.root = pick(["project", "nerve_home", "nerve_data", "plans"]);
@@ -214,10 +222,20 @@ const filter = () => {
     else if (field === 4) when.primaryArgument = valueMatcher();
     else if (field === 5) when.primaryTarget = targetMatcher();
     else if (field === 6)
-      when.targets = { quantifier: pick(["any", "all"]), matcher: targetMatcher() };
+      when.targets = {
+        quantifier: pick(["any", "all"]),
+        matcher: targetMatcher(),
+      };
     else
       when.arguments = Array.from({ length: 1 + int(2) }, () => ({
-        path: pick(["args.path", "args.command", "args.action", "args.url", "args.operation", "args.a.b"]),
+        path: pick([
+          "args.path",
+          "args.command",
+          "args.action",
+          "args.url",
+          "args.operation",
+          "args.a.b",
+        ]),
         ...valueMatcher(),
       }));
   }
@@ -232,7 +250,9 @@ const rules = (guardrails, max) =>
       priority: i * 7 - 20 + int(3),
       enforcement: guardrail ? "guardrail" : "overridable",
       when: filter(),
-      decision: pick(guardrail ? ["prompt", "deny"] : ["allow", "prompt", "deny"]),
+      decision: pick(
+        guardrail ? ["prompt", "deny"] : ["allow", "prompt", "deny"],
+      ),
       ...(chance(0.2) ? { description: `Rule ${i} says so.` } : {}),
     };
   });
@@ -249,8 +269,14 @@ const call = () => {
   const roll = int(20);
   if (roll === 0) {
     const [operation, risk] = pick(OPERATIONS);
-    const targets = chance(0.5) ? [] : [pick(["jira:issue/APP-1", "jira:project/APP", "x"])];
-    return { toolName: "quick_script", nested: true, args: { operation, targets, risk } };
+    const targets = chance(0.5)
+      ? []
+      : [pick(["jira:issue/APP-1", "jira:project/APP", "x"])];
+    return {
+      toolName: "quick_script",
+      nested: true,
+      args: { operation, targets, risk },
+    };
   }
   const toolName = pick(TOOLS);
   const path = () => pick(PATHS);
@@ -258,14 +284,20 @@ const call = () => {
     read: () => ({ path: path() }),
     write: () => ({ path: path(), content: "x" }),
     edit: () => ({ path: path(), edits: [{ oldText: "a", newText: "b" }] }),
-    grep: () => (chance(0.5) ? { pattern: "x", path: path() } : { pattern: "x", paths: [path(), path()] }),
+    grep: () =>
+      chance(0.5)
+        ? { pattern: "x", path: path() }
+        : { pattern: "x", paths: [path(), path()] },
     find: () => ({ pattern: pick(["*.ts", "x"]), path: path() }),
     bash: () => ({ command: pick(COMMANDS) }),
     python_exec: () => ({ code: "print(1)" }),
     web_fetch: () => ({ url: pick(URLS) }),
-    async_bash: () => (chance(0.5) ? { action: "list" } : { action: "stop", id: "x" }),
+    async_bash: () =>
+      chance(0.5) ? { action: "list" } : { action: "stop", id: "x" },
     ask_user: () => ({ question: "q?" }),
-    subagent_prompt: () => ({ assignments: [{ name: pick(["a", "b"]), prompt: "p" }] }),
+    subagent_prompt: () => ({
+      assignments: [{ name: pick(["a", "b"]), prompt: "p" }],
+    }),
     subagent_stop: () => ({ names: ["a"] }),
     quick_script: () => ({
       code: pick([
@@ -291,30 +323,68 @@ for (let n = 0; n < Number(scenarios); n++) {
   const root = join(out, `s${n}`);
   const home = join(root, "home");
   const project = join(root, "project");
-  for (const dir of ["project/src", "project/.hidden", "outside", "home/data/plans", "home/config/rule-sets", "project/.nerve/config", "home/data/conversations/c/config"])
+  for (const dir of [
+    "project/src",
+    "project/.hidden",
+    "outside",
+    "home/data/plans",
+    "home/config/rule-sets",
+    "project/.nerve/config",
+    "home/data/conversations/c/config",
+  ])
     mkdirSync(join(root, dir), { recursive: true });
-  for (const file of ["project/src/a.ts", "project/README.md", "outside/secret.txt", "home/data/plans/p.md", "home/data/x.db"])
+  for (const file of [
+    "project/src/a.ts",
+    "project/README.md",
+    "outside/secret.txt",
+    "home/data/plans/p.md",
+    "home/data/x.db",
+  ])
     writeFileSync(join(root, file), "x");
   symlinkSync(join(root, "outside"), join(project, "link"));
   symlinkSync(join(project, "src"), join(project, "inner"));
-  const inRoot = (value) => JSON.parse(JSON.stringify(value).replaceAll("$ROOT", root));
+  const inRoot = (value) =>
+    JSON.parse(JSON.stringify(value).replaceAll("$ROOT", root));
 
-  const selected = pick(["supervised", "supervised", "autonomous", "read_only", "planning", "custom"]);
+  const selected = pick([
+    "supervised",
+    "supervised",
+    "autonomous",
+    "read_only",
+    "planning",
+    "custom",
+  ]);
   const child = chance(0.2);
   const rows = [];
   const storage = {
     conversations: {
-      get: (id) => ({ id, projectId: "p", parentConversationId: child ? "parent" : null }),
+      get: (id) => ({
+        id,
+        projectId: "p",
+        parentConversationId: child ? "parent" : null,
+      }),
     },
     projects: { get: () => ({ id: "p", directory: project }) },
     trustedResources: {
       find: (kind, projectId, key) =>
-        rows.find((r) => r.kind === kind && r.projectId === projectId && r.resourceKey === key) ?? null,
+        rows.find(
+          (r) =>
+            r.kind === kind &&
+            r.projectId === projectId &&
+            r.resourceKey === key,
+        ) ?? null,
       insert: (row) => rows.push(row) && row,
-      update: (id, patch) => Object.assign(rows.find((r) => r.id === id), patch),
+      update: (id, patch) =>
+        Object.assign(
+          rows.find((r) => r.id === id),
+          patch,
+        ),
     },
   };
-  const trust = new TrustedResourceService(storage, () => "2026-11-26T00:00:00.000Z");
+  const trust = new TrustedResourceService(
+    storage,
+    () => "2026-11-26T00:00:00.000Z",
+  );
   const files = [];
   const file = (path, text, kind, projectId, trusted) => {
     mkdirSync(dirname(path), { recursive: true });
@@ -340,17 +410,48 @@ for (let n = 0; n < Number(scenarios); n++) {
       enabled: !chance(0.03),
       rules: [
         ...rules(false, 5),
-        { id: "rest", enabled: true, priority: -1000, enforcement: "overridable", when: {}, decision: pick(["allow", "prompt", "deny"]) },
+        {
+          id: "rest",
+          enabled: true,
+          priority: -1000,
+          enforcement: "overridable",
+          when: {},
+          decision: pick(["allow", "prompt", "deny"]),
+        },
       ],
     };
-    file(join(home, "config/rule-sets/custom.json"), JSON.stringify(set), "permission_rule_set", null, !chance(0.03));
+    file(
+      join(home, "config/rule-sets/custom.json"),
+      JSON.stringify(set),
+      "permission_rule_set",
+      null,
+      !chance(0.03),
+    );
   }
   if (chance(0.8))
-    file(join(home, "config/permissions.json"), overlays(selected, true), "permissions", null, !chance(0.03));
+    file(
+      join(home, "config/permissions.json"),
+      overlays(selected, true),
+      "permissions",
+      null,
+      !chance(0.03),
+    );
   if (chance(0.7))
-    file(join(project, ".nerve/config/permissions.json"), overlays(selected, chance(0.03)), "permissions", "p", !chance(0.15));
+    file(
+      join(project, ".nerve/config/permissions.json"),
+      overlays(selected, chance(0.03)),
+      "permissions",
+      "p",
+      !chance(0.15),
+    );
   if (chance(0.6))
-    file(join(home, "data/conversations/c/config/permissions.json"), overlays(selected, chance(0.02)), "conversations", null, false);
+    file(
+      join(home, "data/conversations/c/config/permissions.json"),
+      overlays(selected, chance(0.02)),
+      "conversations",
+      null,
+      false,
+    );
 
   const source = createScopedPermissionSource({
     projectMigration: new ProjectMigrationService({ home }),
@@ -360,7 +461,11 @@ for (let n = 0; n < Number(scenarios); n++) {
     agents: {
       async captureEffective() {
         return {
-          view: { status: "available", resolution: { settings: { permissionRuleSetId: selected } }, sources: [] },
+          view: {
+            status: "available",
+            resolution: { settings: { permissionRuleSetId: selected } },
+            sources: [],
+          },
           isCurrent: () => true,
         };
       },
@@ -390,7 +495,13 @@ for (let n = 0; n < Number(scenarios); n++) {
         check.kind === "policy"
           ? { kind: "policy", supervision: check.supervision }
           : check.kind === "blocked"
-            ? { kind: "blocked", diagnostics: check.request.diagnostics.map((d) => [d.code, d.path]) }
+            ? {
+                kind: "blocked",
+                diagnostics: check.request.diagnostics.map((d) => [
+                  d.code,
+                  d.path,
+                ]),
+              }
             : { kind: check.kind };
     } catch (error) {
       expected = { kind: "error", message: error.message };
@@ -403,7 +514,10 @@ writeFileSync(join(out, "cases.json"), JSON.stringify(results));
 const kinds = {};
 for (const s of results)
   for (const c of s.calls) {
-    const key = c.expected.kind === "policy" ? c.expected.supervision.decision : c.expected.kind;
+    const key =
+      c.expected.kind === "policy"
+        ? c.expected.supervision.decision
+        : c.expected.kind;
     kinds[key] = (kinds[key] ?? 0) + 1;
   }
 console.log(results.length, "scenarios", kinds);

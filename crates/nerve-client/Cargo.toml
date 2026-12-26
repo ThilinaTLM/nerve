@@ -33,9 +33,7 @@ aes-gcm = "0.10"
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 tokio = { version = "1.54", features = ["rt", "net", "time", "io-util"] }
-tokio-tungstenite = { version = "0.30", features = [
-  "rustls-tls-native-roots",
-] }
+tokio-tungstenite = { version = "0.30", features = ["rustls-tls-native-roots"] }
 dirs = "7"
 # Runs the blocking HTTP calls on worker threads.
 blocking = "1"
@@ -46,7 +44,10 @@ ureq = { version = "3", default-features = false, features = [
 ] }
 rustls = { workspace = true, features = ["aws_lc_rs", "std", "tls12"] }
 rustls-platform-verifier = "0.7"
-hyper-util = { workspace = true, features = ["client-proxy", "client-proxy-system"] }
+hyper-util = { workspace = true, features = [
+  "client-proxy",
+  "client-proxy-system",
+] }
 url.workspace = true
 
 [target.'cfg(target_family = "wasm")'.dependencies]

@@ -20,7 +20,7 @@
     "crates/nerve-tools/tests/golden/*.json",
     "data/**",
     "about.hbs",
-    "crates/xtask/scenarios/01/invalid-params.json5",
+    "crates/xtask/scenarios/**",
     "crates/xtask/inventory/**",
     "crates/nerve-server/src/http/routes/mobile/**",
     "assets/skills/**",
