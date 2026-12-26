@@ -36,6 +36,7 @@ const PATTERN: &str = concat!(
     r"|(?P<time>\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2}))",
     // As in file names: `2026-01-02T03-04-05-006Z`.
     r"|(?P<stamp>\b\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z)",
+    r"|(?P<compact>\b\d{8}T\d{6}Z)",
     r"|(?P<date>\b\d{4}-\d{2}-\d{2}\b)",
 );
 
@@ -85,7 +86,9 @@ impl Normalizer {
         self.pattern
             .replace_all(&text, |found: &Captures| {
                 let whole = found[0].to_owned();
-                if found.name("time").is_some() || found.name("stamp").is_some() {
+                if ["time", "stamp", "compact"]
+                    .iter()
+                    .any(|group| found.name(group).is_some()) {
                     return "<time>".to_owned();
                 }
                 if found.name("date").is_some() {

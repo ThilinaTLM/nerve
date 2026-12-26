@@ -66,4 +66,11 @@
     { rpc: { method: "git.workspace.snapshot.get", params: {"projectId": "proj_compare"} }, expect: "any" },
     { rpc: { method: "git.branches.list", params: {"projectId": "proj_compare"} }, expect: "any" },
   ],
+  normalize: [
+    { at: "events/notice:workbench:activity.updated", rule: "drop", reason: "The reference reports and retracts a read error around mutations, and git progress lines depend on timing; the other activities were compared by hand" },
+    { at: "replies/*/reply/ok/revision", rule: "ignore", reason: "Counts background reads, including the reference's failed ones" },
+    { at: "replies/*/reply/ok/workspaceRevision", rule: "ignore", reason: "Counts background reads, including the reference's failed ones" },
+    { at: "replies/*/reply/ok/stashes/*/relativeDate", rule: "ignore", reason: "Counts from the stash time" },
+    { at: "replies/*/reply/ok/stashes/*/hash", rule: "ignore", reason: "A stash commit holds the time" },
+  ],
 }

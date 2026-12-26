@@ -56,4 +56,10 @@
     { rpc: { method: "filesystem.project.monitor.sync", params: {"projectId": "proj_compare", "directories": [""]} }, expect: "any" },
     { http: { path: "/api/filesystem/file?projectId=proj_compare&path=README.md" } },
   ],
+  normalize: [
+    { at: "events/notice:workbench:activity.updated", rule: "drop", reason: "The reference reports and retracts a read error around mutations, and git progress lines depend on timing; the other activities were compared by hand" },
+    { at: "replies/*/reply/ok/revision", rule: "ignore", reason: "Counts background reads, including the reference's failed ones" },
+    { at: "replies/*/reply/ok/workspaceRevision", rule: "ignore", reason: "Counts background reads, including the reference's failed ones" },
+    { at: "replies/*/reply/ok/stashes/*/hash", rule: "ignore", reason: "A stash commit holds the time" },
+  ],
 }
