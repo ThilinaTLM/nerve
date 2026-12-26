@@ -465,15 +465,14 @@ No open questions for the user. Orphan processes after a crash stay as today and
 
 ### Verification (stage 2)
 
-Run on slot 70 against the reference on slot 83 (copies of slot 3): launches with real processes (ports, stop, restart, crash, readiness, takeover, catalog edits, graceful stop and `kill -9` of the daemon), prompt suggestions with trust, read aloud and local dictation with the installed packs, maintenance. Behaviour matched after these fixes: pack operations ignored `id`; a settings patch of `transcription` or `speech` replaced the section (in `nerve-config`); completions did not know a project created after start until an admission; new suggestion files had another key order and quoting. Read aloud gives the same PCM bytes.
+`xtask compare 10/*`, `reads/skills` and `reads/launches` pass. Run on slot 70 against the reference: launches with real processes, suggestions with trust, pack download cancel and failure behind a proxy, read aloud and local dictation with the installed packs (same PCM bytes and text), ChatGPT dictation against a fake answer (same requests and error codes), maintenance.
 
-Latency of completion search and path search, release build against the reference, this repository, median/p95 of 180 queries: Rust 0.7–1.9/0.9–4.4 ms and 3.1–3.6/6.4–6.8 ms; reference 0.7–2.4/1.5–5.2 ms and 3.1–3.9/5.8–9.0 ms.
+Latency on this repository, release build, load average about 50: server CPU per query is equal or lower in Rust (1.1/1.9/4.2 ms against 1.2/2.4/4.0 for `file:`, all, paths); median wall time 4.2/5.7/9.5 ms against 2.9/5.7/7.7. An earlier run on a quiet machine had Rust at or below the reference.
+
+Proposed for the approved list: the detail of a launch log regex syntax error is the engine's own.
 
 ### Not verified
 
-- Pack download against a local server in a running server: catalog URLs are built in (covered by unit tests).
-- Dictation through ChatGPT against a fake endpoint: the endpoint is fixed and sign-ins are not copied (covered by unit tests).
-- `storage.info` fails on both servers on a copied home.
-- Suggestion files with values over 80 characters are not folded as the JavaScript library does.
-- The shutdown order: completions close before the git services, the reference closes them after git operations and before the monitor.
+- A complete pack download in a running server (catalog URLs are built in; unit tests cover it).
+- Latency of the final build on a quiet machine.
 - macOS and Windows.
