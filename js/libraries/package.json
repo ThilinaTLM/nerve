@@ -1,0 +1,14 @@
+{
+  "name": "@nervekit/libraries",
+  "version": "0.44.2",
+  "private": true,
+  "description": "The libraries a `quick_script` can use; crates/nerve-extensions/js/libraries.mjs copies them into the server's assets.",
+  "devDependencies": {
+    "docx": "9.15.3",
+    "jszip": "3.10.2",
+    "mammoth": "1.13.0",
+    "papaparse": "5.5.3",
+    "pptxgenjs": "4.0.1",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+  }
+}

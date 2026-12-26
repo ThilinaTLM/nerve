@@ -9,13 +9,9 @@ const root = dirname(fileURLToPath(import.meta.url));
 const repository = resolve(root, "../..");
 const json = (path) => JSON.parse(readFileSync(path, "utf8"));
 
-// Until `js/` is a pnpm workspace member with its own node_modules, pi-ai is
-// taken from the package that installed the same pinned version.
-const modules = [
-  join(root, "node_modules"),
-  join(repository, "packages/harness/node_modules"),
-].find((path) => existsSync(join(path, "@earendil-works/pi-ai/package.json")));
-if (!modules) throw new Error("@earendil-works/pi-ai is not installed.");
+const modules = join(root, "node_modules");
+if (!existsSync(join(modules, "@earendil-works/pi-ai/package.json")))
+  throw new Error("@earendil-works/pi-ai is not installed.");
 
 const piVersion = json(
   join(modules, "@earendil-works/pi-ai/package.json"),

@@ -8,8 +8,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
-// The package that depends on them; they move with it when `packages/` goes.
-const modules = join(root, "packages/tools/node_modules");
+// The package that depends on them.
+const modules = join(root, "js/libraries/node_modules");
 
 const libraries = [
   { name: "xlsx", file: "dist/xlsx.full.min.js" },
