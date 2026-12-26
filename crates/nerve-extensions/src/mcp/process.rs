@@ -10,6 +10,7 @@ use tokio::io::AsyncReadExt;
 use tokio::process::{ChildStdin, ChildStdout};
 
 const STDIN_GRACE: Duration = Duration::from_millis(500);
+#[cfg(unix)]
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
 const STDERR_TAIL_CHARS: usize = 2_000;
 

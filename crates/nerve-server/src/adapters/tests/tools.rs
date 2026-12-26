@@ -2,6 +2,7 @@
 //! background commands over the process host.
 
 use super::*;
+#[cfg(unix)]
 use nerve_process::shell::{PrepareShell, prepare_shell};
 
 #[tokio::test]

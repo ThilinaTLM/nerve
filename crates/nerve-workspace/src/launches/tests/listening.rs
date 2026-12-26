@@ -1,10 +1,13 @@
+#[cfg(target_os = "linux")]
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use serde_json::json;
 
 use super::*;
-use crate::launches::system::{NativeLaunchSystem, SpawnRequest, SpawnedLaunch};
+#[cfg(target_os = "linux")]
+use crate::launches::system::NativeLaunchSystem;
+use crate::launches::system::{SpawnRequest, SpawnedLaunch};
 
 struct Listening(Vec<TcpListenerInfo>);
 

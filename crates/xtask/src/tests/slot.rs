@@ -1,5 +1,6 @@
 use super::*;
 
+#[cfg(unix)]
 fn checkout(name: &str) -> PathBuf {
     let root = std::env::temp_dir().join(format!("xtask-slot-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);

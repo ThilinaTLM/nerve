@@ -15,6 +15,7 @@ impl Fixture {
         Self(std::fs::canonicalize(path).unwrap())
     }
 
+    #[cfg(unix)]
     fn reset(&self, files: &Value) {
         std::fs::remove_dir_all(&self.0).unwrap();
         for (name, content) in files.as_object().unwrap() {

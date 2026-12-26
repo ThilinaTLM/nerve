@@ -3,7 +3,9 @@
 mod common;
 
 use common::{assert_none, golden};
-use nerve_compat::{base64, fs_error, url};
+#[cfg(target_os = "linux")]
+use nerve_compat::fs_error;
+use nerve_compat::{base64, url};
 use serde::Deserialize;
 
 type Pairs = Vec<(String, String)>;

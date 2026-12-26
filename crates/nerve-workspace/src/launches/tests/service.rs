@@ -4,7 +4,9 @@ use nerve_process::process::TcpListenerInfo;
 use super::*;
 
 mod agent;
-use crate::launches::{NativeLaunchSystem, SpawnedLaunch};
+#[cfg(unix)]
+use crate::launches::NativeLaunchSystem;
+use crate::launches::SpawnedLaunch;
 use crate::ports::NoCounters;
 
 #[derive(Default)]
