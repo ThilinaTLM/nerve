@@ -77,6 +77,16 @@ impl ProjectType for LaunchDefinitionsType {
     }
 }
 
+/// The message the reference gives for a project folder that is gone.
+fn missing(directory: &str, error: std::io::Error) -> ServiceError {
+    if error.kind() != std::io::ErrorKind::NotFound {
+        return error.into();
+    }
+    ServiceError::internal(format!(
+        "ENOENT: no such file or directory, realpath '{directory}'"
+    ))
+}
+
 pub struct ProjectDefinitionFiles {
     migrations: ProjectMigration,
     projects: Arc<dyn Projects>,
@@ -116,7 +126,9 @@ impl ProjectDefinitionFiles {
             .ok_or_else(|| ServiceError::new(404, "PROJECT_NOT_FOUND", "Project not found"))?;
         Ok(Project {
             id: project.id,
-            directory: tokio::fs::canonicalize(&project.directory).await?,
+            directory: tokio::fs::canonicalize(&project.directory)
+                .await
+                .map_err(|error| missing(&project.directory, error))?,
         })
     }
 
