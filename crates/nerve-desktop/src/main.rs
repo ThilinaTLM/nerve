@@ -22,8 +22,7 @@ use std::sync::Arc;
 use anyhow::{Context as _, Result};
 use nerve_app::{OwnedDaemon, desktop};
 use nerve_client::{
-    Daemon, DaemonLaunch, DaemonTarget, connect_remote, ensure_daemon,
-    normalize_remote_url,
+    Daemon, DaemonLaunch, DaemonTarget, connect_remote, ensure_daemon, normalize_remote_url,
 };
 
 use crate::args::{Args, Command};
