@@ -104,7 +104,7 @@ pub fn classify_failure(error: &StorageError, home: &Path) -> LifecycleFailure {
 }
 
 /// Is `step` an upgrade step id, `NNNN-name`?
-fn is_step_id(step: &str) -> bool {
+pub fn is_step_id(step: &str) -> bool {
     step.split_once('-').is_some_and(|(number, name)| {
         number.len() == 4
             && number.bytes().all(|b| b.is_ascii_digit())
