@@ -17,7 +17,7 @@ fn platform_packages_come_before_the_packages_that_pin_them() {
         .map(|p| p.name)
         .collect();
     let at = |name: &str| names.iter().position(|n| n == name).unwrap();
-    assert_eq!(names.len(), 19);
+    assert_eq!(names.len(), 18);
     assert!(at("@nervekit/gpui-win32-arm64-msvc") < at("@nervekit/desktop"));
     assert!(at("@nervekit/web-linux-arm64") < at("@nervekit/web"));
     assert!(at("@nervekit/extension-api") < at("@nervekit/extension-sdk"));
