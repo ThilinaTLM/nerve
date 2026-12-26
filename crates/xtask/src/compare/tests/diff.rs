@@ -35,3 +35,25 @@ fn an_excerpt_starts_near_the_first_differing_byte() {
     assert_eq!(first, 500);
     assert!(a.ends_with('A') && b.ends_with('B') && a.len() < 200);
 }
+
+#[test]
+fn a_replaced_queue_notice_is_no_difference() {
+    let queues = |states: &[u8]| {
+        let notices: Vec<_> = states
+            .iter()
+            .map(|state| json!({ "event": { "data": { "conversationId": "c", "queue": state } } }))
+            .collect();
+        json!({ "notice:conversations:conversation.queue": notices })
+    };
+    let differs = |reference: &[u8], candidate: &[u8]| {
+        let (mut left, mut right) = (queues(reference), queues(candidate));
+        settle_queues(&mut left, &mut right);
+        left != right
+    };
+    assert!(!differs(&[1, 0, 2, 0], &[0, 2, 0]));
+    assert!(!differs(&[1, 0], &[1, 2, 0]));
+    // The last one is missing, or a notice the other side never had.
+    assert!(differs(&[1, 0], &[1]));
+    assert!(differs(&[1, 0, 2], &[3, 2]));
+    assert!(differs(&[1, 0], &[0, 1]));
+}

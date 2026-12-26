@@ -72,6 +72,7 @@ Area 12 builds the runner and the fake provider in phase 0b; each area writes it
 - after a Git mutation the old server raises a "Couldn't read <repository>" notice and retracts it at the next read; the Rust server raises none. The `revision` counters of the Git workspace run higher on the old server for the same reason. The scenarios drop the `activity.updated` notices and compare the final activity list instead
 - `storage.usage.get` names conversations by their id, with their titles. The old server puts `conv_` in front of a folder name that already has it, so Storage showed every conversation as untitled
 - `logs/startup.jsonl` is created with mode 0600; the old server creates it with the default mode (usually 0644)
+- a `conversation.queue` notice that is not yet written is replaced by the next one of its conversation, on both servers, so which states between arrive depends on timing. The runner accepts one side having fewer of them if they are all among the other side's, in order, and end with the same one
 
 ### Performance
 

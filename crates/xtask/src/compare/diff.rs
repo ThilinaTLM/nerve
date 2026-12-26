@@ -79,6 +79,62 @@ pub fn compare(at: &str, reference: &Value, candidate: &Value, into: &mut Vec<Di
     }
 }
 
+/// A `conversation.queue` notice not yet written is replaced by the next one of
+/// its conversation, on either server, depending on timing. So one side may have
+/// fewer: all of them among the other's, in order, and the same last one. The
+/// other side is cut to those; anything else stays a difference.
+pub fn settle_queues(reference: &mut Value, candidate: &mut Value) {
+    let (Value::Object(reference), Value::Object(candidate)) = (reference, candidate) else {
+        return;
+    };
+    for (key, left) in reference {
+        if !(key.starts_with("notice:") && key.ends_with(":conversation.queue")) {
+            continue;
+        }
+        let (Some(Value::Array(left)), Some(Value::Array(right))) =
+            (Some(left), candidate.get_mut(key))
+        else {
+            continue;
+        };
+        let conversation = |notice: &Value| notice["event"]["data"]["conversationId"].clone();
+        let conversations: Vec<Value> = left.iter().map(conversation).collect();
+        for id in conversations {
+            let of = |notices: &[Value]| -> Vec<usize> {
+                (0..notices.len())
+                    .filter(|&at| conversation(&notices[at]) == id)
+                    .collect()
+            };
+            let (a, b) = (of(left), of(right));
+            if a.len() > b.len() {
+                cut(left, &a, right, &b);
+            } else if b.len() > a.len() {
+                cut(right, &b, left, &a);
+            }
+        }
+    }
+}
+
+/// Removes from `long` what `short` skipped, if it only skipped.
+fn cut(long: &mut Vec<Value>, of_long: &[usize], short: &[Value], of_short: &[usize]) {
+    let (Some(&last), Some(&newest)) = (of_long.last(), of_short.last()) else {
+        return;
+    };
+    if long[last] != short[newest] {
+        return;
+    }
+    let mut wanted = of_short.iter().map(|&at| &short[at]).peekable();
+    let skipped: Vec<usize> = of_long
+        .iter()
+        .copied()
+        .filter(|&at| wanted.next_if_eq(&&long[at]).is_none())
+        .collect();
+    if wanted.next().is_none() {
+        for at in skipped.into_iter().rev() {
+            long.remove(at);
+        }
+    }
+}
+
 /// Removes approved differences and returns the approvals that matched nothing.
 pub fn approve<'a>(
     differences: &mut Vec<Difference>,

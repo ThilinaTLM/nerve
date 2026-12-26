@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use super::diff::{Difference, approve, compare};
+use super::diff::{Difference, approve, compare, settle_queues};
 use super::normalize::Normalizer;
 use super::proxy::DenyProxy;
 use super::report::Report;
@@ -323,9 +323,14 @@ async fn sides(
         .map_err(|e| e.to_string())?;
         normalized.push(surfaces);
     }
-    if let [reference, candidate] = normalized.as_slice() {
+    if let [reference, candidate] = normalized.as_mut_slice() {
+        for ((name, left), (_, right)) in reference.iter_mut().zip(candidate.iter_mut()) {
+            if *name == "events" {
+                settle_queues(left, right);
+            }
+        }
         let mut differences: Vec<Difference> = Vec::new();
-        for ((name, left), (_, right)) in reference.iter().zip(candidate) {
+        for ((name, left), (_, right)) in reference.iter().zip(candidate.iter()) {
             compare(name, left, right, &mut differences);
         }
         let before = differences.len();
