@@ -27,7 +27,7 @@
             "id": "s_sleep",
             "name": "bash",
             "args": {
-              "command": "echo begun; sleep 30"
+              "command": "echo begun; touch begun.txt; sleep 30"
             }
           }
         ]
@@ -113,9 +113,6 @@
       }
     },
     {
-      "release": "g1"
-    },
-    {
       "wait": {
         "db": "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'idle'"
       }
@@ -143,6 +140,11 @@
     {
       "wait": {
         "db": "SELECT * FROM tool_call WHERE state = 'running'"
+      }
+    },
+    {
+      "wait": {
+        "file": "${project}/begun.txt"
       }
     },
     {
@@ -181,6 +183,11 @@
     {
       "wait": {
         "db": "SELECT * FROM tool_call WHERE state = 'awaiting_input'"
+      }
+    },
+    {
+      "wait": {
+        "db": "SELECT * FROM conversation_event WHERE event_type = 'tool_call_response' AND payload LIKE '%s_read%'"
       }
     },
     {
@@ -310,6 +317,9 @@
           "conversationId": "conv_compare"
         }
       }
+    },
+    {
+      "release": "g1"
     }
   ]
 }
