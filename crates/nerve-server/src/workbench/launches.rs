@@ -1,7 +1,7 @@
 //! Launches and launch definitions: their operations, the log route, and how the model
 //! and the conversations reach them.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use async_trait::async_trait;
 use axum::Router;
@@ -9,6 +9,8 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::get;
+use nerve_config::ConfigError;
+use nerve_config::resources::{ResourceContext, ResourceProvider};
 use nerve_contracts::operations::*;
 use nerve_contracts::{
     CreateLaunchDefinitionRequest, LaunchLogQuery, SystemNotice, UpdateLaunchDefinitionRequest,
@@ -402,6 +404,89 @@ fn bind_agent(
     ));
 }
 
+/// The project's launch catalog in the configuration review. It is read fresh on every use,
+/// so reload equals check. The service comes later than the registry that asks.
+#[derive(Clone, Default)]
+pub struct LaunchResources(Arc<OnceLock<LaunchDefinitions>>);
+
+impl LaunchResources {
+    async fn problem(&self, context: &ResourceContext) -> nerve_config::Result<Vec<Value>> {
+        let (true, Some(definitions), Some(project_id)) =
+            (context.project_scope, self.0.get(), &context.project_id)
+        else {
+            return Ok(Vec::new());
+        };
+        if let Some(directory) = &context.project_directory
+            && !tokio::fs::try_exists(directory).await.unwrap_or(true)
+        {
+            return Err(ConfigError::msg(format!(
+                "ENOENT: no such file or directory, realpath '{}'",
+                directory.display()
+            )));
+        }
+        let found = definitions.problem(project_id).await;
+        let found = found.map_err(|error| ConfigError::msg(error.message))?;
+        Ok(found
+            .into_iter()
+            .map(|problem| {
+                json!({
+                    "kind": "launch-catalog",
+                    "id": "definitions.json",
+                    "scope": "project",
+                    "path": problem.path,
+                    "state": "invalid",
+                    "diagnostics": [{
+                        "level": "error",
+                        "code": "invalid-value",
+                        "message": format!(
+                            "Invalid ({}). Until it is fixed, the project has no launch definitions.",
+                            problem.reason
+                        ),
+                    }],
+                })
+            })
+            .collect())
+    }
+}
+
+#[async_trait]
+impl ResourceProvider for LaunchResources {
+    fn kind(&self) -> &'static str {
+        "launch-catalog"
+    }
+
+    async fn list(&self, context: &ResourceContext) -> nerve_config::Result<Vec<Value>> {
+        let broken = self.problem(context).await?;
+        let (true, true, Some(directory)) = (
+            broken.is_empty(),
+            context.project_scope,
+            &context.project_directory,
+        ) else {
+            return Ok(broken);
+        };
+        let path = directory.join(".nerve/launches/definitions.json");
+        if !tokio::fs::try_exists(&path).await.unwrap_or(false) {
+            return Ok(broken);
+        }
+        Ok(vec![json!({
+            "kind": "launch-catalog",
+            "id": "definitions.json",
+            "scope": "project",
+            "path": path.to_string_lossy(),
+            "state": "active",
+            "diagnostics": [],
+        })])
+    }
+
+    async fn check(&self, context: &ResourceContext) -> nerve_config::Result<Vec<Value>> {
+        self.problem(context).await
+    }
+
+    async fn reload(&self, context: &ResourceContext) -> nerve_config::Result<Vec<Value>> {
+        self.problem(context).await
+    }
+}
+
 pub(super) fn start(
     registry: &mut dyn OperationRegistry,
     dependencies: &Dependencies<'_>,
@@ -436,6 +521,7 @@ pub(super) fn start(
     );
     bind_agent(dependencies, &definitions, runs);
     register_launches(registry, &launches)?;
+    let _ = dependencies.launch_resources.0.set(definitions.clone());
     register_definitions(registry, &definitions, &launches)?;
     Ok(Started {
         launches,

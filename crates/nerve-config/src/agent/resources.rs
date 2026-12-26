@@ -81,10 +81,11 @@ impl Snapshot {
         })
     }
 
-    /// The nearest supported level, upwards first.
+    /// The nearest supported level, upwards first. A model that is not in the catalog
+    /// supports none.
     fn clamp(&self, selection: &ModelSelection, level: ThinkingLevel) -> ThinkingLevel {
         let Some(model) = self.model(selection) else {
-            return level;
+            return ThinkingLevel::Off;
         };
         let supported = &model.thinking_levels;
         if supported.contains(&level) {

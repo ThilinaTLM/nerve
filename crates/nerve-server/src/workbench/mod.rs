@@ -9,6 +9,7 @@ mod suggestions;
 mod voice;
 
 pub use self::suggestions::SuggestionResources;
+pub use launches::LaunchResources;
 
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
@@ -164,6 +165,7 @@ pub struct Dependencies<'a> {
     pub projects: Arc<dyn Projects>,
     pub maintenance: Maintenance,
     pub suggestion_resources: SuggestionResources,
+    pub launch_resources: LaunchResources,
 }
 
 pub struct Workbench {

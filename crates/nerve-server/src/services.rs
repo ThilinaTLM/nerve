@@ -228,6 +228,7 @@ impl Services {
         rpc::conversations::register(&mut registry, &engine, &hub, &effects)?;
         rpc::conversations::register_previews(&mut registry, &engine, &titles)?;
         let suggestion_resources = workbench::SuggestionResources::new(home);
+        let launch_resources = workbench::LaunchResources::default();
         rpc::configuration::start(
             &mut registry,
             rpc::configuration::Dependencies {
@@ -242,7 +243,10 @@ impl Services {
                 tools: tool_catalog,
                 models: catalogue.clone(),
                 providers: providers.clone(),
-                more_resources: vec![Box::new(suggestion_resources.clone())],
+                more_resources: vec![
+                    Box::new(suggestion_resources.clone()),
+                    Box::new(launch_resources.clone()),
+                ],
                 more_reviews: vec![Arc::new(suggestion_resources.clone())],
             },
         )?;
@@ -342,6 +346,7 @@ impl Services {
                 credentials: accounts.credentials.clone(),
                 maintenance: maintenance.clone(),
                 suggestion_resources,
+                launch_resources,
             },
         )?;
         let surface = files_git::Surface::start(&mut registry, home, projects, path_indexes)?;
