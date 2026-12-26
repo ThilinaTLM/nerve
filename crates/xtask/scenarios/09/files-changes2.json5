@@ -95,4 +95,7 @@
     { http: { method: "POST", path: "/api/filesystem/html-preview", body: {"projectId": "proj_compare", "path": "sub/p.html", "text": "<h1>hi</h1><script src=https://example.com/x.js></script>"} } },
     { http: { method: "POST", path: "/api/filesystem/html-preview", body: {"projectId": "proj_compare", "path": "../p.html", "text": ""} } },
   ],
+  normalize: [
+    { at: "replies/*/reply/body/error/message", rule: "ignore", reason: "A missing file: the reference races stat against lstat and names either" },
+  ],
 }
