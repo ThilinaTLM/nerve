@@ -816,5 +816,13 @@
       "rule": "drop",
       "reason": "Quarantine entries have random names; each reset's effect shows in the document and in health"
     }
+  ],
+  "approved": [
+    {
+      "at": "replies/*/reply/body/invalid/*/reason",
+      "kind": "fix",
+      "reason": "Parser wording comes from the JavaScript engine",
+      "ref": "docs/proposals/rust-migration/verification.md#exact-checks"
+    }
   ]
 }
