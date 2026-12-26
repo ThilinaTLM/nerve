@@ -146,7 +146,7 @@ A phase starts when the one before it met its exit criteria. In phase 1 an area 
 
 ## Answers of the user
 
-Given on 2026-12-25. The numbers are used in the area plans. No question is open.
+Given on 2026-12-25, C1 and C2 on 2026-12-26. The numbers are used in the area plans. No question is open.
 
 | #        | Decision                                                                                                                                                                                          |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -164,6 +164,8 @@ Given on 2026-12-25. The numbers are used in the area plans. No question is open
 | W1       | Build folders deleted on 2026-12-25                                                                                                                                                               |
 | W2, W3   | A 0.44.x release from the base, made stable; the user publishes the npm names                                                                                                                     |
 | W4 to W6 | Old screenshots for the first `next`; unused code is left out; client gaps may be closed in any order                                                                                             |
+| C1       | Commands shown to the user name the exact running version, not `@latest` (2026-12-26)                                                                                                             |
+| C2       | The desktop keeps a remote device credential in the OS keychain: a forced change, Electron's store goes                                                                                           |
 
 **One branch and one pull request.** All work, including the TypeScript fixes, happens on `rust-migration` and reaches `main` in a single pull request that the user merges. Where a plan says "on `main` before the base", read: on the branch before the base commit. The base commit is tagged locally as `rust-migration-base`; the way-back release can be cut from it.
 
