@@ -117,3 +117,57 @@ fn the_id_of_an_input_made_from_an_event_is_numbered() {
         "<input_evt#1> <evt#1>"
     );
 }
+
+#[test]
+fn tool_call_notices_are_compared_per_call_in_the_order_of_each_call() {
+    let read = |steps: &[(&str, &str)]| {
+        let notices = steps
+            .iter()
+            .map(|(id, state)| {
+                json!({ "event": { "data": { "toolCall": { "id": id, "state": state } } } })
+            })
+            .collect();
+        Normalizer::new(Vec::new(), 0).value(
+            &Value::Array(notices),
+            "events/notice:conversations:conversation.toolCall",
+            &[],
+        )
+    };
+    let expected = read(&[
+        ("a", "asked"),
+        ("b", "asked"),
+        ("a", "running"),
+        ("b", "running"),
+    ]);
+    assert_eq!(
+        expected,
+        read(&[
+            ("a", "asked"),
+            ("a", "running"),
+            ("b", "asked"),
+            ("b", "running")
+        ])
+    );
+    assert_ne!(
+        expected,
+        read(&[
+            ("a", "running"),
+            ("a", "asked"),
+            ("b", "asked"),
+            ("b", "running")
+        ])
+    );
+    assert_ne!(
+        expected,
+        read(&[("a", "asked"), ("a", "running"), ("b", "asked")])
+    );
+}
+
+#[test]
+fn elapsed_seconds_are_volatile() {
+    let mut normalizer = Normalizer::new(Vec::new(), 0);
+    assert_eq!(
+        normalizer.text("scout · idle · 4s ago"),
+        "scout · idle · <seconds> ago"
+    );
+}

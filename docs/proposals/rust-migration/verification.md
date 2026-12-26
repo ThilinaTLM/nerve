@@ -56,6 +56,8 @@ Area 12 builds the runner and the fake provider in phase 0b; each area writes it
 **Approved differences** are listed here with a reason, and every scenario entry points to one:
 
 - `agentConfiguration.changed` and `agentProfiles.changed` are sent once per change. The old server repeats them each time it reads a profile again, seven times in one turn; the runner compares the set of changed scopes
+- `conversation.asyncBash` is sent once when two equal lists are due at the same moment; the old server sends both
+- notices of parallel tool calls interleave by the speed of each call's own work. The runner compares the steps of each call in order, not the order between calls
 - in `conversation.changed`, the model, profile, rule set and reasoning level appear sooner after a conversation starts, because the display cache they come from fills sooner. The runner compares these notices per conversation, fills the earlier ones with the first value that follows, and leaves out a notice that changes nothing but a time
 - requests of the server itself use `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`. The old server sets `NODE_USE_ENV_PROXY=1` for this at startup, but Node reads it before the program runs, so its requests went direct unless the user had set it. Requests guarded against private addresses (`web_fetch`, guarded extension requests) stay direct
 - wording of regular expression errors that comes from the JavaScript engine

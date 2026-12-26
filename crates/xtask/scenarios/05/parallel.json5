@@ -1,4 +1,4 @@
-// Tool calls in parallel that finish out of order.
+// Tool calls in parallel that finish out of order, a second apart so that the order is certain.
 {
   "include": [
     "_setup.json5"
@@ -14,14 +14,14 @@
             "id": "p_slow",
             "name": "bash",
             "args": {
-              "command": "sleep 1; echo slow"
+              "command": "sleep 3; echo slow"
             }
           },
           {
             "id": "p_fast",
             "name": "bash",
             "args": {
-              "command": "sleep 0.3; echo fast"
+              "command": "sleep 1; echo fast"
             }
           },
           {
@@ -33,9 +33,9 @@
           },
           {
             "id": "p_bad",
-            "name": "read",
+            "name": "bash",
             "args": {
-              "path": "missing.txt"
+              "command": "sleep 2; cat missing.txt"
             }
           }
         ]

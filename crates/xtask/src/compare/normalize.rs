@@ -38,6 +38,8 @@ const PATTERN: &str = concat!(
     r"|(?P<stamp>\b\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z)",
     r"|(?P<compact>\b\d{8}T\d{6}Z)",
     r"|(?P<date>\b\d{4}-\d{2}-\d{2}\b)",
+    // How long ago a sub-agent finished.
+    r"|(?P<ago>\b\d+s ago\b)",
 );
 
 /// Approved difference: the TypeScript server repeats these notices each time it only reads a
@@ -92,7 +94,7 @@ fn volatile_number(key: &str) -> Option<&'static str> {
     } else if key == "startTimeTicks" {
         Some("<time>")
     } else if key.ends_with("Ms")
-        && ["uration", "lapsed", "ptime"]
+        && ["uration", "lapsed", "ptime", "runMs"]
             .iter()
             .any(|part| key.contains(part))
     {
@@ -132,6 +134,9 @@ impl Normalizer {
                     .any(|group| found.name(group).is_some())
                 {
                     return "<time>".to_owned();
+                }
+                if found.name("ago").is_some() {
+                    return "<seconds> ago".to_owned();
                 }
                 if found.name("date").is_some() {
                     return "<date>".to_owned();
@@ -205,6 +210,19 @@ impl Normalizer {
                 }
                 if path.ends_with(":conversation.changed") {
                     settle_summaries(&mut out);
+                }
+                // Parallel calls progress at the speed of their own work: the steps of each call
+                // are compared in order, the order between calls is not.
+                if path.ends_with(":conversation.toolCall") {
+                    out.sort_by_cached_key(|notice| {
+                        notice
+                            .pointer("/event/data/toolCall/id")
+                            .map(Value::to_string)
+                    });
+                }
+                // The Rust server sends two equal lists that are due together once.
+                if path.ends_with(":conversation.asyncBash") {
+                    out.dedup();
                 }
                 Value::Array(out)
             }
