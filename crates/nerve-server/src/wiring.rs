@@ -140,6 +140,7 @@ impl Shell {
         let _ = self.services.set(services);
         Ok(router
             .merge(records)
+            .merge(routes::upgrade_reports::router(self.home.clone()))
             .merge(client_config)
             .merge(routes::auth::router(accounts))
             .merge(routes::settings_health::router(settings_health))

@@ -8,3 +8,4 @@ pub mod protocol;
 pub mod records;
 pub mod settings_health;
 pub mod status;
+pub mod upgrade_reports;
