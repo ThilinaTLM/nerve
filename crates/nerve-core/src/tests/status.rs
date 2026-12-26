@@ -492,6 +492,9 @@ async fn an_agent_summary_change_republishes_the_row_and_its_ancestors() {
         .collect();
     assert_eq!(ids, [grandchild.as_str(), child.as_str(), root.as_str()]);
     let before = published(&h);
-    h.engine.publish_agent_summary("conv_unknown").await.unwrap();
+    h.engine
+        .publish_agent_summary("conv_unknown")
+        .await
+        .unwrap();
     assert_eq!(published(&h), before);
 }

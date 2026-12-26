@@ -271,7 +271,9 @@ impl Configuration for AgentConfiguration {
             target_name: text(&confirmed["targetProfile"]["name"]),
             target_digest: text(&confirmed["targetProfile"]["digest"]),
             expected: Expected {
-                revision: confirmed["expectedRevision"].whole_u64().unwrap_or_default(),
+                revision: confirmed["expectedRevision"]
+                    .whole_u64()
+                    .unwrap_or_default(),
                 digest: text(&confirmed["expectedDigest"]),
             },
             plan_approval: input.plan_tool_call_id.is_some(),

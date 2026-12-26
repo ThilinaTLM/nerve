@@ -1,9 +1,9 @@
 //! Model messages of a root-to-head path. Messages are pi's JSON.
 
-use nerve_compat::json::WholeNumber as _;
 use super::clearing::{ClearingPolicy, cleared_tool_output_text, plan_clearing};
 use crate::error::{Error, Result};
 use crate::event::Event;
+use nerve_compat::json::WholeNumber as _;
 use nerve_contracts::{ConversationEventType as Kind, LlmRepresentation};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;

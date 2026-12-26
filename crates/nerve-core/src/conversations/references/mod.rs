@@ -7,13 +7,13 @@ mod github;
 #[path = "tests/mod.rs"]
 mod tests;
 
-use nerve_compat::json::WholeNumber as _;
 use crate::engine::Engine;
 use crate::error::Result;
 use crate::event::Event;
 use crate::store;
 use crate::unit::Unit;
 use github::{Source, created_references, parse_remote, prompt_references};
+use nerve_compat::json::WholeNumber as _;
 use nerve_contracts::{
     Conversation, ConversationEventType, ConversationReference,
     ConversationReferenceRelationship as Relationship,

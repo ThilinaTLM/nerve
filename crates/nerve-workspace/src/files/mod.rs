@@ -31,7 +31,10 @@ pub fn project_directory(
 }
 
 /// A file system failure with the message Node gives it.
-pub(crate) fn fs_failed<'a>(syscall: &'a str, path: &'a Path) -> impl Fn(std::io::Error) -> ServiceError + 'a {
+pub(crate) fn fs_failed<'a>(
+    syscall: &'a str,
+    path: &'a Path,
+) -> impl Fn(std::io::Error) -> ServiceError + 'a {
     move |error| {
         let path = path.to_string_lossy();
         ServiceError::internal(nerve_compat::fs_error::node_fs_error(

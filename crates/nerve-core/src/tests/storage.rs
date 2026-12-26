@@ -233,9 +233,8 @@ async fn the_tree_lists_every_branch_without_cache_refreshes() {
     let conversation = id.clone();
     job(&h, move |unit| {
         let c = conversation.as_str();
-        let mut add = |id: &str, previous, kind, payload| {
-            raw(unit, c, id, previous, kind, payload).map(drop)
-        };
+        let mut add =
+            |id: &str, previous, kind, payload| raw(unit, c, id, previous, kind, payload).map(drop);
         let ask = json!({ "text": "expanded", "originalText": "Two\nlines" });
         add("ask", None, Kind::UserMessage, ask)?;
         let reply = json!({ "content": [

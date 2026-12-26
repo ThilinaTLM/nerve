@@ -10,8 +10,8 @@ use nerve_extensions::mcp::service::Service;
 use nerve_protocol::ports::NoticeSink;
 use serde_json::json;
 
-use super::{ExtensionReview, Extensions, McpServerReview, mcp};
 use super::{ExtensionResources, McpServerResources};
+use super::{ExtensionReview, Extensions, McpServerReview, mcp};
 use crate::effects::Effects;
 use crate::ws::hub::Hub;
 

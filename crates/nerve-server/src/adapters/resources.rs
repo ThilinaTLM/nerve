@@ -26,24 +26,20 @@ impl ResourceSource for AgentResources {
     }
 
     fn capture(&self, _project_id: Option<&str>) -> (ResourceValues, Fence) {
-        let models = self
-            .0
-            .listed(&self.1.document())
-            .into_iter()
-            .map(|model| {
-                let levels = model.supported_thinking_levels.iter();
-                ModelChoice {
-                    selection: ModelSelection {
-                        provider: model.provider,
-                        model_id: model.model_id,
-                    },
-                    thinking_levels: levels
-                        .filter_map(|level| {
-                            serde_json::from_value::<ThinkingLevel>((*level).into()).ok()
-                        })
-                        .collect(),
-                }
-            });
+        let models = self.0.listed(&self.1.document()).into_iter().map(|model| {
+            let levels = model.supported_thinking_levels.iter();
+            ModelChoice {
+                selection: ModelSelection {
+                    provider: model.provider,
+                    model_id: model.model_id,
+                },
+                thinking_levels: levels
+                    .filter_map(|level| {
+                        serde_json::from_value::<ThinkingLevel>((*level).into()).ok()
+                    })
+                    .collect(),
+            }
+        });
         let values = ResourceValues {
             models: Arc::new(models.collect()),
             ..ResourceValues::default()
@@ -112,8 +108,14 @@ impl ResourceSource for SkillResources {
                 skills.iter().map(|skill| skill.name.clone()).collect()
             };
             eligible.insert("nerve".into(), names(&shipped.nerve));
-            eligible.insert("agentBrowser".into(), names(&shipped.agent_browser.skills()));
-            eligible.insert("browserValet".into(), names(&shipped.browser_valet.skills()));
+            eligible.insert(
+                "agentBrowser".into(),
+                names(&shipped.agent_browser.skills()),
+            );
+            eligible.insert(
+                "browserValet".into(),
+                names(&shipped.browser_valet.skills()),
+            );
         }
         (values, fence)
     }

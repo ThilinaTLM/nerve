@@ -3,10 +3,10 @@
 //! Clearing rewrites earlier messages, so the provider re-caches everything after the first
 //! cleared result, so it happens in batches.
 
-use nerve_compat::json::WholeNumber as _;
 use super::estimate::estimate_message_tokens;
 use super::projection::Projected;
 use crate::event::Event;
+use nerve_compat::json::WholeNumber as _;
 use nerve_compat::utf16;
 use nerve_contracts::ToolOutputClearingMode;
 use serde_json::Value;

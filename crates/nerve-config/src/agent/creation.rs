@@ -450,7 +450,7 @@ impl Creation {
             digest,
             preview,
         )
-            .await
+        .await
     }
 
     /// The configuration of a lead that is not created yet, for previews.
@@ -556,7 +556,9 @@ impl Creation {
         let name = creation["overrides"]["defaultAgentProfile"]
             .as_str()
             .unwrap_or_default();
-        let resolution = self.resolve(project_id, name, None, None, None, false).await?;
+        let resolution = self
+            .resolve(project_id, name, None, None, None, false)
+            .await?;
         Ok((resolution.resolved.settings, name.to_owned()))
     }
 

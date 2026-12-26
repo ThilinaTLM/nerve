@@ -81,18 +81,21 @@ impl BuiltinTools for Fakes {
         Ok(Vec::new())
     }
     fn known_tools(&self, _: Option<&Path>) -> Vec<ToolFacts> {
-        [("write", "workspace_write", "path"), ("bash", "process", "command")]
-            .into_iter()
-            .map(|(name, risk, argument)| ToolFacts {
-                name: name.into(),
-                kind: "core".into(),
-                groups: Vec::new(),
-                base_risk: risk.into(),
-                primary_arguments: vec![argument.into()],
-                target_kinds: Vec::new(),
-                extension_id: None,
-            })
-            .collect()
+        [
+            ("write", "workspace_write", "path"),
+            ("bash", "process", "command"),
+        ]
+        .into_iter()
+        .map(|(name, risk, argument)| ToolFacts {
+            name: name.into(),
+            kind: "core".into(),
+            groups: Vec::new(),
+            base_risk: risk.into(),
+            primary_arguments: vec![argument.into()],
+            target_kinds: Vec::new(),
+            extension_id: None,
+        })
+        .collect()
     }
 }
 

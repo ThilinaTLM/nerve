@@ -5,13 +5,13 @@ mod core_tools;
 mod interactions;
 mod settlement;
 
-use nerve_compat::json::WholeNumber as _;
 use crate::engine::Engine;
 use crate::error::Result;
 use crate::event::Event;
 use crate::live::{Cancel, Reason, Worker};
 use crate::store;
 use crate::unit::Unit;
+use nerve_compat::json::WholeNumber as _;
 use nerve_contracts::{ToolCall, ToolCallState};
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashSet};

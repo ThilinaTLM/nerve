@@ -24,7 +24,10 @@ fn project_notices_follow_the_connections_demand() {
     demand.receive(&request("git.workspace.watch.sync", visible));
     demand.receive(&request("github.pr.watch.sync", repo.clone()));
     assert_eq!(heard(&demand), [true; 3]);
-    demand.receive(&request("filesystem.project.monitor.clear", project.clone()));
+    demand.receive(&request(
+        "filesystem.project.monitor.clear",
+        project.clone(),
+    ));
     let released = json!({ "projectId": "p", "visible": false, "detail": [] });
     demand.receive(&request("git.workspace.watch.sync", released));
     demand.receive(&request("github.pr.watch.clear", repo.clone()));

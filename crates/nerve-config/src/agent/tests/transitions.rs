@@ -172,7 +172,14 @@ async fn changed_targets_configuration_and_untrusted_shadows_never_substitute() 
     assert_eq!(conflict["reason"], "configuration_changed", "{conflict}");
     // A project profile of the same name shadows the user's, and waits for review.
     let project = Target::Project("p".into());
-    save(&f, &project, "coding", "missing", json!({"instructions": "Project"})).await;
+    save(
+        &f,
+        &project,
+        "coding",
+        "missing",
+        json!({"instructions": "Project"}),
+    )
+    .await;
     // Saving approved it; a change by hand does not.
     let mut edited = profile("coding", json!({"instructions": "Edited"}));
     edited["version"] = 3.into();

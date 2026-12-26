@@ -12,8 +12,8 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::task::JoinHandle;
 
@@ -588,7 +588,11 @@ fn any_order_of_jobs_keeps_the_invariants() {
     if let Ok(seed) = std::env::var("NERVE_SIM_SEED") {
         return run_seed(seed.parse().unwrap());
     }
-    let number = |name: &str| std::env::var(name).ok().and_then(|value| value.parse().ok());
+    let number = |name: &str| {
+        std::env::var(name)
+            .ok()
+            .and_then(|value| value.parse().ok())
+    };
     let seeds: u64 = number("NERVE_SIM_SEEDS").unwrap_or(50);
     // Seeds are independent; a large run spreads them over `NERVE_SIM_THREADS` and
     // goes in batches that begin at `NERVE_SIM_FIRST`.
@@ -612,5 +616,8 @@ fn any_order_of_jobs_keeps_the_invariants() {
         }
     });
     let failed = failed.into_inner().unwrap();
-    assert!(failed.is_empty(), "replay with NERVE_SIM_SEED of {failed:?}");
+    assert!(
+        failed.is_empty(),
+        "replay with NERVE_SIM_SEED of {failed:?}"
+    );
 }

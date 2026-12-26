@@ -1,6 +1,6 @@
-use crate::fence::Fence;
 use super::*;
 use crate::agent::testing::fixture;
+use crate::fence::Fence;
 
 struct AnyRules;
 
@@ -192,7 +192,8 @@ async fn project_defaults_take_drafts_and_follow_preferences_profiles_and_reload
 async fn lead_creation_fits_an_inherited_equal_level_to_the_chosen_model() {
     let f = fixture().await;
     f.trusted_user_agent(&json!({"schemaVersion": 1, "revision": 0,
-            "overrides": {"model": {"provider": "x", "modelId": "m"}, "reasoningLevel": "high"}})).await;
+            "overrides": {"model": {"provider": "x", "modelId": "m"}, "reasoningLevel": "high"}}))
+        .await;
     let creation = Creation::new(f.service.clone(), None, Arc::new(AnyRules));
     let low = json!({"provider": "x", "modelId": "low"});
     let lead = CreationRequest {

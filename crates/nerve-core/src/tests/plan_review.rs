@@ -37,9 +37,9 @@ async fn review(h: &Harness, sibling: bool) -> (String, String) {
     let snapshot = h
         .until(&id, |s| {
             s.tool_calls.len() == 1 + usize::from(sibling)
-                && s.tool_calls.iter().all(|call| {
-                    call.state == ToolCallState::AwaitingInput
-                })
+                && s.tool_calls
+                    .iter()
+                    .all(|call| call.state == ToolCallState::AwaitingInput)
         })
         .await;
     let call = snapshot
@@ -54,7 +54,12 @@ async fn interaction(h: &Harness, call: &str) -> Value {
     serde_json::to_value(h.call(call).await.unwrap()).unwrap()["interaction"].clone()
 }
 
-async fn resolve(h: &Harness, call: &str, request: &str, resolution: Value) -> crate::Result<Value> {
+async fn resolve(
+    h: &Harness,
+    call: &str,
+    request: &str,
+    resolution: Value,
+) -> crate::Result<Value> {
     let params = serde_json::from_value(json!({
         "toolCallId": call,
         "resolutionRequestId": request,
@@ -137,9 +142,7 @@ async fn an_approved_plan_is_implemented_once_in_a_fresh_request() {
         assert_eq!(messages.len(), 1);
         let message = &messages[0];
         assert!(message.starts_with(&format!("{ACCEPTED}\n\nPlan file: ")));
-        assert!(message.ends_with(
-            "/plan.md\n\nApproval feedback:\nKeep the reviewed scope."
-        ));
+        assert!(message.ends_with("/plan.md\n\nApproval feedback:\nKeep the reviewed scope."));
         assert!(!message.contains("A reviewed snapshot"));
         {
             let sent = h.fakes.requests.lock().unwrap();
@@ -150,10 +153,11 @@ async fn an_approved_plan_is_implemented_once_in_a_fresh_request() {
         idle(&h, &id).await;
 
         // A repeated acknowledgement neither applies again nor duplicates the result.
-        h.fakes.knobs().apply_result =
-            Err(crate::ports::PortError::new("must not reapply"));
+        h.fakes.knobs().apply_result = Err(crate::ports::PortError::new("must not reapply"));
         h.fakes.knobs().preview = Value::Null;
-        let again = resolve(&h, &call, "resolution_plan", resolution).await.unwrap();
+        let again = resolve(&h, &call, "resolution_plan", resolution)
+            .await
+            .unwrap();
         assert_eq!(again["status"], "resolved");
         let responses = responses_to(&h, &id, &call).await;
         assert_eq!(responses.len(), 1);
@@ -188,8 +192,12 @@ async fn a_rejected_plan_pauses_until_the_user_writes_again() {
         if recover {
             h.restart().await;
         }
-        h.prompt(&id, "input_already_queued", "A request queued before the rejection")
-            .await;
+        h.prompt(
+            &id,
+            "input_already_queued",
+            "A request queued before the rejection",
+        )
+        .await;
         let request = interaction(&h, &call).await["request"].clone();
         assert_eq!(request["targetProfile"]["name"], "coding");
         let mut resolution = json!({ "kind": "plan_review", "decision": "reject" });
@@ -212,7 +220,9 @@ async fn a_rejected_plan_pauses_until_the_user_writes_again() {
                 .unwrap();
         }
         idle(&h, &id).await;
-        resolve(&h, &call, "resolution_plan", resolution).await.unwrap();
+        resolve(&h, &call, "resolution_plan", resolution)
+            .await
+            .unwrap();
         let responses = responses_to(&h, &id, &call).await;
         assert_eq!(responses.len(), 1);
         assert_eq!(responses[0]["outcome"], "completed");
@@ -248,8 +258,12 @@ async fn a_rejected_plan_pauses_until_the_user_writes_again() {
         assert_eq!(snapshot.conversation.status, ConversationStatus::Idle);
 
         h.respond(text("Follow-up response"));
-        h.prompt(&id, "input_followup", "Revise the plan with a smaller scope")
-            .await;
+        h.prompt(
+            &id,
+            "input_followup",
+            "Revise the plan with a smaller scope",
+        )
+        .await;
         eventually!(requests(&h) == 2);
         h.until(&id, |s| {
             s.conversation.status == ConversationStatus::Idle && !s.conversation.paused

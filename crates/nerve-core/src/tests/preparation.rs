@@ -32,7 +32,11 @@ async fn status(h: &Harness, id: &str, wanted: ConversationStatus) {
 }
 
 async fn count(h: &Harness, id: &str, find: impl Fn(&Event) -> bool) -> usize {
-    h.events(id).await.iter().filter(|event| find(event)).count()
+    h.events(id)
+        .await
+        .iter()
+        .filter(|event| find(event))
+        .count()
 }
 
 async fn append_history(h: &Harness, id: &str, repeats: usize) {
@@ -141,11 +145,19 @@ async fn preparation_captures_again_when_the_configuration_changed_during_resolu
         .db(move |db| {
             (
                 crate::store::conversations::get(db, &key).unwrap().unwrap(),
-                crate::store::conversations::context(db, &key).unwrap().unwrap(),
+                crate::store::conversations::context(db, &key)
+                    .unwrap()
+                    .unwrap(),
             )
         })
         .await;
-    let config = h.engine.ports().configuration.resolve_config(context).await.unwrap();
+    let config = h
+        .engine
+        .ports()
+        .configuration
+        .resolve_config(context)
+        .await
+        .unwrap();
     let input = request_input(&conversation, config, "/work".into(), Vec::new());
     let cancel = CancellationToken::new();
     h.fakes.knobs().stale_resolves = 1;
@@ -196,7 +208,10 @@ async fn a_retry_prepares_anew_without_replaying_the_input() {
     eventually!(requests(&h) == 2);
     let (first, second) = (request(&h, 0), request(&h, 1));
     assert_eq!((first.0.as_str(), first.1), ("old", None));
-    assert_eq!((second.0.as_str(), second.1.as_deref()), ("new", Some("high")));
+    assert_eq!(
+        (second.0.as_str(), second.1.as_deref()),
+        ("new", Some("high"))
+    );
     assert_eq!(first.2, second.2);
     // A queued input continues the execution after the reply, with its own preparation.
     {
@@ -279,9 +294,8 @@ async fn compaction_captures_its_own_settings_and_no_request() {
     assert_eq!(request(&h, 0).1.as_deref(), Some("high"));
     h.fakes.knobs().reasoning = None;
     h.respond(checkpoint());
-    let compaction = |event: &Event| {
-        event.kind == nerve_contracts::ConversationEventType::Compaction
-    };
+    let compaction =
+        |event: &Event| event.kind == nerve_contracts::ConversationEventType::Compaction;
     eventually!(count(&h, &id, compaction).await == 1);
     assert_eq!(h.fakes.knobs().captures, 0);
     assert_eq!(h.fakes.knobs().compaction_captures, 1);

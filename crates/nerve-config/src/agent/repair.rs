@@ -14,7 +14,7 @@ use nerve_contracts::{
 use nerve_storage::files::{DirectorySync, Durability, WriteOptions, atomic_write, with_path_lock};
 use serde_json::{Value, json};
 
-use super::documents::{without_transition, DocumentTarget, Target};
+use super::documents::{DocumentTarget, Target, without_transition};
 use super::profiles::Lookup;
 use super::service::AgentService;
 use crate::error::{ConfigError, Result};

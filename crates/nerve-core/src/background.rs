@@ -1,7 +1,6 @@
 //! Background commands: adoption, watching, recovery, cancellation and the one notice each
 //! of them gives its conversation.
 
-use nerve_compat::json::WholeNumber as _;
 use crate::assets::{NewAsset, TextPage};
 use crate::change::Change;
 use crate::engine::Engine;
@@ -10,6 +9,7 @@ use crate::inputs::Notice;
 use crate::ports::{BackgroundProcess, LinePage, ProcessEnd, ProcessOutputInput};
 use crate::store;
 use crate::unit::Unit;
+use nerve_compat::json::WholeNumber as _;
 use nerve_compat::{text, utf16};
 use nerve_contracts::{Asset, AssetCategory, AsyncBash, AsyncBashStatus, SystemNotice};
 use serde_json::{Map, Value, json};

@@ -1,10 +1,10 @@
 //! `ctx.models`: the model services the manifest grants, only for models the user chose for
 //! the extension. Port of `tools/src/extension-host/models.ts`.
 
-use nerve_compat::json::WholeNumber as _;
 use super::error::{ErrorCode, ExtensionError};
 use super::ports::{Deltas, ExtensionModels, ImageRequest, Selection};
 use super::{Context, wire};
+use nerve_compat::json::WholeNumber as _;
 use serde_json::{Map, Value, json};
 use std::sync::Arc;
 

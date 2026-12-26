@@ -10,9 +10,9 @@ mod reserved;
 
 use crate::host::{Extension, ToolData, builtins};
 use async_trait::async_trait;
-pub use installed::{Credentials, hash_content};
-use installed::diagnostic;
 pub use installed::Installed;
+use installed::diagnostic;
+pub use installed::{Credentials, hash_content};
 use nerve_config::extensions::Definition;
 use nerve_config::ports::{ExtensionCatalog, ExtensionRef, PortError, PortResult};
 use nerve_contracts::TrustState;

@@ -18,8 +18,8 @@ use nerve_protocol::server::{Outbound, ProtocolServerSession, SessionConfig};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-use super::demand::Demand;
 use super::conversation::{self, Bounds, Message, Streams};
+use super::demand::Demand;
 use super::hub::Hub;
 use crate::access::gate::GateRequest;
 use crate::access::sockets::{REVOKED_CLOSE_CODE, Tracked};
@@ -176,7 +176,8 @@ async fn run(
     match delivery {
         None => channels.hub.add(&owner, session.clone(), None, demand),
         Some((messages, queue, bounds)) => {
-            channels.hub
+            channels
+                .hub
                 .add(&owner, session.clone(), Some(messages), demand);
             tokio::spawn(conversation::deliver(
                 channels.engine.clone(),

@@ -1,6 +1,5 @@
 //! Changing and deleting conversations and projects, and the reads clients page through.
 
-use nerve_compat::json::WholeNumber as _;
 use crate::change::Change;
 use crate::context::{ProjectionOptions, clearing_policy, estimate_path_usage};
 use crate::engine::Engine;
@@ -9,6 +8,7 @@ use crate::event::Event;
 use crate::ports::{ContextPatch, ConversationRef, PreviewInput, ProfileApply};
 use crate::store::{self, events::HistoryPage};
 use crate::unit::Unit;
+use nerve_compat::json::WholeNumber as _;
 use nerve_contracts::{
     ContextUsage, ConversationGetUsageResult, ConversationHistoryConfig,
     ConversationSetAgentProfileResult, ConversationSummary, ConversationUpdateParamsPatch,
@@ -332,7 +332,10 @@ impl Engine {
         let bytes = self.read_asset(&payload.id).await?;
         let mut result =
             nerve_compat::json::parse(&String::from_utf8_lossy(&bytes)).map_err(Error::from)?;
-        if let Some(blocks) = result.get_mut("contentBlocks").and_then(Value::as_array_mut) {
+        if let Some(blocks) = result
+            .get_mut("contentBlocks")
+            .and_then(Value::as_array_mut)
+        {
             for block in blocks {
                 if block["type"] != "image" {
                     continue;

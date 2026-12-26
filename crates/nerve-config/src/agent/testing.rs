@@ -119,7 +119,12 @@ impl Fixture {
             "contentDigest": crate::trust::bytes_digest(&std::fs::read(&path).unwrap()),
         }))
         .unwrap();
-        self.service.files().trust.decide(decision, None).await.unwrap();
+        self.service
+            .files()
+            .trust
+            .decide(decision, None)
+            .await
+            .unwrap();
     }
 
     pub fn user_agent(&self) -> PathBuf {

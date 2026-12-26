@@ -1,10 +1,10 @@
 //! Compaction operations live in memory only; a restart forgets them. They may be changed
 //! from a database job: they lock only memory and output.
 
-use nerve_compat::json::WholeNumber as _;
 use crate::change::Change;
 use crate::engine::Engine;
 use crate::error::{Error, Result};
+use nerve_compat::json::WholeNumber as _;
 use nerve_compat::utf16;
 use nerve_contracts::{
     CompactionOperation, CompactionOperationReason as Reason, CompactionOperationStatus as Status,

@@ -2,7 +2,6 @@
 //! last request with a one-token cap. pi owns the policy, this module the timers. State is
 //! in memory only.
 
-use nerve_compat::json::WholeNumber as _;
 use crate::change::Change;
 use crate::delegation::running_commands;
 use crate::engine::Engine;
@@ -11,6 +10,7 @@ use crate::ports::ModelRequest;
 use crate::status::open_execution_of;
 use crate::store;
 use crate::store::events::NewEvent;
+use nerve_compat::json::WholeNumber as _;
 use nerve_contracts::{
     CacheWarmingMode, ConversationEventType, LlmRepresentation, ModelSelection, ToolCallState,
 };
@@ -136,7 +136,8 @@ impl Engine {
         let id = &entry.conversation_id;
         let models = &self.ports().models;
         let plan = models.warming_plan(&entry.request).await?;
-        let (Some(ttl), Some(delay)) = (plan["ttlMs"].whole_u64(), plan["delayMs"].whole_u64()) else {
+        let (Some(ttl), Some(delay)) = (plan["ttlMs"].whole_u64(), plan["delayMs"].whole_u64())
+        else {
             return Ok(());
         };
         if plan["replayable"] != true {

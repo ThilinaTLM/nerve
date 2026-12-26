@@ -25,9 +25,9 @@ use nerve_tools::host::{EngineHost, HostServices};
 
 use super::extensions::{Extensions, McpResources, Parts};
 use super::facts::{CatalogTools, Facts};
-use super::resources::SkillResources;
 use super::permissions::SourcePermissions;
 use super::policy::ToolsPolicy;
+use super::resources::SkillResources;
 use super::tools::{Commands, ConversationSettings, CredentialEpoch};
 use crate::assets::Assets;
 

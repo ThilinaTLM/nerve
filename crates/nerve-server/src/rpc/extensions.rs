@@ -148,7 +148,9 @@ impl Extensions {
 
 fn expected(params: &Value) -> Expected {
     Expected {
-        revision: params["expected"]["revision"].whole_u64().unwrap_or_default(),
+        revision: params["expected"]["revision"]
+            .whole_u64()
+            .unwrap_or_default(),
         digest: params["expected"]["digest"]
             .as_str()
             .unwrap_or_default()

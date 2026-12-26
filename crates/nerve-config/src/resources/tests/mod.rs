@@ -174,7 +174,14 @@ impl Port {
 
 fn kind_of(path: &Path) -> Kind {
     let name = path.file_name().unwrap().to_string_lossy();
-    match path.parent().unwrap().file_name().unwrap().to_string_lossy().as_ref() {
+    match path
+        .parent()
+        .unwrap()
+        .file_name()
+        .unwrap()
+        .to_string_lossy()
+        .as_ref()
+    {
         "agent-profiles" => Kind::AgentProfile,
         "rule-sets" => Kind::PermissionRuleSet,
         _ if name == "permissions.json" => Kind::Permissions,

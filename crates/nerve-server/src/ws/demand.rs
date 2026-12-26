@@ -80,10 +80,12 @@ impl Demand {
             "git.workspace.changed" => {
                 project.is_some_and(|id| self.sets().workspaces.contains(id))
             }
-            "github.pr.changed" => project.zip(data["repo"].as_str()).is_some_and(|(id, repo)| {
-                let key = (id.to_owned(), repo.to_owned());
-                self.sets().pull_requests.contains(&key)
-            }),
+            "github.pr.changed" => project
+                .zip(data["repo"].as_str())
+                .is_some_and(|(id, repo)| {
+                    let key = (id.to_owned(), repo.to_owned());
+                    self.sets().pull_requests.contains(&key)
+                }),
             // Repository invalidations feed the server's workspace store only.
             _ => !event_type.starts_with("git.repository."),
         }

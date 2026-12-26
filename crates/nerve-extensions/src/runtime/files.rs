@@ -1,6 +1,5 @@
 //! `files.*`: the workspace's files, each call checked as the matching direct tool.
 
-use nerve_compat::json::WholeNumber as _;
 use super::edits::{self, EditFile, Planned};
 use super::text_edits::{ParsedEdit, TextEdit, normalize, parse_edit};
 use super::{
@@ -9,6 +8,7 @@ use super::{
 };
 use crate::quick::limits::{SCRIPT_EDIT_MAX_BYTES, SCRIPT_EDIT_MAX_FILES};
 use crate::quick::{NestedCheck, PreparedCall, RunEnv, SdkError};
+use nerve_compat::json::WholeNumber as _;
 use nerve_compat::number::format_byte_size;
 use nerve_tools::exec::FileContext;
 use nerve_tools::exec::path::{resolve, resolve_tool_path};

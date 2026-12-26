@@ -1,8 +1,8 @@
 //! `ctx.store`: one JSON file per key under `<root>/<extension>/<project>/`. Port of
 //! `core-host/extensions/extension-store`.
 
-use nerve_compat::json::WholeNumber as _;
 use super::error::{ErrorCode, ExtensionError};
+use nerve_compat::json::WholeNumber as _;
 use nerve_compat::{date, json as compat_json};
 use serde_json::{Value, json};
 use std::io::ErrorKind;

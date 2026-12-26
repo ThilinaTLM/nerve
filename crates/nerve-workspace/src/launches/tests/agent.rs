@@ -182,7 +182,10 @@ async fn edits_the_catalog_by_the_names_the_user_sees() {
     );
 
     let missing = agent.remove("Wbe").await.unwrap_err();
-    assert_eq!(missing.code, nerve_extensions::quick::HostErrorCode::BadRequest);
+    assert_eq!(
+        missing.code,
+        nerve_extensions::quick::HostErrorCode::BadRequest
+    );
     assert_eq!(
         missing.message,
         "No launch is named \"Wbe\". Names: \"Web\"."

@@ -2,8 +2,8 @@
 //! holds its code. Built-in ones are compiled in (`js/build.mjs`); installed ones are read
 //! from their folders.
 
-use nerve_compat::json::WholeNumber as _;
 use crate::quick::MethodSpec;
+use nerve_compat::json::WholeNumber as _;
 use nerve_config::extensions::{Definition, Migration};
 use nerve_contracts::{AccountKind, PlatformUse, SettingsSchema};
 use serde::{Deserialize, Deserializer};

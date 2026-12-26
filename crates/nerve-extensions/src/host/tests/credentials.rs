@@ -50,7 +50,10 @@ async fn names_the_digest_algorithm_it_refuses() {
     run.request = Some(json!({ "url": "https://a.test/", "bodySize": 1 }));
     run.services.body = Some(Arc::new(b"a".to_vec()));
     let error = SandboxCredentials.run(run).await.unwrap_err();
-    assert!(error.contains("Unsupported digest algorithm md4."), "{error}");
+    assert!(
+        error.contains("Unsupported digest algorithm md4."),
+        "{error}"
+    );
 }
 
 #[tokio::test]

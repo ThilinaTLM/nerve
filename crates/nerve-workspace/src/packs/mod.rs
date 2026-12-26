@@ -634,7 +634,10 @@ impl Packs {
         if cancel.is_cancelled() {
             return Err("Cancelled".to_owned());
         }
-        let disk_bytes = files.iter().filter_map(|file| file["size"].whole_u64()).sum();
+        let disk_bytes = files
+            .iter()
+            .filter_map(|file| file["size"].whole_u64())
+            .sum();
         let manifest = json!({
             "id": pack.id,
             "version": pack.version,
