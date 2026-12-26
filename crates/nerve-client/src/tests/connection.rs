@@ -132,3 +132,38 @@ fn a_daemon_of_another_version_is_refused() {
     listener.set_nonblocking(true).unwrap();
     assert!(listener.accept().is_err());
 }
+
+struct NoStore;
+
+impl crate::CredentialStore for NoStore {
+    fn load(&self, _: &str) -> Option<String> {
+        None
+    }
+    fn save(&self, _: &str, _: &str) {}
+    fn forget(&self, _: &str) {}
+}
+
+/// A revoked device is told so once, and its connection does not come back:
+/// retrying a refused credential would lock the address out.
+#[test]
+fn a_remote_daemon_that_refuses_the_credential_ends_the_connection() {
+    use std::io::{Read as _, Write as _};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let _ = stream.read(&mut [0; 4096]);
+        let _ = stream.write_all(b"HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\n\r\n");
+    });
+    let remote = crate::RemoteServer::new(origin, "secret".into(), std::sync::Arc::new(NoStore));
+    let target = DaemonTarget::Server(std::sync::Arc::new(remote));
+    let (_client, mut events) = Client::connect(target, Channel::Workbench);
+    block_on(async {
+        assert!(matches!(events.next().await, Some(ClientEvent::Connecting)));
+        let Some(ClientEvent::SignedOut { reason }) = events.next().await else {
+            panic!("retrying");
+        };
+        assert!(reason.contains("--pair-code"), "{reason}");
+        assert!(events.next().await.is_none());
+    });
+}

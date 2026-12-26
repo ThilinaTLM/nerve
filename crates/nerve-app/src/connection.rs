@@ -20,6 +20,8 @@ pub enum Connection {
     Connecting,
     Connected,
     Disconnected(String),
+    /// A remote daemon refused this device; nothing retries.
+    SignedOut(String),
 }
 
 /// How the user goes on after a failed startup.
@@ -227,7 +229,11 @@ impl ConnectionState {
                 let Ok(connected) = this.read_with(cx, |s, _| s.is_connected()) else {
                     break;
                 };
-                if connected {
+                // A refused credential is not asked about again.
+                let signed_out = this
+                    .read_with(cx, |s, _| matches!(s.connection, Connection::SignedOut(_)))
+                    .unwrap_or_default();
+                if connected || signed_out {
                     continue;
                 }
                 let target = target.clone();

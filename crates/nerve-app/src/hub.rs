@@ -533,6 +533,10 @@ impl Hub {
                 self.reload(cx);
                 cx.emit(HubEvent::Connected);
             }
+            ClientEvent::SignedOut { reason } => {
+                self.push_log("client", format!("signed out: {reason}"));
+                self.set_connection(Connection::SignedOut(reason), cx);
+            }
             ClientEvent::Disconnected { reason, .. } => {
                 self.push_log("client", format!("disconnected: {reason}"));
                 self.set_connection(Connection::Disconnected(reason), cx);

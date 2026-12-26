@@ -44,7 +44,7 @@ impl std::fmt::Debug for RemoteServer {
 }
 
 impl RemoteServer {
-    fn new(origin: String, credential: String, store: Arc<dyn CredentialStore>) -> Self {
+    pub(crate) fn new(origin: String, credential: String, store: Arc<dyn CredentialStore>) -> Self {
         Self {
             origin,
             credential: RwLock::new(credential),
@@ -61,6 +61,15 @@ impl RemoteServer {
             .read()
             .unwrap_or_else(|e| e.into_inner())
             .clone()
+    }
+
+    /// Why a session ends for good once the daemon refuses the credential
+    /// (revoked or expired): retrying would only lock this address out.
+    pub(crate) fn signed_out(&self) -> String {
+        format!(
+            "The device credential for {} was rejected. {MISSING_CREDENTIAL}",
+            self.origin
+        )
     }
 
     /// Takes and stores the credential the daemon replaced the current one with.

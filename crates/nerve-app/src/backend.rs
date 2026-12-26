@@ -42,6 +42,10 @@ pub enum Health {
     /// The daemon runs but could not open its storage. It waits for the user
     /// to choose how to go on.
     StartupFailed(Box<ServerLifecycle>),
+    /// A remote daemon no longer accepts this device.
+    SignedOut {
+        reason: String,
+    },
     /// The daemon is another version of Nerve, which this client cannot use.
     WrongVersion {
         server: String,
@@ -65,6 +69,11 @@ impl Health {
             lifecycle,
             ever_connected,
         } = inputs;
+        if let Connection::SignedOut(reason) = connection {
+            return Health::SignedOut {
+                reason: reason.clone(),
+            };
+        }
         match owned {
             Some(DaemonState::Failed {
                 reason,
@@ -155,6 +164,7 @@ impl Health {
             Health::Failed { .. } => "Stopped",
             Health::StartupFailed(_) => "Needs attention",
             Health::WrongVersion { .. } => "Wrong version",
+            Health::SignedOut { .. } => "Signed out",
         }
     }
 
@@ -163,9 +173,10 @@ impl Health {
             Health::Ready => Tone::Success,
             Health::Starting { .. } | Health::Upgrading { .. } => Tone::Info,
             Health::Reconnecting { .. } | Health::Restarting { .. } => Tone::Warning,
-            Health::Failed { .. } | Health::StartupFailed(_) | Health::WrongVersion { .. } => {
-                Tone::Destructive
-            }
+            Health::Failed { .. }
+            | Health::StartupFailed(_)
+            | Health::WrongVersion { .. }
+            | Health::SignedOut { .. } => Tone::Destructive,
         }
     }
 
@@ -181,6 +192,7 @@ impl Health {
             }
             Health::StartupFailed(lifecycle) => FailureKind::of(lifecycle).title(),
             Health::WrongVersion { .. } => "Different versions of Nerve",
+            Health::SignedOut { .. } => "This device was signed out",
         }
     }
 
@@ -203,6 +215,7 @@ impl Health {
             },
             Health::StartupFailed(lifecycle) => FailureKind::of(lifecycle).summary(lifecycle),
             Health::WrongVersion { server } => crate::startup_failure::wrong_version(server),
+            Health::SignedOut { reason } => reason.clone(),
         }
     }
 }

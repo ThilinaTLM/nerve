@@ -65,6 +65,11 @@ pub enum ClientEvent {
         reason: String,
         retry_in: Duration,
     },
+    /// The remote daemon refused this device's credential. The connection has
+    /// ended and does not retry.
+    SignedOut {
+        reason: String,
+    },
     /// An `event.notify` event (`conversation.changed`, `conversation.live`, …).
     Notice {
         event_type: String,
@@ -198,11 +203,17 @@ enum ConnectError {
     /// The daemon is not up (yet): retry at [`UNREACHABLE_POLL`].
     Unreachable(String),
     Failed(String),
+    /// A remote daemon refused the credential: do not retry. A browser
+    /// reloads to its sign-in page instead.
+    #[cfg_attr(target_family = "wasm", expect(dead_code))]
+    SignedOut(String),
 }
 
 enum SessionEnd {
     /// Every client handle was dropped.
     Shutdown,
+    /// [`ConnectError::SignedOut`].
+    SignedOut(String),
     Lost {
         reason: String,
         was_ready: bool,
@@ -237,6 +248,12 @@ async fn run(
         .await
         {
             SessionEnd::Shutdown => return,
+            // Dropping `commands` fails later requests as not connected.
+            SessionEnd::SignedOut(reason) => {
+                log::warn!("nerve-client: {reason}");
+                let _ = events.unbounded_send(ClientEvent::SignedOut { reason });
+                return;
+            }
             SessionEnd::Lost {
                 reason,
                 was_ready,
@@ -307,6 +324,7 @@ async fn session(
         Ok(socket) => socket,
         Err(ConnectError::Unreachable(reason)) => return unreachable(reason),
         Err(ConnectError::Failed(reason)) => return lost(reason, false),
+        Err(ConnectError::SignedOut(reason)) => return SessionEnd::SignedOut(reason),
     };
 
     let source = PeerDescriptor {

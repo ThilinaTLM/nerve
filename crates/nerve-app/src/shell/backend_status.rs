@@ -78,7 +78,10 @@ fn card(hub: &Entity<Hub>, health: &Health, placement: Placement, cx: &mut App) 
         return StartupFailure::new(hub.clone(), (**lifecycle).clone()).into_any_element();
     }
     let c = cx.theme().colors.clone();
-    let failed = matches!(health, Health::Failed { .. } | Health::WrongVersion { .. });
+    let failed = matches!(
+        health,
+        Health::Failed { .. } | Health::WrongVersion { .. } | Health::SignedOut { .. }
+    );
     let mark = if placement == Placement::Startup {
         rems(3.)
     } else {

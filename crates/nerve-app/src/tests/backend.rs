@@ -130,3 +130,15 @@ fn a_lost_connection_after_connecting_is_reconnecting() {
         }
     );
 }
+
+#[test]
+fn a_refused_device_is_signed_out_rather_than_reconnecting() {
+    let signed_out = Connection::SignedOut("rejected".into());
+    let lifecycle = lifecycle(ServerLifecycleState::Ready);
+    assert_eq!(
+        health(None, &signed_out, Some(&lifecycle), true),
+        Health::SignedOut {
+            reason: "rejected".into()
+        }
+    );
+}

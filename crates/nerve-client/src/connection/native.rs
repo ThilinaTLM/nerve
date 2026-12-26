@@ -84,6 +84,15 @@ pub(super) async fn connect(
             Ok((Sender(sink), Receiver(stream)))
         }
         Err(e) => {
+            // Unless the other channel has just taken a rotated credential,
+            // a refused one is refused for good.
+            if let tungstenite::Error::Http(response) = &e
+                && response.status().as_u16() == 401
+                && let DaemonTarget::Server(remote) = target
+                && remote.credential() == token
+            {
+                return Err(ConnectError::SignedOut(remote.signed_out()));
+            }
             let reason = format!("connecting to {url}: {e}");
             Err(if is_unreachable(&e) {
                 ConnectError::Unreachable(reason)
