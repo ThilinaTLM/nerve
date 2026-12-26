@@ -1,7 +1,5 @@
 # Channels
 
-> Written for the TypeScript server. Paths now name the Rust file or crate that owns the subject; names of functions and types, and the statements about them, have not been checked against it.
-
 The client uses separate connections for conversation activity and workbench panels. Conversation history can replay after a disconnect, while current panel state is recovered from snapshots. This split keeps workbench traffic out of conversation streaming buffers and lets the core operate independently of IDE services.
 
 Part of [conversation core](README.md).
@@ -43,12 +41,10 @@ Workbench panels recover from snapshots and scoped resource-change notices, and 
 
 ## Where it lives
 
-| Concern                                    | Owner                                                                                                 |
-| ------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
-| Conversation operation and event catalogs  | [`conversationChannelOperations`, `conversationChannelEventSchemas`](../../../crates/nerve-contracts) |
-| Server binding, scoping and replay handoff | [`createConversationProtocolSession`](../../../crates/nerve-server)                                   |
-| Workbench ownership predicates             | [`isWorkbenchOperation`, `isWorkbenchEvent`](../../../crates/nerve-contracts)                         |
-| Public event transfer                      | [`transferConversationEvent`](../../../crates/nerve-contracts)                                        |
-| Workbench snapshot recovery                | [`recoverWorkbenchPanels`](../../../crates/nerve-app)                                                 |
-| Navigation summaries                       | [`ConversationListStore`](../../../crates/nerve-app)                                                  |
-| Shared detail subscriptions                | [`retainConversationStore`](../../../crates/nerve-app)                                                |
+| Concern                                | Owner                                                            |
+| -------------------------------------- | ---------------------------------------------------------------- |
+| Operation and event catalogs           | [`domains/`](../../../crates/nerve-contracts/src/domains)        |
+| Session, delivery and replay mechanics | [`nerve-protocol`](../../../crates/nerve-protocol/src/lib.rs)    |
+| Server channels                        | [`ws/`](../../../crates/nerve-server/src/ws/mod.rs)              |
+| Client connection                      | [`nerve-client`](../../../crates/nerve-client/src/connection.rs) |
+| Client event routing                   | [`hub.rs`](../../../crates/nerve-app/src/hub.rs)                 |

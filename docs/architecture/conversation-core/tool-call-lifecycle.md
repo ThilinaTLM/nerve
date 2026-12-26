@@ -1,7 +1,5 @@
 # Tool-call lifecycle
 
-> Written for the TypeScript server. Paths now name the Rust file or crate that owns the subject; names of functions and types, and the statements about them, have not been checked against it.
-
 A tool call moves from proposed arguments through permission checks, execution and a durable result. Calls may wait for approval or user input, so unfinished work must survive restarts independently of a running model request. One lifecycle handles model-issued calls and direct user commands.
 
 Part of [conversation core](README.md).
@@ -42,9 +40,9 @@ Recovery re-admits work that has not started so current authorization governs ex
 
 A running call is retried only if the host declares the tool safe to repeat after interruption; otherwise it settles as indeterminate. This is deliberate: a committed claim cannot prove whether an external effect happened before a crash. Core recovery repairs lifecycle state without invoking a provider merely to finish an old execution; newly deliverable queued work can still wake processing.
 
-## Interaction handlers
+## Answering a wait
 
-Each interaction kind is declared once in contracts and has one `InteractionHandler` that validates a resolution and returns a closed outcome (settle, retry, reopen with refreshed content, or profile transition). `ToolCallInteractions` owns the shared skeleton (idempotency on the resolution request id, state checks, recording the resolution, controller cleanup) and is the only place that acts on an outcome, so a new kind adds a handler rather than branches. A handler may also reconcile a recorded resolution after a restart.
+An answer settles the call, makes it ready again, reopens the wait with refreshed content or switches the profile ([`interactions.rs`](../../../crates/nerve-core/src/tool_calls/interactions.rs)). A recorded answer is replayed after a restart.
 
 ## Cancellation and force push
 
@@ -58,12 +56,12 @@ Promotion to [async bash](async-bash-and-launches.md) settles the foreground cal
 
 ## Where it lives
 
-| Concern                                  | Owner                                                                                                                                                |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Durable call and interaction shapes      | [`toolCallSchema`](../../../crates/nerve-contracts/src/domains/tool_call.rs)                                                                         |
-| Admission, transitions and call recovery | [`ToolCallService`](../../../crates/nerve-core)                                                                                                      |
-| Interaction handlers                     | [`nerve-core`](../../../crates/nerve-core); [`InteractionHandler`](../../../crates/nerve-core); [`ToolCallInteractions`](../../../crates/nerve-core) |
-| Settlement and turn barrier              | [`ToolCallSettlement`](../../../crates/nerve-core)                                                                                                   |
-| Startup recovery                         | [`recoverCore`](../../../crates/nerve-core/src/recovery.rs)                                                                                          |
-| Stop and force push                      | [`ConversationScheduler`](../../../crates/nerve-core/src/scheduler.rs)                                                                               |
-| Direct-command routing                   | [`ConversationCore.submitInput`](../../../crates/nerve-core)                                                                                         |
+| Concern                        | Owner                                                                          |
+| ------------------------------ | ------------------------------------------------------------------------------ |
+| Call and interaction shapes    | [`tool_call.rs`](../../../crates/nerve-contracts/src/domains/tool_call.rs)     |
+| Admission and execution        | [`admission.rs`](../../../crates/nerve-core/src/tool_calls/admission.rs)       |
+| Answers                        | [`interactions.rs`](../../../crates/nerve-core/src/tool_calls/interactions.rs) |
+| Settlement                     | [`settlement.rs`](../../../crates/nerve-core/src/tool_calls/settlement.rs)     |
+| Turn barrier and call recovery | [`tool_calls/`](../../../crates/nerve-core/src/tool_calls/mod.rs)              |
+| Startup recovery               | [`recovery.rs`](../../../crates/nerve-core/src/recovery.rs)                    |
+| Stop and force push            | [`scheduler.rs`](../../../crates/nerve-core/src/scheduler.rs)                  |

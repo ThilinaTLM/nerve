@@ -1,7 +1,5 @@
 # Data model
 
-> Written for the TypeScript server. Paths now name the Rust file or crate that owns the subject; names of functions and types, and the statements about them, have not been checked against it.
-
 A conversation owns its history and pending work, while its project groups conversations and shared resources. The storage model separates relational records, configuration files and large result files so each has a clear lifecycle. This page explains those ownership boundaries and how deletion follows them.
 
 Part of [conversation core](README.md).
@@ -10,7 +8,7 @@ Part of [conversation core](README.md).
 
 SQLite owns relational identity, branchable facts and unfinished work. Scoped JSON owns agent configuration and permission files; managed files hold large outputs and images. Live progress and launch instances remain in memory. Each authority has its own lifecycle, keeping mutable settings and large payloads out of the event log; see [storage](../storage.md) and [configuration](../configuration.md).
 
-Working directory belongs to the conversation, while agent settings live in files, so history selection and configuration changes remain independent. The physical schema is owned by conversation core's own storage migrations (`coreMigrations`); the server's migration steps only import legacy homes into it. Contracts validate application shapes.
+Working directory belongs to the conversation, while agent settings live in files, so history selection and configuration changes remain independent. The schema is the SQL files of `nerve-storage` ([migrations](../migrations.md)). Contracts define application shapes.
 
 ## Relationships
 
@@ -60,7 +58,7 @@ The schema lists every table; these need a note:
 - `async_bash` tracks conversation-owned background commands beyond foreground tool completion.
 - `asset` tracks managed files and their producers so results can be referenced and cleaned up.
 - `conversation_reference` links a conversation to external resources; see [discovery](../conversation-discovery.md).
-- `account` holds extension accounts (core schema v5): non-secret fields, an encrypted credential blob and the state the host filters on without decrypting. It is owned by the host's credential vault, not by conversations; see [storage](../storage.md#accounts).
+- `account` holds extension accounts (schema v5): non-secret fields, an encrypted credential blob and the state the host filters on without decrypting. It is owned by the host's credential vault, not by conversations; see [storage](../storage.md#secrets-and-accounts).
 - `scratch_note` holds project-owned workbench notes independent of agent history.
 
 ## Durability and identity
@@ -73,19 +71,18 @@ Trust decisions identify approved content by digest, so changing a file requires
 
 Conversation deletion collects descendants, stops work, cancels async bash, removes managed conversation files, then deletes the conversation. Foreign keys cascade relational ownership. Deletion removes the conversation's configuration and permission overlay—a scoped file extending permission rules—along with its assets, so no conversation-owned files remain after removal.
 
-Orphan cleanup removes unreferenced assets only when no pending tool or async-bash producer remains. This protects files produced before settlement attaches them to an event.
+Startup removes conversation folders that no row owns, left by a crash during a fork.
 
 Project deletion deletes conversations before the project row; project-owned scratch notes and trust decisions cascade. The project's working files are not deleted.
 
 ## Where it lives
 
-| Concern                      | Owner                                                                          |
-| ---------------------------- | ------------------------------------------------------------------------------ |
-| Physical schema and versions | [`coreMigrations`](../../../crates/nerve-core) (SQL in `schema*.ts` beside it) |
-| Event reads and writes       | [`ConversationEventRepository`](../../../crates/nerve-core)                    |
-| Trust decisions              | [`TrustedResourceRepository`](../../../crates/nerve-core)                      |
-| Application shapes           | [Core contracts](../../../crates/nerve-contracts)                              |
-| Atomic updates               | [`CoreStorage.transaction`](../../../crates/nerve-core)                        |
-| Conversation deletion        | [`ConversationService.delete`](../../../crates/nerve-core)                     |
-| File cleanup                 | [`AssetStore.cleanupOrphans`](../../../crates/nerve-core)                      |
-| Project deletion             | [`ProjectService.delete`](../../../crates/nerve-core)                          |
+| Concern                | Owner                                                                 |
+| ---------------------- | --------------------------------------------------------------------- |
+| Schema                 | [`sql/`](../../../crates/nerve-storage/sql)                           |
+| Table reads and writes | [`store/`](../../../crates/nerve-core/src/store/mod.rs)               |
+| Atomic updates         | [`unit.rs`](../../../crates/nerve-core/src/unit.rs)                   |
+| Deletion               | [`manage.rs`](../../../crates/nerve-core/src/conversations/manage.rs) |
+| Conversation files     | [`assets.rs`](../../../crates/nerve-core/src/assets.rs)               |
+| Trust decisions        | [`trust/`](../../../crates/nerve-config/src/trust/mod.rs)             |
+| Application shapes     | [`domains/`](../../../crates/nerve-contracts/src/domains)             |

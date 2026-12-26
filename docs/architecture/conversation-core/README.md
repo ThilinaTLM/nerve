@@ -1,7 +1,5 @@
 # Conversation core
 
-> Written for the TypeScript server. Paths now name the Rust file or crate that owns the subject; names of functions and types, and the statements about them, have not been checked against it.
-
 Conversation core is the engine that stores conversation history and runs agents through model turns and tool calls. The application supplies its environment, while clients submit work and observe progress through the conversation channel.
 
 ## Goal
@@ -61,7 +59,8 @@ A prompt is accepted into the [input queue](input-queue.md) and delivered at a s
 
 ## Where it lives
 
-| Concern             | Owner                                                   |
-| ------------------- | ------------------------------------------------------- |
-| Runtime composition | [`ConversationCoreOptions`](../../../crates/nerve-core) |
-| Host interfaces     | [Core ports](../../../crates/nerve-core/src/ports.rs)   |
+| Concern              | Owner                                                    |
+| -------------------- | -------------------------------------------------------- |
+| Engine and its parts | [`nerve-core`](../../../crates/nerve-core/src/lib.rs)    |
+| Host interfaces      | [`ports.rs`](../../../crates/nerve-core/src/ports.rs)    |
+| Host adapters        | [`adapters/`](../../../crates/nerve-server/src/adapters) |
