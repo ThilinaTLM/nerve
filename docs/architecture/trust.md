@@ -48,7 +48,7 @@ While a changed user permission file or `agent.json` waits, the last version thi
 
 ## Extension consent
 
-The granted snapshot lists network origins, account kinds with their OAuth scopes, namespaces, direct tools and interface contributions. An update that removes grants keeps the approval; one that adds grants asks again. Credential code is part of the consent: a stored credential is handed only to code the user approved ([extension platform](extension-platform.md)). Sign-in and account changes are operations of the signed-in app only.
+The granted snapshot lists network origins, account kinds with their OAuth scopes, namespaces, direct tools and interface contributions. Any change to the built files asks again; the review of an update lists only the new grants. Credential code is part of the consent: a stored credential is handed only to code the user approved ([extension platform](extension-platform.md)). Sign-in and account changes are operations of the signed-in app only.
 
 ## Changing this
 
