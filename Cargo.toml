@@ -180,6 +180,10 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 
+# The script engine is C: unoptimised, a script that takes a second needs a minute.
+[profile.dev.package.rquickjs-sys]
+opt-level = 3
+
 # `pnpm gpui:web`: an unoptimised wasm module is too slow and large to use.
 [profile.web-dev]
 inherits = "release"
