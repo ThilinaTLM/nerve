@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use nerve_config::ports::{
     ExecutorResources, ExecutorResourcesInput, PortResult, RuntimeResources,
 };
-use nerve_process::shell::{PrepareShell, prepare_shell, process_environment};
+use nerve_process::shell::{process_environment, resolve_shell_path};
 use nerve_tools::exec::python::{RuntimeOptions, resolve_runtime};
 use serde_json::json;
 
@@ -31,22 +31,11 @@ impl ExecutorResources for Runtimes {
         } else {
             None
         };
-        let request = PrepareShell {
-            command: String::new(),
-            cwd: input.cwd.to_owned(),
-            env: Default::default(),
-            shell_path: input.shell_path.map(str::to_owned),
-            login: true,
-            project_environment: Some(false),
-        };
-        let shell = tokio::task::spawn_blocking(move || {
-            prepare_shell(request)
-                .map(|shell| shell.program().to_owned())
-                .ok()
-        })
-        .await
-        .ok()
-        .flatten();
+        let configured = input.shell_path.map(str::to_owned);
+        let shell = tokio::task::spawn_blocking(move || resolve_shell_path(configured.as_deref()))
+            .await
+            .ok()
+            .flatten();
         Ok(RuntimeResources {
             python,
             shell: match shell {

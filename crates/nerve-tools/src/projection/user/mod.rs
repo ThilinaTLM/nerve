@@ -657,6 +657,24 @@ fn subagent_prompt_args(args: &Map<String, Value>, texts: &mut Vec<Preview>) -> 
     Node::Object(next)
 }
 
+/// The reference leaves a last page's next offset out as a key without a value,
+/// which its preview cut still counts as hidden behind the six keys it keeps.
+fn absent_read_keys(result: &Value) -> usize {
+    let details = &result["details"];
+    let mode = &details["range"]["mode"];
+    let next = if mode == "bytes" {
+        "nextByteOffset"
+    } else {
+        "nextOffset"
+    };
+    ["range", "truncation"]
+        .iter()
+        .filter_map(|key| details[*key].as_object())
+        // Byte reads cut at the boundary alone, which has no next offset.
+        .filter(|object| object.len() >= 6 && !object.contains_key(next) && mode != &Value::Null)
+        .count()
+}
+
 /// `{ argsPreview, resultPreview, previewOverflow? }` of a finished call. `result` is the
 /// result with images replaced by asset references.
 pub fn user_projection(tool_name: &str, args: &Map<String, Value>, result: &Value) -> Value {
@@ -686,6 +704,9 @@ pub fn user_projection(tool_name: &str, args: &Map<String, Value>, result: &Valu
     let first_result = result_first.then(|| pass.project(&p.result, 0));
     let args_preview = pass.project(&p.args, 0);
     let result_preview = first_result.unwrap_or_else(|| pass.project(&p.result, 0));
+    if tool_name == "read" {
+        pass.hidden_items += absent_read_keys(result);
+    }
     let (mut hidden, mut noun) = (p.hidden, p.noun);
     if pass.hidden_items > 0 {
         hidden += pass.hidden_items;

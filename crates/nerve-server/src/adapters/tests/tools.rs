@@ -2,17 +2,17 @@
 //! background commands over the process host.
 
 use super::*;
+use nerve_process::shell::{PrepareShell, prepare_shell};
 
 #[tokio::test]
 async fn an_unusable_configured_shell_is_reported_with_the_setting() {
     let root = tempfile::tempdir().unwrap();
-    let cwd = root.path().to_string_lossy();
     let missing = root
         .path()
         .join("no-such-shell")
         .to_string_lossy()
         .into_owned();
-    let error = shell_path(&cwd, Some(missing)).await.unwrap_err();
+    let error = shell_path(Some(missing)).await.unwrap_err();
     assert_eq!(error.details.unwrap()["code"], "SHELL_UNAVAILABLE");
 }
 
@@ -21,7 +21,7 @@ async fn an_unusable_configured_shell_is_reported_with_the_setting() {
 async fn a_started_command_reports_readiness_its_exit_and_is_reattached() {
     let root = tempfile::tempdir().unwrap();
     let prepared = prepare_shell(PrepareShell {
-        command: "echo READY".into(),
+        command: "echo READY; sleep 2".into(),
         cwd: root.path().to_string_lossy().into_owned(),
         env: Default::default(),
         shell_path: None,

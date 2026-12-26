@@ -11,7 +11,7 @@ use nerve_config::paths::ConfigPaths;
 use nerve_core::ports::{
     BackgroundProcess, HostCall, PortError, PortResult, ProcessEnd, ProcessExit, Processes,
 };
-use nerve_process::shell::{PrepareShell, ShellLaunchContext, prepare_shell, process_environment};
+use nerve_process::shell::{ShellLaunchContext, process_environment, resolve_shell_path};
 use nerve_tools::exec::python::{PythonRuntime, RuntimeOptions, resolve_runtime};
 use nerve_tools::host::{
     BashSettings, Capture, Captured, HostSettings, Readiness, Ready, ShellCommand, ShellHost,
@@ -99,21 +99,12 @@ pub(super) fn python_target(runtime: &PythonRuntime) -> Value {
     })
 }
 
-/// The shell `bash` would use: the configured or the default one.
-async fn shell_path(cwd: &str, configured: Option<String>) -> PortResult<String> {
-    let request = PrepareShell {
-        command: String::new(),
-        cwd: cwd.to_owned(),
-        env: Default::default(),
-        shell_path: configured,
-        login: true,
-        project_environment: Some(false),
-    };
-    tokio::task::spawn_blocking(move || prepare_shell(request))
+/// The shell `bash` would use: the configured or the default one, as its real file.
+async fn shell_path(configured: Option<String>) -> PortResult<String> {
+    tokio::task::spawn_blocking(move || resolve_shell_path(configured.as_deref()))
         .await
         .map_err(failed)?
-        .map(|shell| shell.program().to_owned())
-        .map_err(|_| shell_unavailable())
+        .ok_or_else(shell_unavailable)
 }
 
 fn shell_unavailable() -> PortError {
@@ -180,7 +171,7 @@ impl HostSettings for ConversationSettings {
         let bash = &settings["tools"]["bash"]["settings"];
         let shell = match (name, &pinned) {
             ("bash", None) => {
-                Some(shell_path(cwd, bash["shellPath"].as_str().map(str::to_owned)).await?)
+                Some(shell_path(bash["shellPath"].as_str().map(str::to_owned)).await?)
             }
             ("bash", Some(capture)) => Some(
                 capture.runtimes.shell["path"]

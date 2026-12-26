@@ -102,7 +102,12 @@ async fn wait(
         _ => None,
     };
     let deadline = Instant::now() + timeout.unwrap_or(LIMIT).min(LIMIT);
-    while Instant::now() < deadline && !command.has_settled() && !cancel.is_cancelled() {
+    // As in the reference, the output is read once even when the command has already ended.
+    let mut first = true;
+    while Instant::now() < deadline
+        && (std::mem::take(&mut first) || !command.has_settled())
+        && !cancel.is_cancelled()
+    {
         let output = tokio::fs::read(command.output_file())
             .await
             .unwrap_or_default();

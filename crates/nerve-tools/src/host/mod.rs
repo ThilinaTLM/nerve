@@ -158,14 +158,27 @@ fn python_unavailable(captured: &Captured) -> ToolError {
     )
 }
 
+/// File tools of the reference name their `path` first. The order is stored in
+/// `result.json` and decides which keys a preview keeps.
+fn path_first(result: &mut Value) {
+    if let Value::Object(map) = result
+        && let Some(path) = map.get("path").cloned()
+    {
+        let rest = std::mem::take(map);
+        map.insert("path".into(), path);
+        map.extend(rest.into_iter().filter(|(key, _)| key != "path"));
+    }
+}
+
 #[async_trait]
 impl Dispatch for LocalDispatch {
     async fn run(self: Box<Self>, approved_by_user: bool) -> PortResult<ToolOutcome> {
         match self.execute().await {
             Some(result) => {
                 let result = result.map_err(port_error)?;
-                let result = serde_json::to_value(result)
+                let mut result = serde_json::to_value(result)
                     .map_err(|error| PortError::new(error.to_string()))?;
+                path_first(&mut result);
                 Ok(ToolOutcome::Completed { result })
             }
             None => {

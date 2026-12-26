@@ -17,14 +17,15 @@ use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashSet};
 use tokio::sync::{oneshot, watch};
 
-/// Tools the engine runs itself.
+/// Tools the engine runs itself, in the order a model is offered them: a different
+/// order would miss the provider's prompt cache.
 pub(crate) const CORE_TOOLS: &[&str] = &[
     "ask_user",
     "plan_present",
-    "async_bash",
     "subagent_prompt",
     "subagent_status",
     "subagent_stop",
+    "async_bash",
 ];
 
 /// Marks a call naming a tool its request did not offer. It lives in the row's supervision,
