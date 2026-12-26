@@ -483,6 +483,7 @@ fn hop() -> ApplyRequest {
         url: url::Url::parse("https://acme.atlassian.net/x").unwrap(),
         headers: BTreeMap::new(),
         body: None,
+        streamed: false,
     }
 }
 

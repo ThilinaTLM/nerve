@@ -54,6 +54,27 @@ async fn names_the_digest_algorithm_it_refuses() {
 }
 
 #[tokio::test]
+async fn refuses_to_hand_over_a_large_streamed_body() {
+    let large = Arc::new(vec![0; 20 * 1024 * 1024 + 1]);
+    let read = async |streamed| {
+        let mut run = run(
+            r#"{ async apply(ctx) { await ctx.request.body.bytes(); return {}; } }"#,
+            "apply",
+        );
+        run.request = Some(json!({ "url": "https://a.test/", "bodySize": large.len() }));
+        run.services.body = Some(large.clone());
+        run.services.streamed = streamed;
+        SandboxCredentials.run(run).await
+    };
+    let error = read(true).await.unwrap_err();
+    assert!(error.contains("larger than 20 MiB"), "{error}");
+    // Only a multipart form was ever streamed; other bodies have no cap.
+    // Only a multipart form was ever streamed; other bodies fail on the sandbox's memory alone.
+    let error = read(false).await.unwrap_err();
+    assert!(!error.contains("larger than"), "{error}");
+}
+
+#[tokio::test]
 async fn refuses_services_an_operation_does_not_have() {
     let mut network = run(
         r#"{ async apply(ctx) { return { headers: { http: String(ctx.http) } }; } }"#,

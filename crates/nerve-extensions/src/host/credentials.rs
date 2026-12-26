@@ -24,6 +24,9 @@ use url::Url;
 
 const RUNTIME: &str = include_str!("../../assets/credential-runtime.js");
 
+/// Largest multipart body whose bytes a credential provider may read; digests have no limit.
+const MAX_CREDENTIAL_BODY_BYTES: usize = 20 * 1024 * 1024;
+
 /// The path of a loopback redirect URI: only characters a browser sends unchanged.
 const LOOPBACK_PATH_RULE: &str = "a URL path such as `/oauth/callback`: segments of letters, digits and `._~-` between single slashes, no `.` or `..` segments, no query or fragment, at most 200 characters";
 
@@ -132,6 +135,12 @@ impl Session {
                 let body = self.services.body.as_ref();
                 let body = body.ok_or_else(|| ExtensionError::bad("The request has no body."))?;
                 if method == "body.bytes" {
+                    if self.services.streamed && body.len() > MAX_CREDENTIAL_BODY_BYTES {
+                        return Err(ExtensionError::bad(format!(
+                            "The request body is streamed from a file and is larger than {} MiB, so this credential code cannot read its bytes. Use digest() or a smaller upload.",
+                            MAX_CREDENTIAL_BODY_BYTES / 1024 / 1024
+                        )));
+                    }
                     return Ok(wire::bytes(body));
                 }
                 let algorithm = crypto::hash_algorithm(arg(0)).map_err(|_| {

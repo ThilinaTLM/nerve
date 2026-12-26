@@ -177,6 +177,7 @@ async fn credential(context: &Context, field: &str) -> Result<Credential, Extens
 
 struct Encoded {
     data: Option<Vec<u8>>,
+    streamed: bool,
     content_type: Option<String>,
 }
 
@@ -188,6 +189,7 @@ async fn encode_body(context: &Context, body: &Value) -> Result<Encoded, Extensi
     let plain = |data: Option<Vec<u8>>, content_type: Option<&str>| {
         Ok(Encoded {
             data,
+            streamed: false,
             content_type: content_type.map(str::to_owned),
         })
     };
@@ -253,10 +255,11 @@ async fn encode_body(context: &Context, body: &Value) -> Result<Encoded, Extensi
         data.extend(b"\r\n");
     }
     data.extend(format!("--{boundary}--\r\n").into_bytes());
-    plain(
-        Some(data),
-        Some(&format!("multipart/form-data; boundary={boundary}")),
-    )
+    Ok(Encoded {
+        data: Some(data),
+        streamed: true,
+        content_type: Some(format!("multipart/form-data; boundary={boundary}")),
+    })
 }
 
 /// One hop. Without private access the connection goes only to addresses the guard approved.
@@ -448,7 +451,10 @@ async fn perform(context: &Context, request: &Value) -> Result<Value, ExtensionE
                         body: data
                             .clone()
                             .filter(|_| !bodiless)
-                            .map(|bytes| RequestBody { bytes }),
+                            .map(|bytes| RequestBody {
+                                bytes,
+                                streamed: encoded.streamed,
+                            }),
                     };
                     let applied = context
                         .ports

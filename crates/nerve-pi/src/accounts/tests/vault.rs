@@ -149,6 +149,7 @@ fn request() -> ApplyRequest {
         url: url::Url::parse("https://svc.test/a").unwrap(),
         headers: BTreeMap::new(),
         body: None,
+        streamed: false,
     }
 }
 

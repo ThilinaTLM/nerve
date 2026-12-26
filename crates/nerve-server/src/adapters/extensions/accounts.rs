@@ -89,6 +89,7 @@ impl ExtensionAccounts for Accounts {
             method: request.method,
             url,
             headers: request.headers,
+            streamed: request.body.as_ref().is_some_and(|body| body.streamed),
             body: request.body.map(|body| body.bytes),
         };
         let applied = self

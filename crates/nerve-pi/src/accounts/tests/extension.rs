@@ -346,6 +346,7 @@ fn hop() -> ApplyRequest {
         url: Url::parse("https://api.test/x").unwrap(),
         headers: BTreeMap::new(),
         body: None,
+        streamed: false,
     }
 }
 

@@ -421,6 +421,9 @@ impl Context {
                 let key = text(arg(0), "key")?;
                 let expected = if_revision(arg(2))?;
                 let (store, scope) = self.store()?;
+                if args.len() < 2 {
+                    return Err(ExtensionError::bad("The value is not JSON."));
+                }
                 let revision = store.set(scope, key, arg(1), expected).await?;
                 json!({ "revision": revision })
             }

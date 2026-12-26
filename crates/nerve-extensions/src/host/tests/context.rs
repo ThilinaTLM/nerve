@@ -2,6 +2,7 @@
 //! `ctx.artifacts` allow.
 
 use super::*;
+use crate::host::store::ExtensionStore;
 use crate::host::{
     AccountSelection, Application, ApplyInput, CredentialState, Deltas, ExtensionAccounts,
     ExtensionModels, ImageRequest, ImageResponse, Selection,
@@ -223,6 +224,23 @@ async fn only_the_models_the_user_chose_and_the_declared_services_answer() {
     let vision = serve(&context, "models.vision.explain", complete("p", "m"), None);
     let error = vision.await.unwrap_err();
     assert!(error.message.contains("not available"), "{}", error.message);
+}
+
+#[tokio::test]
+async fn a_stored_value_has_to_be_given() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut context = context(Arc::default());
+    let store = ExtensionStore::new(dir.path().to_path_buf(), |_| true);
+    context.ports.store = Some((Arc::new(store), "proj_a".into()));
+    // The runtime leaves a value JSON cannot hold out of the call.
+    let error = serve(&context, "store.set", json!("key"), None)
+        .await
+        .unwrap_err();
+    assert_eq!(error.message, "The value is not JSON.");
+    context
+        .serve("store.set", &[json!("key"), Value::Null], None)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

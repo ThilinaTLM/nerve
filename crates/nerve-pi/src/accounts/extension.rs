@@ -84,6 +84,8 @@ pub struct CredentialServices {
     pub ui: Option<SignInUi>,
     /// The body of the request being signed (`apply`).
     pub body: Option<Arc<Vec<u8>>>,
+    /// The body is a multipart form: see [`ApplyRequest::streamed`].
+    pub streamed: bool,
 }
 
 /// Runs extensions' credential code. `Ok` is what the operation returned, `Err` the message
@@ -698,6 +700,7 @@ impl CredentialProvider for ExtensionProvider {
                 "bodySize": request.body.as_ref().map(|body| body.len()),
             }));
             run.services.body = request.body.clone();
+            run.services.streamed = request.streamed;
             let value = self.runtime.run(run).await.map_err(ProviderError::Other)?;
             valid_applied(&value).map_err(ProviderError::Other)
         })

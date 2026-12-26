@@ -506,6 +506,7 @@ async fn the_access_token_is_a_bearer_header_and_the_scopes_are_named() {
         url: Url::parse("https://x.test").unwrap(),
         headers: BTreeMap::new(),
         body: None,
+        streamed: false,
     };
     let applied = provider.apply(&account, &signed(None), &request).await;
     let applied = applied.unwrap();

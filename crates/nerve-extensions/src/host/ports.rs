@@ -28,6 +28,8 @@ pub enum CredentialState {
 #[derive(Clone, Debug, Default)]
 pub struct RequestBody {
     pub bytes: Arc<Vec<u8>>,
+    /// A multipart form, which credential code may read only up to a size cap.
+    pub streamed: bool,
 }
 
 #[derive(Clone, Debug)]

@@ -78,6 +78,8 @@ pub struct ApplyRequest {
     pub headers: BTreeMap<String, String>,
     /// The body, when it is buffered.
     pub body: Option<Arc<Vec<u8>>>,
+    /// The body is a multipart form, which the reference streamed from disk.
+    pub streamed: bool,
 }
 
 /// What `apply` adds to the hop; it cannot change the method, URL or body.

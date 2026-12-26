@@ -140,7 +140,11 @@ function buildContext(
     },
     store: {
       get: (key) => call("store.get", key),
-      set: (key, value, options) => call("store.set", key, value, options),
+      // A value JSON cannot hold is left out, so the host refuses it.
+      set: (key, value, options) =>
+        JSON.stringify(value) === undefined
+          ? call("store.set", key)
+          : call("store.set", key, value, options),
       delete: (key, options) => call("store.delete", key, options),
       keys: (options) => call("store.keys", options),
     },
