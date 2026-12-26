@@ -554,8 +554,10 @@ fn run_seed(seed: u64) {
     let mut created = false;
     loop {
         // Dropping the runtime with the gate is a kill: its tasks and parked jobs vanish.
+        let mut engine = None;
         let finished = runtime().block_on(async {
             let mut life = world.birth().await;
+            engine = Some(life.engine.probe());
             if !created {
                 world.create(&life).await;
                 created = true;
@@ -568,6 +570,13 @@ fn run_seed(seed: u64) {
             world.check(&life.engine);
             true
         });
+        // The fake host keeps each call's progress sink, and a sink holds the engine.
+        world.fakes.knobs().sinks.clear();
+        *world.fakes.hung.lock().unwrap() = None;
+        assert!(
+            engine.is_some_and(|engine| engine.strong_count() == 0),
+            "the engine outlives its life; something holds it in a cycle"
+        );
         if finished {
             break;
         }
@@ -581,16 +590,18 @@ fn any_order_of_jobs_keeps_the_invariants() {
     }
     let number = |name: &str| std::env::var(name).ok().and_then(|value| value.parse().ok());
     let seeds: u64 = number("NERVE_SIM_SEEDS").unwrap_or(50);
-    // Seeds are independent; a large run spreads them over `NERVE_SIM_THREADS`.
+    // Seeds are independent; a large run spreads them over `NERVE_SIM_THREADS` and
+    // goes in batches that begin at `NERVE_SIM_FIRST`.
     let threads = number("NERVE_SIM_THREADS").unwrap_or(1).max(1);
-    let next = AtomicU64::new(1);
+    let first = number("NERVE_SIM_FIRST").unwrap_or(1);
+    let next = AtomicU64::new(first);
     let failed = Mutex::new(Vec::new());
     std::thread::scope(|scope| {
         for _ in 0..threads {
             scope.spawn(|| {
                 loop {
                     let seed = next.fetch_add(1, Ordering::Relaxed);
-                    if seed > seeds || !failed.lock().unwrap().is_empty() {
+                    if seed >= first + seeds || !failed.lock().unwrap().is_empty() {
                         break;
                     }
                     if std::panic::catch_unwind(|| run_seed(seed)).is_err() {

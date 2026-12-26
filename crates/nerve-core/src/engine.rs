@@ -85,6 +85,13 @@ impl Engine {
         }
     }
 
+    /// Tells a test whether the engine's state is still held by anything.
+    #[cfg(test)]
+    pub(crate) fn probe(&self) -> std::sync::Weak<dyn std::any::Any + Send + Sync> {
+        let inner: Arc<dyn std::any::Any + Send + Sync> = self.inner.clone();
+        Arc::downgrade(&inner)
+    }
+
     /// Gives the engine its neighbours, once, on the runtime it will run on.
     pub fn bind(&self, ports: Ports) {
         let _ = self.inner.runtime.set(Handle::current());
