@@ -56,7 +56,9 @@ Area 12 builds the runner and the fake provider in phase 0b; each area writes it
 **Approved differences** are listed here with a reason, and every scenario entry points to one:
 
 - `agentConfiguration.changed` and `agentProfiles.changed` are sent once per change. The old server repeats them each time it reads a profile again, seven times in one turn; the runner compares the set of changed scopes
+- requests of the server itself use `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`. The old server sets `NODE_USE_ENV_PROXY=1` for this at startup, but Node reads it before the program runs, so its requests went direct unless the user had set it. Requests guarded against private addresses (`web_fetch`, guarded extension requests) stay direct
 - wording of regular expression errors that comes from the JavaScript engine
+- wording of the reason a settings file is not JSON (the text of the JavaScript engine); the Rust message still says line and column
 - text of operating system errors beyond the codes `nerve-compat` covers
 - a broken half of a surrogate pair in text, which Rust replaces with U+FFFD when it decodes a value
 - HTML conversion that finishes where the old one timed out
