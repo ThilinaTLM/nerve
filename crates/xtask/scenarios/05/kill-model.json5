@@ -94,6 +94,16 @@
       "release": "g1"
     },
     {
+      "wait": {
+        "db": "SELECT * FROM conversation_event WHERE conversation_id = 'conv_compare' AND payload LIKE '%Queued one answered.%' AND event_type = 'assistant_message'"
+      }
+    },
+    {
+      "wait": {
+        "db": "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'idle'"
+      }
+    },
+    {
       "rpc": {
         "method": "conversation.getSnapshot",
         "params": {
@@ -120,7 +130,7 @@
     },
     {
       "wait": {
-        "providerRequests": 2
+        "providerRequests": 3
       }
     },
     {
