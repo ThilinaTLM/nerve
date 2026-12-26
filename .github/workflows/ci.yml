@@ -42,6 +42,7 @@ jobs:
       rust: ${{ steps.plan.outputs.rust == 'true' || steps.plan.outputs.desktop == 'true' || steps.plan.outputs.web == 'true' }}
       rust_matrix: ${{ steps.plan.outputs.rust_matrix }}
       systems: ${{ steps.plan.outputs.systems }}
+      backend_crates: ${{ steps.plan.outputs.backend_crates }}
       js: ${{ steps.plan.outputs.js }}
       packages: ${{ steps.plan.outputs.packages }}
       website: ${{ steps.plan.outputs.website }}
@@ -144,12 +145,12 @@ jobs:
       # Building needs no Node. The backend's tests run the JavaScript the
       # server runs: the model sidecar and the migrator.
       - name: Set up pnpm
-        if: matrix.part == 'backend'
+        if: startsWith(matrix.part, 'backend')
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 11.28.10
       - name: Set up Node.js
-        if: matrix.part == 'backend'
+        if: startsWith(matrix.part, 'backend')
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -170,33 +171,37 @@ jobs:
           shared-key: rust-${{ matrix.part }}-${{ runner.os }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install dependencies
-        if: matrix.part == 'backend'
+        if: startsWith(matrix.part, 'backend')
         run: pnpm install --frozen-lockfile
 
       - name: Lint backend
-        if: matrix.part == 'backend' && runner.os == 'Linux'
+        if: matrix.part == 'backend lint'
         run: cargo xtask check rust
       - name: Test backend
         if: matrix.part == 'backend'
-        run: cargo xtask test
+        shell: bash
+        env:
+          # What changed and what depends on it; empty: every crate.
+          CRATES: ${{ needs.changes.outputs.backend_crates }}
+        run: cargo xtask test ${CRATES}
       # One conversation through a running server: connect, prompt, `read`
       # behind a real permission check, streamed answer.
       - name: One conversation
-        if: matrix.part == 'backend' && runner.os == 'Linux'
+        if: matrix.part == 'backend lint'
         run: |
           cargo build
           cargo xtask js build
           cargo xtask scenario --server target/debug/nerve-server --assets target/assets
       - name: Lint desktop client
-        if: matrix.part == 'clients'
+        if: matrix.part == 'clients lint' || (matrix.part == 'clients' && runner.os != 'Linux')
         run: cargo xtask check desktop
       - name: Test client protocol
-        if: matrix.part == 'clients'
+        if: matrix.part == 'clients' && runner.os != 'Linux'
         run: cargo xtask test nerve-client
       # GPUI's own test platform: no display, the same on every system.
       - name: Test desktop client
         if: matrix.part == 'clients' && runner.os == 'Linux'
-        run: cargo xtask test nerve-ui nerve-app nerve-desktop
+        run: cargo xtask test nerve-client nerve-ui nerve-app nerve-desktop
       - name: Check browser client
         if: matrix.part == 'web'
         run: cargo xtask check web
@@ -313,12 +318,12 @@ jobs:
         run: pnpm --filter @nervekit/website run build && pnpm --filter @nervekit/website run test
 
   # This platform's tarballs, installed from a local registry. Debug builds:
-  # it is the packaging that is checked. Release: Cut checks the real ones on
-  # six platforms.
+  # it is the packaging that is checked, nightly and when it changes. Release:
+  # Cut checks the real ones on six platforms, so it skips this.
   package:
     name: Packages
     needs: changes
-    if: needs.changes.outputs.package == 'true'
+    if: needs.changes.outputs.package == 'true' && !inputs.ref
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -353,6 +358,9 @@ jobs:
       - name: Install cargo-about
         run: cargo install cargo-about --version 0.9.3 --locked --features cli
       - name: Build and pack
+        env:
+          # npm compresses the programs: symbols are most of a debug build.
+          CARGO_PROFILE_DEV_STRIP: symbols
         run: |
           set -euo pipefail
           cargo build -p nerve-server -p nerve-desktop

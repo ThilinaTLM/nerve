@@ -11,6 +11,14 @@ use crate::run::{command, repository_root};
 /// Files whose change can affect anything.
 const EVERYTHING: [&str; 4] = [".cargo/", ".github/", "crates/xtask/", "rust-toolchain"];
 const SYSTEMS: [&str; 3] = ["ubuntu-latest", "macos-latest", "windows-latest"];
+/// How the npm tarballs are made. Release: Cut builds and checks the real ones,
+/// so other changes leave that slow check to the nightly run.
+const PACKAGING: [&str; 4] = [
+    "js/launcher/",
+    "about.",
+    "crates/xtask/src/pack.rs",
+    "crates/xtask/src/licenses.rs",
+];
 const WEB_CRATES: [&str; 2] = ["nerve-web", "nerve-web-serve"];
 
 #[derive(Debug, Default, PartialEq)]
@@ -53,14 +61,19 @@ pub type Graph = BTreeMap<String, BTreeSet<String>>;
 pub fn plan(paths: &[String], graph: &Graph) -> Plan {
     let mut plan = Plan::default();
     let mut changed = BTreeSet::new();
+    let package = paths
+        .iter()
+        .any(|path| PACKAGING.iter().any(|prefix| path.starts_with(prefix)));
     for path in paths {
         let path = path.as_str();
         if matches!(path, "Cargo.toml" | "Cargo.lock")
             || EVERYTHING.iter().any(|prefix| path.starts_with(prefix))
         {
-            return Plan::everything(graph);
+            return Plan {
+                package,
+                ..Plan::everything(graph)
+            };
         }
-        plan.package |= path.starts_with("js/launcher/") || path.starts_with("about.");
         if let Some(rest) = path.strip_prefix("crates/") {
             let name = rest.split('/').next().unwrap_or_default();
             if graph.contains_key(name) {
@@ -85,6 +98,7 @@ pub fn plan(paths: &[String], graph: &Graph) -> Plan {
             plan.website = true;
         }
     }
+    plan.package = package;
     plan.crates = with_dependents(changed, graph);
     for name in &plan.crates {
         if CLIENT_PACKAGES.contains(&name.as_str()) {
@@ -213,9 +227,25 @@ pub fn run_ci_plan(args: &[String]) -> Result<(), String> {
     ] {
         println!("{name}={value}");
     }
+    println!("backend_crates={}", backend_crates(&plan, &graph));
     println!("systems={}", json!(systems));
     println!("rust_matrix={}", rust_matrix(&plan, &systems));
     Ok(())
+}
+
+/// The backend crates to test, for `xtask test`; empty when that is all of them.
+fn backend_crates(plan: &Plan, graph: &Graph) -> String {
+    let backend = |name: &&String| !CLIENT_PACKAGES.contains(&name.as_str());
+    let selected: Vec<&str> = plan
+        .crates
+        .iter()
+        .filter(backend)
+        .map(String::as_str)
+        .collect();
+    if selected.len() == graph.keys().filter(backend).count() {
+        return String::new();
+    }
+    selected.join(" ")
 }
 
 /// The Rust jobs of a plan. Only selected ones: a job that starts to find out
@@ -227,6 +257,8 @@ fn rust_matrix(plan: &Plan, systems: &[&str]) -> Value {
             for os in systems {
                 jobs.push(json!({ "os": os, "part": part }));
             }
+            // Beside the tests, on a runner of its own: both compile everything.
+            jobs.push(json!({ "os": "ubuntu-latest", "part": format!("{part} lint") }));
         }
     }
     if plan.web {

@@ -54,7 +54,11 @@ fn build_inputs_select_everything() {
         ".github/workflows/ci.yml",
         "crates/xtask/src/a.rs",
     ] {
-        assert_eq!(of(&[path]), Plan::everything(&graph()), "{path}");
+        let everything = Plan {
+            package: false,
+            ..Plan::everything(&graph())
+        };
+        assert_eq!(of(&[path]), everything, "{path}");
     }
 }
 
@@ -62,6 +66,7 @@ fn build_inputs_select_everything() {
 fn packaging_paths_select_the_tarball_check() {
     assert!(of(&["js/launcher/src/desktop.js"]).package);
     assert!(of(&["about.toml"]).package);
+    assert!(of(&["Cargo.lock", "crates/xtask/src/pack.rs"]).package);
     assert!(!of(&["js/migrator/src/main.ts"]).package);
 }
 
@@ -80,9 +85,17 @@ fn only_selected_rust_jobs_get_a_runner() {
         [
             "backend ubuntu-latest",
             "backend macos-latest",
-            "backend windows-latest"
+            "backend windows-latest",
+            "backend lint ubuntu-latest"
         ]
     );
-    assert_eq!(jobs(&["crates/nerve-contracts/src/lib.rs"]).len(), 7);
+    assert_eq!(jobs(&["crates/nerve-contracts/src/lib.rs"]).len(), 9);
     assert!(jobs(&["docs/a.md"]).is_empty());
+}
+
+#[test]
+fn only_changed_backend_crates_are_tested() {
+    let crates = |paths: &[&str]| backend_crates(&of(paths), &graph());
+    assert_eq!(crates(&["crates/nerve-server/src/main.rs"]), "nerve-server");
+    assert_eq!(crates(&["Cargo.lock"]), "");
 }
