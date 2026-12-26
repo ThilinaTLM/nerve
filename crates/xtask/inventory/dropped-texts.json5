@@ -1596,5 +1596,1343 @@
     "source": "stored-files",
     "reason": "Path in test support of the reference.",
     "area": "12"
+  },
+  {
+    "text": "Expected an object.",
+    "source": "packages/contracts/src/domains/extensions/validator.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Duplicate public event definition: ",
+    "source": "packages/contracts/src/events/catalog.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Unknown public event: ",
+    "source": "packages/contracts/src/events/catalog.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": " cannot be emitted by ",
+    "source": "packages/contracts/src/events/catalog.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": " cannot use event.batch",
+    "source": "packages/contracts/src/events/catalog.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Ephemeral event ",
+    "source": "packages/contracts/src/events/catalog.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "conversationId must not be empty",
+    "source": "packages/contracts/src/events/event-routing.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": " does not have a stream",
+    "source": "packages/contracts/src/events/event-routing.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Illegal lifecycle transition ",
+    "source": "packages/contracts/src/events/lifecycle.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Duplicate operation method in the Protocol v1 catalog",
+    "source": "packages/contracts/src/operations/catalog.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Unknown operation: ",
+    "source": "packages/contracts/src/operations/catalog.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Protocol response method did not match ",
+    "source": "packages/contracts/src/wire/rpc.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "No runner for ",
+    "source": "packages/conversation-core/src/background-tasks/background-task.service.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Sub-agent terminals come from finished executions",
+    "source": "packages/conversation-core/src/background-tasks/subagent-runner.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Agent configuration resolver is unavailable",
+    "source": "packages/conversation-core/src/core.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Conversation core is closed",
+    "source": "packages/conversation-core/src/core.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Missing tool definition: ",
+    "source": "packages/conversation-core/src/delegation/delegation-tools.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Prompt cache warming stopped",
+    "source": "packages/conversation-core/src/runtime/cache-warmer.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Timed out waiting for core state",
+    "source": "packages/conversation-core/src/runtime/lifecycle-test-helpers.ts",
+    "reason": "Test support of the reference.",
+    "area": "12"
+  },
+  {
+    "text": "No process expected",
+    "source": "packages/conversation-core/src/runtime/lifecycle-test-helpers.ts",
+    "reason": "Test support of the reference.",
+    "area": "12"
+  },
+  {
+    "text": "Request configuration changed during preparation",
+    "source": "packages/conversation-core/src/runtime/model-turn.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Provider request manually retried",
+    "source": "packages/conversation-core/src/runtime/model-turn.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Configuration must belong to the conversation",
+    "source": "packages/conversation-core/src/storage/conversation.repository.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Only workingDirectory is SQL-owned",
+    "source": "packages/conversation-core/src/storage/conversation.repository.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "ScratchNote not found: ",
+    "source": "packages/conversation-core/src/storage/scratch-note.repository.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "TrustedResource not found: ",
+    "source": "packages/conversation-core/src/storage/trusted-resource.repository.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Missing core tool definition: ",
+    "source": "packages/conversation-core/src/tool-calls/core-tool-handlers.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Expected user-input answer",
+    "source": "packages/conversation-core/src/tool-calls/core-tool-handlers.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Plan loading is not configured",
+    "source": "packages/conversation-core/src/tool-calls/core-tool-handlers.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Plan approval profile is not configured",
+    "source": "packages/conversation-core/src/tool-calls/core-tool-handlers.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Expected plan-review decision",
+    "source": "packages/conversation-core/src/tool-calls/core-tool-handlers.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Plan implementation queue is not configured",
+    "source": "packages/conversation-core/src/tool-calls/tool-call-settlement.service.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Invalid assistant tool-call source",
+    "source": "packages/conversation-core/src/tool-calls/tool-call.service.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Tool call cancelled. No rollback is implied.",
+    "source": "packages/conversation-core/src/tool-calls/tool-call.service.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Execution admission is not configured",
+    "source": "packages/conversation-core/src/tool-calls/tool-call.service.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Prepared tool execution is not configured",
+    "source": "packages/conversation-core/src/tool-calls/tool-call.service.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Compaction boundary is not on the active branch.",
+    "source": "packages/harness/src/compaction/checkpoint-accounting.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Compaction cannot restore previously removed history.",
+    "source": "packages/harness/src/compaction/checkpoint-accounting.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Previous compaction boundary is missing.",
+    "source": "packages/harness/src/compaction/checkpoint-accounting.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "First kept entry has no UUID - conversation history is invalid",
+    "source": "packages/harness/src/compaction/compaction.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Compaction boundary splits a message/tool group or pending work.",
+    "source": "packages/harness/src/compaction/cut-points.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Cycle detected at entry ",
+    "source": "packages/harness/src/conversation/conversation-tree-state.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Duplicate entry id ",
+    "source": "packages/harness/src/conversation/storage-utils.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": " references missing parent ",
+    "source": "packages/harness/src/conversation/storage-utils.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": " references missing leaf target ",
+    "source": "packages/harness/src/conversation/storage-utils.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "The configured image explanation model does not support image input.",
+    "source": "packages/harness/src/models/image/explanation.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": " is classified asynchronously; use classifyToolRiskAsync.",
+    "source": "packages/tools/src/catalog/manifest.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "' requires a host handler.",
+    "source": "packages/tools/src/execution/dispatch.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "HTML conversion worker requires a parent port.",
+    "source": "packages/tools/src/execution/web/html-to-markdown.worker.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "The native sandbox is not available.",
+    "source": "packages/tools/src/extension-host/credential-sandbox.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "The host is not available while the provider is read.",
+    "source": "packages/tools/src/extension-host/credential-sandbox.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": " is not built on the extension API.",
+    "source": "packages/tools/src/extension-host/host-context.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": ". Use sha256, sha384, sha512, sha1 or md5.",
+    "source": "packages/tools/src/extension-host/http.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Unsupported digest algorithm ",
+    "source": "packages/tools/src/extension-host/http.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": " MiB, so this credential code cannot read its bytes. Use digest() or a smaller upload.",
+    "source": "packages/tools/src/extension-host/http.ts",
+    "reason": "Rust holds the request body in memory, so credential code may read it; no separate cap.",
+    "area": "12"
+  },
+  {
+    "text": "The request body is streamed from a file and is larger than ",
+    "source": "packages/tools/src/extension-host/http.ts",
+    "reason": "Rust holds the request body in memory, so credential code may read it; no separate cap.",
+    "area": "12"
+  },
+  {
+    "text": ": no assets are bundled (icon '",
+    "source": "packages/tools/src/extension-host/icon.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": ": the native sandbox is not available.",
+    "source": "packages/tools/src/extension-host/sandbox-adapter.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": ": the run has ended.",
+    "source": "packages/tools/src/extension-host/sandbox-adapter.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "' is not a valid git branch name.",
+    "source": "packages/tools/src/git/git-branch-mutations.ts",
+    "reason": "Rust composes the same message from parts or words it equivalently.",
+    "area": "12"
+  },
+  {
+    "text": "Could not read Git command output.",
+    "source": "packages/tools/src/git/git-command.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Invalid issue fields",
+    "source": "packages/tools/src/git/git-github-issues.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Invalid Git lane limits",
+    "source": "packages/tools/src/git/git-operation-lanes.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Git overview superseded",
+    "source": "packages/tools/src/git/git-overview-coalescer.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "' is not a valid Git branch name.",
+    "source": "packages/tools/src/git/git-remote-operations.ts",
+    "reason": "Rust composes the same message from parts or words it equivalently.",
+    "area": "12"
+  },
+  {
+    "text": "Git metadata superseded",
+    "source": "packages/tools/src/git/git-repository-metadata.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Invalid isolated Git protocol",
+    "source": "packages/tools/src/git/read/git-isolated-reader-protocol.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Git read closed",
+    "source": "packages/tools/src/git/read/git-read-batcher.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Invalid native Git batch result count",
+    "source": "packages/tools/src/git/read/git-read-batcher.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Repository status was empty.",
+    "source": "packages/tools/src/git/read/native-backend.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Git refresh superseded",
+    "source": "packages/tools/src/git/read/project-read-cache.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Unknown built-in permission rule set: ",
+    "source": "packages/tools/src/policy/permission-policy.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": ": no docs are bundled (",
+    "source": "packages/tools/src/quick-script/registry.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "This run cannot check or reload configuration (no configuration port).",
+    "source": "packages/tools/src/quick-script/runtime/configuration/configuration-methods.ts",
+    "reason": "Rust composes the same message from parts or words it equivalently.",
+    "area": "12"
+  },
+  {
+    "text": "This run cannot manage extensions (no installed-extension catalog).",
+    "source": "packages/tools/src/quick-script/runtime/extensions/extensions-methods.ts",
+    "reason": "Rust composes the same message from parts or words it equivalently.",
+    "area": "12"
+  },
+  {
+    "text": "(() => {\n  const mammoth = globalThis.mammoth;\n  const input = (value) => {\n    if (value instanceof ArrayBuffer) return { arrayBuffer: value };\n    if (ArrayBuffer.isView(value)) {\n      const { buffer, byteOffset, byteLength } = value;\n      return { arrayBuffer: buffer.slice(byteOffset, byteOffset + byteLength) };\n    }\n    return value;\n  };\n  const placeholder = (text) => text\n    .replace(/<img[^>]*src=\"qsimg:([^\"]*)\"[^>]*>/g, \"[image: $1]\")\n    .replace(/![[^]]*](qsimg:([^)]*))/g, \"[image: $1]\");\n  for (const name of [\"convertToHtml\", \"convertToMarkdown\"]) {\n    const original = mammoth[name];\n    mammoth[name] = async (source, options) => {\n      const own = options && options.convertImage;\n      const result = await original.call(mammoth, input(source), own ? options : {\n        ...options,\n        convertImage: mammoth.images.imgElement(async (image) => ({ src: \"qsimg:\" + image.contentType })),\n      });\n      if (!own) result.value = placeholder(result.value);\n      return result;\n    };\n  }\n  const extract = mammoth.extractRawText;\n  mammoth.extractRawText = (source, options) => extract.call(mammoth, input(source), options);\n})();",
+    "source": "packages/tools/src/quick-script/runtime/files/documents.ts",
+    "reason": "Sandbox or HTTP framing code; the Rust server has its own.",
+    "area": "12"
+  },
+  {
+    "text": "globalThis.pptxText = async (bytes) => {\n  const zip = await JSZip.loadAsync(bytes);\n  const decode = (s) => s.replace(/&lt;/g, \"<\").replace(/&gt;/g, \">\").replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n    .replace(/&#(d+);/g, (_, n) => String.fromCodePoint(+n))\n    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))\n    .replace(/&amp;/g, \"&\");\n  const paragraphs = (xml) => [...xml.matchAll(/<a:p[ >][sS]*?</a:p>/g)]\n    .map((p) => [...p[0].matchAll(/<a:t[^>]*>([sS]*?)</a:t>|<a:brs*/>/g)].map((m) => m[1] === undefined ? \"\n\" : decode(m[1])).join(\"\"))\n    .filter(Boolean);\n  const number = (name) => +name.match(/(d+).xml$/)[1];\n  const names = Object.keys(zip.files).filter((n) => /^ppt/slides/slided+.xml$/.test(n)).sort((a, b) => number(a) - number(b));\n  const slides = [];\n  for (const name of names) {\n    const text = paragraphs(await zip.file(name).async(\"string\")).join(\"\n\");\n    const notesFile = zip.file(name.replace(\"slides/slide\", \"notesSlides/notesSlide\"));\n    const notes = notesFile ? paragraphs(await notesFile.async(\"string\")).filter((line) => !/^d+$/.test(line)).join(\"\n\") : \"\";\n    slides.push({ index: slides.length + 1, text, notes });\n  }\n  return { slides };\n};",
+    "source": "packages/tools/src/quick-script/runtime/files/documents.ts",
+    "reason": "Sandbox or HTTP framing code; the Rust server has its own.",
+    "area": "12"
+  },
+  {
+    "text": "This run cannot use the project's launches (no launches port).",
+    "source": "packages/tools/src/quick-script/runtime/launches/launches-methods.ts",
+    "reason": "Rust composes the same message from parts or words it equivalently.",
+    "area": "12"
+  },
+  {
+    "text": "Stop launch ",
+    "source": "packages/tools/src/quick-script/runtime/launches/launches-methods.ts",
+    "reason": "Rust composes the same message from parts or words it equivalently.",
+    "area": "12"
+  },
+  {
+    "text": "Update launch ",
+    "source": "packages/tools/src/quick-script/runtime/launches/launches-methods.ts",
+    "reason": "Rust composes the same message from parts or words it equivalently.",
+    "area": "12"
+  },
+  {
+    "text": "Remove launch ",
+    "source": "packages/tools/src/quick-script/runtime/launches/launches-methods.ts",
+    "reason": "Rust composes the same message from parts or words it equivalently.",
+    "area": "12"
+  },
+  {
+    "text": "This run cannot reach MCP servers (no MCP port).",
+    "source": "packages/tools/src/quick-script/runtime/mcp/mcp-methods.ts",
+    "reason": "Rust composes the same message from parts or words it equivalently.",
+    "area": "12"
+  },
+  {
+    "text": "List MCP tools",
+    "source": "packages/tools/src/quick-script/runtime/mcp/mcp-methods.ts",
+    "reason": "Rust composes the same message from parts or words it equivalently.",
+    "area": "12"
+  },
+  {
+    "text": "List tools of ",
+    "source": "packages/tools/src/quick-script/runtime/mcp/mcp-methods.ts",
+    "reason": "Rust composes the same message from parts or words it equivalently.",
+    "area": "12"
+  },
+  {
+    "text": "List MCP resources",
+    "source": "packages/tools/src/quick-script/runtime/mcp/mcp-methods.ts",
+    "reason": "Rust composes the same message from parts or words it equivalently.",
+    "area": "12"
+  },
+  {
+    "text": "List resources of ",
+    "source": "packages/tools/src/quick-script/runtime/mcp/mcp-methods.ts",
+    "reason": "Rust composes the same message from parts or words it equivalently.",
+    "area": "12"
+  },
+  {
+    "text": "The code sandbox is not available in this build.",
+    "source": "packages/tools/src/quick-script/runtime/quick-script.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "quick_script needs the host's extension registry.",
+    "source": "packages/tools/src/quick-script/runtime/quick-script.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "[BAD_REQUEST] the script has finished",
+    "source": "packages/tools/src/quick-script/runtime/quick-script.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "\n  const hostCall = host.call;\n  // Host failures arrive as \"[CODE] message\"; scripts see error.code === \"CODE\".\n  const call = async (method, args) => {\n    // Taken before the first await, so it names the script line that made the call.\n    const site = /script.ts:(d+)/.exec(new Error().stack ?? \"\");\n    try {\n      return await hostCall(method, args);\n    } catch (error) {\n      const match = /^[([A-Z_]+)] ([sS]*)$/.exec(error.message);\n      if (match) { error.code = match[1]; error.message = match[2]; }\n      // The engine's own limit: no more calls can be made in this run.\n      else if (/host call limit of d+ reached/.test(error.message)) { error.code = \"RATE_LIMITED\"; error.message = \"SDK call limit of \" + /d+/.exec(error.message)[0] + \" per run reached; split the work over several scripts.\"; }\n      try { error.stack = \"    at \" + method + (site ? \" (script.ts:\" + site[1] + \")\" : \"\"); } catch {}\n      throw error;\n    }\n  };\n\n  // A call printed or serialized without await says so instead of showing {}.\n  Object.defineProperty(Promise.prototype, \"toJSON\", {\n    value: () => \"[Promise: not awaited; add await to get the value]\",\n  });\n\n",
+    "source": "packages/tools/src/quick-script/runtime/runtime-prelude.ts",
+    "reason": "Sandbox or HTTP framing code; the Rust server has its own.",
+    "area": "12"
+  },
+  {
+    "text": ";\n  const errorText = (error) => (typeof error.code === \"string\" ? error.code : error.name || \"Error\") + \": \" + error.message;\n  const dropped = (v) => v === undefined || typeof v === \"function\" || typeof v === \"symbol\";\n  const prune = (value, seen) => {\n    if (typeof value === \"string\") return value.length > STRING_CAP ? value.slice(0, STRING_CAP) + \"…[+\" + (value.length - STRING_CAP) + \" chars]\" : value;\n    if (typeof value === \"bigint\") return value + \"n\";\n    if (value === null || typeof value !== \"object\") return value;\n    if (value instanceof Error) return errorText(value);\n    if (seen.has(value)) return \"[circular]\";\n    if (value instanceof ArrayBuffer || ArrayBuffer.isView(value)) return \"[\" + value.constructor.name + \", \" + value.byteLength + \" bytes]\";\n    if (typeof value.toJSON === \"function\") return prune(value.toJSON(), seen);\n    let items = value;\n    if (value instanceof Map) items = [...value.keys()].every((key) => typeof key === \"string\" || typeof key === \"number\") ? Object.fromEntries(value) : [...value];\n    else if (value instanceof Set) items = [...value];\n    else if (!Array.isArray(value) && value.toString !== Object.prototype.toString && typeof value.toString === \"function\") return String(value);\n    seen.add(value);\n    let out;\n    if (Array.isArray(items)) {\n      out = items.slice(0, ROW_CAP).map((item) => { const kept = prune(item, seen); return dropped(kept) ? null : kept; });\n      if (items.length > ROW_CAP) out.push(\"[+\" + (items.length - ROW_CAP) + \" more of \" + items.length + \"]\");\n    } else {\n      out = {};\n      for (const key of Object.keys(items)) { const kept = prune(items[key], seen); if (!dropped(kept)) out[key] = kept; }\n    }\n    seen.delete(value);\n    return out;\n  };\n  // A table row: one nested level becomes \"a.b\" columns, anything deeper is compact JSON in its cell.\n  const isRecord = (v) => v !== null && typeof v === \"object\" && !Array.isArray(v);\n  const cellValue = (v) => v !== null && typeof v === \"object\" ? JSON.stringify(v) : v;\n  const flatRow = (row) => {\n    const out = {};\n    for (const [key, v] of Object.entries(row)) {\n      if (isRecord(v) && Object.keys(v).length > 0) for (const [inner, w] of Object.entries(v)) out[key + \".\" + inner] = cellValue(w);\n      else out[key] = cellValue(v);\n    }\n    return out;\n  };\n  const cellText = (v) => {\n    if (v === null || v === undefined) return \"\";\n    const text = String(v).replace(/s*\ns*/g, \" \").replace(/|/g, \"\\|\");\n    return text.length > CELL_CAP ? text.slice(0, CELL_CAP) + \"…[+\" + (text.length - CELL_CAP) + \" chars]\" : text;\n  };\n  // Lines of an array's items that fit the value cap, cut between items, with what is missing and how to get it.\n  const fitted = (lines, header, total, sample) => {\n    let size = header.length, shown = 0;\n    while (shown < lines.length && size + lines[shown].length + 1 <= VALUE_CAP) size += lines[shown++].length + 1;\n    if (shown === lines.length || shown === 0) return undefined;\n    const keys = sample !== null && typeof sample === \"object\" && !Array.isArray(sample) ? \"; keys: \" + Object.keys(sample).slice(0, 30).join(\", \") : \"\";\n    return { shown, note: \"[\" + shown + \" of \" + total + \" items shown\" + keys + \": print the fields you need, or artifacts.write the value]\" };\n  };\n  const formatValue = (value) => {\n    if (typeof value === \"string\") return value;\n    if (typeof value === \"bigint\") return value + \"n\";\n    if (value === null || typeof value !== \"object\") return String(value);\n    const pruned = prune(value, new Set());\n    if (typeof pruned === \"string\") return pruned;\n    let text;\n    if (Array.isArray(pruned) && pruned.length > 0) {\n      // The note for a cut array follows it on a line of its own, never as an item.\n      const more = pruned.length === ROW_CAP + 1 && /^[+d+ more of d+]$/.test(pruned[ROW_CAP]) ? pruned[ROW_CAP] : undefined;\n      const rows = more ? pruned.slice(0, ROW_CAP) : pruned;\n      const total = more ? Number(/of (d+)]$/.exec(more)[1]) : rows.length;\n      // Rows that share most of their keys are a table; rows of different shapes stay JSON.\n      // Nested rows are flattened only while the table stays narrow: an API object with many nested fields is cheaper as JSON.\n      const nested = rows.every(isRecord) && rows.some((row) => Object.values(row).some((v) => v !== null && typeof v === \"object\"));\n      const flat = rows.every(isRecord) ? rows.map(flatRow) : undefined;\n      const columns = [];\n      let cells = 0;\n      if (flat) for (const row of flat) for (const key of Object.keys(row)) { cells += 1; if (!columns.includes(key)) columns.push(key); }\n      const table = flat !== undefined && columns.length > 0 && cells * 2 >= flat.length * columns.length && (!nested || columns.length <= COLUMN_CAP);\n      const header = table ? columns.join(\" | \") : \"\";\n      const lines = table ? flat.map((row) => columns.map((c) => cellText(row[c])).join(\" | \")) : rows.map((row) => JSON.stringify(row) ?? \"null\");\n      const fit = fitted(lines, header, total, rows[0]);\n      const kept = fit ? lines.slice(0, fit.shown) : lines;\n      const note = fit ? fit.note : more;\n      text = (table ? [header, ...kept].join(\"\n\") : \"[\" + kept.join(\",\") + \"]\") + (note ? \"\n\" + note : \"\");\n      if (fit) return text;\n    } else {\n      try { text = JSON.stringify(pruned) ?? String(value); } catch { text = String(value); }\n    }\n    return text.length > VALUE_CAP\n      ? text.slice(0, VALUE_CAP) + \"\n[+\" + (text.length - VALUE_CAP) + \" chars cut: print the fields you need, or artifacts.write the value]\"\n      : text;\n  };\n  const print = console.log;\n  const write = (...values) => print(values.map(formatValue).join(\" \"));\n  globalThis.console = Object.freeze({ log: write, info: write, warn: write, error: write, debug: write, table: write });\n  // The script's result: a top-level \"return value\", or the value of its last expression.\n  Object.defineProperty(globalThis, \"__nerveReturn\", {\n    value: (value) => { if (!dropped(value) && value !== \"\") write(value); },\n  });\n  // An uncaught SDK failure is reported by its code: \"NOT_FOUND: message\", then the call and its line.\n  Object.defineProperty(globalThis, \"__nerveUncaught\", {\n    value: (error) => {\n      if (error instanceof Error && typeof error.code === \"string\") { try { error.name = error.code; } catch {} }\n      throw error;\n    },\n  });\n",
+    "source": "packages/tools/src/quick-script/runtime/runtime-prelude.ts",
+    "reason": "Sandbox or HTTP framing code; the Rust server has its own.",
+    "area": "12"
+  },
+  {
+    "text": ", [Math.max(0, Number(ms) || 0)]).then(() => undefined);\n  const timers = new Set();\n  let lastTimer = 0;\n  const startTimer = (callback, ms, args, repeat) => {\n    if (typeof callback !== \"function\") throw new TypeError(\"timer callback must be a function\");\n    const id = ++lastTimer;\n    const delay = repeat ? Math.max(10, Number(ms) || 0) : Number(ms) || 0;\n    timers.add(id);\n    const tick = () => sleep(delay).then(() => {\n      if (!timers.has(id)) return;\n      if (repeat) tick(); else timers.delete(id);\n      callback(...args);\n    }).catch((error) => {\n      if (timers.delete(id) && error && error.code === undefined) console.error(\"Uncaught error in timer callback: \" + error);\n    });\n    tick();\n    return id;\n  };\n  globalThis.sleep = sleep;\n  globalThis.setTimeout = (callback, ms, ...args) => startTimer(callback, ms, args, false);\n  globalThis.setInterval = (callback, ms, ...args) => startTimer(callback, ms, args, true);\n  globalThis.clearTimeout = globalThis.clearInterval = (id) => { timers.delete(id); };\n  // setImmediate runs after the current job queue, without a host round trip (the document libraries call it heavily).\n  const immediates = new Set();\n  globalThis.setImmediate = (callback, ...args) => {\n    const id = ++lastTimer;\n    immediates.add(id);\n    Promise.resolve().then(() => { if (immediates.delete(id)) callback(...args); });\n    return id;\n  };\n  globalThis.clearImmediate = (id) => { immediates.delete(id); };\n\n  // The bundled PptxGenJS/JSZip replaces Promise with a polyfill that prints \"Unhandled promise rejection\" for a\n  // rejection the script awaits one job later. A handler hook silences that report; the script's own try/catch decides.\n  globalThis.onunhandledrejection = () => {};\n\n  globalThis.TextEncoder = class TextEncoder {\n    get encoding() { return \"utf-8\"; }\n    encode(s = \"\") {\n      s = String(s); const out = [];\n      for (let i = 0; i < s.length; i++) {\n        let c = s.codePointAt(i);\n        if (c > 0xffff) i++;\n        if (c >= 0xd800 && c <= 0xdfff) c = 0xfffd;\n        if (c < 0x80) out.push(c);\n        else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));\n        else if (c < 0x10000) out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));\n        else out.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));\n      }\n      return Uint8Array.from(out);\n    }\n  };\n  globalThis.TextDecoder = class TextDecoder {\n    constructor(label = \"utf-8\") { this.encoding = String(label).toLowerCase().replace(\"utf8\", \"utf-8\"); }\n    decode(input) {\n      if (input === undefined) return \"\";\n      const b = input instanceof ArrayBuffer ? new Uint8Array(input) : new Uint8Array(input.buffer, input.byteOffset, input.byteLength);\n      let i = 0; if (b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf) i = 3;\n      const parts = []; let cur = [];\n      const flush = () => { parts.push(String.fromCodePoint.apply(null, cur)); cur = []; };\n      while (i < b.length) {\n        const c = b[i++]; let cp;\n        if (c < 0x80) cp = c;\n        else if (c >= 0xc2 && c < 0xe0 && i < b.length) cp = ((c & 31) << 6) | (b[i++] & 63);\n        else if (c >= 0xe0 && c < 0xf0 && i + 1 < b.length) cp = ((c & 15) << 12) | ((b[i++] & 63) << 6) | (b[i++] & 63);\n        else if (c >= 0xf0 && c < 0xf5 && i + 2 < b.length) cp = ((c & 7) << 18) | ((b[i++] & 63) << 12) | ((b[i++] & 63) << 6) | (b[i++] & 63);\n        else cp = 0xfffd;\n        if (cp > 0x10ffff) cp = 0xfffd;\n        cur.push(cp); if (cur.length > 8192) flush();\n      }\n      flush(); return parts.join(\"\");\n    }\n  };\n\n  const formEncode = (s) => encodeURIComponent(s).replace(/%20/g, \"+\").replace(/[!'()~]/g, (c) => \"%\" + c.charCodeAt(0).toString(16).toUpperCase());\n  const formDecode = (s) => { s = s.replace(/+/g, \" \"); try { return decodeURIComponent(s); } catch { return s; } };\n  class URLSearchParams {\n    #list = [];\n    #onChange;\n    constructor(init = \"\", onChange) {\n      this.#onChange = onChange;\n      if (init instanceof URLSearchParams) this.#list = init.#list.map((pair) => pair.slice());\n      else if (typeof init === \"string\") this.#parse(init);\n      else if (init !== null && typeof init === \"object\") {\n        if (typeof init[Symbol.iterator] === \"function\") for (const pair of init) this.#list.push([String(pair[0]), String(pair[1])]);\n        else for (const key of Object.keys(init)) this.#list.push([key, String(init[key])]);\n      } else this.#parse(String(init));\n    }\n    #parse(text) {\n      this.#list = [];\n      for (const part of text.replace(/^?/, \"\").split(\"&\")) {\n        if (!part) continue;\n        const at = part.indexOf(\"=\");\n        this.#list.push(at < 0 ? [formDecode(part), \"\"] : [formDecode(part.slice(0, at)), formDecode(part.slice(at + 1))]);\n      }\n    }\n    _reset(text) { this.#parse(text); }\n    #changed() { if (this.#onChange) this.#onChange(this.toString()); }\n    get size() { return this.#list.length; }\n    append(name, value) { this.#list.push([String(name), String(value)]); this.#changed(); }\n    delete(name) { name = String(name); this.#list = this.#list.filter((pair) => pair[0] !== name); this.#changed(); }\n    get(name) { name = String(name); const pair = this.#list.find((p) => p[0] === name); return pair ? pair[1] : null; }\n    getAll(name) { name = String(name); return this.#list.filter((p) => p[0] === name).map((p) => p[1]); }\n    has(name) { name = String(name); return this.#list.some((p) => p[0] === name); }\n    set(name, value) {\n      name = String(name); value = String(value);\n      const at = this.#list.findIndex((p) => p[0] === name);\n      if (at < 0) this.#list.push([name, value]);\n      else { this.#list[at][1] = value; this.#list = this.#list.filter((p, i) => i <= at || p[0] !== name); }\n      this.#changed();\n    }\n    sort() { this.#list = this.#list.map((p, i) => [p, i]).sort((a, b) => (a[0][0] < b[0][0] ? -1 : a[0][0] > b[0][0] ? 1 : a[1] - b[1])).map((x) => x[0]); this.#changed(); }\n    forEach(callback, thisArg) { for (const [name, value] of this.#list.map((p) => p.slice())) callback.call(thisArg, value, name, this); }\n    *entries() { for (const pair of this.#list.map((p) => p.slice())) yield pair; }\n    *keys() { for (const pair of this.entries()) yield pair[0]; }\n    *values() { for (const pair of this.entries()) yield pair[1]; }\n    [Symbol.iterator]() { return this.entries(); }\n    toString() { return this.#list.map((p) => formEncode(p[0]) + \"=\" + formEncode(p[1])).join(\"&\"); }\n  }\n  const DEFAULT_PORTS = { \"http:\": \"80\", \"https:\": \"443\", \"ftp:\": \"21\", \"ws:\": \"80\", \"wss:\": \"443\" };\n  const SPECIAL = [\"http:\", \"https:\", \"ftp:\", \"ws:\", \"wss:\", \"file:\"];\n  const encodePart = (s) => s.replace(/[\u0000- \"<>`{}-￿]/g, (c) => encodeURIComponent(c));\n  const dropDots = (path) => {\n    const out = [];\n    const segments = path.split(\"/\");\n    segments.forEach((segment, i) => {\n      if (segment === \"..\") { if (out.length > 1) out.pop(); if (i === segments.length - 1) out.push(\"\"); }\n      else if (segment === \".\") { if (i === segments.length - 1) out.push(\"\"); }\n      else out.push(segment);\n    });\n    return out.join(\"/\");\n  };\n  class URL {\n    #p;\n    constructor(input, base) {\n      input = String(input).trim();\n      let match = /^([a-zA-Z][a-zA-Z0-9+.-]*:)(.*)$/.exec(input);\n      let p;\n      if (match) {\n        p = URL.#absolute(match[1].toLowerCase(), match[2], input);\n      } else {\n        if (base === undefined) throw new TypeError(\"Invalid URL: \" + input);\n        const b = (base instanceof URL ? base : new URL(base)).#p;\n        const [, rest, hash = \"\"] = /^([^#]*)(#.*)?$/.exec(input);\n        const [path, query] = (() => { const q = rest.indexOf(\"?\"); return q < 0 ? [rest, undefined] : [rest.slice(0, q), rest.slice(q)]; })();\n        p = { ...b, hash: hash === \"#\" ? \"\" : encodePart(hash) };\n        if (rest.startsWith(\"//\")) p = URL.#absolute(b.protocol, rest, input, hash);\n        else if (path !== \"\") {\n          const dir = b.pathname.slice(0, b.pathname.lastIndexOf(\"/\") + 1);\n          p.pathname = dropDots(encodePart(path.startsWith(\"/\") ? path : dir + path));\n          p.search = query === undefined || query === \"?\" ? \"\" : encodePart(query);\n        } else if (query !== undefined) p.search = query === \"?\" ? \"\" : encodePart(query);\n      }\n      this.#p = p;\n      this.searchParams = new URLSearchParams(p.search, (text) => { this.#p.search = text ? \"?\" + text : \"\"; });\n    }\n    static #absolute(protocol, rest, input, forcedHash) {\n      const special = SPECIAL.includes(protocol);\n      let hash = forcedHash ?? \"\", search = \"\", authority = \"\", pathname;\n      const hashAt = rest.indexOf(\"#\");\n      if (hashAt >= 0 && forcedHash === undefined) { hash = rest.slice(hashAt); rest = rest.slice(0, hashAt); }\n      else if (hashAt >= 0) rest = rest.slice(0, hashAt);\n      const queryAt = rest.indexOf(\"?\");\n      if (queryAt >= 0) { search = rest.slice(queryAt); rest = rest.slice(0, queryAt); }\n      if (rest.startsWith(\"//\") || (special && protocol !== \"file:\")) {\n        rest = rest.replace(/^[/\\]*/, \"\");\n        const slash = rest.search(/[/\\]/);\n        authority = slash < 0 ? rest : rest.slice(0, slash);\n        pathname = slash < 0 ? \"\" : rest.slice(slash).replace(/\\/g, \"/\");\n      } else pathname = rest;\n      const at = authority.lastIndexOf(\"@\");\n      const userinfo = at < 0 ? \"\" : authority.slice(0, at);\n      const hostport = at < 0 ? authority : authority.slice(at + 1);\n      const portMatch = /^(.*?)(?::(d*))?$/.exec(hostport);\n      let hostname = portMatch[1].toLowerCase(), port = portMatch[2] || \"\";\n      if (hostport.startsWith(\"[\")) { const m = /^([[^]]*])(?::(d*))?$/.exec(hostport); if (!m) throw new TypeError(\"Invalid URL: \" + input); hostname = m[1].toLowerCase(); port = m[2] || \"\"; }\n      if (special && protocol !== \"file:\" && !hostname) throw new TypeError(\"Invalid URL: \" + input);\n      if (/[s<>^|%]/.test(hostname)) throw new TypeError(\"Invalid URL: \" + input);\n      if (port === DEFAULT_PORTS[protocol]) port = \"\";\n      if (special && !pathname.startsWith(\"/\")) pathname = \"/\" + pathname;\n      if (special) pathname = dropDots(pathname);\n      const colon = userinfo.indexOf(\":\");\n      return {\n        protocol, hostname, port, hasAuthority: authority !== \"\" || special,\n        username: colon < 0 ? userinfo : userinfo.slice(0, colon), password: colon < 0 ? \"\" : userinfo.slice(colon + 1),\n        pathname: encodePart(pathname), search: search === \"?\" ? \"\" : encodePart(search), hash: hash === \"#\" ? \"\" : encodePart(hash),\n      };\n    }\n    get protocol() { return this.#p.protocol; }\n    get username() { return this.#p.username; }\n    get password() { return this.#p.password; }\n    get hostname() { return this.#p.hostname; }\n    get port() { return this.#p.port; }\n    get host() { return this.#p.hostname + (this.#p.port ? \":\" + this.#p.port : \"\"); }\n    get origin() { return SPECIAL.includes(this.#p.protocol) && this.#p.protocol !== \"file:\" ? this.#p.protocol + \"//\" + this.host : \"null\"; }\n    get pathname() { return this.#p.pathname; }\n    set pathname(value) { this.#p.pathname = encodePart(String(value).startsWith(\"/\") ? String(value) : \"/\" + value); }\n    get search() { return this.#p.search; }\n    set search(value) { value = String(value); this.#p.search = value === \"\" || value === \"?\" ? \"\" : encodePart(value.startsWith(\"?\") ? value : \"?\" + value); this.searchParams._reset(this.#p.search); }\n    get hash() { return this.#p.hash; }\n    set hash(value) { value = String(value); this.#p.hash = value === \"\" || value === \"#\" ? \"\" : encodePart(value.startsWith(\"#\") ? value : \"#\" + value); }\n    get href() {\n      const p = this.#p;\n      const credentials = p.username ? p.username + (p.password ? \":\" + p.password : \"\") + \"@\" : \"\";\n      return p.protocol + (p.hasAuthority ? \"//\" + credentials + this.host : \"\") + p.pathname + p.search + p.hash;\n    }\n    toString() { return this.href; }\n    toJSON() { return this.href; }\n    static canParse(input, base) { try { new URL(input, base); return true; } catch { return false; } }\n  }\n  globalThis.URL = URL;\n  globalThis.URLSearchParams = URLSearchParams;\n",
+    "source": "packages/tools/src/quick-script/runtime/sandbox-globals.ts",
+    "reason": "Sandbox or HTTP framing code; the Rust server has its own.",
+    "area": "12"
+  },
+  {
+    "text": "not literal",
+    "source": "packages/tools/src/quick-script/runtime/script-literals.ts",
+    "reason": "Sandbox or HTTP framing code; the Rust server has its own.",
+    "area": "12"
+  },
+  {
+    "text": ": signature must declare ",
+    "source": "packages/tools/src/quick-script/runtime/sdk-dts.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Agent preview image does not reference a tool-result content block.",
+    "source": "packages/tools/src/result-projection/agent-preview-snapshot.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Missing route parameter \"",
+    "source": "packages/workbench-server/src/adapters/http/route-params.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Could not resolve settings.",
+    "source": "packages/workbench-server/src/adapters/http/routes/settings-health-routes.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "\n      body { display: grid; place-items: center; }\n      main { width: min(760px, calc(100vw - 3rem)); padding: 2rem; }\n      .eyebrow { color: var(--primary); text-transform: uppercase; letter-spacing: .2em; font-size: 0.75rem; }\n      h1 { font-size: 3rem; margin: 0.75rem 0; color: var(--foreground); }\n    </style>\n  </head>\n  <body>\n    <main>\n      <div class=\"eyebrow\">orchestrator online</div>\n      <h1>nerve</h1>\n      <p>The daemon is running at <code>http://",
+    "source": "packages/workbench-server/src/adapters/http/static-files.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' ws: wss:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+    "source": "packages/workbench-server/src/adapters/http/static-files.ts",
+    "reason": "Sandbox or HTTP framing code; the Rust server has its own.",
+    "area": "12"
+  },
+  {
+    "text": "Unknown conversation stream",
+    "source": "packages/workbench-server/src/adapters/protocol/conversation-channel.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": " skipped or resync required",
+    "source": "packages/workbench-server/src/adapters/protocol/conversation-channel.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Presence reports require a live protocol session",
+    "source": "packages/workbench-server/src/adapters/protocol/handlers/presence-method-handlers.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Duplicate workbench operation handlers: ",
+    "source": "packages/workbench-server/src/adapters/protocol/method-handler-registry.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Workbench operation handler coverage mismatch: ",
+    "source": "packages/workbench-server/src/adapters/protocol/method-handler-registry.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "HTTP/1.1 421 Misdirected Request\r\n\r\n",
+    "source": "packages/workbench-server/src/adapters/protocol/protocol-websocket.ts",
+    "reason": "Sandbox or HTTP framing code; the Rust server has its own.",
+    "area": "12"
+  },
+  {
+    "text": "Connection: close\r\nContent-Length: 0\r\n\r\n",
+    "source": "packages/workbench-server/src/adapters/protocol/protocol-websocket.ts",
+    "reason": "Sandbox or HTTP framing code; the Rust server has its own.",
+    "area": "12"
+  },
+  {
+    "text": "HTTP/1.1 500 Internal Server Error\r\n\r\n",
+    "source": "packages/workbench-server/src/adapters/protocol/protocol-websocket.ts",
+    "reason": "Sandbox or HTTP framing code; the Rust server has its own.",
+    "area": "12"
+  },
+  {
+    "text": "Could not release monitor session",
+    "source": "packages/workbench-server/src/adapters/protocol/protocol-websocket.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Protocol WebSocket close failed",
+    "source": "packages/workbench-server/src/adapters/protocol/protocol-websocket.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Protocol WebSocket session failed",
+    "source": "packages/workbench-server/src/adapters/protocol/protocol-websocket.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Protocol notify publication failed",
+    "source": "packages/workbench-server/src/adapters/protocol/protocol-websocket.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Outgoing argument ownership overflow",
+    "source": "packages/workbench-server/src/adapters/protocol/tool-argument-delivery.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Unknown completion project",
+    "source": "packages/workbench-server/src/app/bootstrap/create-completion-dependencies.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Conversation read failed; skipped",
+    "source": "packages/workbench-server/src/app/bootstrap/create-conversation-core.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Slow Git command: ",
+    "source": "packages/workbench-server/src/app/runtime/git-logging.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Git command failed: ",
+    "source": "packages/workbench-server/src/app/runtime/git-logging.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Slow native Git read: ",
+    "source": "packages/workbench-server/src/app/runtime/git-logging.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Native Git read failed: ",
+    "source": "packages/workbench-server/src/app/runtime/git-logging.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Slow GitHub request: ",
+    "source": "packages/workbench-server/src/app/runtime/git-logging.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "GitHub request failed: ",
+    "source": "packages/workbench-server/src/app/runtime/git-logging.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Slow Git overview: ",
+    "source": "packages/workbench-server/src/app/runtime/git-logging.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Git overview failed: ",
+    "source": "packages/workbench-server/src/app/runtime/git-logging.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Managed resource containment was not initialized",
+    "source": "packages/workbench-server/src/app/runtime/server-runtime.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Runtime resource shutdown failed",
+    "source": "packages/workbench-server/src/app/runtime/shutdown-runtime-resources.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Server runtime shutdown failed",
+    "source": "packages/workbench-server/src/app/runtime/shutdown-server-runtime.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Tunnel listener is not ready",
+    "source": "packages/workbench-server/src/app/runtime/tunnel-runtime.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": " (comma-separated, such as integration,panel).",
+    "source": "packages/workbench-server/src/builtin-skills/builtin/configure-nerve/reference/extensions/scripts/create-extension.mjs",
+    "reason": "Same text in the Rust tree, composed or in a JavaScript package.",
+    "area": "12"
+  },
+  {
+    "text": "--kind must be one or more of: ",
+    "source": "packages/workbench-server/src/builtin-skills/builtin/configure-nerve/reference/extensions/scripts/create-extension.mjs",
+    "reason": "Same text in the Rust tree, composed or in a JavaScript package.",
+    "area": "12"
+  },
+  {
+    "text": "Invalid built-in Nerve skill catalog: duplicate names",
+    "source": "packages/workbench-server/src/builtin-skills/catalog.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Invalid built-in Nerve skill catalog: expected ",
+    "source": "packages/workbench-server/src/builtin-skills/catalog.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Turn on MagicDNS for your tailnet: https://login.tailscale.com/admin/dns",
+    "source": "packages/workbench-server/src/cli/web-options.ts",
+    "reason": "Rust composes the same message from parts or words it equivalently.",
+    "area": "12"
+  },
+  {
+    "text": ". Use npx @nervekit/desktop@latest instead.",
+    "source": "packages/workbench-server/src/cli/web.ts",
+    "reason": "Same text in the Rust tree, composed or in a JavaScript package.",
+    "area": "12"
+  },
+  {
+    "text": "@nervekit/web runs on Linux (x64 and arm64), not on ",
+    "source": "packages/workbench-server/src/cli/web.ts",
+    "reason": "Same text in the Rust tree, composed or in a JavaScript package.",
+    "area": "12"
+  },
+  {
+    "text": " is not installed. npm skips it with --omit=optional or after an interrupted install; install @nervekit/web again.",
+    "source": "packages/workbench-server/src/cli/web.ts",
+    "reason": "Same text in the Rust tree, composed or in a JavaScript package.",
+    "area": "12"
+  },
+  {
+    "text": " skill name: ",
+    "source": "packages/workbench-server/src/core-host/cli-skills.ts",
+    "reason": "Rust composes the same message from parts or words it equivalently.",
+    "area": "12"
+  },
+  {
+    "text": " skill description: ",
+    "source": "packages/workbench-server/src/core-host/cli-skills.ts",
+    "reason": "Rust composes the same message from parts or words it equivalently.",
+    "area": "12"
+  },
+  {
+    "text": "). Until it is fixed, the project has no launch definitions.",
+    "source": "packages/workbench-server/src/core-host/configuration/providers/launch-provider.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Asks before ",
+    "source": "packages/workbench-server/src/core-host/configuration/review/summarize-permissions.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "This host does not record consent",
+    "source": "packages/workbench-server/src/core-host/extensions/extension-catalog/extension-catalog.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Themes of project extensions are ignored: a theme applies to the whole app, which shows several projects. Install the extension at user level to use its themes.",
+    "source": "packages/workbench-server/src/core-host/extensions/extension-catalog/extension-catalog.ts",
+    "reason": "User-dropped (P1): extension colour themes.",
+    "area": "12"
+  },
+  {
+    "text": "' is not offered: ",
+    "source": "packages/workbench-server/src/core-host/extensions/extension-catalog/extension-catalog.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "The theme '",
+    "source": "packages/workbench-server/src/core-host/extensions/extension-catalog/extension-catalog.ts",
+    "reason": "User-dropped (P1): extension colour themes.",
+    "area": "12"
+  },
+  {
+    "text": "Extension registry could not be composed",
+    "source": "packages/workbench-server/src/core-host/extensions/extension-catalog/extension-catalog.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Could not be registered: ",
+    "source": "packages/workbench-server/src/core-host/extensions/extension-catalog/extension-catalog.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "' is not a valid extension id: ",
+    "source": "packages/workbench-server/src/core-host/extensions/extension-catalog/read-installed.ts",
+    "reason": "Rust composes the same message from parts or words it equivalently.",
+    "area": "12"
+  },
+  {
+    "text": "dist/manifest.json is outside dist/.",
+    "source": "packages/workbench-server/src/core-host/extensions/extension-catalog/read-installed.ts",
+    "reason": "Rust composes the same message from parts or words it equivalently.",
+    "area": "12"
+  },
+  {
+    "text": " says id '",
+    "source": "packages/workbench-server/src/core-host/extensions/extension-catalog/read-installed.ts",
+    "reason": "Rust composes the same message from parts or words it equivalently.",
+    "area": "12"
+  },
+  {
+    "text": "' and kind '",
+    "source": "packages/workbench-server/src/core-host/extensions/extension-catalog/read-installed.ts",
+    "reason": "Rust composes the same message from parts or words it equivalently.",
+    "area": "12"
+  },
+  {
+    "text": "'; the manifest says '",
+    "source": "packages/workbench-server/src/core-host/extensions/extension-catalog/read-installed.ts",
+    "reason": "Rust composes the same message from parts or words it equivalently.",
+    "area": "12"
+  },
+  {
+    "text": "Invalid key.",
+    "source": "packages/workbench-server/src/core-host/extensions/extension-store/extension-store.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "The value is not JSON.",
+    "source": "packages/workbench-server/src/core-host/extensions/extension-store/extension-store.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Admission identity must be canonical JSON",
+    "source": "packages/workbench-server/src/core-host/permissions/execution-admission/admission.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Project permission loading requires its migration context",
+    "source": "packages/workbench-server/src/core-host/permissions/permission-overlays.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Invalid or incompatible project permissions; tool execution is blocked",
+    "source": "packages/workbench-server/src/core-host/permissions/permission-overlays.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Invalid permission document",
+    "source": "packages/workbench-server/src/core-host/permissions/scoped-permission-source.ts",
+    "reason": "Unreachable in the reference: legacy file repair (areas/04-configuration.md).",
+    "area": "12"
+  },
+  {
+    "text": "Permission document waits for review",
+    "source": "packages/workbench-server/src/core-host/permissions/scoped-permission-source.ts",
+    "reason": "Unreachable in the reference: legacy file repair (areas/04-configuration.md).",
+    "area": "12"
+  },
+  {
+    "text": "Permission request was not prepared",
+    "source": "packages/workbench-server/src/core-host/permissions/scoped-permission-source.ts",
+    "reason": "Unreachable in the reference: legacy file repair (areas/04-configuration.md).",
+    "area": "12"
+  },
+  {
+    "text": "Prepared process target does not match execution",
+    "source": "packages/workbench-server/src/core-host/process.adapter.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": ". More: `npx @nervekit/web@latest pair`.\n",
+    "source": "packages/workbench-server/src/domains/access/access-service.ts",
+    "reason": "Rust composes the same message from parts or words it equivalently.",
+    "area": "12"
+  },
+  {
+    "text": "network.publicUrl must be http(s): ",
+    "source": "packages/workbench-server/src/domains/access/access-service.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Push dispatch failed",
+    "source": "packages/workbench-server/src/domains/access/push-service.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": " returned a non-OAuth credential",
+    "source": "packages/workbench-server/src/domains/auth/auth-manager.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Empty credential.",
+    "source": "packages/workbench-server/src/domains/auth/credential-key.service.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Invalid retained completion size",
+    "source": "packages/workbench-server/src/domains/completions/completion-provider-state.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Native completion identity filter was not honored",
+    "source": "packages/workbench-server/src/domains/completions/completion-seeds.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Completion disposal failed",
+    "source": "packages/workbench-server/src/domains/completions/unified-completion-service.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Content search failed.",
+    "source": "packages/workbench-server/src/domains/filesystem/project-path-index.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Runtime identity failed and process termination failed: ",
+    "source": "packages/workbench-server/src/domains/launches/adapters/workbench-launch-adapters.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "graceful stop timed out",
+    "source": "packages/workbench-server/src/domains/launches/application/launch.service.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Persisted launch environment is unavailable",
+    "source": "packages/workbench-server/src/domains/launches/application/launch.service.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "No pending terminal failure for launch: ",
+    "source": "packages/workbench-server/src/domains/launches/application/launch.service.ts",
+    "reason": "Unreachable in the reference: retryTerminalFailure has no caller outside tests.",
+    "area": "12"
+  },
+  {
+    "text": "Launch not found.",
+    "source": "packages/workbench-server/src/domains/launches/application/launch.service.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Launch port inspection is unavailable",
+    "source": "packages/workbench-server/src/domains/launches/model/launch-definition-launch.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Short write to ",
+    "source": "packages/workbench-server/src/domains/launches/persistence/launch-log-writer.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Cleanup was interrupted when the daemon stopped.",
+    "source": "packages/workbench-server/src/domains/maintenance/maintenance.service.ts",
+    "reason": "Unreachable in the reference: the operation is only held in memory, so a restart finds none.",
+    "area": "12"
+  },
+  {
+    "text": "The daemon stopped before cleanup completed. Already removed data is not restored.",
+    "source": "packages/workbench-server/src/domains/maintenance/maintenance.service.ts",
+    "reason": "Unreachable in the reference: the operation is only held in memory, so a restart finds none.",
+    "area": "12"
+  },
+  {
+    "text": "A project secret needs a project.",
+    "source": "packages/workbench-server/src/domains/mcp/mcp-secrets.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Could not update project path index",
+    "source": "packages/workbench-server/src/domains/monitoring/workspace-monitor.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "workspace monitor",
+    "source": "packages/workbench-server/src/domains/monitoring/workspace-monitor.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Could not publish workspace change",
+    "source": "packages/workbench-server/src/domains/monitoring/workspace-monitor.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Pack install failed",
+    "source": "packages/workbench-server/src/domains/packs/pack.service.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Old pack version could not be removed",
+    "source": "packages/workbench-server/src/domains/packs/pack.service.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Pack download interrupted; resuming",
+    "source": "packages/workbench-server/src/domains/packs/pack.service.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Download returned no data.",
+    "source": "packages/workbench-server/src/domains/packs/pack.service.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "/Applications/Visual Studio Code.app",
+    "source": "packages/workbench-server/src/domains/projects/project-editor.service.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Visual Studio Code.app",
+    "source": "packages/workbench-server/src/domains/projects/project-editor.service.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Could not open terminal.",
+    "source": "packages/workbench-server/src/domains/projects/project-terminal.service.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "label exceeds ",
+    "source": "packages/workbench-server/src/domains/prompt-suggestions/prompt-suggestion-document.ts",
+    "reason": "Rust composes the same message from parts or words it equivalently.",
+    "area": "12"
+  },
+  {
+    "text": "prompt exceeds ",
+    "source": "packages/workbench-server/src/domains/prompt-suggestions/prompt-suggestion-document.ts",
+    "reason": "Rust composes the same message from parts or words it equivalently.",
+    "area": "12"
+  },
+  {
+    "text": "Project suggestion migration service is required",
+    "source": "packages/workbench-server/src/domains/prompt-suggestions/prompt-suggestion-loader.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Missing suggestion",
+    "source": "packages/workbench-server/src/domains/prompt-suggestions/prompt-suggestion-migrations.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Speech engine error",
+    "source": "packages/workbench-server/src/domains/speech/speech.service.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Transcription engine error",
+    "source": "packages/workbench-server/src/domains/transcription/transcription.service.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Missing definitions have no default",
+    "source": "packages/workbench-server/src/infrastructure/configuration/agent-configuration/profile-catalog.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Profile name differs from builtin identity",
+    "source": "packages/workbench-server/src/infrastructure/configuration/agent-configuration/profile-catalog.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Expected project scope",
+    "source": "packages/workbench-server/src/infrastructure/configuration/agent-configuration/project-chains/store-ports.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": " are unavailable; ",
+    "source": "packages/workbench-server/src/infrastructure/configuration/agent-configuration/project-chains/store-ports.ts",
+    "reason": "Rust composes the same message from parts or words it equivalently.",
+    "area": "12"
+  },
+  {
+    "text": "Reset requires defaults; manually fix the legacy file and Retry to preserve settings",
+    "source": "packages/workbench-server/src/infrastructure/configuration/agent-configuration/scoped-legacy-repair.ts",
+    "reason": "Unreachable in the reference: legacy file repair (areas/04-configuration.md).",
+    "area": "12"
+  },
+  {
+    "text": "Scoped conversion blocked; original documents retained",
+    "source": "packages/workbench-server/src/infrastructure/configuration/agent-configuration/scoped-upgrade-health.ts",
+    "reason": "Unreachable in the reference: legacy file repair (areas/04-configuration.md).",
+    "area": "12"
+  },
+  {
+    "text": " configuration at ",
+    "source": "packages/workbench-server/src/infrastructure/configuration/home-configuration.ts",
+    "reason": "Rust composes the same message from parts or words it equivalently.",
+    "area": "12"
+  },
+  {
+    "text": "Duplicate project configuration type: ",
+    "source": "packages/workbench-server/src/infrastructure/configuration/project-migration/project-migration.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "configuration filename",
+    "source": "packages/workbench-server/src/infrastructure/configuration/scope-paths.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Conversation ownership resolver is required.",
+    "source": "packages/workbench-server/src/infrastructure/configuration/scope-paths.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Conversation does not belong to project",
+    "source": "packages/workbench-server/src/infrastructure/configuration/scope-paths.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "User configuration root is required.",
+    "source": "packages/workbench-server/src/infrastructure/configuration/scope-paths.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "A project is required for this scope.",
+    "source": "packages/workbench-server/src/infrastructure/configuration/scope-paths.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "A conversation is required for conversation scope.",
+    "source": "packages/workbench-server/src/infrastructure/configuration/scope-paths.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Conversation configuration root is required.",
+    "source": "packages/workbench-server/src/infrastructure/configuration/scope-paths.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Summary parser removed entry",
+    "source": "packages/workbench-server/src/infrastructure/configuration/scoped-store/conversation-summary-cache.ts",
+    "reason": "Unreachable in the reference: legacy file repair (areas/04-configuration.md).",
+    "area": "12"
+  },
+  {
+    "text": "Missing document must have revision zero",
+    "source": "packages/workbench-server/src/infrastructure/configuration/scoped-store/scoped-document-store.ts",
+    "reason": "Unreachable in the reference: legacy file repair (areas/04-configuration.md).",
+    "area": "12"
+  },
+  {
+    "text": "Dependent invalidation failed",
+    "source": "packages/workbench-server/src/infrastructure/configuration/scoped-store/scoped-document-store.ts",
+    "reason": "Unreachable in the reference: legacy file repair (areas/04-configuration.md).",
+    "area": "12"
+  },
+  {
+    "text": "\n      :root { color-scheme: light dark; ",
+    "source": "packages/workbench-server/src/infrastructure/documents/document-theme.ts",
+    "reason": "Same text in the Rust tree, composed or in a JavaScript package.",
+    "area": "12"
+  },
+  {
+    "text": " --radius: 0.375rem; --font-sans: ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif; --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }\n      @media (prefers-color-scheme: dark) { :root { ",
+    "source": "packages/workbench-server/src/infrastructure/documents/document-theme.ts",
+    "reason": "Same text in the Rust tree, composed or in a JavaScript package.",
+    "area": "12"
+  },
+  {
+    "text": " } }\n      html { font-family: var(--font-sans); background: var(--background); color: var(--foreground); }\n      body { margin: 0; min-height: 100vh; }\n      a { color: var(--primary); }\n      h1 { margin: 0 0 0.75rem; font-size: 1.5rem; }\n      p, li { color: var(--muted-foreground); line-height: 1.55; }\n      main { border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.333); background: var(--card); }\n      code { font-family: var(--font-mono); font-size: 0.875em; word-break: break-all; background: var(--well); border: 1px solid var(--border); border-radius: calc(var(--radius) * 0.5); padding: 0.125rem 0.375rem; }\n      .button { display: inline-block; border: 1px solid transparent; border-radius: calc(var(--radius) * 0.667); padding: 0.5rem 0.75rem; color: var(--primary-foreground); background: var(--primary); text-decoration: none; font-weight: 600; }\n      .warning { border: 1px solid color-mix(in oklab, var(--warning) 40%, transparent); border-radius: calc(var(--radius) * 0.667); padding: 0.75rem; background: color-mix(in oklab, var(--warning) 8%, transparent); color: var(--warning); }",
+    "source": "packages/workbench-server/src/infrastructure/documents/document-theme.ts",
+    "reason": "Same text in the Rust tree, composed or in a JavaScript package.",
+    "area": "12"
+  },
+  {
+    "text": "Could not locate a package root for ",
+    "source": "packages/workbench-server/src/infrastructure/package-root.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Native managed process metadata was not registered",
+    "source": "packages/workbench-server/src/infrastructure/process-host/shell-process.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Child is not owned by the native managed process runtime",
+    "source": "packages/workbench-server/src/infrastructure/process-host/shell-process.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Storage startup lock does not belong to this home.",
+    "source": "packages/workbench-server/src/infrastructure/storage-bootstrap/initialize.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "PUBLIC KEY",
+    "source": "packages/workbench-server/src/infrastructure/tls/lan-certificate.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
+    "source": "packages/workbench-server/src/main.ts",
+    "reason": "Sandbox or HTTP framing code; the Rust server has its own.",
+    "area": "12"
+  },
+  {
+    "text": "Daemon shutdown requested",
+    "source": "packages/workbench-server/src/main.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Daemon stopped event published",
+    "source": "packages/workbench-server/src/main.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
+  },
+  {
+    "text": "Daemon resources closed; closing HTTP server",
+    "source": "packages/workbench-server/src/main.ts",
+    "reason": "Internal invariant, host-bug guard or daemon log line; Rust has its own wording or cannot reach the state.",
+    "area": "12"
   }
 ]
