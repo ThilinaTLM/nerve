@@ -114,8 +114,8 @@ pub fn builtin_settings() -> Value {
         "tools": {
             "python_exec": {"enabled": true, "settings": {}},
             "web_search": {"enabled": true},
-            "web_fetch": {"enabled": true},
             "quick_script": {"enabled": true},
+            "web_fetch": {"enabled": true},
             "bash": {"settings": {"autoPromotion": {"enabled": true, "afterMs": 120000}, "maxTimeoutMs": 900000}},
             "plan_present": {"enabled": false, "settings": {"approvalProfile": "coding"}},
             "subagents": {"enabled": false}

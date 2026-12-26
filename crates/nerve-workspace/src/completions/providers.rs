@@ -162,6 +162,31 @@ fn fields(values: &[(&str, &str)]) -> Vec<SearchField> {
         .collect()
 }
 
+/// The item as its version covers it: without the kind, members in this order.
+fn hashed_item(item: &CompletionItem) -> Value {
+    let mut members = match json!(item) {
+        Value::Object(members) => members,
+        _ => Default::default(),
+    };
+    let ordered = [
+        "label",
+        "displayLabel",
+        "status",
+        "detail",
+        "info",
+        "enabled",
+        "available",
+        "canDisable",
+        "unavailableReason",
+    ];
+    Value::Object(
+        ordered
+            .into_iter()
+            .filter_map(|key| Some((key.to_owned(), members.remove(key)?)))
+            .collect(),
+    )
+}
+
 /// A document whose version covers its item, its searched text and `version`.
 fn document(
     scope: &CompletionScope,
@@ -175,7 +200,7 @@ fn document(
         .iter()
         .map(|field| json!({"key": field.key, "text": field.text}))
         .collect();
-    let hashed = nerve_compat::json::stringify_value(&json!([item, text, version]));
+    let hashed = nerve_compat::json::stringify_value(&json!([hashed_item(&item), text, version]));
     Document {
         id: completion_document_id(kind.as_str(), identity),
         kind,

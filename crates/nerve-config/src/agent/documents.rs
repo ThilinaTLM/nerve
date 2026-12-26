@@ -426,7 +426,7 @@ impl Documents for AgentDocuments {
         Ok(())
     }
 
-    fn changed(&self, target: &Target) {
+    fn published(&self, target: &Target) {
         (self.changed)(target);
     }
 }
@@ -483,7 +483,7 @@ impl Documents for CreationDocuments {
         )
     }
 
-    fn changed(&self, target: &Target) {
+    fn published(&self, target: &Target) {
         (self.changed)(target);
     }
 }
@@ -503,6 +503,7 @@ pub fn is_profile_name(name: &str) -> bool {
 pub struct ProfileDocuments {
     pub files: Files,
     pub changed: Changed,
+    pub published: Changed,
 }
 
 impl ProfileDocuments {
@@ -614,5 +615,9 @@ impl Documents for ProfileDocuments {
 
     fn changed(&self, target: &ProfileTarget) {
         (self.changed)(&target.scope);
+    }
+
+    fn published(&self, target: &ProfileTarget) {
+        (self.published)(&target.scope);
     }
 }

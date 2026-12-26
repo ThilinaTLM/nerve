@@ -192,8 +192,10 @@ pub trait Documents: Send + Sync + 'static {
     fn publish(&self, _scope: &Self::Scope, _loaded: &Loaded) -> Result<()> {
         Ok(())
     }
-    /// The health of the scope changed.
+    /// The health of the scope changed, a document or none.
     fn changed(&self, _scope: &Self::Scope) {}
+    /// A document was published: loaded, saved, or a missing optional file.
+    fn published(&self, _scope: &Self::Scope) {}
 }
 
 /// Produces the document to write when the owner of the file is ready for it.
@@ -359,6 +361,9 @@ impl<D: Documents> ScopedStore<D> {
         *slot.health.write().unwrap_or_else(PoisonError::into_inner) = Some(health.clone());
         slot.epoch.bump();
         self.inner.documents.changed(scope);
+        if health.loaded().is_some() {
+            self.inner.documents.published(scope);
+        }
         health
     }
 

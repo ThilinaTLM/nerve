@@ -125,10 +125,8 @@ impl ProfileCatalog {
         let bumped = epoch.clone();
         let store = ScopedStore::new(ProfileDocuments {
             files: files.clone(),
-            changed: Arc::new(move |target| {
-                bumped.bump();
-                changed(target);
-            }),
+            changed: Arc::new(move |_| bumped.bump()),
+            published: changed,
         });
         Self {
             inner: Arc::new(Inner {

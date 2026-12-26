@@ -4,7 +4,6 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nerve_config::agent::documents::Target;
-use nerve_config::agent::profiles::Lookup;
 use nerve_config::agent::resources::Layers;
 use nerve_config::agent::service::{AgentService, Effective};
 use nerve_contracts::CompletionScope;
@@ -137,20 +136,10 @@ impl CompletionConfiguration for AgentServiceConfiguration {
         Ok(listing
             .profiles
             .into_iter()
-            .map(|(name, lookup)| {
-                let (definition, revision) = match lookup {
-                    Lookup::Available {
-                        source,
-                        digest,
-                        definition,
-                    } => (Some(definition), json!([source, digest])),
-                    Lookup::Unavailable { diagnostics } => (None, json!(diagnostics)),
-                };
-                ProfileEntry {
-                    name,
-                    definition,
-                    revision,
-                }
+            .map(|(name, lookup)| ProfileEntry {
+                definition: lookup.definition().cloned(),
+                revision: lookup.to_json(),
+                name,
             })
             .collect())
     }
