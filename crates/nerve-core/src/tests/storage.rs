@@ -217,6 +217,16 @@ async fn pages_stop_at_the_byte_limit_omit_agent_projections_and_make_progress()
         .unwrap();
     assert_eq!(large.len(), 1);
     assert_eq!(large[0].id, "page-0");
+    // A page starts right after its cursor and ends at its limit.
+    let one = HistoryPage {
+        limit: Some(1),
+        ..page(Some("page-3"))
+    };
+    let middle = h.engine.history_page(&id, one).await.unwrap();
+    assert_eq!(middle.len(), 1);
+    assert_eq!(middle[0].id, "page-2");
+    let unknown = h.engine.history_page(&id, page(Some("nowhere"))).await;
+    assert!(unknown.unwrap().is_empty());
     let empty = h
         .engine
         .history_page(&id, page(Some("page-0")))

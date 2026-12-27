@@ -35,6 +35,11 @@ impl LoadTiming {
         self.mark("snapshot", None);
     }
 
+    /// The newest page is there and is shown while the rest loads.
+    pub fn first_page_fetched(&mut self) {
+        self.mark("page", None);
+    }
+
     pub fn history_fetched(&mut self, events: usize) {
         self.mark("history", Some(events));
     }
@@ -75,6 +80,7 @@ impl LoadTiming {
         Self
     }
     pub fn snapshot_fetched(&mut self) {}
+    pub fn first_page_fetched(&mut self) {}
     pub fn history_fetched(&mut self, _events: usize) {}
     pub fn reduced(&mut self, _rows: usize) {}
     pub fn first_paint(self) {}

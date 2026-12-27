@@ -263,6 +263,9 @@ impl TranscriptView {
             self.count_unknown_outcomes(cx);
         }
         if epoch != self.epoch {
+            if self.waits_for_history(cx) {
+                return;
+            }
             self.reload(epoch, cx);
             self.reveal_message(cx);
             self.schedule_absorb(cx);
@@ -352,8 +355,25 @@ impl TranscriptView {
         cx.notify();
     }
 
-    /// A different transcript was loaded: keep the heights of the leading
-    /// rows that are still there, replace the rest.
+    /// Whether the list keeps what it has until more is loaded: applying the
+    /// empty transcript would lose the place in a saved list, and so would the
+    /// newest events alone when that place, or the message to show, may be
+    /// further up.
+    fn waits_for_history(&self, cx: &Context<Self>) -> bool {
+        let conversation = self.conversation.read(cx);
+        if conversation.loaded {
+            return false;
+        }
+        let left_above = match &self.pending_restore {
+            Some(position) => !position.at_end,
+            None => !self.keys.is_empty() && !self.scroll.at_end(),
+        };
+        !self.transcript.read(cx).partial || left_above || conversation.reveal.is_some()
+    }
+
+    /// A different transcript was loaded: keep the rows at the start and the
+    /// end that are still there, replace the rest. Older history that arrives
+    /// above the newest rows so leaves the reader's place alone.
     fn reload(&mut self, epoch: u64, cx: &mut Context<Self>) {
         let now = self.fold_now();
         let transcript = self.transcript.read(cx).transcript();
@@ -365,8 +385,18 @@ impl TranscriptView {
             .zip(&self.keys)
             .take_while(|(a, b)| a == b)
             .count();
+        let ending = if self.keys.len() == self.len {
+            let (new, old) = (&keys[common..], &self.keys[common..]);
+            let pairs = new.iter().rev().zip(old.iter().rev());
+            pairs.take_while(|(a, b)| a == b).count()
+        } else {
+            0
+        };
         self.list_state
-            .splice(common..self.len, keys.len() - common);
+            .splice(common..self.len - ending, keys.len() - common - ending);
+        // What the last rows show (drafts, activity) may have changed.
+        self.list_state
+            .remeasure_items(keys.len() - ending..keys.len());
         // A fold keeps its key (its first member) when the branch changes
         // inside it, so its height may not hold.
         for (ix, key) in keys[..common].iter().enumerate() {
@@ -531,7 +561,10 @@ impl Render for TranscriptView {
         }
         let (error, loaded) = {
             let conversation = self.conversation.read(cx);
-            (conversation.error.clone(), conversation.loaded)
+            // The newest rows show before the rest is loaded.
+            let transcript = self.transcript.read(cx);
+            let shown = transcript.partial && transcript.transcript().epoch() == self.epoch;
+            (conversation.error.clone(), conversation.loaded || shown)
         };
         if error.is_some() || !loaded {
             self.publish_latest(false, cx);

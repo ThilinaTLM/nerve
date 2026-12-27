@@ -691,3 +691,13 @@ fn an_event_the_history_already_holds_is_not_added_again() {
     assert_eq!(transcript.len(), 1);
     assert_eq!(transcript.head(), Some("evt_1"));
 }
+
+/// The server also cuts pages by size, so a short page can have older events.
+#[test]
+fn only_the_first_event_ends_the_history() {
+    let first = user("a", 1, None, "first");
+    let second = user("b", 2, Some("a"), "second");
+    assert_eq!(older_than(std::slice::from_ref(&second)), Some("b".into()));
+    assert_eq!(older_than(&[second, first]), None);
+    assert_eq!(older_than(&[]), None);
+}

@@ -65,9 +65,16 @@ use crate::settings_target::SettingsTarget;
 use crate::tabs::{
     CommandTab, DraftId, DraftTab, PreviewSection, RequestPreviewTab, SavedTabs, TabKey, Tabs,
 };
+use crate::transcript::older_than;
 
 /// The tab sessions' key in [`LocalStorage`].
 const TABS_KEY: &str = "tabs";
+
+/// Events of the page shown first: fills the window, also where tool calls
+/// fold into a few rows.
+const FIRST_PAGE: u64 = 200;
+/// Events of each further page.
+const HISTORY_PAGE: u64 = 500;
 
 /// A daemon channel's client and its events.
 pub(crate) type EventChannel = (
@@ -1645,19 +1652,28 @@ impl Hub {
                 let mut history: Vec<ConversationEvent> = Vec::new();
                 let mut before = None;
                 loop {
+                    let first = history.is_empty();
                     let page = client
                         .request::<ConversationGetHistory>(&ConversationGetHistoryParams {
                             conversation_id: id.clone(),
-                            before_event_id: before.clone(),
-                            limit: 500,
+                            before_event_id: before,
+                            limit: if first { FIRST_PAGE } else { HISTORY_PAGE },
                         })
                         .await?
                         .0;
-                    let done = page.len() < 500;
-                    before = page.last().map(event_id);
+                    before = older_than(&page);
                     history.extend(page);
-                    if done {
+                    if before.is_none() {
                         break;
+                    }
+                    if first {
+                        timing.first_page_fetched();
+                        let _ = this.update(cx, |hub, cx| {
+                            let status = hub.summary(&id, cx).map(|c| c.status);
+                            conversation.update(cx, |c, cx| {
+                                c.preview(generation, &snapshot, &history, status, cx)
+                            });
+                        });
                     }
                 }
                 timing.history_fetched(history.len());
@@ -2344,15 +2360,5 @@ impl Hub {
             return false;
         };
         conversation.read(cx).has_stoppable_work()
-    }
-}
-
-fn event_id(event: &ConversationEvent) -> String {
-    match event {
-        ConversationEvent::UserMessage { id, .. }
-        | ConversationEvent::AssistantMessage { id, .. }
-        | ConversationEvent::SystemEvent { id, .. }
-        | ConversationEvent::Compaction { id, .. }
-        | ConversationEvent::ToolCallResponse { id, .. } => id.clone(),
     }
 }

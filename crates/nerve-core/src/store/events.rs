@@ -5,7 +5,9 @@ use nerve_contracts::{
     ConversationEventType, ConversationGetUsageResult, ConversationUsageSummary, EventTreeNode,
     LlmRepresentation,
 };
-use nerve_storage::db::rusqlite::{self, Connection, Row, params, types::Type};
+use nerve_storage::db::rusqlite::{
+    self, Connection, OptionalExtension as _, Row, params, types::Type,
+};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
@@ -215,15 +217,36 @@ pub struct HistoryPage {
     pub limit: Option<i64>,
 }
 
+/// Walks from the page's first event only as far as the page reaches: a page of a long
+/// conversation costs the same as one of a short conversation.
 const PATH_SQL: &str = "WITH RECURSIVE path(id, previous_event_id, sequence) AS (
       SELECT id, previous_event_id, sequence FROM conversation_event WHERE conversation_id = ? AND id = ?
       UNION ALL SELECT e.id, e.previous_event_id, e.sequence FROM conversation_event e JOIN path p ON e.id = p.previous_event_id WHERE e.conversation_id = ?
-    ), page AS (
-      SELECT id FROM path WHERE (? IS NULL OR sequence < (SELECT sequence FROM path WHERE id = ?))
-      ORDER BY sequence DESC LIMIT ?
-    ) SELECT e.* FROM conversation_event e JOIN page ON e.id = page.id ORDER BY e.sequence DESC";
+      LIMIT ?
+    ) SELECT e.* FROM conversation_event e JOIN path ON e.id = path.id ORDER BY e.sequence DESC";
 
-/// The head of a page, or nothing for an empty history.
+/// The newest event of a page, or nothing when the page is empty.
+fn page_start(
+    db: &Connection,
+    conversation_id: &str,
+    page: &HistoryPage,
+) -> Result<Option<String>> {
+    let head = page_head(db, conversation_id, page)?;
+    let Some(before) = &page.before_event_id else {
+        return Ok(head);
+    };
+    Ok(db
+        .prepare_cached(
+            "SELECT previous_event_id FROM conversation_event WHERE conversation_id = ? AND id = ?",
+        )?
+        .query_row([conversation_id, before], |row| {
+            row.get::<_, Option<String>>(0)
+        })
+        .optional()?
+        .flatten())
+}
+
+/// The head of the selected path, or nothing for an empty history.
 fn page_head(db: &Connection, conversation_id: &str, page: &HistoryPage) -> Result<Option<String>> {
     if page.limit.is_some_and(|limit| limit <= 0) {
         return Err(Error::invalid("History limit must be a positive integer"));
@@ -248,13 +271,13 @@ fn page_head(db: &Connection, conversation_id: &str, page: &HistoryPage) -> Resu
     Ok(head)
 }
 
-/// Newest first; `before_event_id` is exclusive and must be on the selected path.
+/// Newest first; `before_event_id` is exclusive, and the page is its ancestors.
 pub fn path_from_head(
     db: &Connection,
     conversation_id: &str,
     page: &HistoryPage,
 ) -> Result<Vec<Event>> {
-    let Some(head) = page_head(db, conversation_id, page)? else {
+    let Some(start) = page_start(db, conversation_id, page)? else {
         return Ok(Vec::new());
     };
     checked(rows(
@@ -262,10 +285,8 @@ pub fn path_from_head(
         PATH_SQL,
         params![
             conversation_id,
-            head,
+            start,
             conversation_id,
-            page.before_event_id,
-            page.before_event_id,
             page.limit.unwrap_or(i64::MAX)
         ],
         map,
@@ -317,16 +338,14 @@ pub fn history_page(
     conversation_id: &str,
     page: &HistoryPage,
 ) -> Result<Vec<Event>> {
-    let Some(head) = page_head(db, conversation_id, page)? else {
+    let Some(start) = page_start(db, conversation_id, page)? else {
         return Ok(Vec::new());
     };
     let mut statement = db.prepare_cached(PATH_SQL)?;
     byte_limited(statement.query(params![
         conversation_id,
-        head,
+        start,
         conversation_id,
-        page.before_event_id,
-        page.before_event_id,
         page.limit.unwrap_or(i64::MAX)
     ])?)
 }

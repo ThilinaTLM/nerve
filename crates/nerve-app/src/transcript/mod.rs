@@ -22,6 +22,7 @@ use nerve_client::contracts::{
 };
 
 pub use messages::{RunContext, parse_ms};
+pub use reducer::older_than;
 use rows::ToolSupervision;
 pub use rows::{LiveOutput, Row, RowChange, RowKey, ToolKey, ToolStatus};
 
