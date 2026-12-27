@@ -9,7 +9,7 @@
       "entry": ["{test,src}/**/*.test.ts"],
     },
     "packages/desktop-shell": {
-      // src/gpui/bin.ts: the GPUI launcher, a release bundle entry (scripts/release/bundle-desktop.ts).
+      // src/gpui/bin.ts: the GPUI launcher, not released for now, so nothing imports it.
       "entry": [
         "src/preload.cjs",
         "src/gpui/bin.ts",
@@ -19,7 +19,7 @@
     "packages/workbench-server": {
       // The doccheck script is shipped in the engineering-docs skill and invoked by the agent, not imported.
       // The configure-nerve scripts are run by the agent.
-      // src/cli/web.ts: the `npx @nervekit/web` launcher, a release bundle entry.
+      // src/cli/web.ts: the `@nervekit/web` launcher, not released for now; run by `pnpm gpui:web`.
       "entry": [
         "scripts/**/*.ts",
         "src/cli/web.ts",

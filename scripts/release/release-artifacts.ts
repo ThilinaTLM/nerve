@@ -1,16 +1,11 @@
 #!/usr/bin/env node
-// The npm tarballs of a release: what Release: Cut attaches to the draft
+// The ten npm tarballs of a release: what Release: Cut attaches to the draft
 // GitHub release, what Release: Publish uploads to npm and what Release:
 // Promote moves between dist-tags. Runs under plain Node (no pnpm install).
 //
-// Two tracks: `release` (thirteen packages, `next` then `latest`) and `gpui` (the
-// experimental GPUI build, seven `<version>-gpui` packages, published on
-// `next-gpui` by staging publishes only).
-//
 //   node scripts/release/release-artifacts.ts checksums <dir> <version>
 //   node scripts/release/release-artifacts.ts verify <dir> <version>
-//   node scripts/release/release-artifacts.ts list <version> [release|gpui]
-//     prints "<name> <version> <tarball> <track>" per package
+//   node scripts/release/release-artifacts.ts list <version>
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readdir, readFile, writeFile } from "node:fs/promises";
@@ -19,12 +14,6 @@ import {
   expectedNativePlatformPackages,
   nativeTarballFilename,
 } from "./native-prebuilds.ts";
-import {
-  expectedGpuiPlatformPackages,
-  gpuiTarballFilename,
-  gpuiVersion,
-} from "./gpui-builds.ts";
-import { webPlatformPackages } from "./web-builds.ts";
 import { CliError, defineCli } from "../cli/main.ts";
 
 export const CHECKSUMS_FILE = "SHA256SUMS";
@@ -36,13 +25,9 @@ const extensionPackages = [
   "@nervekit/extension-sdk",
 ];
 
-export type ReleaseTrack = "release" | "gpui";
-
 export interface ReleasePackage {
   name: string;
-  version: string;
   tarball: string;
-  track: ReleaseTrack;
 }
 
 /** `npm pack`/`pnpm pack` filename: scope without `@`, `/` replaced by `-`. */
@@ -52,9 +37,7 @@ export function packTarballFilename(name: string, version: string) {
 
 /**
  * Every release package in publish order: the platform packages, then
- * `@nervekit/desktop` (pins them as optionalDependencies), then
- * `@nervekit/web` after its own platform packages, then the GPUI
- * track (its platform packages, then its desktop build), then the extension
+ * `@nervekit/desktop` (pins them as optionalDependencies), then the extension
  * packages.
  */
 export async function releasePackages(
@@ -62,43 +45,15 @@ export async function releasePackages(
   rootDirectory?: string,
 ): Promise<ReleasePackage[]> {
   const platformPackages = await expectedNativePlatformPackages(rootDirectory);
-  const gpuiPackages = await expectedGpuiPlatformPackages(rootDirectory);
-  const gpui = gpuiVersion(version);
-  const release = (name: string, tarball: string): ReleasePackage => ({
-    name,
-    version,
-    tarball,
-    track: "release",
-  });
   return [
-    ...platformPackages.map((platformPackage) =>
-      release(
-        platformPackage.name,
-        nativeTarballFilename(platformPackage, version),
-      ),
-    ),
-    release(
-      "@nervekit/desktop",
-      packTarballFilename("@nervekit/desktop", version),
-    ),
-    ...[...webPlatformPackages.map((entry) => entry.name), "@nervekit/web"].map(
-      (name) => release(name, packTarballFilename(name, version)),
-    ),
-    ...gpuiPackages.map((gpuiPackage) => ({
-      name: gpuiPackage.name,
-      version: gpui,
-      tarball: gpuiTarballFilename(gpuiPackage, version),
-      track: "gpui" as const,
+    ...platformPackages.map((platformPackage) => ({
+      name: platformPackage.name,
+      tarball: nativeTarballFilename(platformPackage, version),
     })),
-    {
-      name: "@nervekit/desktop",
-      version: gpui,
-      tarball: packTarballFilename("@nervekit/desktop", gpui),
-      track: "gpui",
-    },
-    ...extensionPackages.map((name) =>
-      release(name, packTarballFilename(name, version)),
-    ),
+    ...["@nervekit/desktop", ...extensionPackages].map((name) => ({
+      name,
+      tarball: packTarballFilename(name, version),
+    })),
   ];
 }
 
@@ -154,7 +109,7 @@ function tarballManifest(path: string) {
   return JSON.parse(result.stdout) as { name?: string; version?: string };
 }
 
-/** Write SHA256SUMS for the release tarballs; fails on a missing or unexpected file. */
+/** Write SHA256SUMS for the ten tarballs; fails on a missing or unexpected file. */
 export async function writeChecksums(directory: string, version: string) {
   const packages = await releasePackages(version);
   const files = (await readdir(directory)).filter((f) => f !== CHECKSUMS_FILE);
@@ -170,7 +125,7 @@ export async function writeChecksums(directory: string, version: string) {
 }
 
 /**
- * Check a downloaded release: exactly the release tarballs and SHA256SUMS, every
+ * Check a downloaded release: exactly the ten tarballs and SHA256SUMS, every
  * checksum matches, and every tarball holds the expected package and version.
  */
 export async function verifyReleaseArtifacts(
@@ -184,21 +139,21 @@ export async function verifyReleaseArtifacts(
     await readFile(join(directory, CHECKSUMS_FILE), "utf8"),
   );
   assertInventory([...sums.keys()], tarballs, { withChecksums: false });
-  for (const { name, version: expected, tarball } of packages) {
+  for (const { name, tarball } of packages) {
     const path = join(directory, tarball);
     if (sha256(await readFile(path)) !== sums.get(tarball))
       throw new Error(`${tarball} does not match ${CHECKSUMS_FILE}.`);
     const manifest = tarballManifest(path);
-    if (manifest.name !== name || manifest.version !== expected)
+    if (manifest.name !== name || manifest.version !== version)
       throw new Error(
-        `${tarball}: expected ${name}@${expected}, found ${manifest.name}@${manifest.version}.`,
+        `${tarball}: expected ${name}@${version}, found ${manifest.name}@${manifest.version}.`,
       );
   }
   return packages;
 }
 
 const usage =
-  "Usage: release-artifacts.ts checksums <dir> <version> | verify <dir> <version> | list <version> [release|gpui]";
+  "Usage: release-artifacts.ts checksums <dir> <version> | verify <dir> <version> | list <version>";
 
 await defineCli(import.meta.url, async ([command, ...args]) => {
   if (command === "checksums" && args.length === 2) {
@@ -209,15 +164,8 @@ await defineCli(import.meta.url, async ([command, ...args]) => {
     console.log(
       `Verified ${packages.length} release tarballs for ${args[1]} against ${CHECKSUMS_FILE}.`,
     );
-  } else if (
-    command === "list" &&
-    (args.length === 1 ||
-      (args.length === 2 && (args[1] === "release" || args[1] === "gpui")))
-  ) {
-    for (const entry of await releasePackages(args[0]!))
-      if (!args[1] || entry.track === args[1])
-        console.log(
-          `${entry.name} ${entry.version} ${entry.tarball} ${entry.track}`,
-        );
+  } else if (command === "list" && args.length === 1) {
+    for (const { name, tarball } of await releasePackages(args[0]!))
+      console.log(`${name} ${tarball}`);
   } else throw new CliError(usage);
 });

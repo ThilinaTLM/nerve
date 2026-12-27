@@ -6,7 +6,10 @@ import {
   nativePlatformManifest,
 } from "../npm-manifests.ts";
 import { nativePlatformPackage } from "../native-prebuilds.ts";
-import { electronBundle, thirdPartyPackageRoots } from "../bundle-desktop.ts";
+import {
+  bundleOutputFiles,
+  thirdPartyPackageRoots,
+} from "../bundle-desktop.ts";
 import {
   findUnresolvableImports,
   isAllowedBareImport,
@@ -98,7 +101,7 @@ test("tarball contents must be the bundle layout without maps or declarations", 
     "package/LICENSE",
     "package/NOTICE",
     "package/THIRD-PARTY-LICENSES.txt",
-    ...electronBundle.outputFiles.map((file) => `package/${file}`),
+    ...bundleOutputFiles.map((file) => `package/${file}`),
     "package/dist/web/assets/app.js",
     "package/dist/chunk-ABC.js",
     "package/dist/builtin/configure-nerve/reference/extensions/api/extension-api/errors.d.ts",

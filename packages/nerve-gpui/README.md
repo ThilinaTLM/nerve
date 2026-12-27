@@ -22,7 +22,7 @@ Code editor proof of concept (no daemon; [`nerve_ui::code_editor`](crates/nerve-
 
 A started daemon needs a built `workbench-server` (`pnpm gpui:dev` builds it; `--server <main.js>` picks another) and `node` on `PATH` (`NERVE_NODE` overrides). The client only uses a daemon of its own Nerve version, the one in the root `package.json` when it was built; `NERVE_GPUI_ANY_VERSION=1` turns that check off for development.
 
-Every staging release also publishes it as `npx @nervekit/desktop@next-gpui`: a Node launcher without Electron (`packages/desktop-shell/src/gpui/bin.ts`) runs the platform's `nerve-gpui` from `@nervekit/gpui-<triple>` with the bundled daemon (`--server dist/daemon.js`, `NERVE_NODE` set to the launcher's Node). See [the release runbook](../../docs/runbooks/release.md#packages). Linux needs the X11/Wayland, xkbcommon, fontconfig, Vulkan and ALSA runtime libraries.
+It is not released: the [release workflows](../../docs/runbooks/release.md#packages) build and publish only the Electron app. A Node launcher without Electron (`packages/desktop-shell/src/gpui/bin.ts`) is kept for when it is. Linux needs the X11/Wayland, xkbcommon, fontconfig, Vulkan and ALSA runtime libraries.
 
 It is a separate Cargo workspace because GPUI tracks the newest stable Rust (`rust-toolchain.toml`), which can move ahead of the toolchain pinned for `packages/native`.
 
@@ -46,7 +46,7 @@ The client also runs in a browser. `pnpm gpui:web --slot 3` builds it, serves it
 
 On a phone (a window narrower than 640px, or a browser window lower than 480px) the client has a layout of its own: Inbox and Projects, one page at a time, menus and dialogs as bottom sheets, and requests answered in the composer's place. It can be installed from the browser's menu, which needs HTTPS (`--tailscale`). The design it was built from is `docs/mobile-wireframe.html`.
 
-What a browser build lacks is listed in `nerve-app/src/capabilities.rs`, with stand-ins in `nerve-app/src/unavailable/`. It ships in `@nervekit/web`, Linux only for now; see [what is left for the web client](../../docs/proposals/native-web-remaining.md). `pnpm gpui:check-web` checks the browser build (once: `rustup target add wasm32-unknown-unknown` in this directory), and CI runs it. It also needs `clang`: the tree-sitter grammars are C, compiled through `wasm-cc/`.
+What a browser build lacks is listed in `nerve-app/src/capabilities.rs`, with stand-ins in `nerve-app/src/unavailable/`. It is not released; see [what is left for the web client](../../docs/proposals/native-web-remaining.md). `pnpm gpui:check-web` checks the browser build (once: `rustup target add wasm32-unknown-unknown` in this directory); CI does not run it. It also needs `clang`: the tree-sitter grammars are C, compiled through `wasm-cc/`.
 
 ## Contracts
 

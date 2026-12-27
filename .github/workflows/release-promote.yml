@@ -1,7 +1,7 @@
 name: "Release: Promote"
 run-name: Promote v${{ inputs.version }} to stable${{ inputs.rollback && ' (rollback)' || '' }}
 
-# Moves npm `latest` to an already published version for all thirteen release packages,
+# Moves npm `latest` to an already published version for all ten packages,
 # marks its GitHub release as latest and deploys the website from its tag.
 # Nothing is rebuilt: stable users get the bytes staging users tested.
 on:
@@ -65,8 +65,7 @@ jobs:
           ROLLBACK: ${{ inputs.rollback }}
         run: |
           set -euo pipefail
-          # The GPUI track stays on next-gpui.
-          node scripts/release/release-artifacts.ts list "${VERSION}" release > packages.txt
+          node scripts/release/release-artifacts.ts list "${VERSION}" > packages.txt
           while read -r name _; do
             published="$(npm view "${name}@${VERSION}" version 2>/dev/null || true)"
             if [ "${published}" != "${VERSION}" ]; then

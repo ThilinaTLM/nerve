@@ -2,7 +2,7 @@
 
 **Status:** Client built, checks and follow-ups open · **Labels:** web, mobile, native, nerve-gpui
 
-> The GPUI client runs in the browser, with a phone layout, and is packed as `@nervekit/web`. This lists what was not checked, what a browser build still lacks, and what has to happen before the Svelte app can go. How it works is in the [package README](../../packages/nerve-gpui/README.md).
+> The GPUI client runs in the browser, with a phone layout, and is meant to ship as `@nervekit/web`. This lists what was not checked, what a browser build still lacks, and what has to happen before the Svelte app can go. How it works is in the [package README](../../packages/nerve-gpui/README.md).
 
 ## Not checked yet
 
@@ -30,7 +30,7 @@ Known risks: an iPhone may hide the keyboard right after a tap opens it ([zed#67
 
 ## Release
 
-`@nervekit/web` is in the release workflow but not on npm yet (checked 2026-12-24). It is Linux only.
+`@nervekit/web` is not released: the release workflows build and publish only the Electron app (since 0.45.0), and it was never on npm (checked 2026-12-27). It is Linux only.
 
 ## Replacing the Svelte app
 

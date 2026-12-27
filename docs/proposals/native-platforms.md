@@ -10,7 +10,7 @@ The client is developed on Linux. Pull requests check only its browser build, an
 
 ## Current state
 
-**Built**
+**Built** (as of 2026-12-23; both workflow parts were removed for 0.45.0, which releases only the Electron app)
 
 - `.github/workflows/gpui-web.yml` runs Clippy on the shared crates for `wasm32-unknown-unknown` on Ubuntu, for every pull request that touches the client. Nothing on a pull request builds the desktop binary or runs the Rust tests: `ci.yml` has no job for `nerve-gpui`, and `scripts/checks` (`pnpm check:focused`) does not run Cargo for it.
 - `.github/workflows/release-cut.yml` builds `nerve-gpui` for six targets (Linux, Windows, macOS; x64 and arm64), packs them, and installs them on `windows-latest` and `macos-latest`, where `scripts/release/verify-npm-tarballs.ts` runs `nerve-gpui --help`. A dry run of 2026-12-19 (run 50514586690) passed all of this; 24 commits have changed the client since, not verified on those platforms. Earlier that day both Windows builds failed, which only the release workflow could show.
