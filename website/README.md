@@ -57,6 +57,6 @@ The sidebar in `astro.config.mjs` is organized by user task: Get started, Everyd
 
 ## Product screenshots
 
-The captures show the native client with an invented demo project: desktop at 1440×900 and 2×, phone (the browser client) at 390×844 and 3×, each in Nerve Light and Nerve Dark. No script regenerates them: take them with the `gpui-qa` driver against a seeded demo home, and never from a real workspace. Do not rename asset paths without updating their consumers.
+The captures show the native client with an invented demo project: desktop at 1440×900 and 2×, phone at 390×844 and 3×, each in Nerve Light and Nerve Dark. `python3 tools/screenshots` regenerates them after a change to the interface; [its README](../tools/screenshots/README.md) says when to run it and how to add an image. Never take one from a real workspace. Do not rename asset paths without updating their consumers.
 
 Optimized WebP sources live in `src/assets/screenshots/{desktop,mobile}/`; Astro generates responsive variants at build time. Documentation pages use `src/components/docs/DocsScreenshot.astro` for theme-aware responsive pairs. Every use needs descriptive alt text and a short “What to notice” caption so the image teaches a workflow rather than serving as decoration.
