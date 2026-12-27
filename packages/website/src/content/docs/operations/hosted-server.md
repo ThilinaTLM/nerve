@@ -76,10 +76,10 @@ Use `$remote_addr` (not `$proxy_add_x_forwarded_for`) unless another trusted pro
 Other devices get in with a one-time pairing code; requests without a credential are refused. On the first start with no paired device the daemon prints a code (valid 10 minutes):
 
 ```text
-[nerve] Pairing code: ABCD-EFGH (valid 10 minutes). Open https://nerve.example.com/#pair=ABCD-EFGH. More: `npx @nervekit/web@latest pair`.
+[nerve] Pairing code: ABCD-EFGH (valid 10 minutes). Open https://nerve.example.com/#pair=ABCD-EFGH. More: Settings → Devices on a signed-in client.
 ```
 
-Open the link and confirm the device name. To pair more devices, or if the code expired, run `npx @nervekit/web@latest pair` on the host while the daemon runs, or use **Settings → Devices** on a paired device. Devices last 180 days or 30 idle days.
+Open the link and confirm the device name. To pair more devices, or if the code expired, use **Settings → Devices** on a paired device, or run `node dist/main.js pair` on the host, next to the running daemon and with the same `NERVE_HOME`. Devices last 180 days or 30 idle days.
 
 ## Without `publicUrl`
 
