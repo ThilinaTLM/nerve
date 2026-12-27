@@ -31,6 +31,7 @@ pub mod platform;
 pub mod provider_icon;
 pub mod search;
 pub mod selection;
+pub mod smooth_scroll;
 pub mod style;
 pub mod text_area;
 pub mod text_atoms;

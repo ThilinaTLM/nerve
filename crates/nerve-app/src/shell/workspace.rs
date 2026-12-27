@@ -181,6 +181,7 @@ pub struct Workspace {
     tab_rename: Option<tab_menu::TabRename>,
     /// Scroll of the tab strip, and the tab last scrolled into view.
     tab_scroll: ScrollHandle,
+    smooth_scroll: nerve_ui::smooth_scroll::SmoothScroll,
     revealed_tab: std::cell::RefCell<Option<TabKey>>,
     pub(super) composer: Entity<Composer>,
     /// The empty states: the launchpad, and a draft's hero.
@@ -369,6 +370,7 @@ impl Workspace {
             quit_dialog: None,
             tab_rename: None,
             tab_scroll: ScrollHandle::new(),
+            smooth_scroll: Default::default(),
             revealed_tab: Default::default(),
             composer,
             launchpad,
@@ -2465,6 +2467,7 @@ impl Render for Workspace {
             .bg(c.surface.chrome)
             .text_color(c.text.default)
             .text_role(TextRole::Ui)
+            .child(self.smooth_scroll.layer())
             .child(self.input_probe(cx))
             .on_action(cx.listener(|this, _: &NewConversation, window, cx| {
                 this.new_conversation(window, cx);

@@ -8,6 +8,7 @@ mod budget;
 mod caret;
 mod easing;
 mod fade;
+mod glide;
 mod presence;
 mod reveal;
 mod shimmer;
@@ -21,6 +22,7 @@ pub use budget::{Allocation, Entrance, EntranceLedger, MotionBudget};
 pub use caret::Caret;
 pub use easing::{CubicBezier, linear};
 pub use fade::{ChunkFade, FadeSegment, MAX_FRESH_CHUNKS};
+pub use glide::Glide;
 pub use presence::{
     Crossfade, CrossfadeFrame, CrossfadeState, Presence, PresenceFrame, PresenceList, PresenceState,
 };

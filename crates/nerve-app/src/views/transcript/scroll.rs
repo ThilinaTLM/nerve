@@ -10,7 +10,7 @@ use std::time::Duration;
 use web_time::Instant;
 
 use gpui::{Global, ListOffset, ListState, Pixels, point, px};
-use nerve_ui::motion::ENTER;
+use nerve_ui::motion::{ENTER, Glide};
 
 /// Within this distance of the end the reader counts as at the end and
 /// following resumes (`BOTTOM_THRESHOLD_PX` in the web).
@@ -31,6 +31,8 @@ const EDGE_EPSILON: f32 = 1.;
 /// Arrow keys scroll by this much; pages by `PAGE_FRACTION` of the viewport.
 const LINE: f32 = 40.;
 const PAGE_FRACTION: f32 = 0.9;
+/// A key's scroll ends once less than this is left.
+const GLIDE_EPSILON: f32 = 0.5;
 
 // ---- Pure rules --------------------------------------------------------
 
@@ -236,7 +238,7 @@ pub struct Frame {
     pub show_latest: bool,
     pub top_fade: f32,
     pub bottom_fade: f32,
-    /// Another frame is needed (a jump or fade is running).
+    /// Another frame is needed (a jump, key scroll or fade is running).
     pub animating: bool,
     /// Re-render after this long (the "Jump to latest" delay).
     pub wake_in: Option<Duration>,
@@ -247,6 +249,8 @@ pub struct ScrollController {
     latest: LatestTracker,
     fades: EdgeFades,
     jump: Option<Jump>,
+    /// What scroll keys still have to scroll.
+    glide: Glide,
     /// A row put at the very top that still has to come clear of the fade,
     /// and whether the rows around it are laid out.
     revealing: Option<(usize, bool)>,
@@ -261,6 +265,7 @@ impl ScrollController {
             latest: LatestTracker::default(),
             fades: EdgeFades::default(),
             jump: None,
+            glide: Glide::default(),
             revealing: None,
             distance: 0.,
         }
@@ -294,9 +299,15 @@ impl ScrollController {
     /// in progress yields to them, and reaching the resume zone resumes
     /// following.
     pub fn scrolled(&mut self) {
-        self.jump = None;
+        self.halt();
         self.revealing = None;
         self.resume_if_near_end();
+    }
+
+    /// Ends the scrolls in progress where they are.
+    fn halt(&mut self) {
+        self.jump = None;
+        self.glide = Glide::default();
     }
 
     fn resume_if_near_end(&mut self) {
@@ -316,30 +327,44 @@ impl ScrollController {
     }
 
     /// A scroll key aimed at the transcript.
-    pub fn key(&mut self, key: ScrollKey) {
+    pub fn key(&mut self, key: ScrollKey, reduce_motion: bool) {
         self.jump = None;
         if key.away_from_end() {
             self.list.pause_following_tail();
         }
-        let page = px(self.viewport() * PAGE_FRACTION);
-        match key {
-            ScrollKey::Up => self.list.scroll_by(px(-LINE)),
-            ScrollKey::Down => self.list.scroll_by(px(LINE)),
-            ScrollKey::PageUp => self.list.scroll_by(-page),
-            ScrollKey::PageDown => self.list.scroll_by(page),
-            ScrollKey::Home => self.list.scroll_to(ListOffset {
-                item_ix: 0,
-                offset_in_item: px(0.),
-            }),
-            ScrollKey::End => self.list.set_follow_mode(gpui::FollowMode::Tail),
+        let page = self.viewport() * PAGE_FRACTION;
+        let distance = match key {
+            ScrollKey::Up => -LINE,
+            ScrollKey::Down => LINE,
+            ScrollKey::PageUp => -page,
+            ScrollKey::PageDown => page,
+            ScrollKey::Home => {
+                self.halt();
+                self.list.scroll_to(ListOffset {
+                    item_ix: 0,
+                    offset_in_item: px(0.),
+                });
+                0.
+            }
+            ScrollKey::End => {
+                self.halt();
+                self.list.set_follow_mode(gpui::FollowMode::Tail);
+                0.
+            }
+        };
+        if !reduce_motion {
+            // The next frame starts on it.
+            self.glide.push(distance);
+            return;
         }
+        self.list.scroll_by(px(distance));
         self.resume_if_near_end();
     }
 
     /// Puts the row near the top, clear of the fade, for the message
     /// shortcuts.
     pub fn reveal(&mut self, ix: usize) {
-        self.jump = None;
+        self.halt();
         self.list.pause_following_tail();
         self.list.scroll_to(ListOffset {
             item_ix: ix,
@@ -353,7 +378,7 @@ impl ScrollController {
     /// no height yet, so the row goes to the top first, which the list can do
     /// without heights, and gets its margin once its neighbours are laid out.
     pub fn reveal_far(&mut self, ix: usize) {
-        self.jump = None;
+        self.halt();
         self.list.pause_following_tail();
         self.list.scroll_to(ListOffset {
             item_ix: ix,
@@ -364,6 +389,7 @@ impl ScrollController {
 
     /// "Jump to latest".
     pub fn jump_to_latest(&mut self, reduce_motion: bool, now: Instant) {
+        self.glide = Glide::default();
         let plan = plan_jump(self.distance_from_end(), self.viewport());
         if reduce_motion || plan.animate <= 0. {
             self.jump = None;
@@ -402,6 +428,14 @@ impl ScrollController {
                 self.set_scroll_top(jump_scroll_top(end, jump.remaining, ENTER.ease(progress)));
                 animating = true;
             }
+        }
+        if self.glide.active() {
+            self.list.scroll_by(px(self.glide.step(now, GLIDE_EPSILON)));
+            self.resume_if_near_end();
+            if self.list.is_following_tail() {
+                self.glide = Glide::default();
+            }
+            animating |= self.glide.active();
         }
         // Rows that arrive while the reader is away move the end.
         self.note_distance();
