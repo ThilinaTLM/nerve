@@ -27,7 +27,8 @@ use crate::platform::Platform;
 use gpui::prelude::*;
 use gpui::{
     App, Context, Edges, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, KeyBinding,
-    MouseMoveEvent, Render, SharedString, Subscription, Window, actions, div, px, rems,
+    MouseButton, MouseDownEvent, MouseMoveEvent, Render, SharedString, Subscription, Window,
+    actions, div, px, rems,
 };
 use gpui_base::input::{
     DiagnosticColors, Editor, EditorState, InputEditorStyle, InputEvent, InputHitArea, Position,
@@ -1187,6 +1188,12 @@ impl Render for CodeEditor {
             .key_context("CodeEditor")
             .relative()
             .size_full()
+            // In the capture phase: the editor keeps the press to itself.
+            .capture_any_mouse_down(cx.listener(|this, event: &MouseDownEvent, window, _| {
+                if event.button == MouseButton::Left && !this.read_only {
+                    crate::phone::open_keyboard(window);
+                }
+            }))
             .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
                 let over = matches!(
                     this.state

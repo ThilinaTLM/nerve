@@ -26,6 +26,9 @@ use crate::project_index::{ConversationsChanged, ProjectIndex};
 
 /// Input idle detection needs a tick; becoming active is reported at once.
 const IDLE_CHECK: Duration = Duration::from_secs(5);
+/// Android shows and sounds its notifications as the user set it up there, also
+/// over the app.
+const PHONE: bool = cfg!(target_os = "android");
 const TEST_TAG: &str = "nerve-test-notification";
 
 /// The user clicked a system notification.
@@ -350,11 +353,12 @@ impl Delivery {
     }
 
     fn deliver(&mut self, event: Event, presence: Presence, cx: &mut Context<Self>) {
-        let decision = decide_delivery(presence, self.muted());
-        if decision.sound {
+        let decision = decide_delivery(presence, self.muted(), PHONE);
+        let system = decision.system && self.settings["systemEnabled"] != false;
+        if decision.sound && !(PHONE && system) {
             self.queue_sound(event.kind, cx);
         }
-        if decision.system && self.settings["systemEnabled"] != false {
+        if system {
             self.posted.insert(
                 event.conversation_id.clone(),
                 Posted {
@@ -419,7 +423,11 @@ impl Delivery {
                         hub.notify(
                             crate::notifications::Level::Error,
                             "Could not show the notification",
-                            "The desktop's notification service did not accept it.",
+                            if PHONE {
+                                "Allow notifications for Nerve in Android's settings."
+                            } else {
+                                "The desktop's notification service did not accept it."
+                            },
                             cx,
                         )
                     });
@@ -479,8 +487,11 @@ impl Delivery {
         if self.muted() {
             return;
         }
-        self.play_for(Kind::Finished);
-        if self.settings["systemEnabled"] != false {
+        let system = self.settings["systemEnabled"] != false;
+        if !(PHONE && system) {
+            self.play_for(Kind::Finished);
+        }
+        if system {
             self.posted.insert(
                 TEST_TAG.to_string(),
                 Posted {

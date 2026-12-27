@@ -74,8 +74,11 @@ tree-sitter-xml = "0.7"
 tree-sitter-yaml = "0.7"
 
 # What a browser cannot build or run; `src/unavailable/` stands in there.
-[target.'cfg(not(target_family = "wasm"))'.dependencies]
+# GPUI has no Android platform of its own yet; `nerve-android` brings one.
+[target.'cfg(not(any(target_family = "wasm", target_os = "android")))'.dependencies]
 gpui_platform.workspace = true
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
 cpal = "0.18.2"
 # PDF rendering (pure Rust, CPU) and the system font lookup for the fonts a PDF
 # does not embed (CJK).

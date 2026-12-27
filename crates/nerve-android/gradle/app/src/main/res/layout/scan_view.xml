@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The ids are those DecoratedBarcodeView looks for. -->
+<merge xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <com.journeyapps.barcodescanner.BarcodeView
+        android:id="@+id/zxing_barcode_surface"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        app:zxing_framing_rect_height="260dp"
+        app:zxing_framing_rect_width="260dp" />
+
+    <com.journeyapps.barcodescanner.ViewfinderView
+        android:id="@+id/zxing_viewfinder_view"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        app:zxing_possible_result_points="@color/nerve_accent"
+        app:zxing_viewfinder_laser_visibility="false"
+        app:zxing_viewfinder_mask="#99000000" />
+
+    <TextView
+        android:id="@+id/zxing_status_view"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:layout_marginBottom="96dp"
+        android:gravity="center"
+        android:paddingHorizontal="32dp"
+        android:text="@string/scan_hint"
+        android:textColor="@android:color/white"
+        android:textSize="16sp" />
+</merge>

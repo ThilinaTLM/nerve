@@ -14,7 +14,8 @@ pub struct Capabilities {
 pub const fn capabilities() -> Capabilities {
     let desktop = cfg!(not(target_family = "wasm"));
     Capabilities {
-        local_files: desktop,
+        // An Android app has no folders of the user's and no app to hand them to.
+        local_files: desktop && cfg!(not(target_os = "android")),
         media: desktop,
         pdf: desktop,
         read_aloud: true,

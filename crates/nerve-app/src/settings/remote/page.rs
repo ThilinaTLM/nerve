@@ -1,6 +1,6 @@
-//! Settings › Remote access: Tailscale, the same network, paired devices,
-//! and Recent activity (the web's `RemoteAccessSettingsPage`,
-//! `DevicesSettingsPage` and `AccessActivityPage`).
+//! Settings › Remote access: Tailscale, and connecting a device by QR code or
+//! by copying the address and code. Paired devices, the same network and
+//! Recent activity are its sub-pages.
 
 use std::rc::Rc;
 
@@ -10,18 +10,21 @@ use gpui::{
     rems,
 };
 use nerve_ui::components::{
-    Badge, Callout, Confirm, ConfirmDialog, CopyButton, EmptyState, FieldRow, PageItem, PageList,
-    RowText, Select, SettingsSection, Switch, TextInput, ToggleRow,
+    Badge, Callout, Confirm, ConfirmDialog, CopyButton, EmptyState, FieldRow, FormField, PageItem,
+    PageList, RowText, SegmentOption, SegmentedControl, Select, SettingsSection, Switch, TextInput,
+    ToggleRow,
 };
 use nerve_ui::prelude::*;
+use nerve_ui::style::radius;
 use nerve_ui::theme::Tone;
 use serde_json::{Value, json};
 
 use super::api;
-use super::dialogs::{PairDialog, RenameDialog, seconds_left, ticking};
+use super::dialogs::{RenameDialog, seconds_left, ticking};
 use super::model::{self, TunnelView};
 use super::qr::qr_code;
 use crate::hub::HubEvent;
+use crate::local_storage::LocalStorage;
 use crate::settings::api::{Method, SettingsApi};
 use crate::settings::app_config::{AppConfig, Field, Key, NotSaved};
 use crate::settings::documents::AgentDocuments;
@@ -33,18 +36,16 @@ const HTTPS_PORT: Key = ("network", "httpsPort");
 const TUNNEL_ENABLED: Key = ("network", "tunnelEnabled");
 const TUNNEL_PORT: Key = ("network", "tunnelHttpsPort");
 
+/// The network a pairing link was last made for.
+const NETWORK_KEY: &str = "nerve:pairing-network:v1";
+
 /// Long enough to find the phone and open the camera.
-const PHONE_CODE_SECONDS: u32 = 300;
+const CODE_SECONDS: u32 = 300;
 
-#[derive(Default)]
-struct Devices {
-    devices: Vec<Value>,
-    session: Value,
-}
-
-/// The "Connect your phone" code, for one tunnel address.
-struct PhoneCode {
-    url: String,
+/// The code that "Connect a device" shows.
+struct Pairing {
+    /// The tunnel's address when it was made: its links name that address.
+    tunnel: Option<String>,
     code: Option<Value>,
     error: Option<String>,
     _tick: Task<()>,
@@ -64,13 +65,21 @@ pub struct RemoteAccessPage {
     pub(super) config: Entity<AppConfig>,
     /// The daemon's `TunnelStatus`; null until read.
     tunnel: Value,
+    /// The daemon's status was read.
+    loaded: bool,
     /// Where this client reaches the daemon; only used for a pairing link
     /// when the daemon offers none of its own.
     origin: String,
     /// `None` until the first answer.
-    devices: Option<Devices>,
+    devices: Option<Vec<Value>>,
     error: Option<String>,
-    phone: Option<PhoneCode>,
+    /// Only while the page itself is open, not a sub-page.
+    pairing: Option<Pairing>,
+    /// The network chosen for the link, by label.
+    network: Option<String>,
+    /// The QR code installs the certificate first (a phone that has never
+    /// connected over the same network).
+    setup: bool,
     https_port: Field,
     activity: Option<Activity>,
     /// Bumped per read; late answers are dropped.
@@ -109,10 +118,15 @@ impl RemoteAccessPage {
                 HubEvent::WorkbenchNotice { event_type, data } => match event_type.as_str() {
                     "access.tunnel_changed" => {
                         this.tunnel = data["status"].clone();
-                        this.sync_phone(cx);
                         cx.notify();
                     }
-                    "access.device_paired" | "access.device_revoked" => this.load_devices(cx),
+                    "access.device_paired" => {
+                        // The shown code may be the one just used.
+                        this.pairing = None;
+                        this.load_devices(cx);
+                        cx.notify();
+                    }
+                    "access.device_revoked" => this.load_devices(cx),
                     _ => {}
                 },
                 _ => {}
@@ -128,10 +142,13 @@ impl RemoteAccessPage {
             documents,
             config,
             tunnel: Value::Null,
+            loaded: false,
             origin: String::new(),
             devices: None,
             error: None,
-            phone: None,
+            pairing: None,
+            network: LocalStorage::get(cx, NETWORK_KEY),
+            setup: false,
             https_port: Field::new(HTTPS_PORT, https_port),
             activity: None,
             generation: 0,
@@ -152,7 +169,7 @@ impl RemoteAccessPage {
             let _ = this.update(cx, |this, cx| {
                 this.tunnel = status["tunnel"].clone();
                 this.origin = text(&status, "origin");
-                this.sync_phone(cx);
+                this.loaded = true;
                 cx.notify();
             });
         })
@@ -165,29 +182,19 @@ impl RemoteAccessPage {
         let generation = self.generation;
         let api = self.api(cx);
         let devices = api::get(&*api, "/devices");
-        let session = api::get(&*api, "/session");
         cx.spawn(async move |this, cx| {
-            let (devices, session) = futures::join!(devices, session);
+            let devices = devices.await;
             let _ = this.update(cx, |this, cx| {
                 if this.generation != generation {
                     return;
                 }
-                match (devices, session) {
-                    (Ok(mut devices), Ok(session)) => {
-                        let list = |value: &mut Value, key: &str| {
-                            value[key]
-                                .take()
-                                .as_array_mut()
-                                .map(std::mem::take)
-                                .unwrap_or_default()
-                        };
-                        this.devices = Some(Devices {
-                            devices: list(&mut devices, "devices"),
-                            session,
-                        });
+                match devices {
+                    Ok(mut reply) => {
+                        let list = reply["devices"].as_array_mut().map(std::mem::take);
+                        this.devices = Some(list.unwrap_or_default());
                         this.error = None;
                     }
-                    (a, b) => this.error = a.and(b).err(),
+                    Err(error) => this.error = Some(error),
                 }
                 cx.notify();
             });
@@ -260,21 +267,22 @@ impl RemoteAccessPage {
         cx.notify();
     }
 
-    /// A fresh phone code when the tunnel address appears or changes.
-    fn sync_phone(&mut self, cx: &mut Context<Self>) {
-        let url = (self.tunnel["state"] == "ready").then(|| text(&self.tunnel, "url"));
-        match url {
-            None => self.phone = None,
-            Some(url) if self.phone.as_ref().is_none_or(|p| p.url != url) => {
-                self.new_phone_code(url, cx)
-            }
-            Some(_) => {}
+    fn tunnel_url(&self) -> Option<String> {
+        (self.tunnel["state"] == "ready").then(|| text(&self.tunnel, "url"))
+    }
+
+    /// Makes a code when none is shown, or when its links are out of date.
+    fn sync_pairing(&mut self, cx: &mut Context<Self>) {
+        let tunnel = self.tunnel_url();
+        if self.loaded && self.pairing.as_ref().is_none_or(|p| p.tunnel != tunnel) {
+            self.new_code(cx);
         }
     }
 
-    fn new_phone_code(&mut self, url: String, cx: &mut Context<Self>) {
-        self.phone = Some(PhoneCode {
-            url: url.clone(),
+    fn new_code(&mut self, cx: &mut Context<Self>) {
+        let tunnel = self.tunnel_url();
+        self.pairing = Some(Pairing {
+            tunnel: tunnel.clone(),
             code: None,
             error: None,
             _tick: ticking(cx),
@@ -283,17 +291,17 @@ impl RemoteAccessPage {
             &*self.api(cx),
             "POST",
             "/pairing-codes",
-            json!({ "purpose": "mobile", "ttlSeconds": PHONE_CODE_SECONDS }),
+            json!({ "purpose": "mobile", "ttlSeconds": CODE_SECONDS }),
         );
         cx.spawn(async move |this, cx| {
             let reply = reply.await;
             let _ = this.update(cx, |this, cx| {
-                let Some(phone) = this.phone.as_mut().filter(|p| p.url == url) else {
+                let Some(pairing) = this.pairing.as_mut().filter(|p| p.tunnel == tunnel) else {
                     return;
                 };
                 match reply {
-                    Ok(code) => phone.code = Some(code),
-                    Err(error) => phone.error = Some(error),
+                    Ok(code) => pairing.code = Some(code),
+                    Err(error) => pairing.error = Some(error),
                 }
                 cx.notify();
             });
@@ -311,9 +319,9 @@ impl RemoteAccessPage {
         let (on, port_text) = (enabled.on(), port.text());
         let _ = window;
         let weak = cx.weak_entity();
-        let mut section = SettingsSection::new("remote-tailscale", "Anywhere, with Tailscale")
+        let mut section = SettingsSection::new("remote-tailscale", "Tailscale")
             .description(
-                "Recommended. Only devices signed in to your Tailscale account can reach Nerve, and nothing is exposed to the internet.",
+                "Reach Nerve from anywhere. Only devices signed in to your Tailscale account can, and nothing is exposed to the internet.",
             )
             .divided()
             .row(ToggleRow::new(
@@ -329,11 +337,7 @@ impl RemoteAccessPage {
                     }),
             ));
         if on {
-            let state = if self.tunnel["state"] == "ready" {
-                self.phone_card(cx)
-            } else {
-                self.tunnel_state(model::describe_tunnel(&self.tunnel), cx)
-            };
+            let state = self.tunnel_state(model::describe_tunnel(&self.tunnel), cx);
             let weak = cx.weak_entity();
             let options = [
                 ("443", "443 (no port in the address)"),
@@ -366,10 +370,11 @@ impl RemoteAccessPage {
         Some(section.into_any_element())
     }
 
-    /// Anything but ready: what is wrong and the one thing to do about it.
+    /// How it is going, and what to do about a problem.
     fn tunnel_state(&self, view: TunnelView, cx: &mut Context<Self>) -> AnyElement {
         let c = cx.theme().colors.clone();
         let warning = cx.theme().status(Tone::Warning).fg;
+        let ready = self.tunnel["state"] == "ready";
         let weak = cx.weak_entity();
         v_flex()
             .w_full()
@@ -378,8 +383,14 @@ impl RemoteAccessPage {
             .px_3()
             .py_2()
             .child(
-                div()
+                h_flex()
+                    .gap_2()
                     .when(view.warning, |el| el.text_color(warning))
+                    .children(ready.then(|| {
+                        Icon::new(IconName::CircleCheck)
+                            .size(IconSize::Small)
+                            .color(Tone::Success)
+                    }))
                     .child(view.summary),
             )
             .children(
@@ -427,102 +438,174 @@ impl RemoteAccessPage {
             .into_any_element()
     }
 
-    /// A QR code that opens Nerve's tailnet address and pairs the phone.
-    fn phone_card(&self, cx: &mut Context<Self>) -> AnyElement {
-        let c = cx.theme().colors.clone();
-        let url = text(&self.tunnel, "url");
-        let address = url.trim_end_matches('/').to_string();
-        let code = self.phone.as_ref().and_then(|p| p.code.as_ref());
-        let error = self.phone.as_ref().and_then(|p| p.error.clone());
-        let left = code.map(seconds_left);
-        let expired = left == Some(0);
-        let remaining = |seconds: i64| {
-            if seconds >= 60 {
-                format!("{}:{:02}", seconds / 60, seconds % 60)
-            } else {
-                format!("{seconds}s")
-            }
+    // ---------- connect a device ----------
+
+    /// One code, to scan or to copy.
+    fn connect(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        self.sync_pairing(cx);
+        let section = SettingsSection::new("remote-connect", "Connect a device").description(
+            "Scan the code with the Nerve app or the phone's camera, or enter the address and code yourself.",
+        );
+        let muted = cx.theme().colors.text.muted;
+        let error = self.pairing.as_ref().and_then(|p| p.error.clone());
+        if let Some(error) = error {
+            let retry = self.new_code_button("Try again", cx);
+            return section
+                .bare()
+                .row(Callout::new("remote-code-error", Tone::Destructive, error).action(retry))
+                .into_any_element();
+        }
+        let Some(code) = self.pairing.as_ref().and_then(|p| p.code.clone()) else {
+            return section
+                .row(
+                    div()
+                        .px_3()
+                        .py_2()
+                        .text_color(muted)
+                        .child("Creating a code…"),
+                )
+                .into_any_element();
         };
-        let weak = cx.weak_entity();
-        let again = url.clone();
-        let pair = code.map(|code| {
-            format!(
-                "{address}/#pair={}",
-                code["code"].as_str().unwrap_or_default()
-            )
-        });
+        let links = model::pairing_links(&code, &self.origin);
+        if links.is_empty() {
+            return section
+                .bare()
+                .row(
+                    EmptyState::new(
+                        "Other devices can't reach Nerve yet",
+                        "Turn on Tailscale above, or allow devices under Same network.",
+                    )
+                    .card(),
+                )
+                .into_any_element();
+        }
+        let chosen = model::default_link(&links, self.network.as_deref(), &self.origin);
+        let link = &links[chosen];
+        let setup_url = link["setupUrl"].as_str();
+        let installing = self.setup && setup_url.is_some();
+        let scanned = setup_url
+            .filter(|_| self.setup)
+            .or(link["url"].as_str())
+            .unwrap_or_default();
+        let left = seconds_left(&code);
+        let expired = left == 0;
         let qr = v_flex()
             .items_center()
             .gap_2()
-            .child(match pair {
-                Some(pair) => div()
-                    .when(expired, |el| el.opacity(0.4))
-                    .child(qr_code(&pair, "QR code that connects your phone"))
-                    .into_any_element(),
-                None => div().size(rems(12.)).into_any_element(),
-            })
-            .when(expired || error.is_some(), |el| {
-                el.child(
-                    Button::new("remote-phone-code", "New code")
-                        .icon(IconName::RefreshCw)
-                        .style(ButtonStyle::Outlined)
-                        .size(ControlSize::Small)
-                        .on_click(move |_, _, cx| {
-                            let url = again.clone();
-                            let _ = weak.update(cx, |this, cx| this.new_phone_code(url, cx));
-                        }),
-                )
-            })
-            .children(left.filter(|_| !expired).map(|left| {
+            .child(div().when(expired, |el| el.opacity(0.2)).child(qr_code(
+                scanned,
+                if installing {
+                    "QR code for installing the certificate and pairing"
+                } else {
+                    "QR code for pairing a device"
+                },
+            )))
+            .child(
                 div()
                     .text_role(TextRole::Caption)
-                    .text_color(c.text.muted)
-                    .child(format!("Works once · {} left", remaining(left)))
-            }));
-        let steps = [
-            "Install Tailscale on your phone and sign in with the same account.",
-            "Scan this code with the phone's camera.",
-            "Add Nerve to the home screen to get notifications.",
-        ];
-        let guide = v_flex()
+                    .text_color(muted)
+                    .child(if expired {
+                        "This code has expired.".to_string()
+                    } else {
+                        format!("Works once · {}:{:02} left", left / 60, left % 60)
+                    }),
+            );
+        let address = model::link_address(link).to_string();
+        let digits = text(&code, "code");
+        let details = v_flex()
             .flex_1()
             .min_w(rems(16.))
-            .gap_2()
-            .child("Connect your phone")
-            .children(steps.into_iter().enumerate().map(|(ix, step)| {
+            .gap_4()
+            .children(self.network_choice(&links, chosen, cx))
+            .children(setup_url.map(|_| self.setup_choice(cx)))
+            .child(copy_field(
+                "Server address",
+                "remote-address",
+                address,
+                false,
+                cx,
+            ))
+            .child(copy_field(
+                "Pairing code",
+                "remote-code",
+                digits,
+                expired,
+                cx,
+            ))
+            .child(h_flex().child(self.new_code_button("New code", cx)));
+        section
+            .row(
                 h_flex()
-                    .items_start()
-                    .gap_2()
-                    .text_color(c.text.muted)
-                    .child(format!("{}.", ix + 1))
-                    .child(div().flex_1().min_w_0().child(step))
-            }))
-            .children(
-                error.map(|error| Callout::new("remote-phone-error", Tone::Destructive, error)),
+                    .w_full()
+                    .flex_wrap()
+                    .items_center()
+                    .justify_center()
+                    .gap_6()
+                    .p_4()
+                    .child(qr)
+                    .child(details),
             )
-            .child(
-                h_flex()
-                    .gap_2()
-                    .child(
-                        div()
-                            .min_w_0()
-                            .truncate()
-                            .font_mono()
-                            .text_role(TextRole::Caption)
-                            .child(address.clone()),
-                    )
-                    .child(CopyButton::new("remote-address", address).label("Copy address")),
-            );
-        h_flex()
-            .w_full()
-            .flex_wrap()
-            .items_center()
-            .gap_6()
-            .px_3()
-            .py_3()
-            .child(qr)
-            .child(guide)
             .into_any_element()
+    }
+
+    fn new_code_button(&self, label: &'static str, cx: &mut Context<Self>) -> Button {
+        Button::new("remote-new-code", label)
+            .icon(IconName::RefreshCw)
+            .style(ButtonStyle::Outlined)
+            .size(ControlSize::Small)
+            .on_click(cx.listener(|this, _, _, cx| this.new_code(cx)))
+    }
+
+    /// Which of several networks the device is on.
+    fn network_choice(
+        &self,
+        links: &[Value],
+        chosen: usize,
+        cx: &mut Context<Self>,
+    ) -> Option<FormField> {
+        if links.len() < 2 {
+            return None;
+        }
+        let label = |link: &Value| SharedString::from(text(link, "label"));
+        let options = links.iter().map(|l| (label(l), label(l))).collect();
+        let weak = cx.weak_entity();
+        let select = Select::new(
+            "remote-pair-network",
+            "Network",
+            options,
+            label(&links[chosen]),
+        )
+        .full_width()
+        .on_change(move |next, _, cx| {
+            LocalStorage::set(cx, NETWORK_KEY, next);
+            let next = next.to_string();
+            let _ = weak.update(cx, |this, cx| {
+                this.network = Some(next);
+                cx.notify();
+            });
+        });
+        Some(FormField::new("Network").control(select))
+    }
+
+    /// Same-network addresses use Nerve's own certificate, which a phone has
+    /// to install once.
+    fn setup_choice(&self, cx: &mut Context<Self>) -> FormField {
+        let weak = cx.weak_entity();
+        let choice = SegmentedControl::new("remote-pair-setup", "Certificate")
+            .size(ControlSize::Medium)
+            .option(SegmentOption::new("ready", "Installed"))
+            .option(SegmentOption::new("setup", "First time"))
+            .selected(Some(if self.setup { "setup" } else { "ready" }))
+            .on_select(move |next, _, cx| {
+                let setup = next.as_ref() == "setup";
+                let _ = weak.update(cx, |this, cx| {
+                    this.setup = setup;
+                    cx.notify();
+                });
+            });
+        FormField::new("Certificate")
+            .control(h_flex().child(choice))
+            .hint("The first time, scan with the phone's camera: the code installs Nerve's certificate, then pairs.")
     }
 
     // ---------- same network ----------
@@ -535,7 +618,6 @@ impl RemoteAccessPage {
         self.https_port.sync(&self.config, window, cx);
         let weak = cx.weak_entity();
         let mut section = SettingsSection::new("remote-network", "On the same network")
-            .description("For phones and computers on your Wi-Fi or home network.")
             .divided()
             .row(ToggleRow::new(
                 RowText::new("Allow devices on this network").description(
@@ -588,7 +670,7 @@ impl RemoteAccessPage {
     // ---------- devices ----------
 
     fn devices_section(&self, cx: &mut Context<Self>) -> AnyElement {
-        let Some(data) = &self.devices else {
+        let Some(devices) = &self.devices else {
             return SettingsSection::new("remote-devices", "Devices")
                 .bare()
                 .row(
@@ -604,18 +686,11 @@ impl RemoteAccessPage {
                 )
                 .into_any_element();
         };
-        let mut description =
-            "Browsers and apps that can open this Nerve. Each has its own revocable credential."
-                .to_string();
-        if self.tunnel["state"] == "ready" {
-            description += &format!(
-                " Phones on your tailnet can pair at {}.",
-                text(&self.tunnel, "url")
-            );
-        }
-        let others = data.devices.iter().any(|d| d["current"] != true);
-        let (weak, pair_weak) = (cx.weak_entity(), cx.weak_entity());
-        let section = SettingsSection::new("remote-devices", "Devices")
+        let description =
+            "Browsers and apps that can open this Nerve. Each has its own revocable credential.";
+        let others = devices.iter().any(|d| d["current"] != true);
+        let weak = cx.weak_entity();
+        let section = SettingsSection::new("remote-devices", "Paired devices")
             .description(description)
             .action(
                 Button::new("remote-revoke-all", "Revoke all others")
@@ -648,37 +723,21 @@ impl RemoteAccessPage {
                             cx,
                         );
                     }),
-            )
-            .action(
-                Button::new("remote-pair", "Pair a device")
-                    .style(ButtonStyle::Solid)
-                    .size(ControlSize::Small)
-                    .on_click(move |_, window, cx| {
-                        let _ = pair_weak.update(cx, |this, cx| this.pair(window, cx));
-                    }),
             );
         let section = section.bare();
-        let section = if data.devices.is_empty() {
+        let section = if devices.is_empty() {
             section.row(
                 EmptyState::new(
                     "No paired devices",
-                    "Pair a phone or another browser to open Nerve from it.",
+                    "Connect one from Remote access to open Nerve from it.",
                 )
                 .card(),
             )
         } else {
-            let rows: Vec<PageItem> = data.devices.iter().map(|d| self.device(d, cx)).collect();
+            let rows: Vec<PageItem> = devices.iter().map(|d| self.device(d, cx)).collect();
             section.row(PageList::new("remote-device-list", "Devices").rows(rows))
         };
         section.into_any_element()
-    }
-
-    fn pair(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let secure = self
-            .devices
-            .as_ref()
-            .is_some_and(|d| d.session["secureTransport"] == true);
-        PairDialog::open(self.api(cx), self.origin.clone(), secure, window, cx);
     }
 
     fn device(&self, device: &Value, cx: &mut Context<Self>) -> PageItem {
@@ -773,26 +832,37 @@ impl RemoteAccessPage {
         item
     }
 
+    /// A phone manages the paired devices only: changing how it connects could
+    /// cut it off.
     fn overview(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<(&'static str, AnyElement)> {
-        // A phone manages the paired devices only: changing how it connects
-        // could cut it off.
-        let mut blocks = Vec::new();
-        if !nerve_ui::phone::touch_sizes() {
-            blocks = self.config.read(cx).notices(&["network"], cx);
-            blocks.extend(self.tailscale(window, cx).map(|s| ("tailscale", s)));
-            blocks.extend(self.local_network(window, cx).map(|s| ("local-network", s)));
-        }
-        if let Some(error) = &self.error {
-            blocks.push((
-                "",
-                Callout::new("remote-error", Tone::Destructive, error.clone()).into_any_element(),
-            ));
-        }
-        blocks.push(("devices", self.devices_section(cx)));
+        let mut blocks = self.config.read(cx).notices(&["network"], cx);
+        blocks.extend(self.tailscale(window, cx).map(|s| ("tailscale", s)));
+        blocks.push(("connect", self.connect(cx)));
+        blocks
+    }
+
+    fn devices_blocks(&self, cx: &mut Context<Self>) -> Vec<(&'static str, AnyElement)> {
+        let error = self.error.as_ref().map(|error| {
+            let error = Callout::new("remote-error", Tone::Destructive, error.clone());
+            ("", error.into_any_element())
+        });
+        error
+            .into_iter()
+            .chain([("devices", self.devices_section(cx))])
+            .collect()
+    }
+
+    fn network_blocks(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<(&'static str, AnyElement)> {
+        let mut blocks = self.config.read(cx).notices(&["network"], cx);
+        blocks.extend(self.local_network(window, cx).map(|s| ("local-network", s)));
         blocks
     }
 
@@ -943,6 +1013,36 @@ impl RemoteAccessPage {
     }
 }
 
+/// A value to copy into another device.
+fn copy_field(
+    label: &'static str,
+    id: &'static str,
+    value: String,
+    dimmed: bool,
+    cx: &App,
+) -> FormField {
+    FormField::new(label).control(
+        h_flex()
+            .w_full()
+            .min_h(ControlSize::Large.height())
+            .gap_2()
+            .pl_3()
+            .pr_0p5()
+            .rounded(radius::MD)
+            .bg(cx.theme().colors.surface.field)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .font_mono()
+                    .when(dimmed, |el| el.opacity(0.4))
+                    .child(value.clone()),
+            )
+            .child(CopyButton::new(id, value).label(format!("Copy {}", label.to_lowercase()))),
+    )
+}
+
 impl SettingsPage for RemoteAccessPage {
     fn header(
         &mut self,
@@ -996,12 +1096,22 @@ impl SettingsPage for RemoteAccessPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<(&'static str, AnyElement)> {
-        if item == Some("activity") {
-            self.open_activity(cx);
-            return self.activity_blocks(cx);
+        if item != Some("activity") {
+            self.activity = None;
         }
-        self.activity = None;
-        self.overview(window, cx)
+        if item.is_some() {
+            self.pairing = None;
+        }
+        match item {
+            Some("activity") => {
+                self.open_activity(cx);
+                self.activity_blocks(cx)
+            }
+            Some("devices") => self.devices_blocks(cx),
+            _ if nerve_ui::phone::touch_sizes() => self.devices_blocks(cx),
+            Some("network") => self.network_blocks(window, cx),
+            _ => self.overview(window, cx),
+        }
     }
 
     fn ready(&self, cx: &App) -> bool {

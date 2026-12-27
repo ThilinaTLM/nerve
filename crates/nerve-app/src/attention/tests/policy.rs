@@ -178,13 +178,16 @@ fn presence_is_watching_elsewhere_or_away() {
 #[test]
 fn delivery_follows_presence_and_mute() {
     let decide = |presence, muted| {
-        let decision = decide_delivery(presence, muted);
+        let decision = decide_delivery(presence, muted, false);
         (decision.system, decision.sound)
     };
     assert_eq!(decide(Presence::Watching, false), (false, false));
     assert_eq!(decide(Presence::Elsewhere, false), (false, true));
     assert_eq!(decide(Presence::Away, false), (true, true));
     assert_eq!(decide(Presence::Away, true), (false, false));
+    let on_phone = |presence, muted| decide_delivery(presence, muted, true).system;
+    assert!(on_phone(Presence::Elsewhere, false));
+    assert!(!on_phone(Presence::Watching, false) && !on_phone(Presence::Elsewhere, true));
 }
 
 #[test]

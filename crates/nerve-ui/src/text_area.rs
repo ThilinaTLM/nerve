@@ -1084,6 +1084,9 @@ impl TextArea {
         cx: &mut Context<Self>,
     ) {
         window.focus(&self.focus_handle, cx);
+        if !self.disabled {
+            crate::phone::open_keyboard(window);
+        }
         self.goal_x = None;
         let offset = self.offset_for_mouse(event.position);
         self.is_selecting = true;
@@ -1301,6 +1304,11 @@ impl EntityInputHandler for TextArea {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // Android's keyboard types Enter instead of pressing it.
+        if self.single_line && new_text == "\n" {
+            self.marked_range = None;
+            return cx.emit(TextAreaEvent::Submit);
+        }
         let range = range_utf16
             .as_ref()
             .map(|r| range_from_utf16(&self.content, r))

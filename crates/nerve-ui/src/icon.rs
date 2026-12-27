@@ -222,6 +222,8 @@ icons! {
     RotateCcw => "rotate-ccw",
     RotateCw => "rotate-cw",
     Scan => "scan",
+    ScanQrCode => "scan-qr-code",
+    Smartphone => "smartphone",
     Scissors => "scissors",
     Search => "search",
     CaseSensitive => "case-sensitive",

@@ -1,15 +1,19 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ElementId, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent,
-    ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder, rems,
+    AnyElement, App, ElementId, FocusHandle, FontWeight, InteractiveElement, IntoElement,
+    KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement,
+    Styled, Window, div, prelude::FluentBuilder, rems,
 };
 
 use crate::components::{ButtonLike, ButtonStyle};
 use crate::icon::{Icon, IconName};
 use crate::label::{Label, TextColor};
-use crate::style::{ControlSize, Elevation, IconSize, StyledExt, TextRole};
+use crate::style::{ControlSize, Elevation, IconSize, StyledExt, TextRole, radius};
+
+/// The least height of an item's content in a phone's sheet, where items are
+/// cards to tap.
+const SHEET_ROW: gpui::Rems = rems(2.5);
 
 type MenuHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
 
@@ -34,6 +38,8 @@ pub enum MenuEntry {
     Item {
         label: SharedString,
         icon: Option<IconName>,
+        /// Drawn in place of `icon`.
+        leading: Option<AnyElement>,
         check: Option<MenuCheck>,
         disabled: bool,
         destructive: bool,
@@ -53,6 +59,7 @@ impl MenuEntry {
         MenuEntry::Item {
             label: label.into(),
             icon: None,
+            leading: None,
             check: None,
             disabled: false,
             destructive: false,
@@ -64,6 +71,14 @@ impl MenuEntry {
     pub fn icon(mut self, name: IconName) -> Self {
         if let MenuEntry::Item { icon, .. } = &mut self {
             *icon = Some(name);
+        }
+        self
+    }
+
+    /// Shows an element before the label, such as a project's logo.
+    pub fn leading(mut self, element: impl IntoElement) -> Self {
+        if let MenuEntry::Item { leading, .. } = &mut self {
+            *leading = Some(element.into_any_element());
         }
         self
     }
@@ -217,19 +232,23 @@ impl RenderOnce for ContextMenu {
         if first && let Some(handle) = handles.first().cloned() {
             window.defer(cx, move |window, cx| window.focus(&handle, cx));
         }
+        let as_sheet = !self.compact && crate::phone::is_phone(window);
+        let colors = crate::ActiveTheme::theme(cx).colors.clone();
         let mut next_handle = handles.iter().cloned();
         let rows: Vec<AnyElement> = self
             .entries
             .into_iter()
             .enumerate()
             .map(|(ix, entry)| match entry {
+                // The cards stand apart already; a group stands further apart.
+                MenuEntry::Separator if as_sheet => div().h_1().flex_none().into_any_element(),
                 MenuEntry::Separator => div()
                     .my_1()
                     .mx_neg_1()
                     .h(gpui::px(1.))
                     .bg(gpui::transparent_black())
                     .border_t_1()
-                    .border_color(crate::ActiveTheme::theme(cx).colors.border.variant)
+                    .border_color(colors.border.variant)
                     .into_any_element(),
                 MenuEntry::Header(label) => div()
                     .px_2()
@@ -244,6 +263,7 @@ impl RenderOnce for ContextMenu {
                 MenuEntry::Item {
                     label,
                     icon,
+                    leading,
                     check,
                     disabled,
                     destructive,
@@ -292,7 +312,8 @@ impl RenderOnce for ContextMenu {
                         ),
                         (None, None) => None,
                     };
-                    ButtonLike::new(
+                    let glyph = leading.or(glyph);
+                    let row = ButtonLike::new(
                         SharedString::from(format!("{}-{ix}", self.id)),
                         label.clone(),
                     )
@@ -303,6 +324,7 @@ impl RenderOnce for ContextMenu {
                     .selected(is_checked.unwrap_or(false) && !disabled)
                     .when_some(is_checked, |b, checked| b.toggled(checked))
                     .full_width()
+                    .when(as_sheet, |b| b.auto_height())
                     .disabled(disabled)
                     .on_click(move |_, window, cx| {
                         handler(window, cx);
@@ -314,9 +336,19 @@ impl RenderOnce for ContextMenu {
                         div()
                             .h_flex()
                             .w_full()
-                            .gap_2()
+                            .map(|el| {
+                                if as_sheet {
+                                    el.min_h(SHEET_ROW).gap_3()
+                                } else {
+                                    el.gap_2()
+                                }
+                            })
                             .children(glyph)
-                            .child(Label::new(label).color(color))
+                            .child(
+                                Label::new(label)
+                                    .color(color)
+                                    .when(as_sheet, |l| l.weight(FontWeight::MEDIUM)),
+                            )
                             .when_some(
                                 shortcut.filter(|_| !crate::phone::touch_sizes()),
                                 |el, hint| {
@@ -327,12 +359,23 @@ impl RenderOnce for ContextMenu {
                                     )
                                 },
                             ),
-                    )
-                    .into_any_element()
+                    );
+                    if !as_sheet {
+                        return row.into_any_element();
+                    }
+                    // A card, which shows where to tap.
+                    div()
+                        .flex_none()
+                        .w_full()
+                        .rounded(radius::MD)
+                        .border_1()
+                        .border_color(colors.border.variant)
+                        .bg(colors.surface.editor)
+                        .child(row)
+                        .into_any_element()
                 }
             })
             .collect();
-        let as_sheet = !self.compact && crate::phone::is_phone(window);
         let sheet_id = self.id.clone();
         let menu = div()
             .id(self.id)
@@ -354,7 +397,13 @@ impl RenderOnce for ContextMenu {
                     // In a sheet this would keep the sheet from scrolling.
                     .occlude()
             })
-            .p_1()
+            .map(|el| {
+                if as_sheet {
+                    el.px_4().gap_1p5()
+                } else {
+                    el.p_1()
+                }
+            })
             .v_flex()
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .children(rows);

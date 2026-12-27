@@ -30,7 +30,11 @@ pub fn leave() -> impl IntoElement {
                 .style(ButtonStyle::Outlined)
                 .on_click(|_, _, cx| crate::web::reload(cx)),
         );
-    #[cfg(not(target_family = "wasm"))]
+    #[cfg(target_os = "android")]
+    return Button::new("startup-change-server", "Change server")
+        .style(ButtonStyle::Outlined)
+        .on_click(|_, _, cx| crate::servers::add(cx));
+    #[cfg(not(any(target_family = "wasm", target_os = "android")))]
     Button::new("startup-quit", "Quit Nerve")
         .style(ButtonStyle::Outlined)
         .on_click(|_, _, cx| cx.quit())

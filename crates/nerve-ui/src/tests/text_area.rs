@@ -160,6 +160,37 @@ fn right_click_keeps_a_selection_it_lands_in(cx: &mut gpui::TestAppContext) {
 }
 
 #[gpui::test]
+fn enter_typed_by_an_on_screen_keyboard_submits_a_single_line(cx: &mut gpui::TestAppContext) {
+    let (area, cx) = field(cx, "hello");
+    area.update(cx, |a, _| a.single_line = true);
+    let mut events = cx.events::<TextAreaEvent, _>(&area);
+    area.update_in(cx, |a, window, cx| {
+        a.replace_text_in_range(None, "\n", window, cx);
+        assert_eq!(a.text(), "hello");
+    });
+    let submitted = std::iter::from_fn(|| events.try_recv().ok())
+        .any(|event| matches!(event, TextAreaEvent::Submit));
+    assert!(submitted);
+}
+
+#[gpui::test]
+fn tapping_a_focused_field_asks_for_the_keyboard_again(cx: &mut gpui::TestAppContext) {
+    let (area, cx) = field(cx, "hello");
+    let asked = std::rc::Rc::new(std::cell::Cell::new(0));
+    let count = asked.clone();
+    crate::phone::set_keyboard_opener(move || count.set(count.get() + 1));
+    let tap = |cx: &mut gpui::VisualTestContext| {
+        cx.simulate_click(point(px(2.), px(4.)), gpui::Modifiers::default());
+        cx.run_until_parked();
+    };
+    tap(cx);
+    assert_eq!(asked.get(), 1);
+    area.update(cx, |a, cx| a.set_disabled(true, cx));
+    tap(cx);
+    assert_eq!(asked.get(), 1);
+}
+
+#[gpui::test]
 fn keyboard_menu_runs_a_command_and_gives_the_focus_back(cx: &mut gpui::TestAppContext) {
     let (area, cx) = field(cx, "hello");
     cx.simulate_keystrokes("shift-f10");

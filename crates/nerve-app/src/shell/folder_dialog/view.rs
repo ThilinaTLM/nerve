@@ -543,8 +543,8 @@ impl FolderDialog {
     }
 
     /// Which computer the folders are on.
-    fn computer(&self) -> SharedString {
-        crate::servers::known()
+    fn computer(&self, cx: &App) -> SharedString {
+        crate::servers::known(cx)
             .into_iter()
             .find(|server| server.current)
             .map_or("On the computer Nerve runs on".into(), |server| {
@@ -648,7 +648,7 @@ impl FolderDialog {
                     ),
             );
         DialogShell::new("folder-dialog", &self.focus, "Open folder")
-            .context(self.computer())
+            .context(self.computer(cx))
             .child(body)
             .footer(self.new_folder_button(ControlSize::Medium, cx))
             .footer(div().flex_1())
@@ -690,7 +690,7 @@ impl FolderDialog {
                     .min_w_0()
                     .child(Label::new("Open folder").weight(FontWeight::MEDIUM))
                     .child(
-                        Label::new(self.computer())
+                        Label::new(self.computer(cx))
                             .role(TextRole::Caption)
                             .color(TextColor::Muted)
                             .truncate(),

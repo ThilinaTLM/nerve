@@ -5,7 +5,8 @@
 //!
 //! Linux talks D-Bus (GPUI's call can neither replace nor withdraw a
 //! notification, and it has no count); a browser has its own API
-//! (`browser/notifications.rs`); elsewhere GPUI's is used, with the count on
+//! (`browser/notifications.rs`), and so has Android (`android/notifications.rs`);
+//! elsewhere GPUI's is used, with the count on
 //! the Dock icon on macOS and none on Windows.
 
 use futures::channel::mpsc;
@@ -32,7 +33,15 @@ pub enum Response {
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub use linux::Notifier;
 
-#[cfg(not(any(target_os = "linux", target_os = "freebsd", target_family = "wasm")))]
+#[cfg(target_os = "android")]
+pub use crate::android::notifications::Notifier;
+
+#[cfg(not(any(
+    target_os = "linux",
+    target_os = "freebsd",
+    target_os = "android",
+    target_family = "wasm"
+)))]
 pub use portable::Notifier;
 
 #[cfg(target_family = "wasm")]
@@ -366,7 +375,12 @@ mod linux {
     }
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "freebsd", target_family = "wasm")))]
+#[cfg(not(any(
+    target_os = "linux",
+    target_os = "freebsd",
+    target_os = "android",
+    target_family = "wasm"
+)))]
 mod portable {
     use futures::channel::mpsc;
     use gpui::{App, SystemNotification};

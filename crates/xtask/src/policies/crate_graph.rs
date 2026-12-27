@@ -55,6 +55,7 @@ fn extra(name: &str) -> Option<&'static [&'static str]> {
         "nerve-desktop" => &["nerve-app", "nerve-client", "nerve-ui"],
         "nerve-lab" => &["nerve-ui"],
         "nerve-web" => &["nerve-app"],
+        "nerve-android" => &["nerve-app", "nerve-client"],
         "nerve-compat"
         | "nerve-contracts-derive"
         | "nerve-ui"
@@ -79,6 +80,7 @@ fn backend(name: &str) -> bool {
             | "nerve-contracts"
             | "nerve-contracts-derive"
             | "nerve-client"
+            | "nerve-android"
             | "nerve-app"
             | "nerve-desktop"
             | "nerve-lab"

@@ -30,7 +30,8 @@ use crate::panels::{
 };
 use crate::shell::panel::Panel as _;
 use crate::tabs::TabKey;
-use crate::views::phone::{Inbox, PhoneSettings, Projects};
+use crate::views::launchpad::ProjectAvatar;
+use crate::views::phone::{Inbox, LOGO, PhoneSettings, Projects};
 use crate::views::transcript::answer::AnswerPanel;
 
 /// The interface is drawn this much larger, for reading at arm's length and
@@ -283,19 +284,28 @@ impl Workspace {
                 let mut entries = vec![MenuEntry::Header("New conversation in".into())];
                 for item in hub.index.read(cx).items(cx) {
                     let (this, id) = (this.clone(), item.project.id.clone());
-                    entries.push(MenuEntry::item(item.label.clone(), move |_, cx| {
+                    let logo = ProjectAvatar::new(id.clone(), item.label.clone(), LOGO);
+                    let start = move |_: &mut Window, cx: &mut App| {
                         let _ = this.update(cx, |this, cx| this.phone_new_draft(id.clone(), cx));
-                    }));
+                    };
+                    entries.push(MenuEntry::item(item.label.clone(), start).leading(logo));
                 }
                 entries.push(MenuEntry::Separator);
-                entries.push(MenuEntry::item("Open folder", move |window, cx| {
+                let open = move |window: &mut Window, cx: &mut App| {
                     let _ = this.update(cx, |this, cx| this.prompt_open_folder(window, cx));
-                }));
+                };
+                // As wide as the logos, so that the labels line up.
+                let icon = h_flex()
+                    .flex_none()
+                    .size(LOGO)
+                    .justify_center()
+                    .child(Icon::new(IconName::FolderOpen).color(TextColor::Muted));
+                entries.push(MenuEntry::item("Open folder", open).leading(icon));
                 entries
             }
             PhoneMenu::Servers => {
                 let mut entries = vec![MenuEntry::Header("Servers".into())];
-                for server in crate::servers::known() {
+                for server in crate::servers::known(cx) {
                     let origin = server.origin.clone();
                     entries.push(
                         MenuEntry::item(server.name().to_string(), move |_, cx| {
@@ -332,7 +342,7 @@ impl Workspace {
                     .settings
                     .get_or_insert_with(|| {
                         let this = cx.weak_entity();
-                        cx.new(|_| PhoneSettings::new(this))
+                        cx.new(|cx| PhoneSettings::new(this, window, cx))
                     })
                     .clone();
                 let version = self.hub.read(cx).connection.read(cx).status();
@@ -450,7 +460,7 @@ impl Workspace {
         let root = self.phone.nav.root;
         let this = cx.weak_entity();
         let hub = self.hub.clone();
-        let server = crate::servers::known()
+        let server = crate::servers::known(cx)
             .into_iter()
             .find(|server| server.current);
         let header =

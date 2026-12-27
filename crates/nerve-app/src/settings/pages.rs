@@ -12,6 +12,8 @@ pub struct Subpage {
     pub label: &'static str,
     pub description: &'static str,
     pub icon: IconName,
+    /// A phone offers it too, where it offers the page.
+    pub phone: bool,
 }
 
 pub struct Page {
@@ -112,12 +114,14 @@ pub static PAGES: [Page; 21] = [
                 label: "Custom providers",
                 description: "Local or self-hosted endpoints with their own API key.",
                 icon: IconName::Server,
+                phone: true,
             },
             Subpage {
                 id: "custom-models",
                 label: "Custom models",
                 description: "Models the composer picker offers beyond the built-in list.",
                 icon: IconName::Boxes,
+                phone: true,
             },
         ],
     ),
@@ -139,6 +143,7 @@ pub static PAGES: [Page; 21] = [
             label: "Titles",
             description: "Name new conversations with a small model.",
             icon: IconName::TextCursorInput,
+            phone: true,
         }],
     ),
     page(
@@ -224,14 +229,31 @@ pub static PAGES: [Page; 21] = [
             "remote-access",
             "Remote access",
             IconName::Radio,
-            "Open Nerve from your phone or another computer, and manage the devices that can.",
+            "Open Nerve from your phone or another computer.",
         ),
-        &[Subpage {
-            id: "activity",
-            label: "Recent activity",
-            description: "Pairing, failed attempts and revocations.",
-            icon: IconName::History,
-        }],
+        &[
+            Subpage {
+                id: "devices",
+                label: "Devices",
+                description: "Who can open this Nerve. Rename or revoke them.",
+                icon: IconName::Smartphone,
+                phone: false,
+            },
+            Subpage {
+                id: "network",
+                label: "Same network",
+                description: "Connect over your Wi-Fi or home network, without Tailscale.",
+                icon: IconName::Network,
+                phone: false,
+            },
+            Subpage {
+                id: "activity",
+                label: "Recent activity",
+                description: "Pairing, failed attempts and revocations.",
+                icon: IconName::History,
+                phone: true,
+            },
+        ],
     ),
     page(
         "storage",
@@ -263,6 +285,7 @@ pub static PAGES: [Page; 21] = [
             label: "Shortcuts",
             description: "Fixed keys; the primary modifier follows your platform.",
             icon: IconName::Keyboard,
+            phone: true,
         }],
     ),
 ];
@@ -332,7 +355,12 @@ const REDIRECTS: [Redirect; 10] = [
         section: Some("activity"),
         to: ("remote-access", Some("activity")),
     },
-    moved("devices", "remote-access"),
+    Redirect {
+        page: "devices",
+        item: None,
+        section: None,
+        to: ("remote-access", Some("devices")),
+    },
 ];
 
 /// Where a link lands: the page, its open item (only on pages that have

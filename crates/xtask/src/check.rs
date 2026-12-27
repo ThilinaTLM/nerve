@@ -8,13 +8,14 @@ use crate::run::{cargo, command, run};
 
 /// The crates of the desktop and browser clients, left out of a bare `cargo`
 /// command so that backend work never builds GPUI.
-pub const CLIENT_PACKAGES: [&str; 7] = [
+pub const CLIENT_PACKAGES: [&str; 8] = [
     "nerve-client",
     "nerve-ui",
     "nerve-app",
     "nerve-desktop",
     "nerve-web",
     "nerve-web-serve",
+    "nerve-android",
     "nerve-lab",
 ];
 const WASM_TARGET: &str = "wasm32-unknown-unknown";

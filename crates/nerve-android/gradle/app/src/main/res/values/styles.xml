@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The backgrounds of Nerve's dark and light themes (crates/nerve-ui/src/theme.rs). -->
+    <color name="nerve_dark">#FF2A241B</color>
+    <color name="nerve_light">#FFF6F3EB</color>
+    <color name="nerve_accent">#FFD97757</color>
+
+    <style name="NerveTheme" parent="@android:style/Theme.NoTitleBar">
+        <item name="android:windowBackground">@color/nerve_dark</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <style name="NerveTheme.Light">
+        <item name="android:windowBackground">@color/nerve_light</item>
+    </style>
+
+    <style name="NerveSplash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/nerve_dark</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_dark</item>
+        <item name="windowSplashScreenAnimationDuration">500</item>
+        <item name="postSplashScreenTheme">@style/NerveTheme</item>
+    </style>
+
+    <!-- Chosen by NerveActivity when the app uses a light theme. -->
+    <style name="NerveSplash.Light">
+        <item name="windowSplashScreenBackground">@color/nerve_light</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_light</item>
+        <item name="postSplashScreenTheme">@style/NerveTheme.Light</item>
+    </style>
+
+    <style name="NerveScan" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>
