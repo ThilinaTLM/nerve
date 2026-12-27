@@ -1,4 +1,4 @@
-//! The frozen migrator (`js/migrator`): a Node child that runs the released home steps
+//! The frozen migrator (`crates/nerve-storage/migrator`): a Node child that runs the released home steps
 //! while this process holds the home lock.
 //!
 //! One request line goes to its stdin, which stays open: when it ends, the child kills

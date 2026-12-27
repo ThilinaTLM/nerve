@@ -12,7 +12,7 @@ use nerve_contracts::{
     SettingField, SettingsSchema,
 };
 
-const OUTPUT: &str = "js/generated/extension-contracts.ts";
+const OUTPUT: &str = "packages/extension-api/generated/extension-contracts.ts";
 
 const TYPES: [(&str, ShapeRef); 6] = [
     ("AccountKind", AccountKind::shape),

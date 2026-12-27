@@ -20,7 +20,7 @@ pub struct PortError(pub String);
 
 pub type PortResult<T> = Result<T, PortError>;
 
-// Projects and conversations (area 05).
+// Projects and conversations (`nerve-core`).
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectRef {
@@ -51,7 +51,7 @@ pub trait ConversationFacts: Send + Sync {
     async fn children(&self, id: &str) -> PortResult<Vec<String>>;
 }
 
-// Models (area 06).
+// Models (`nerve-pi`).
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModelChoice {
@@ -67,7 +67,7 @@ pub trait ModelCatalog: Send + Sync {
     fn generation(&self) -> u64;
 }
 
-// Tools (areas 07 and 08).
+// Tools (`nerve-tools` and `nerve-extensions`).
 
 /// A tool as a request advertises it (the engine's `ToolSpec`).
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -152,7 +152,7 @@ pub trait ExecutorResources: Send + Sync {
     async fn resolve(&self, input: ExecutorResourcesInput<'_>) -> PortResult<RuntimeResources>;
 }
 
-// Permission policy (area 07) and script scanning (area 08).
+// Permission policy (`nerve-tools`) and script scanning (`nerve-extensions`).
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ScriptCall {
@@ -232,7 +232,7 @@ pub trait PolicyEngine: Send + Sync {
 /// A rule to persist, as "always allow" supplies it.
 pub type NewRule = PermissionRule;
 
-// Extensions and MCP (area 08).
+// Extensions and MCP (`nerve-extensions`).
 
 #[async_trait]
 pub trait ExtensionCatalog: Send + Sync {

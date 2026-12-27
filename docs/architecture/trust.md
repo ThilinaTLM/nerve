@@ -29,7 +29,7 @@ Limit: the decisions are in `data/nerve.sqlite`, which an agent with an unrestri
 | --------------------- | --------------------------------------------------------------------------------- |
 | `permissions`         | A permission overlay file                                                         |
 | `permission_rule_set` | A user rule set file                                                              |
-| `capabilities`        | `agent.json`, and a project's `extensions.json` and `prompt-suggestions.json`     |
+| `capabilities`        | `agent.json`, and a project's `capabilities.json` and `extensions.json`           |
 | `agent_profile`       | A profile file                                                                    |
 | `prompt_suggestion`   | A suggestion file                                                                 |
 | `skill`               | Every file of a skill folder, since a skill can tell the agent to run its scripts |

@@ -39,9 +39,13 @@ fn a_crate_selects_itself_and_its_dependents() {
 
 #[test]
 fn javascript_prose_and_the_website() {
-    let sidecar = of(&["js/pi-sidecar/src/main.ts"]);
+    let sidecar = of(&["crates/nerve-pi/sidecar/src/main.ts"]);
     assert!(sidecar.js && sidecar.rust && !sidecar.packages);
-    assert!(of(&["js/extension-api/src/index.ts"]).packages);
+    let launcher = of(&["packages/launcher/web.js"]);
+    assert!(launcher.js && !launcher.rust && !launcher.packages);
+    let api = of(&["packages/extension-api/src/index.ts"]);
+    assert!(api.packages && api.js);
+    assert!(of(&["crates/nerve-extensions/js/build.mjs"]).js);
     assert_eq!(of(&["docs/a.md"]), Plan::default());
     let website = of(&["website/src/a.ts"]);
     assert!(website.website && !website.rust);
@@ -64,10 +68,10 @@ fn build_inputs_select_everything() {
 
 #[test]
 fn packaging_paths_select_the_tarball_check() {
-    assert!(of(&["js/launcher/src/desktop.js"]).package);
+    assert!(of(&["packages/launcher/src/desktop.js"]).package);
     assert!(of(&["about.toml"]).package);
     assert!(of(&["Cargo.lock", "crates/xtask/src/pack.rs"]).package);
-    assert!(!of(&["js/migrator/src/main.ts"]).package);
+    assert!(!of(&["crates/nerve-storage/migrator/src/main.ts"]).package);
 }
 
 #[test]

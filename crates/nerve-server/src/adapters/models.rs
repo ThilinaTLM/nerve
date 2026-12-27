@@ -1,4 +1,4 @@
-//! The engine's `Models` over `nerve-pi` (area 06), and the secrets it asks for.
+//! The engine's `Models` over `nerve-pi`, and the secrets it asks for.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -246,7 +246,57 @@ impl Models for PiModels {
             .unwrap_or(false)
     }
 
+    async fn warming_plan(&self, request: &ModelRequest) -> PortResult<Value> {
+        self.catalogue
+            .models
+            .warming_plan(&request.resolved.model, &options(request))
+            .await
+            .map_err(failed)
+    }
+
+    async fn warming_evaluate(
+        &self,
+        model: &Value,
+        prompt_tokens: u64,
+        phase: &str,
+    ) -> PortResult<Value> {
+        self.catalogue
+            .models
+            .warming_evaluate(model, prompt_tokens, phase)
+            .await
+            .map_err(failed)
+    }
+
+    async fn warm(
+        &self,
+        request: ModelRequest,
+        cancel: CancellationToken,
+    ) -> PortResult<Completion> {
+        let stream = self
+            .catalogue
+            .models
+            .stream(
+                &request.resolved.model,
+                &context(&request),
+                &options(&request),
+                true,
+                cancel,
+            )
+            .await
+            .map_err(failed)?;
+        // The one token it may answer is of no use; only the usage counts.
+        let result = stream.result().await.map_err(failed)?;
+        Ok(Completion {
+            message: result.message,
+            context_overflow: result.classification.context_overflow,
+        })
+    }
+
     async fn cleanup_sessions(&self, ids: &[String]) {
         self.catalogue.models.cleanup_sessions(ids).await;
     }
 }
+
+#[cfg(test)]
+#[path = "tests/models.rs"]
+mod tests;

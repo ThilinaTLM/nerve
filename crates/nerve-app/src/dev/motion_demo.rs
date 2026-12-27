@@ -1,6 +1,6 @@
 //! Gallery of the `nerve_ui::motion` primitives (`NERVE_GPUI_MOTION_DEMO=1`),
 //! run without a daemon. Each section is one primitive, so a recording of the
-//! window (gpui-qa) can be cropped to it:
+//! window (nerve-qa) can be cropped to it:
 //!
 //! - **Rows in a `list`**: `AnimatedSize` expanding and collapsing variable
 //!   rows; the owner remeasures the row when it settles. "Check heights"
@@ -61,7 +61,7 @@ pub fn run(theme: ThemeId, window_size: (f32, f32)) -> Result<()> {
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
-                // gpui-qa finds the window by this title.
+                // nerve-qa finds the window by this title.
                 titlebar: Some(TitlebarOptions {
                     title: Some("Nerve".into()),
                     ..Default::default()

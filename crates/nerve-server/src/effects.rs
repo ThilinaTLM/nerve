@@ -1,5 +1,4 @@
-//! Every effect one service has on another, in the order of
-//! `docs/proposals/rust-migration/couplings.md`. Clients learn of changes from
+//! Every effect one service has on another. Clients learn of changes from
 //! the notice sink; services are told here, before that notice.
 
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -61,9 +60,9 @@ pub struct Effects {
     /// The sign-in notices of the credential refresh job.
     job_notices: OnceLock<(Arc<Operations>, JobBell)>,
     extensions: OnceLock<Extensions>,
-    /// What area 09 drops when a project is deleted.
+    /// What the file and git services drop when a project is deleted.
     on_project_deleted: OnceLock<Box<ProjectDeleted>>,
-    /// The completion sources of area 10, and what else follows a change of sign-ins.
+    /// The completion sources, and what else follows a change of sign-ins.
     completions: OnceLock<(CompletionService, Box<Followup>)>,
     /// Speech and dictation take saved settings before the save replies.
     voice_settings: OnceLock<VoiceReconcile>,
@@ -83,7 +82,7 @@ impl Effects {
         }
     }
 
-    /// Sets what area 09 drops when a project is deleted.
+    /// Sets what the file and git services drop when a project is deleted.
     pub fn on_project_deleted(&self, drop: impl Fn(&str) + Send + Sync + 'static) {
         let _ = self.on_project_deleted.set(Box::new(drop));
     }

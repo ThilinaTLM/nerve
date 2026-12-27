@@ -1,8 +1,6 @@
 //! Credentials in copies of a home: removing every OAuth sign-in from a copy, and copying
 //! credentials into a test home without ever giving it a refresh token. Both refuse to
 //! write into the real home or a home in use.
-//!
-//! Plan sections 4.8 and 4.9; the second replaces the `nerve-qa` script `copy-secrets.ts`.
 
 use crate::accounts::blob::{CredentialBlob, open_credential, seal_credential};
 use nerve_compat::path::RealPath as _;
@@ -326,6 +324,45 @@ pub async fn copy_credentials(
     access_tokens: bool,
 ) -> Result<Copied, HomeCopyError> {
     copy_into(source, target, access_tokens, &user_home().join(".nerve")).await
+}
+
+/// Copies the API key of one provider from `source` into `target` and nothing else. The
+/// source is only read.
+pub async fn copy_api_key(
+    source: &Path,
+    target: &Path,
+    provider: &str,
+) -> Result<(), HomeCopyError> {
+    copy_key_into(source, target, provider, &user_home().join(".nerve")).await
+}
+
+async fn copy_key_into(
+    source: &Path,
+    target: &Path,
+    provider: &str,
+    forbidden: &Path,
+) -> Result<(), HomeCopyError> {
+    let source = source.realpath().map_err(failed)?;
+    let target = writable(target, forbidden)?;
+    if source == target {
+        return Err(HomeCopyError(
+            "The source and target are the same home.".into(),
+        ));
+    }
+    let _lock = HomeLock::try_acquire(&target).map_err(failed)?;
+    // The source key must exist; it is never created.
+    MasterKey::load(&source).await.map_err(failed)?;
+    let name = format!("provider:{provider}:apiKey");
+    let value = SecretStore::new(&source).get(&name).await.map_err(failed)?;
+    let value = value.ok_or_else(|| {
+        HomeCopyError(format!(
+            "{} has no API key for {provider}.",
+            source.display()
+        ))
+    })?;
+    let secrets = SecretStore::new(&target);
+    secrets.initialize().await.map_err(failed)?;
+    secrets.set(&name, &value).await.map_err(failed)
 }
 
 async fn copy_into(

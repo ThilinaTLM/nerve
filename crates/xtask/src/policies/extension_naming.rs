@@ -11,12 +11,11 @@ const NAMES: [&str; 7] = [
     "image-explanation",
 ];
 /// Each needs a reason; the list only shrinks.
-const EXEMPT: [&str; 9] = [
+const EXEMPT: [&str; 8] = [
     // `/jira/browse/KEY-1` is a URL shape of ticket trackers.
     "crates/nerve-core/src/conversations/title/references.rs",
     // The extensions themselves.
     "crates/nerve-extensions/",
-    "js/extensions/",
     // Implement the image port, whose module is named after its extension.
     "crates/nerve-server/src/adapters/extensions/mod.rs",
     "crates/nerve-server/src/adapters/extensions/models.rs",
@@ -31,7 +30,9 @@ const EXEMPT: [&str; 9] = [
 ];
 
 pub fn violations(file: &str, text: &str) -> Vec<String> {
-    let scanned = (file.starts_with("crates/") || file.starts_with("js/"))
+    let scanned = ["crates/", "packages/", "tools/"]
+        .iter()
+        .any(|folder| file.starts_with(folder))
         && [".rs", ".ts", ".js", ".mjs", ".json"]
             .iter()
             .any(|end| file.ends_with(end));

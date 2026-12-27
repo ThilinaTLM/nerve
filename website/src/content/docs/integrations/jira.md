@@ -13,7 +13,7 @@ The agent writes one short script for a task instead of one tool call per reques
 
 Each SDK call is checked against your permission policy as an **operation** such as `jira.issues.create`, with the issue or project it acts on (`jira:issue/APP-12`). Reads are external reads; creating and changing issues are external writes; deletes and raw non-GET requests are destructive. In **Settings → Permissions** you can allow, prompt or deny by operation, for example a rule that lets the agent edit issues in one project only.
 
-Read-only and Planning allow Jira reads without asking and block changes, which suits research. Supervised asks before every Jira call, reads included, until you save a rule.
+Read-only and Draft allow Jira reads without asking and block changes, which suits research. Supervise asks before every Jira call, reads included, until you save a rule.
 
 :::caution
 Jira queries send project information to Atlassian, and changes act with the configured account's permissions. Review the operations and targets listed in the approval before accepting.

@@ -1,7 +1,7 @@
 //! How the credential of an account kind is obtained, kept fresh and applied to requests.
 //! The vault is the only caller. Port of `domains/accounts/credential-provider.ts`.
 //!
-//! Account kinds are the extension manifest's JSON, as area 08 defines them.
+//! Account kinds are the extension manifest's JSON, as `nerve-extensions` defines them.
 
 use super::blob::CredentialBlob;
 use crate::ports::PortFuture;

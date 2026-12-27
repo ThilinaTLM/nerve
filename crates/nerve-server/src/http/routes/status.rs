@@ -16,13 +16,13 @@ use crate::network::Network;
 use crate::tunnel::TunnelService;
 
 /// The programs `project.openEditor` and `project.openTerminal` can start
-/// (area 09).
+/// (the file and git services).
 pub trait DesktopTools: Send + Sync {
     fn editors(&self) -> ExternalEditorStatuses;
     fn terminal(&self) -> ExternalTerminalStatus;
 }
 
-/// Until area 09 says what it found, nothing can be opened.
+/// Until the file and git services say what they found, nothing can be opened.
 pub struct NoDesktopTools;
 
 impl DesktopTools for NoDesktopTools {

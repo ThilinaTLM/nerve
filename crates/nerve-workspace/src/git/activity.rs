@@ -1,4 +1,4 @@
-//! What git reports to Activity. The activity inbox belongs to area 10; these
+//! What git reports to Activity. The activity inbox belongs to the workbench services; these
 //! traits are the part git needs, so that tests can watch it.
 
 use std::sync::Arc;

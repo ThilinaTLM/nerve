@@ -1,5 +1,5 @@
 //! The handlers of projects, conversations, input and interactions over the
-//! engine, until area 05 offers its own.
+//! engine, until `nerve-core` offers its own.
 
 use std::future::Future;
 use std::sync::Arc;

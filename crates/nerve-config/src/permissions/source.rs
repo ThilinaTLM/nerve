@@ -994,7 +994,7 @@ impl ChildPermission for PermissionSource {
             return Ok(());
         }
         Err(ConfigError::msg(format!(
-            "Permission rule set \"{id}\" is not sub-agent safe"
+            "A sub-agent cannot use the permission rule set \"{id}\": it is unavailable, or it asks for approval"
         )))
     }
 }

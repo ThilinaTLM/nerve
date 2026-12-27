@@ -1,4 +1,4 @@
-//! The file and git services (area 09): how they are built, the operations they
+//! The file and git services: how they are built, the operations they
 //! register and what closes with a connection or with the server.
 
 mod adapters;

@@ -67,9 +67,9 @@ Permissions apply at two levels, so batching never widens what you allow.
 
 What this means for each permission level:
 
-- **Read-only** and **Planning** allow scripts that only read, including Jira, Confluence, web, and diagram reads. They block writes.
-- **Supervised** asks before a script that reads or changes anything outside your project, such as Jira, the web, or an image provider. Scripts that only read project files and documents run without asking.
-- **Autonomous** runs scripts without asking unless a rule blocks a call.
+- **Read-only** and **Draft** allow scripts that only read, including Jira, Confluence, web, and diagram reads. They block writes.
+- **Supervise** asks before a script that reads or changes anything outside your project, such as Jira, the web, or an image provider. Scripts that only read project files and documents run without asking.
+- **Auto** runs scripts without asking unless a rule blocks a call.
 
 A script that starts or restarts a launch is rated as a Bash command. A script that calls an MCP tool is rated destructive, because Nerve can't know what the tool does; see [MCP servers](/integrations/mcp/#permissions).
 

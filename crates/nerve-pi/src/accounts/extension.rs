@@ -1,5 +1,5 @@
 //! The credential provider of an extension that ships its own code (`provider: "extension"`).
-//! Each operation runs in a fresh sandbox of area 08 (`CredentialRuntime`); the services it
+//! Each operation runs in a fresh sandbox of `nerve-extensions` (`CredentialRuntime`); the services it
 //! gets (HTTP to the sign-in origins, the sign-in dialog, the request body) are here. The
 //! vault is its only caller.
 //!

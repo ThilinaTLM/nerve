@@ -3,13 +3,7 @@
 
 use serde_json::Value;
 
-use crate::js::VERSION;
-
-/// The manifests of the packages published beside the programs.
-const PUBLISHED: [&str; 2] = [
-    "js/extension-api/package.json",
-    "js/extension-sdk/package.json",
-];
+use crate::js::{MANIFESTS, VERSION};
 
 pub fn violation(file: &str, text: &str) -> Option<String> {
     if let Some(crate_name) = file
@@ -19,9 +13,7 @@ pub fn violation(file: &str, text: &str) -> Option<String> {
         return (!text.contains("\nversion.workspace = true"))
             .then(|| format!("`{crate_name}` must take the workspace version"));
     }
-    let js = file.starts_with("js/") && file.ends_with("/package.json");
-    // Manifests of a built bundle only set the module type.
-    if !(js && file.matches('/').count() == 2 || PUBLISHED.contains(&file)) {
+    if !MANIFESTS.contains(&file) {
         return None;
     }
     let manifest: Value = serde_json::from_str(text).unwrap_or_default();

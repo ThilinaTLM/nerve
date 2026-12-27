@@ -14,10 +14,19 @@ const SYSTEMS: [&str; 3] = ["ubuntu-latest", "macos-latest", "windows-latest"];
 /// How the npm tarballs are made. Release: Cut builds and checks the real ones,
 /// so other changes leave that slow check to the nightly run.
 const PACKAGING: [&str; 4] = [
-    "js/launcher/",
+    "packages/launcher/",
     "about.",
     "crates/xtask/src/pack.rs",
     "crates/xtask/src/licenses.rs",
+];
+/// What the JavaScript job covers: the sidecar, the launchers and the sources of
+/// the committed bundles.
+const JAVASCRIPT: [&str; 5] = [
+    "crates/nerve-pi/sidecar/",
+    "crates/nerve-extensions/js/",
+    "crates/nerve-tools/compat/",
+    "packages/extension-api/",
+    "packages/launcher/",
 ];
 const WEB_CRATES: [&str; 2] = ["nerve-web", "nerve-web-serve"];
 
@@ -29,7 +38,7 @@ pub struct Plan {
     pub desktop: bool,
     /// The browser build.
     pub web: bool,
-    /// `js/`: sidecar, migrator, launchers.
+    /// The sidecar, the launchers and the committed bundles.
     pub js: bool,
     /// The published extension packages.
     pub packages: bool,
@@ -74,6 +83,7 @@ pub fn plan(paths: &[String], graph: &Graph) -> Plan {
                 ..Plan::everything(graph)
             };
         }
+        plan.js |= JAVASCRIPT.iter().any(|folder| path.starts_with(folder));
         if let Some(rest) = path.strip_prefix("crates/") {
             let name = rest.split('/').next().unwrap_or_default();
             if graph.contains_key(name) {
@@ -82,16 +92,19 @@ pub fn plan(paths: &[String], graph: &Graph) -> Plan {
         } else if path.starts_with("assets/") {
             // Shipped files that several crates compile in.
             changed.extend(graph.keys().cloned());
-        } else if path.starts_with("js/") {
-            plan.js = true;
-            plan.packages |= path.starts_with("js/extension-");
-            // The server runs these bundles.
-            changed.extend(["nerve-pi", "nerve-storage"].map(str::to_owned));
+        } else if path.starts_with("packages/extension-") {
+            plan.packages = true;
+            // The built-in extensions are written against the same API.
+            changed.insert("nerve-extensions".to_owned());
+        } else if path.starts_with("tools/") {
+            // Both run its command line helpers.
+            plan.packages = true;
+            plan.website = true;
         } else if path.starts_with("website/") {
             plan.website = true;
         } else if matches!(
             path,
-            "package.json" | "pnpm-lock.yaml" | "pnpm-workspace.yaml"
+            "package.json" | "pnpm-lock.yaml" | "pnpm-workspace.yaml" | "tsconfig.base.json"
         ) {
             plan.js = true;
             plan.packages = true;

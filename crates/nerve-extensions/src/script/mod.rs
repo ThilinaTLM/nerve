@@ -1,7 +1,7 @@
 //! Reading a script's text without running it: the risk scan and the result rewrite.
 //!
-//! The scan is a heuristic with known gaps, copied as they are (permission follow-ups,
-//! section 2). The nested checks of the calls a script makes are what protect.
+//! The scan is a heuristic with known gaps (`docs/proposals/permission-followups.md`,
+//! item 2). The nested checks of the calls a script makes are what protect.
 
 mod classifier;
 mod literals;

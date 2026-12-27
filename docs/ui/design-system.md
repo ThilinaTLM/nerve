@@ -34,4 +34,4 @@ Shared components are in `crates/nerve-ui/src/components` (`mod.rs` lists them).
 
 ## 4. Checking
 
-Use the `gpui-qa` skill: screenshots, the accessibility tree and a layout audit at several window sizes.
+Use the `nerve-qa` skill: screenshots, the accessibility tree and a layout audit at several window sizes.

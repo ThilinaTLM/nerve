@@ -1,4 +1,4 @@
-//! Comparison scenario 9 of area 03: a full disk and a read-only home during a write of each
+//! A full disk and a read-only home during a write of each
 //! durability class. The full disk needs a file system of its own, so it runs on request:
 //!
 //! `bwrap --dev-bind / / --size 4194304 --tmpfs /mnt env NERVE_SMALL_DIR=/mnt \

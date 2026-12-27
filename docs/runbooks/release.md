@@ -19,8 +19,8 @@ Eighteen public npm packages share Nerve's version and move together. `cargo xta
 - `@nervekit/server-<triple>` for `linux-x64-gnu`, `linux-arm64-gnu`, `darwin-x64`, `darwin-arm64`, `win32-x64-msvc` and `win32-arm64-msvc`: `nerve-server`, the model sidecar, the migrator, the browser client and the assets folder.
 - `@nervekit/gpui-<triple>` for the same six: `nerve-gpui`.
 - `@nervekit/web-linux-x64` and `-arm64`: a static `nerve-web-serve`.
-- `@nervekit/desktop` and `@nervekit/web`, the `npx` launchers (`js/launcher`), which pin the platform packages as optional dependencies.
-- `@nervekit/extension-api` and `@nervekit/extension-sdk` for extension authors. `cargo xtask check policies` fails when one differs from the workspace version. When a release breaks extensions, add a section to `js/extension-sdk/UPGRADING.md` before cutting it.
+- `@nervekit/desktop` and `@nervekit/web`, the `npx` launchers (`packages/launcher`), which pin the platform packages as optional dependencies.
+- `@nervekit/extension-api` and `@nervekit/extension-sdk` for extension authors. `cargo xtask check policies` fails when one differs from the workspace version. When a release breaks extensions, add a section to `packages/extension-sdk/UPGRADING.md` before cutting it.
 
 Extensions that pin a caret range such as `^0.42.0` can resolve to a staging-only patch version. That is acceptable: patch versions are bug fixes and do not change the extension contract.
 
@@ -37,7 +37,7 @@ gh workflow run release-cut.yml --ref <branch> -f version=X.Y.Z -f dry_run=true
 
 1. **Prepare.** `cargo xtask release prepare X.Y.Z` on the dispatched commit checks that the version is above the current one, that `vX.Y.Z` does not exist and that no migration step is a draft, then bumps the Cargo workspace, `Cargo.lock` and the JavaScript manifests.
 2. **Commit.** `cargo xtask release commit` creates `release/vX.Y.Z` at the base and commits the changes through the GraphQL `createCommitOnBranch` mutation. GitHub signs it, which satisfies the `main` ruleset's signature rule.
-3. **Test**, in parallel: `ci.yml` with the commit as `ref` (every job but Packages, which this workflow does with the real builds), server and desktop release builds on a runner of each of the six platforms, the browser client and static `nerve-web-serve`, packing on Ubuntu (`cargo xtask pack`), an install smoke of the tarballs on all six platforms (`js/launcher/verify.mjs`), and the extension packages with the SDK end-to-end test.
+3. **Test**, in parallel: `ci.yml` with the commit as `ref` (every job but Packages, which this workflow does with the real builds), server and desktop release builds on a runner of each of the six platforms, the browser client and static `nerve-web-serve`, packing on Ubuntu (`cargo xtask pack`), an install smoke of the tarballs on all six platforms (`packages/launcher/verify.mjs`), and the extension packages with the SDK end-to-end test.
 4. **Finalize**, only when everything passed and `dry_run` is false: fast-forward the branch the cut was started from to the release commit (fails when the branch moved during the run; rerun the cut), create the lightweight tag `vX.Y.Z` with the `nervekit-release` app token, and create a **draft** GitHub release with the eighteen tarballs and `SHA256SUMS`.
 5. **Clean up.** `release/vX.Y.Z` is deleted whether the run passed, failed or was a dry run.
 

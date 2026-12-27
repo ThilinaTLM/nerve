@@ -13,7 +13,7 @@ The daemon binds to loopback by default and requires a local token for API and W
 
 ## Permission policy
 
-Read-only, supervised, and autonomous are the built-in permission rule sets governing agent tool dispatch. Read-only allows local inspection and external reads (web, Jira and Confluence reads) and denies the rest; external writes need Supervised approval or Autonomous. Planning adds its own restrictions. These reduce authority and create review points; they do not isolate commands or Python from the operating system.
+Read-only, Supervise, Auto, and Draft are the built-in permission rule sets governing agent tool dispatch. Read-only allows local inspection and external reads (web, Jira and Confluence reads) and denies the rest; external writes need Supervise approval or Auto. Draft is for planning: it allows reads and plan files and denies other changes. These reduce authority and create review points; they do not isolate commands or Python from the operating system.
 
 User overrides are stored under `<NERVE_HOME>/config/permissions.json`; project overrides use `.nerve/config/permissions.json`. Project allow rules require exact-content trust, so externally edited rules must be reviewed again. A sub-agent has its own profile-selected read-only or autonomous rule set; enabling Developer grants unattended shared-worktree mutation, not merely another read tool.
 

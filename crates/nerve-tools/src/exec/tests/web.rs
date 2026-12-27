@@ -175,6 +175,50 @@ async fn a_guarded_fetch_goes_through_a_proxy_on_this_machine() {
     );
 }
 
+/// Where only the proxy reaches the internet, public names do not resolve here.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_proxy_resolves_what_this_machine_cannot_but_opens_no_private_address() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let proxy = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        loop {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = [0; 1024];
+            let read = stream.read(&mut request).await.unwrap();
+            let request = String::from_utf8_lossy(&request[..read]).into_owned();
+            let answer: &[u8] = if request.contains("/redirect") {
+                b"HTTP/1.1 302 X\r\nlocation: http://10.0.0.1/\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+            } else {
+                b"HTTP/1.1 200 X\r\ncontent-type: text/plain\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok"
+            };
+            stream.write_all(answer).await.unwrap();
+        }
+    });
+    let directory = std::env::temp_dir().join(format!("nerve-web-dns-{}", std::process::id()));
+    let mut context = context(directory);
+    context.allow_private_network = false;
+    context.guard = UrlGuard::new(std::sync::Arc::new(|host| {
+        Box::pin(async move {
+            match host.as_str() {
+                "intranet.example" => Ok(vec!["10.0.0.2".to_owned()]),
+                _ => Err(std::io::Error::other("no such host")),
+            }
+        })
+    }));
+    let direct = download(&context, "http://site.example/a").await;
+    assert!(direct.is_err(), "without a proxy the name has to resolve");
+    context.network.http_proxy = Some(proxy);
+    let page = download(&context, "http://site.example/a").await.unwrap();
+    assert_eq!(page.body, b"ok");
+    for refused in [
+        "http://10.0.0.1/",
+        "http://intranet.example/",
+        "http://site.example/redirect",
+    ] {
+        assert!(download(&context, refused).await.is_err(), "{refused}");
+    }
+}
+
 #[tokio::test]
 async fn a_dropped_connection_is_worded_as_node_does() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

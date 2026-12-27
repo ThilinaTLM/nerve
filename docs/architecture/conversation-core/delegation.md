@@ -16,13 +16,13 @@ Per setting, a profile requirement outranks an explicit conversation choice, whi
 
 A profile may leave a setting alone, recommend a value or require it. Requirements control the effective value while preserving the underlying choice, so switching away restores that choice. Reset removes a local override so inheritance can resume.
 
-A conversation can keep Supervised as its own permission choice while Planning requires planning policy; returning to Coding reveals Supervised again. A profile preference is never permission to execute a tool: authorization still checks current policy.
+A conversation can keep Supervise as its own permission choice while the Planning profile requires Draft; returning to Coding reveals Supervise again. A profile preference is never permission to execute a tool: authorization still checks current policy.
 
 Conversation-local instructions and custom base prompts survive profile switches because they belong to the conversation rather than the reusable definition. Profile instructions also contribute with a custom base; see [prompt assembly](../system-prompt.md).
 
 ## Lead lifecycle
 
-Creation preferences choose the initial lead profile, while later profile switches are user-controlled. Planning requires planning policy and plan presentation, so its behavior comes from the same profile mechanism as other agent configurations.
+Creation preferences choose the initial lead profile, while later profile switches are user-controlled. Planning requires the Draft rule set and plan presentation, so its behavior comes from the same profile mechanism as other agent configurations.
 
 In the planning flow, the agent presents a plan for the user to review. Accepting it selects an implementation profile and queues implementation input. Confirmation binds to both the target profile's digest and the conversation document's **revision**, a version counter used to reject stale saves. A change to either requires refreshed confirmation, so acceptance cannot silently authorize a different setup.
 
@@ -32,14 +32,14 @@ The implementation choices and profile snapshot commit together before core sett
 
 A new child resolves its own defaults and profile. The lead contributes supported launch choices, such as a model selection, but does not copy its effective configuration or prompt context. Launch choices beat recommendations while remaining subject to requirements, so delegation can choose an appropriate model without bypassing profile constraints.
 
-At creation, the host saves the applied snapshot and **frozen preferences**: the child's complete underlying preferences after recommendations and launch choices, but before requirements. Follow-ups use that baseline plus captured requirements and supported direct child edits. This keeps later default or catalog edits from reconfiguring delegated work mid-task. Child profile switching and reapplication are unsupported because the captured configuration belongs to that assignment.
+At creation, the host saves the applied snapshot and **frozen preferences**: the child's complete underlying preferences after recommendations and launch choices, but before requirements. Follow-ups use that baseline, captured requirements and what the user changed in the sub-agent's own conversation. This keeps later default or catalog edits from reconfiguring delegated work mid-task. The user can change model, thinking, rule set, tools and skills there, from the next turn on, but not delegation. Child profile switching and reapplication are unsupported because the captured configuration belongs to that assignment.
 
 Credentials, resource availability and authorization remain live because execution must reflect current access and policy. Children have no parent-permission ceiling: their allowed policy is evaluated independently of the lead's.
 
 ### Rules enforced for every sub-agent
 
 - No further delegation or human-in-the-loop tools: tool preparation filters them and execution independently rejects them, so delegated work cannot create an unmanaged interaction tree.
-- Only rule sets that need no human approval, and no Baseline or overlay grants (terms in [permissions](../permissions.md)), so interactive lead grants cannot widen delegated execution.
+- A rule set that never asks for approval, with the user and project overlays of that rule set ([permissions](../permissions.md#rule-sets)). Grants made in the lead's conversation stay there.
 - No direct user input, so the lead remains the source of assignments and follow-ups.
 
 ## Delegation lifecycle
@@ -75,7 +75,7 @@ A finished child execution queues a notice that wakes an idle lead, avoiding pol
 
 ### Report cap
 
-Final responses have a bounded inline form, with the full report saved as a conversation-owned asset, so long output does not overwhelm the lead's context. This is separate from [tool-result projection](../tool-result-projection.md).
+Final responses have a bounded inline form, with the full report saved as a file in the child's conversation folder, so long output does not overwhelm the lead's context. This is separate from [tool-result projection](../tool-result-projection.md).
 
 ## Where it lives
 

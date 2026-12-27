@@ -929,10 +929,8 @@ impl AgentService {
         layers: &[Layer],
         snapshot: &Snapshot,
     ) -> Result<Value> {
-        if !is_child(target) {
-            let inherited = self.inherited_for(target, &document, layers, snapshot)?;
-            document["overrides"] = normalize_overrides(&document["overrides"], &inherited)?;
-        }
+        let inherited = self.inherited_for(target, &document, layers, snapshot)?;
+        document["overrides"] = normalize_overrides(&document["overrides"], &inherited)?;
         Ok(document)
     }
 
@@ -975,16 +973,12 @@ impl AgentService {
     /// Applies an `AgentMutation` to one scope's document.
     pub async fn save(&self, target: &Target, input: &Value) -> Result<Saved> {
         schema::normalize::<AgentMutation>(input)?;
-        if is_child(target) {
-            return Err(ConfigError::msg(
-                "Child preference editing is not supported",
-            ));
-        }
+        let child = is_child(target);
         let targets = dependencies(target);
         for target in &targets {
             self.ensure_loaded(target).await?;
         }
-        let snapshot = self.snapshot(project_of(target), false).await?;
+        let snapshot = self.snapshot(project_of(target), child).await?;
         let expected = Expected {
             revision: input["expectedRevision"].whole_u64().unwrap_or(0),
             digest: input["expectedDigest"]
@@ -1008,12 +1002,12 @@ impl AgentService {
                     resets: &resets,
                 };
                 candidate["overrides"] =
-                    apply_mutation(&document["overrides"], mutation, &json!({}), false)
+                    apply_mutation(&document["overrides"], mutation, &json!({}), child)
                         .map_err(|error| ConfigError::msg(error.to_string()))?;
                 let layers = service.applicable_layers(&targets)?;
                 let candidate = service.normalized(&edited, candidate, &layers, &snapshot)?;
                 let resolution = if edited.name() == "conversation" {
-                    Self::resolve_stored(&snapshot, false, &layers, Some(&candidate))?
+                    Self::resolve_stored(&snapshot, child, &layers, Some(&candidate))?
                 } else {
                     Self::resolve_preferences(&edited, &candidate, &layers, &snapshot)?
                 };

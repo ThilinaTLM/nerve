@@ -22,7 +22,9 @@ pub fn run_storage(args: &[String]) -> Result<(), String> {
         Some("copy") => copy(&args[1..]),
         Some("validate-history") => server(&args, None),
         Some("rehearse") => server(&args, Some(&repository_root().join("data"))),
-        Some("migrator-check") => check_migrator(&repository_root().join("js/migrator")),
+        Some("migrator-check") => {
+            check_migrator(&repository_root().join("crates/nerve-storage/migrator"))
+        }
         _ => Err(USAGE.to_owned()),
     }
 }
@@ -150,7 +152,9 @@ fn check_migrator(migrator: &Path) -> Result<(), String> {
         .output()
         .map_err(|error| format!("cannot run node: {error}"))?;
     if recorded.split_whitespace().next() != std::str::from_utf8(&hashed.stdout).ok() {
-        return Err("js/migrator/dist/main.js does not match main.js.sha256".to_owned());
+        return Err(
+            "crates/nerve-storage/migrator/dist/main.js does not match main.js.sha256".to_owned(),
+        );
     }
     let lock: Value = serde_json::from_str(&read(&migrator.join("migrations.lock.json"))?)
         .map_err(|error| format!("migrations.lock.json is invalid: {error}"))?;

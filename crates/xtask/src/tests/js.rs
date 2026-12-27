@@ -20,3 +20,20 @@ fn the_manifest_names_the_version_and_every_file() {
     );
     fs::remove_dir_all(root).expect("cleanup");
 }
+
+#[test]
+fn an_unchanged_folder_stays_in_place() {
+    let root = std::env::temp_dir().join(format!("xtask-replace-{}", std::process::id()));
+    let (new, old) = (root.join("new"), root.join("old"));
+    for folder in [&new, &old] {
+        fs::create_dir_all(folder).expect("folder");
+        fs::write(folder.join("main.js"), "1").expect("file");
+    }
+    replace(&new, &old).expect("same");
+    assert!(new.exists(), "nothing was moved");
+    fs::write(new.join("main.js"), "2").expect("file");
+    replace(&new, &old).expect("changed");
+    assert_eq!(fs::read_to_string(old.join("main.js")).expect("read"), "2");
+    assert!(!new.exists());
+    fs::remove_dir_all(root).expect("cleanup");
+}

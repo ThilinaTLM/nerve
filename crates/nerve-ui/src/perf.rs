@@ -16,7 +16,7 @@
 //!   ([`perf_rendered!`]) and named counters ([`perf_count!`]).
 //! - `{"k":"lost","n":..}`: journal entries overwritten before a flush.
 //!
-//! `t` is milliseconds since [`start`]. The gpui-qa skill's `uidriver.py perf`
+//! `t` is milliseconds since [`start`]. The nerve-qa skill's `uidriver.py perf`
 //! commands summarize the file. Without the feature the macros expand to
 //! nothing and none of this is compiled.
 

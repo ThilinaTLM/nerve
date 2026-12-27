@@ -1,4 +1,4 @@
-//! `nerve-config`'s `PolicyEngine` over the policy of `nerve-tools` (area 07).
+//! `nerve-config`'s `PolicyEngine` over the policy of `nerve-tools`.
 //! Port of the `evaluate` closure of `scoped-permission-source.ts`.
 
 use std::path::PathBuf;

@@ -1,7 +1,6 @@
 //! `xtask js [build|check|test] [--out DIR]`: the JavaScript that ships with the
 //! server. `build` stages the server package without the binary, into
-//! `target/assets` by default (the layout is in the migration's
-//! `interfaces.md`). `pnpm install` has to have run.
+//! `target/assets` by default. `pnpm install` has to have run.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -12,6 +11,16 @@ use crate::run::{command, repository_root, run};
 
 const USAGE: &str = "usage: xtask js [build|check|test] [--out DIR]";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The JavaScript packages that carry the workspace version.
+pub const MANIFESTS: [&str; 7] = [
+    "crates/nerve-extensions/js/package.json",
+    "crates/nerve-pi/sidecar/package.json",
+    "crates/nerve-tools/compat/package.json",
+    "packages/extension-api/package.json",
+    "packages/extension-sdk/package.json",
+    "packages/launcher/package.json",
+    "tools/package.json",
+];
 /// What `build` owns below the output folder and therefore replaces.
 const BUILT: [&str; 5] = [
     "pi-sidecar",
@@ -43,29 +52,80 @@ pub fn assets_dir() -> PathBuf {
     repository_root().join("target/assets")
 }
 
-/// Replaces what an earlier build left in `out` and writes the manifest.
+/// Brings `out` up to date. Servers of other agents may be running on it, so the
+/// build happens beside it and only what differs is replaced.
 pub fn build(out: &Path) -> Result<(), String> {
     let out = std::path::absolute(out).map_err(|e| e.to_string())?;
-    fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+    let failed = |e: std::io::Error| format!("{}: {e}", out.display());
+    fs::create_dir_all(&out).map_err(failed)?;
+    let target = repository_root().join("target");
+    fs::create_dir_all(&target).map_err(failed)?;
+    // One build at a time in a checkout; the lock ends with this function.
+    let lock = fs::File::create(target.join("js-build.lock")).map_err(failed)?;
+    lock.lock().map_err(failed)?;
+    let mut staging = out.clone().into_os_string();
+    staging.push(".staging");
+    let staging = PathBuf::from(staging);
+    remove(&staging)?;
+    stage(&staging)?;
     for name in BUILT {
-        let path = out.join(name);
-        let removed = if path.is_dir() {
-            fs::remove_dir_all(&path)
-        } else if path.exists() {
-            fs::remove_file(&path)
-        } else {
-            Ok(())
-        };
-        removed.map_err(|e| format!("{}: {e}", path.display()))?;
+        replace(&staging.join(name), &out.join(name))?;
     }
+    remove(&staging)?;
+    println!("assets: {}", out.display());
+    Ok(())
+}
+
+fn remove(path: &Path) -> Result<(), String> {
+    let removed = if path.is_dir() {
+        fs::remove_dir_all(path)
+    } else if path.exists() {
+        fs::remove_file(path)
+    } else {
+        Ok(())
+    };
+    removed.map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Moves `new` to `old` unless they are the same.
+fn replace(new: &Path, old: &Path) -> Result<(), String> {
+    if same(new, old)? {
+        return Ok(());
+    }
+    remove(old)?;
+    fs::rename(new, old).map_err(|e| format!("{}: {e}", old.display()))
+}
+
+fn same(a: &Path, b: &Path) -> Result<bool, String> {
+    if !a.is_dir() || !b.is_dir() {
+        return Ok(matches!((fs::read(a), fs::read(b)), (Ok(a), Ok(b)) if a == b));
+    }
+    let files = |root: &Path| {
+        let mut files = Vec::new();
+        list_files(root, root, &mut files)?;
+        files.sort();
+        Ok::<_, String>(files)
+    };
+    let names = files(a)?;
+    Ok(names == files(b)?
+        && names
+            .iter()
+            .all(|name| matches!((fs::read(a.join(name)), fs::read(b.join(name))), (Ok(a), Ok(b)) if a == b)))
+}
+
+/// A complete build in an empty folder.
+fn stage(out: &Path) -> Result<(), String> {
     let root = repository_root();
     let mut sidecar = command("node");
     sidecar
-        .arg(root.join("js/pi-sidecar/build.mjs"))
+        .arg(root.join("crates/nerve-pi/sidecar/build.mjs"))
         .arg(out.join("pi-sidecar"));
     run(sidecar)?;
     // Both bundles are checked in, so they need no build.
-    copy_tree(&root.join("js/migrator/dist"), &out.join("migrator"))?;
+    copy_tree(
+        &root.join("crates/nerve-storage/migrator/dist"),
+        &out.join("migrator"),
+    )?;
     copy_file(
         &root.join("crates/nerve-tools/assets/compat.bundle.js"),
         &out.join("sandbox/compat.bundle.js"),
@@ -76,9 +136,7 @@ pub fn build(out: &Path) -> Result<(), String> {
         .arg(out.join("sandbox/libraries"));
     run(libraries)?;
     build_skills(&root, &out.join("skills"))?;
-    write_manifest(&out)?;
-    println!("assets: {}", out.display());
-    Ok(())
+    write_manifest(out)
 }
 
 /// The built-in skills with the reference files that only a build can write: the
@@ -98,7 +156,7 @@ fn copy_api_declarations(root: &Path, out: &Path) -> Result<(), String> {
     let mut api = command("pnpm");
     api.args(["--filter", "@nervekit/extension-api", "run", "build"]);
     run(api)?;
-    let built = root.join("js/extension-api/dist");
+    let built = root.join("packages/extension-api/dist");
     let mut files = Vec::new();
     list_files(&built, &built, &mut files)?;
     // `host` and what only it exports are for the host, not for authors.

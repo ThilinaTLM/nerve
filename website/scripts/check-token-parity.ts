@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CliError, defineCli } from "../../js/tools/cli/main.ts";
+import { CliError, defineCli } from "../../tools/cli/main.ts";
 
 /* The website's palette follows the product's: the colour inputs of the Nerve
  * light and dark themes in `crates/nerve-ui/src/theme.rs`. */

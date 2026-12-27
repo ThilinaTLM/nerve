@@ -6,9 +6,19 @@ pub mod script;
 mod server;
 pub mod wire;
 
+use std::path::Path;
 use std::process::ExitCode;
 
-pub use server::FakeProvider;
+pub use server::{FakeProvider, Recorded};
+
+/// The rules of a script; a scenario file works too: its `provider` rules are used.
+pub fn rules(path: &Path) -> Result<Vec<script::Rule>, String> {
+    let at = |error: String| format!("{}: {error}", path.display());
+    let text = std::fs::read_to_string(path).map_err(|e| at(e.to_string()))?;
+    let value: serde_json::Value = json5::from_str(&text).map_err(|e| at(e.to_string()))?;
+    let rules = value.get("provider").unwrap_or(&value);
+    serde_json::from_value(rules.clone()).map_err(|e| at(e.to_string()))
+}
 
 /// `xtask fake-provider --script FILE [--port N]`: the same server alone, for
 /// manual and client QA.
@@ -35,12 +45,7 @@ fn serve(args: Vec<String>) -> Result<(), String> {
         }
     }
     let path = script.ok_or("--script FILE is required")?;
-    let text = std::fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))?;
-    // A scenario file works too: its `provider` rules are used.
-    let value: serde_json::Value = json5::from_str(&text).map_err(|e| format!("{path}: {e}"))?;
-    let rules = value.get("provider").unwrap_or(&value);
-    let rules: Vec<script::Rule> =
-        serde_json::from_value(rules.clone()).map_err(|e| format!("{path}: {e}"))?;
+    let rules = rules(Path::new(&path))?;
     let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     runtime.block_on(async {
         let fake = FakeProvider::start(port).await.map_err(|e| e.to_string())?;

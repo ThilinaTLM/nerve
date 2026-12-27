@@ -34,17 +34,17 @@ function modules(extensionApi) {
     setup(builder) {
       builder.onResolve({ filter: /^@nervekit\/extension-api$/ }, () =>
         extensionApi
-          ? { path: join(root, "js/extension-api/src/index.ts") }
+          ? { path: join(root, "packages/extension-api/src/index.ts") }
           : { path: "extension-api", namespace: "nerve" },
       );
       builder.onResolve({ filter: /^@nervekit\/extension-api\/host$/ }, () => ({
-        path: join(root, "js/extension-api/src/host.ts"),
+        path: join(root, "packages/extension-api/src/host.ts"),
       }));
       builder.onResolve({ filter: /^node:path$/ }, () => ({
         path: "path",
         namespace: "nerve",
       }));
-      builder.onResolve({ filter: /^node-html-markdown$/ }, async (args) => {
+      builder.onResolve({ filter: /^node-html-markdown$/ }, async () => {
         const directory = installed("node-html-markdown", "2.0.0");
         return { path: join(directory, "dist/index.js") };
       });

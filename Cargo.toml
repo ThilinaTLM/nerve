@@ -191,7 +191,7 @@ opt-level = 1
 codegen-units = 256
 incremental = true
 
-# Performance measurement build (`.nerve/skills/gpui-qa`, "Performance"):
+# Performance measurement build (`.nerve/skills/nerve-qa`, "Performance"):
 # `cargo build --profile profiling -p nerve-desktop --features perf`. Release
 # speed plus line tables for `perf` stacks, in `target/profiling`.
 [profile.profiling]

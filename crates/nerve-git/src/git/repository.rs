@@ -459,7 +459,7 @@ fn read_head(
         behind,
     })
 }
-#[allow(dead_code)] // Used by the facade that replaces the N-API adapter (area 09).
+#[allow(dead_code)] // Used by the facade that replaces the N-API adapter.
 /// Metadata only: no status/index/worktree/filter kernel is reachable here.
 /// Opening, individual filesystem/object reads and iterator advancement are
 /// noninterruptible; cancellation is checked between records and walk steps.

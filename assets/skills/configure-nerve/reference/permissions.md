@@ -4,7 +4,7 @@ Every tool call is checked against a policy that decides **allow** (run), **prom
 
 - a **rule set**: one complete policy, selected per conversation (the permission picker in the composer, or `permissionRuleSetId` in preferences and profiles);
 - **overlays**: extra rules for one specific rule set, at user, project or conversation scope. "Always allow" in an approval prompt writes a rule into an overlay;
-- **Baseline**: a built-in rule set always added under lead conversations.
+- **Baseline**: internal rules that always rank below the selected rule set.
 
 Policy decides which calls run; it is not an operating-system sandbox. A shell command that is allowed can do anything that command can do.
 
@@ -38,13 +38,22 @@ Prefer the narrowest rule that solves the request, and prefer a risk rule (`base
 
 ## Rule sets
 
-Five are built in: `autonomous` (Auto, allows everything, the default), `supervised` (Supervise, allows reads and interaction, prompts for the rest), `read_only`, `planning` (Draft) and `baseline`. `configuration.list({ kind: "rule-set" })` lists them with the user's own.
+Four are built in. `configuration.list({ kind: "rule-set" })` lists them with the user's own, and also returns `baseline`, which is internal: never select it.
 
-Baseline is always added under lead conversations and ranks below the selected rule set, so it decides only calls the selected rule set has no matching rule for. It is not selectable for sub-agents. Under `autonomous` everything is allowed unless an overlay rule prompts or denies.
+| Name      | Id           | Behavior                                                                                                      |
+| --------- | ------------ | ------------------------------------------------------------------------------------------------------------- |
+| Read-only | `read_only`  | Allows reads (local, web, integrations), interaction and delegation; denies the rest.                         |
+| Supervise | `supervised` | Allows local reads and interaction; prompts for the rest.                                                     |
+| Auto      | `autonomous` | Allows everything. The default.                                                                               |
+| Draft     | `planning`   | Like Read-only, plus writing plan files; prompts for local analysis commands. The Planning profile requires it. |
+
+Sub-agents cannot use a rule set with an enabled `prompt` rule, because nobody answers an approval there. Give them `read_only`, `autonomous` or a user rule set without `prompt` rules, not `supervised` or `planning`.
+
+Baseline decides only calls the selected rule set has no matching rule for. Under `autonomous` everything is allowed unless an overlay rule prompts or denies.
 
 ## How a decision is made
 
-Lead conversations combine: Baseline, the selected rule set, then the overlays bound to that rule set from user, project and conversation scope. Every rule whose `when` matches the call is a candidate; the first after sorting wins:
+Every conversation, sub-agents included, combines: Baseline, the selected rule set, then the overlays bound to that rule set from user, project and conversation scope. Every rule whose `when` matches the call is a candidate; the first after sorting wins:
 
 1. Guardrails before ordinary (`overridable`) rules.
 2. Higher scope: conversation overlay > project overlay > user overlay > rule set > Baseline.
@@ -52,7 +61,7 @@ Lead conversations combine: Baseline, the selected rule set, then the overlays b
 
 So any matching overlay rule beats the rule set regardless of priority, and a guardrail beats everything. Overlays bound to other rule sets are ignored, so a grant under `supervised` does not leak into `planning`.
 
-Sub-agents use only their selected rule set: no Baseline, no overlays. That rule set must be enabled and contain no enabled `prompt` rule, because sub-agents cannot ask.
+A sub-agent uses its own profile's rule set with the user and project overlays of that rule set. Conversation overlays of the lead do not reach it. When an overlay rule prompts, the sub-agent waits for the user's approval.
 
 ## Rule
 

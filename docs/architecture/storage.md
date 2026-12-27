@@ -43,7 +43,7 @@ Running processes, streamed text and live notices are in memory only. A client r
 
 ## Secrets and accounts
 
-`secrets/master.key` encrypts with AES-256-GCM. Model provider credentials are in `secrets/credentials.enc`. Extension accounts are rows of the `account` table: the credential column is encrypted with the account id as associated data, so it cannot be moved to another row, while kind, project, status and expiry stay readable. `crates/nerve-pi/src/accounts` owns it.
+`secrets/master.key` is the key for AES-256-GCM. Model provider credentials are in `secrets/credentials.enc`, sealed with it. Extension accounts are rows of the `account` table: the credential column is encrypted with the account id as associated data, so it cannot be moved to another row, while kind, project, status and expiry stay readable. `crates/nerve-pi/src/accounts` owns it.
 
 A sweep refreshes tokens of `ready` accounts that expire within 10 minutes and were used in the last 30 days ([background jobs](background-jobs.md)). `NERVE_OAUTH_REFRESH=off` turns refresh off, so a copied home leaves its sign-ins alone.
 

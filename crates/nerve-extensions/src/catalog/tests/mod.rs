@@ -123,7 +123,7 @@ fn a_view_names_its_own_arguments_unique_sections_and_streams_only_into_text() {
 }
 
 /// `tests/fixtures/sdk-probe/dist` is what `nerve-ext build` writes for the integration
-/// template (`js/extension-sdk/scripts/fixture.ts`), here with the pages an extension built
+/// template (`packages/extension-sdk/scripts/fixture.ts`), here with the pages an extension built
 /// for an earlier Nerve declares.
 #[tokio::test]
 async fn the_sdk_built_extension_loads_after_consent_even_with_pages() {

@@ -132,7 +132,7 @@ fn perf_trace(slot: u16) -> Result<PathBuf, String> {
 }
 
 /// The server we started. Closing its input asks it to stop.
-struct Server(Child);
+pub struct Server(Child);
 
 impl Server {
     fn wait(&mut self) -> Result<(), String> {
@@ -146,7 +146,7 @@ impl Server {
         }
     }
 
-    fn stop(mut self) {
+    pub fn stop(mut self) {
         drop(self.0.stdin.take());
         let deadline = Instant::now() + Duration::from_secs(10);
         while Instant::now() < deadline {
@@ -161,7 +161,7 @@ impl Server {
 }
 
 /// Starts the slot's server and waits until it is ready; `None` when one runs.
-fn start(slot: &Slot, profile: Profile) -> Result<Option<Server>, String> {
+pub fn start(slot: &Slot, profile: Profile) -> Result<Option<Server>, String> {
     if slot.preflight()? {
         println!(
             "using the daemon that already runs for slot {}",

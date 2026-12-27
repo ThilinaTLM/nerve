@@ -33,4 +33,4 @@ Built-in tools and their descriptions are in `crates/nerve-tools/src/catalog`.
 
 - They ship as sibling folders in `assets/skills` and link to each other by relative path (`../prompt-engineering/reference/tools.md`). `crates/nerve-config/src/skills/tests/builtin.rs` checks the paths.
 - A shipped skill or package doc describes what a user has installed, never this repository's source.
-- Validate a new or restructured prompt, tool or skill with a real run in a dev slot (`gpui-qa` skill) or a review of conversation traces (`nerve-debug` skill).
+- Validate a new or restructured prompt, tool or skill with a real run (`cargo xtask qa serve --live`, `nerve-qa` skill) or a review of conversation traces (`nerve-debug` skill).

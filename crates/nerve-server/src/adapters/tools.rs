@@ -1,5 +1,5 @@
-//! What the tool host of `nerve-tools` (area 07) needs from its neighbours: the
-//! settings of a call (area 04) and the background commands (area 10).
+//! What the tool host of `nerve-tools` needs from its neighbours: the
+//! settings of a call (`nerve-config`) and the background commands (the workbench services).
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};

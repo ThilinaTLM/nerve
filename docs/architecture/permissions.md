@@ -2,13 +2,26 @@
 
 Permissions decide whether a tool call runs, needs the user's approval or is denied. Policy is data; tools only say what they touch. It controls what is admitted and is not a sandbox.
 
-| Term      | Meaning                                                                              |
-| --------- | ------------------------------------------------------------------------------------ |
-| Baseline  | Built-in rules added to every lead conversation                                      |
-| Rule set  | The selected policy (`crates/nerve-tools/assets/rule-sets/` and `config/rule-sets/`) |
-| Overlay   | Extra rules for one rule set, at user, project or conversation scope                 |
-| Guardrail | A prompt or deny rule that outranks ordinary rules and later grants                  |
-| Target    | A normalized path, command or resource the call affects                              |
+| Term      | Meaning                                                              |
+| --------- | -------------------------------------------------------------------- |
+| Baseline  | Internal rules under every rule set; not selectable                  |
+| Rule set  | The selected policy: one of the four built-in ones or a user's own   |
+| Overlay   | Extra rules for one rule set, at user, project or conversation scope |
+| Guardrail | A prompt or deny rule that outranks ordinary rules and later grants  |
+| Target    | A normalized path, command or resource the call affects              |
+
+## Rule sets
+
+Four are built in (`crates/nerve-tools/assets/rule-sets/`). Leads choose from all of them, sub-agents from those that never ask, plus the user's own in `config/rule-sets/`.
+
+| Name      | Id           | Allows                                                             | Otherwise |
+| --------- | ------------ | ------------------------------------------------------------------ | --------- |
+| Read-only | `read_only`  | Reads, external reads, interaction, delegation                     | Denies    |
+| Supervise | `supervised` | Reads, interaction                                                 | Asks      |
+| Auto      | `autonomous` | Everything                                                         |           |
+| Draft     | `planning`   | As Read-only, plus plan files; asks before local analysis commands | Denies    |
+
+A sub-agent cannot use a rule set with an enabled `prompt` rule, which rules out Supervise and Draft: the lead handles its sub-agents, and nobody answers an approval there. `ChildPermission` in `crates/nerve-config/src/permissions/source.rs` checks this when a sub-agent is created and when its rule set is changed. An overlay rule that asks is not covered: the sub-agent then waits for the user.
 
 ## Flow
 
@@ -27,11 +40,11 @@ flowchart TD
   S --> X[Execute]
 ```
 
-- A lead's policy is Baseline, the rule set, then the user, project and conversation overlays of that rule set. An overlay belongs to one rule set, so a grant under one does not leak into another.
-- An allow rule must cover everything the call touches. Unnormalizable arguments and unreadable policy block the call.
+- The policy of a conversation, lead or sub-agent, is Baseline, the rule set, then the user, project and conversation overlays of that rule set. An overlay belongs to one rule set, so a grant under one does not leak into another.
+- An allow rule must cover every target of the call. A pattern on a shell command is matched against the whole line, so `git status*` also allows `git status && rm x` ([planned fix](../proposals/permission-followups.md)). Unnormalizable arguments and unreadable policy block the call.
 - Policy is checked again after an approval wait and after a restart. A changed target needs new approval.
 - The decision and its reason are stored with the call.
-- Sub-agents use an allowed rule set without Baseline or overlays, and a rule set with an enabled `prompt` rule cannot be chosen for them ([delegation](conversation-core/delegation.md)).
+- A sub-agent uses its own profile's rule set, not the lead's ([delegation](conversation-core/delegation.md)).
 
 ## Trust and broken files
 
@@ -48,3 +61,7 @@ Shell commands are judged per invocation (`crates/nerve-tools/src/policy/shell`)
 A script is one call, and each SDK call it makes is checked again as an operation (`jira.issues.create`) with resource targets such as `jira:issue/APP-12` (`policy/operation.rs`). A rule that denies an operation the script will use denies the script. A script that the rules would not allow as a whole is admitted when operation rules allow every operation in it and outrank the script rule. Nested calls cannot open an approval. See [code mode](code-mode.md).
 
 A change that widens what a rule matches is security sensitive.
+
+## web_fetch and proxies
+
+`web_fetch` refuses private addresses, on every redirect too. When `HTTPS_PROXY` or `HTTP_PROXY` is set it goes through the proxy without a setting, so that it works out of the box in company networks. A name that does not resolve on this machine is then left to the proxy, so Nerve cannot see whether it points to a private address. Private addresses, and names that resolve to one here, are still refused (`crates/nerve-tools/src/exec/web.rs`).

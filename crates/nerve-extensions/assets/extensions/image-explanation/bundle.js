@@ -44,7 +44,7 @@
   // crates/nerve-extensions/js/extensions/image-explanation/explain-image.ts
   var import_extension_api = __toESM(require_extension_api(), 1);
 
-  // js/extension-api/src/errors.ts
+  // packages/extension-api/src/errors.ts
   var ExtensionError = class extends Error {
     /** `options.fix` becomes `fix`; `options.cause` is the underlying error. */
     constructor(code, message, options = {}) {
@@ -62,10 +62,10 @@
     }
   };
 
-  // js/extension-api/src/artifacts.ts
+  // packages/extension-api/src/artifacts.ts
   var MAX_STREAMED_FILE_BYTES = 100 * 1024 * 1024;
 
-  // js/extension-api/src/options.ts
+  // packages/extension-api/src/options.ts
   function nonEmptyString(value, name) {
     const text = typeof value === "number" ? String(value) : typeof value === "string" ? value.trim() : "";
     if (!text)

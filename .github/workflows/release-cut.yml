@@ -289,7 +289,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libasound2t64 libfontconfig1 libwayland-client0 libx11-xcb1 libxkbcommon-x11-0 libvulkan1
       - name: Install and smoke the tarballs
-        run: node js/launcher/verify.mjs release/npm
+        run: node packages/launcher/verify.mjs release/npm
 
   extension-packages:
     name: Extension packages (pack and SDK end-to-end)
@@ -322,7 +322,7 @@ jobs:
           set -euo pipefail
           mkdir -p release/npm-extensions
           for pkg in extension-api extension-sdk; do
-            (cd "js/${pkg}" && pnpm pack --pack-destination ../../release/npm-extensions)
+            (cd "packages/${pkg}" && pnpm pack --pack-destination ../../release/npm-extensions)
           done
           for tgz in release/npm-extensions/*.tgz; do
             if tar -xOzf "${tgz}" package/package.json | grep -q '"workspace:'; then

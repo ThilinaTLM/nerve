@@ -1,5 +1,5 @@
 //! What must happen elsewhere after a credential or account changes. `nerve-server`
-//! implements it (`docs/proposals/rust-migration/couplings.md`). Each method returns when
+//! implements it in `effects.rs`. Each method returns when
 //! all "now" effects have happened; the client notice is published after it.
 
 use crate::ports::PortFuture;

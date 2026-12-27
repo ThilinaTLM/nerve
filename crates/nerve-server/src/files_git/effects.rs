@@ -1,4 +1,4 @@
-//! What these services do to each other (couplings.md). Effects "now" happen in
+//! What these services do to each other. Effects "now" happen in
 //! the call that reports the cause; the others are queued.
 
 use std::collections::HashSet;

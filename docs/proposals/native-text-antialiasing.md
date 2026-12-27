@@ -1,15 +1,15 @@
 # Native text antialiasing (GPUI client)
 
-**Status:** Proposed · **Labels:** native, nerve-gpui, typography, settings
+**Status:** Draft · **Labels:** change, native, typography, settings
 
 > Make the GPUI client's text antialiasing follow the operating system, with a client setting in Settings › Appearance to override it. Today the client always draws grayscale text at gamma 1.0. Nothing here changes the daemon, the protocol or the database.
 
 ## Problem
 
-Glyph antialiasing decides how heavy and how sharp text looks. Users pick it at the OS level (GNOME, KDE, fontconfig, Windows ClearType), and other apps, including the Electron client, follow that choice. The GPUI client used to ignore it and is now hardcoded instead:
+Glyph antialiasing decides how heavy and how sharp text looks. Users pick it at the OS level (GNOME, KDE, fontconfig, Windows ClearType), and other apps follow that choice. The GPUI client used to ignore it and is now hardcoded instead:
 
 - **Before** (`gpui` defaults on Linux): subpixel (LCD) antialiasing whenever the GPU supports dual-source blending, at gamma 1.8. On a system set to grayscale this gave every glyph colour fringes and about 12% more ink than Chromium drew for the same text.
-- **Now** (`nerve-ui/src/assets.rs`: `load_fonts` and `init_text_rendering_env`): always grayscale, at gamma 1.0 unless `GPUI_FONTS_GAMMA` is set. This matches the Electron client on grayscale systems, but takes subpixel text away from users who chose it, for example on a 1× LCD or with ClearType on Windows.
+- **Now** (`nerve-ui/src/assets.rs`: `load_fonts` and `init_text_rendering_env`): always grayscale, at gamma 1.0 unless `GPUI_FONTS_GAMMA` is set. This matches Chromium on grayscale systems, but takes subpixel text away from users who chose it, for example on a 1× LCD or with ClearType on Windows.
 
 ## Background
 
@@ -20,12 +20,12 @@ Glyph antialiasing decides how heavy and how sharp text looks. Users pick it at 
 
 Measured on Outfit 15px, `#e0ded5` on `#2a241b`, the line "A hard break starts a new one.":
 
-| Renderer                                                     | Ink (summed coverage) | Fully solid pixels |
-| ------------------------------------------------------------ | --------------------- | ------------------ |
-| Chromium, system grayscale, no hinting (the Electron client) | 538                   | 21%                |
-| GPUI, subpixel, gamma 1.8 (old default)                      | 602                   | 8.5%               |
-| GPUI, grayscale, gamma 1.8                                   | 606                   | 18%                |
-| GPUI, grayscale, gamma 1.0 (current)                         | 536                   | 18%                |
+| Renderer                                                            | Ink (summed coverage) | Fully solid pixels |
+| ------------------------------------------------------------------- | --------------------- | ------------------ |
+| Chromium, system grayscale, no hinting (the former Electron client) | 538                   | 21%                |
+| GPUI, subpixel, gamma 1.8 (old default)                             | 602                   | 8.5%               |
+| GPUI, grayscale, gamma 1.8                                          | 606                   | 18%                |
+| GPUI, grayscale, gamma 1.0 (current)                                | 536                   | 18%                |
 
 Gamma decides how heavy text looks. The antialiasing mode decides whether it has colour fringes. GPUI also always hints glyphs (`gpui_renderer_wgpu` `cosmic_text_system.rs`: `.hint(true)`), so its edges are slightly softer than Chromium's with hinting off. That cannot be changed without patching gpui.
 
@@ -40,7 +40,7 @@ Gamma decides how heavy text looks. The antialiasing mode decides whether it has
 
 ## Goals
 
-1. By default, the client draws text the way the OS asks, so it matches the Electron client and other apps on the same machine.
+1. By default, the client draws text the way the OS asks, so it matches other apps on the same machine.
 2. A client setting in Settings › Appearance overrides that choice.
 3. Gamma stays where the measurements put it (1.0) unless the user or an environment variable changes it.
 
@@ -48,7 +48,6 @@ Gamma decides how heavy text looks. The antialiasing mode decides whether it has
 
 - Changing glyph hinting. It is hardcoded in `gpui_renderer_wgpu`; revisit only if gpui exposes it upstream.
 - A daemon-side or synced setting. Antialiasing belongs to the display a client runs on, not to the user's Nerve home, so it stays client-local.
-- The Electron client, which already follows the OS through Chromium.
 
 ## Design
 
@@ -86,7 +85,7 @@ Read once at startup, then again when the OS reports a change, where it does:
 ## Verification
 
 - Unit tests: mapping of each system value, and env var and setting precedence.
-- GPUI QA (`gpui-qa` skill) under Xvfb: screenshots of the same Markdown sample in each mode. Check colour fringes and ink against the table above. Xvfb has no portal, so also check the fontconfig fallback with `FONTCONFIG_FILE` pointing at configs with `rgba` `none` and `rgb`.
+- GPUI QA (`nerve-qa` skill) under Xvfb: screenshots of the same Markdown sample in each mode. Check colour fringes and ink against the table above. Xvfb has no portal, so also check the fontconfig fallback with `FONTCONFIG_FILE` pointing at configs with `rgba` `none` and `rgb`.
 - Manual check on a Wayland desktop with the GNOME setting toggled between grayscale and subpixel.
 
 ## Open questions

@@ -14,7 +14,7 @@ use super::plain_version;
 use crate::js::VERSION;
 use crate::run::{cargo, command, repository_root, run};
 
-const MIGRATION_LOCK: &str = "js/migrator/migrations.lock.json";
+const MIGRATION_LOCK: &str = "crates/nerve-storage/migrator/migrations.lock.json";
 
 pub fn prepare(version: &str, dry_run: bool) -> Result<(), String> {
     if plain_version(version)? <= plain_version(VERSION)? {
@@ -25,7 +25,7 @@ pub fn prepare(version: &str, dry_run: bool) -> Result<(), String> {
     }
     check_tag_is_free(&format!("v{version}"))?;
     let root = repository_root();
-    // A draft home step would be released by editing files area 03 owns.
+    // A draft home step would be released by editing files `nerve-storage` owns.
     if fs::read_to_string(root.join(MIGRATION_LOCK)).is_ok_and(|lock| lock.contains("\"draft\"")) {
         return Err(format!(
             "{MIGRATION_LOCK} has a draft step; release it before the version"
@@ -56,17 +56,11 @@ pub fn prepare(version: &str, dry_run: bool) -> Result<(), String> {
 
 /// Every manifest that carries the release version.
 fn manifests(root: &Path) -> Vec<std::path::PathBuf> {
-    let mut paths = vec![root.join("package.json")];
-    paths.extend(
-        fs::read_dir(root.join("js"))
-            .into_iter()
-            .flatten()
-            .filter_map(Result::ok)
-            .map(|entry| entry.path().join("package.json")),
-    );
-    paths.retain(|path| path.is_file());
-    paths.sort();
-    paths
+    ["package.json"]
+        .iter()
+        .chain(&crate::js::MANIFESTS)
+        .map(|manifest| root.join(manifest))
+        .collect()
 }
 
 fn replace_once(path: &Path, from: &str, to: &str) -> Result<(), String> {

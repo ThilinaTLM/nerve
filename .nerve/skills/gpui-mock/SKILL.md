@@ -1,6 +1,6 @@
 ---
 name: gpui-mock
-description: Use when the user wants to see or choose a design for the native GPUI client (`crates/nerve-app`) before it is built, such as a mock, a wireframe, a prototype, layout options or "how could this look". Builds clickable options with the real theme in the mock lab and presents them for feedback. For checking or screenshotting the real client use gpui-qa.
+description: Use when the user wants to see or choose a design for the native GPUI client (`crates/nerve-app`) before it is built, such as a mock, a wireframe, a prototype, layout options or "how could this look". Builds clickable options with the real theme in the mock lab and presents them for feedback. For checking or screenshotting the real client use nerve-qa.
 ---
 
 # GPUI mocks
@@ -36,10 +36,10 @@ Quality of code matters little here: the mock is thrown away, and the feature is
 
 ## Check with screenshots
 
-The `gpui-qa` driver builds the mock and runs it in a private display:
+The `nerve-qa` driver builds the mock and runs it in a private display:
 
 ```sh
-D="python3 .nerve/skills/gpui-qa/scripts/uidriver.py"
+D="python3 .nerve/skills/nerve-qa/scripts/uidriver.py"
 for state in <every state id>; do   # all options side by side
   $D start --lab <name> --lab-size panel --option all --state $state
   $D shot .nerve/tmp/<name>-$state.png

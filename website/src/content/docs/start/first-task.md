@@ -15,7 +15,7 @@ Open **Git Changes** and confirm the working tree is clean. Commit or stash anyt
 
 Switch to the **Planning** profile (type `/plan`, or press `Shift+Tab`) and describe the outcome you want. The agent researches and presents a plan in the transcript. When you accept it, you can implement in the same conversation, compact the context first, or start a new conversation for the implementation.
 
-Planning is a guardrail, not a sandbox. Use Supervised permission when you implement in an unfamiliar repository.
+Planning is a guardrail, not a sandbox. Use Supervise permission when you implement in an unfamiliar repository.
 
 ## 3. Approve actions as they come up
 
@@ -31,7 +31,7 @@ Ask the agent to run the project's focused checks. Then review the changes yours
 
 ## Good to know
 
-- Autonomous permission removes the normal approval pauses. Use it only for bounded tasks in a repository you can recover.
+- Auto permission removes the normal approval pauses. Use it only for bounded tasks in a repository you can recover.
 - Pull request views need a GitHub remote and the `gh` command-line tool signed in with `gh auth login`.
 
 ## Next steps

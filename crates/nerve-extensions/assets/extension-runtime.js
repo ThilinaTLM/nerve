@@ -147,7 +147,7 @@
   };
   var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 
-  // js/extension-api/src/index.ts
+  // packages/extension-api/src/index.ts
   var src_exports = {};
   __export(src_exports, {
     ExtensionError: () => ExtensionError,
@@ -158,12 +158,12 @@
     method: () => method
   });
 
-  // js/extension-api/src/credentials.ts
+  // packages/extension-api/src/credentials.ts
   function defineCredentialProvider(definition2) {
     return definition2;
   }
 
-  // js/extension-api/src/errors.ts
+  // packages/extension-api/src/errors.ts
   var EXTENSION_ERROR_CODES = [
     "BAD_REQUEST",
     "NOT_FOUND",
@@ -191,7 +191,7 @@
     }
   };
 
-  // js/extension-api/src/define.ts
+  // packages/extension-api/src/define.ts
   function defineExtension(definition2) {
     return definition2;
   }
@@ -205,15 +205,15 @@
     return definition2;
   }
 
-  // js/extension-api/src/artifacts.ts
+  // packages/extension-api/src/artifacts.ts
   var MAX_STREAMED_FILE_BYTES = 100 * 1024 * 1024;
 
-  // js/extension-api/src/definition.ts
+  // packages/extension-api/src/definition.ts
   function isMethodTool(tool) {
     return "method" in tool;
   }
 
-  // js/extension-api/src/data.ts
+  // packages/extension-api/src/data.ts
   function toData(value) {
     if (typeof value === "function") return true;
     if (Array.isArray(value)) return value.map(toData);
@@ -436,9 +436,7 @@
       return new ExtensionError(
         wire.code,
         wire.message,
-        {
-          ...wire.fix !== void 0 ? { fix: wire.fix } : {}
-        }
+        wire.fix !== void 0 ? { fix: wire.fix } : {}
       );
     const error = new Error(wire.message);
     error.name = wire.name;
@@ -628,7 +626,7 @@
       ctx = buildContext(decoded, invocation, pending);
       live.push(ctx);
       const value = await perform(decoded, ctx);
-      while (pending.size > 0) await Promise.all([...pending]);
+      while (pending.size > 0) await Promise.all(pending);
       return { ok: true, value: encode(value), stateful };
     } catch (error) {
       return { ok: false, error: encodeError(error), stateful };

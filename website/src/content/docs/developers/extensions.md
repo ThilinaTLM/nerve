@@ -32,7 +32,7 @@ Each is a definition written with `@nervekit/extension-api` and method code that
 - **Direct tools** such as `web_search` and `explain_image`, with a declarative card view.
 - **Permissions**: the network origins it may reach, the model services it uses (`models`: `image`, `vision`, `text`).
 
-The built-in list is in `crates/nerve-extensions/src/host/builtins.rs`. Permission rule sets select extension operations by risk (`external_read`, `external_write`), not by name. Settings live in `config/extensions.json` and accounts in the home's database, encrypted ([configuration](/operations/configuration/#extension-settings-and-accounts)). Declarations of every field and `ctx` service are in `js/extension-api/src` (`definition.ts`, `settings.ts`, `authorization.ts`, `credentials.ts`, `host.ts`); the runtime and nested authorization are described in the repository's `docs/architecture/code-mode.md` and `extension-platform.md`.
+The built-in list is in `crates/nerve-extensions/src/host/builtins.rs`. Permission rule sets select extension operations by risk (`external_read`, `external_write`), not by name. Settings live in `config/extensions.json` and accounts in the home's database, encrypted ([configuration](/operations/configuration/#extension-settings-and-accounts)). Declarations of every field and `ctx` service are in `packages/extension-api/src` (`definition.ts`, `settings.ts`, `authorization.ts`, `credentials.ts`, `host.ts`); the runtime and nested authorization are described in the repository's `docs/architecture/code-mode.md` and `extension-platform.md`.
 
 ## Content extensions
 

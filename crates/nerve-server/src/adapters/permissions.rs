@@ -1,4 +1,4 @@
-//! The engine's `Permissions` over area 04's `PermissionSource`, which decides with the
+//! The engine's `Permissions` over `nerve-config`'s `PermissionSource`, which decides with the
 //! policy of `nerve-tools` (`super::policy`).
 
 use std::path::PathBuf;

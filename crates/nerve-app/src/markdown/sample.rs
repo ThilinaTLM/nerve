@@ -115,7 +115,7 @@ pub fn run(mode: &str, theme: Option<ThemeId>, window_size: (f32, f32)) {
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(gpui::WindowBounds::Windowed(bounds)),
-                // The gpui-qa driver finds its window by this title.
+                // The nerve-qa driver finds its window by this title.
                 titlebar: Some(gpui::TitlebarOptions {
                     title: Some("Nerve".into()),
                     ..Default::default()

@@ -1,4 +1,4 @@
-//! The project file types this crate owns. Launch definitions belong to area 10.
+//! The project file types this crate owns. Launch definitions belong to the workbench services.
 
 use std::sync::Arc;
 

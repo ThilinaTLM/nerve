@@ -24,7 +24,7 @@ Rust client on `gpui`. Cost must follow what changed on screen, so state is spli
 
 **Browser build**
 
-- Every crate except `nerve-desktop`, `nerve-lab` and `nerve-web-serve` must also build for `wasm32-unknown-unknown`. Take clocks from `web_time`, not `std::time` (std's compile there but panic). After changing Rust code, run `pnpm gpui:check-web`.
+- `nerve-client`, `nerve-ui`, `nerve-app`, `nerve-web` and the crates they use must also build for `wasm32-unknown-unknown`. Take clocks from `web_time`, not `std::time` (std's compile there but panic). After changing Rust code, run `cargo xtask check web`.
 - Threads, files, processes, sockets and C libraries go in a module of their own, with a stand-in of the same API in `crates/nerve-app/src/unavailable/` and its dependency behind `cfg(not(target_family = "wasm"))`.
 - Views contain no `cfg`. A view that offers something a browser lacks asks `capabilities()` and leaves the control out.
 
@@ -32,5 +32,5 @@ Rust client on `gpui`. Cost must follow what changed on screen, so state is spli
 
 - Unit tests: `cargo test -p nerve-app -p nerve-ui` at the repository root.
 - A new region or model gets a render-count test for an event it must ignore (`crates/nerve-app/src/shell/tests/render_counts.rs`). Start every `impl Render` with `nerve_ui::perf_rendered!();`, or it is not counted.
-- Look at a changed region with the `gpui-qa` skill in a `--no-a11y` session. Caching is off while accessibility is on, so a normal session hides stale content and wrong sizes.
-- Measure speed with `.nerve/skills/gpui-qa/performance.md`, on the `profiling` build.
+- Look at a changed region with the `nerve-qa` skill in a `--no-a11y` session. Caching is off while accessibility is on, so a normal session hides stale content and wrong sizes.
+- Measure speed with `.nerve/skills/nerve-qa/performance.md`, on the `profiling` build.

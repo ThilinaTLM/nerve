@@ -10,11 +10,14 @@ const JAVASCRIPT: [&str; 6] = [
     "utils.ts",
 ];
 /// The public type list of the extension API.
-const ALLOWED: [&str; 1] = ["js/extension-api/src/types.ts"];
+const ALLOWED: [&str; 1] = ["packages/extension-api/src/types.ts"];
 
 pub fn violation(file: &str) -> Option<String> {
     let name = file.rsplit('/').next()?;
-    let generic = if file.starts_with("crates/") || file.starts_with("js/") {
+    let generic = if ["crates/", "packages/", "tools/"]
+        .iter()
+        .any(|folder| file.starts_with(folder))
+    {
         RUST.contains(&name) || JAVASCRIPT.contains(&name)
     } else {
         false

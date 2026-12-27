@@ -126,7 +126,7 @@ jobs:
         run: pnpm exec oxfmt --check
       - name: Lint JavaScript
         if: ${{ !cancelled() }}
-        run: pnpm exec eslint js website
+        run: pnpm exec oxlint --deny-warnings
 
   rust:
     name: Rust ${{ matrix.part }} (${{ matrix.os }})
@@ -184,9 +184,9 @@ jobs:
           # What changed and what depends on it; empty: every crate.
           CRATES: ${{ needs.changes.outputs.backend_crates }}
         run: cargo xtask test ${CRATES}
-      # One conversation through a running server: connect, prompt, `read`
-      # behind a real permission check, streamed answer.
-      - name: One conversation
+      # Whole conversations through a running server with a scripted model:
+      # approval, stop, sub-agents, background commands, crashes, retries.
+      - name: Scenarios
         if: matrix.part == 'backend lint'
         run: |
           cargo build

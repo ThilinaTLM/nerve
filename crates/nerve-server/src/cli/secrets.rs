@@ -5,17 +5,22 @@ use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::Context;
-use nerve_pi::home_copy::{Copied, copy_credentials, oauth_sessions};
+use nerve_pi::home_copy::{Copied, copy_api_key, copy_credentials, oauth_sessions};
 
 use crate::config::argument;
 
-const COPY: &str =
-    "Usage: nerve-server storage copy-secrets --from <home> --to <home> [--access-tokens]";
+const COPY: &str = "Usage: nerve-server storage copy-secrets --from <home> --to <home> \
+                    [--access-tokens | --api-key <provider>]";
 const STATUS: &str = "Usage: nerve-server storage oauth-status --home <home>";
 
 pub async fn copy(args: &[String]) -> anyhow::Result<()> {
     let from = argument(args, "--from").context(COPY)?;
     let to = argument(args, "--to").context(COPY)?;
+    if let Some(provider) = argument(args, "--api-key") {
+        copy_api_key(Path::new(from), Path::new(to), provider).await?;
+        println!("API key: {provider}");
+        return Ok(());
+    }
     let access_tokens = args.iter().any(|arg| arg == "--access-tokens");
     let copied = copy_credentials(Path::new(from), Path::new(to), access_tokens).await?;
     print(&copied, access_tokens);

@@ -1,6 +1,6 @@
 //! The Node sidecar: framing, messages and the process.
 //!
-//! The protocol is `js/pi-sidecar/protocol/schema.json`.
+//! The protocol is `crates/nerve-pi/sidecar/protocol/schema.json`.
 
 mod environment;
 pub mod frame;

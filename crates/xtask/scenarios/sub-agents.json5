@@ -1,0 +1,38 @@
+// Two sub-agents work and their reports wake the lead.
+{
+  include: ["_autonomous.json5"],
+  provider: [
+    { when: { lastUser: "delegate" }, respond: { 
+      toolCalls: [
+        {
+          id: "d_two",
+          name: "subagent_prompt",
+          args: {
+            assignments: [
+              { name: "alpha", profile: "explore", prompt: "child job alpha" },
+              { name: "beta", profile: "explore", prompt: "child job beta" },
+            ],
+          },
+        },
+      ],
+     } },
+    { when: { lastUser: "<background_task_update>" }, respond: { text: ["Report read."] } },
+    { when: { lastUser: "child job alpha" }, respond: { text: ["Alpha report."] } },
+    { when: { lastUser: "child job beta" }, respond: { text: ["Beta report."], delayMs: 300 } },
+    { when: {  }, respond: { text: ["Noted."] } },
+  ],
+  steps: [
+    { subscribe: { stream: "conv/conv_compare" } },
+    {
+      rpc: {
+        method: "input.submit",
+        params: { conversationId: "conv_compare", inputId: "in1", text: "delegate", source: "user" },
+      },
+    },
+    { wait: { db: "SELECT * FROM conversation_event WHERE event_type = 'tool_call_response' AND payload ->> 'providerCallId' = 'd_two' AND payload ->> 'outcome' = 'completed'" } },
+    { wait: { db: "SELECT * FROM conversation_event WHERE conversation_id = 'conv_compare' AND payload ->> 'subtype' = 'task_result' AND payload LIKE '%Alpha report.%'" } },
+    { wait: { db: "SELECT * FROM conversation_event WHERE conversation_id = 'conv_compare' AND payload ->> 'subtype' = 'task_result' AND payload LIKE '%Beta report.%'" } },
+    { wait: { db: "SELECT * FROM conversation_event WHERE conversation_id = 'conv_compare' AND event_type = 'assistant_message' AND payload LIKE '%Report read.%'" } },
+    { wait: { db: "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'idle'" } },
+  ],
+}

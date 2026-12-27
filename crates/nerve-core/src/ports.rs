@@ -50,7 +50,7 @@ pub struct ToolSpec {
 }
 
 // ---------------------------------------------------------------------------------------
-// Configuration (area 04)
+// Configuration (`nerve-config`)
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ConversationRef {
@@ -222,7 +222,7 @@ pub trait Configuration: Send + Sync {
 }
 
 // ---------------------------------------------------------------------------------------
-// Delegation (area 04)
+// Delegation (`nerve-config`)
 
 #[derive(Debug, Clone)]
 pub struct ResolvedProfile {
@@ -237,7 +237,7 @@ pub trait Delegation: Send + Sync {
 }
 
 // ---------------------------------------------------------------------------------------
-// Permissions (area 04, with the policy of 07)
+// Permissions (`nerve-config`, with the policy of `nerve-tools`)
 
 #[derive(Debug, Clone)]
 pub struct AdmissionInput {
@@ -286,7 +286,7 @@ pub trait Permissions: Send + Sync {
 }
 
 // ---------------------------------------------------------------------------------------
-// Models (area 06)
+// Models (`nerve-pi`)
 
 #[derive(Debug, Clone, Default)]
 pub struct ResolvedModel {
@@ -400,7 +400,7 @@ pub trait Models: Send + Sync {
 }
 
 // ---------------------------------------------------------------------------------------
-// Tools (area 07)
+// Tools (`nerve-tools`)
 
 pub struct ProjectionInput {
     pub tool_name: String,
@@ -516,7 +516,7 @@ pub trait ToolHost: Send + Sync {
 }
 
 // ---------------------------------------------------------------------------------------
-// Background processes (area 10), git remotes (area 09)
+// Background processes and git remotes (`nerve-server`)
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProcessEnd {

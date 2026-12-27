@@ -11,7 +11,7 @@ Read this when you need to interpret a row, state or event. Verify details in th
 - **Live progress is memory-only.** Streaming text, tool progress, process handles, launch run state and the "input being processed" flag are not persisted. A restart loses them by design.
 - **External effects are not exactly-once.** An interrupted non-replay-safe tool settles as `indeterminate`. Never rerun it to find out what happened.
 
-Timestamps are ISO-8601 UTC **text** columns, so compare them as strings. IDs are prefixed ULIDs (`conv_`, `evt_`, `tool_`, `turn_`, `proj_`, `bash_`). Conversations converted from pre-0.35 homes can keep unprefixed directory names under `data/conversations/`; account ids are UUIDs or legacy names. Always resolve files through `asset.logical_path`. An assistant `toolCall` block carries the provider's ID (such as `toolu_…`). The core tool ID (`tool_…`) is in `tool_call.id` and in `tool_call_response.payload.toolCallId`; the two IDs are linked through `provider_call_id`.
+Timestamps are ISO-8601 UTC **text** columns, so compare them as strings. IDs are prefixed ULIDs (`conv_`, `evt_`, `tool_`, `turn_`, `proj_`, `bash_`, `input_`, `asset_`). Conversations converted from pre-0.35 homes can keep unprefixed directory names under `data/conversations/`; account ids are UUIDs or legacy names. Always resolve files through `asset.logical_path`. An assistant `toolCall` block carries the provider's ID (such as `toolu_…`). The core tool ID (`tool_…`) is in `tool_call.id` and in `tool_call_response.payload.toolCallId`; the two IDs are linked through `provider_call_id`.
 
 ## Tables (core schema v5)
 
@@ -52,7 +52,7 @@ A **turn** is one model request plus its tool calls, and they share a `turn_id`.
 
 ## Conversation status (derived, then stored)
 
-`StatusService.refresh` computes the status in this order:
+`Unit::refresh` (`crates/nerve-core/src/status.rs`) computes the status in this order:
 
 1. Any `awaiting_approval` or `awaiting_input` row → `waiting`.
 2. Otherwise, an open execution, any tool row, or **in-memory input processing** → `running`.
@@ -65,7 +65,7 @@ The `pendingWork` and `pendingInput` summary fields are computed when read acros
 
 ## Files in a home
 
-Areas are chosen by who writes them: `agent/` authored resources, `config/` settings documents, `data/` Nerve-owned state, the rest operational (`docs/architecture/storage.md#home-layout`). Exact paths: `storagePaths()` in `paths.ts`.
+Areas are chosen by who writes them: `agent/` authored resources, `config/` settings documents, `data/` Nerve-owned state, the rest operational (`docs/architecture/storage.md#home-layout`). Exact paths: `crates/nerve-storage/src/paths.rs`.
 
 ```
 <home>/manifest.json                 {format: "nerve-home", version: 2, homeClass, migrations: [{id, checksum, appliedAt}]} = home ledger
@@ -73,16 +73,15 @@ Areas are chosen by who writes them: `agent/` authored resources, `config/` sett
 <home>/config/                       user settings documents (schema + revision; settings health applies):
     agent.json, conversation-defaults.json, daemon.json (logging, network), ui.json, permissions.json,
     providers.json, extensions.json, mcp.json, rule-sets/      (accounts.json is legacy: removed by home step 0006)
-<home>/agent/{AGENTS.md,SYSTEM.md,APPEND_SYSTEM.md}           user prompt files
 <home>/agent/{agent-profiles,extensions,skills,suggestions}/   user authored resources (not state; data/agent-profiles is pre-0006)
 <home>/data/nerve.sqlite(-wal,-shm)  core database
 <home>/data/conversations/<conv>/config/{agent,extensions}.json   applied profile snapshot, overrides, frozen child defaults
-<home>/data/conversations/<conv>/tool-calls/<tool_call_id>/   result.json (payload), files/… (reports, plans, images)
-<home>/data/conversations/<conv>/async-bash/<bash_id>/        background command output.txt (bash_output assets)
+<home>/data/conversations/<conv>/tool-calls/<tool_call_id>/   result.json (payload), files/… (reports, plans, images,
+                                                              output.txt of a background command)
 <home>/data/conversations/<conv>/{reports,quick-script}/      conversation reports and quick_script artifacts
 <home>/data/{images,plans}/          pasted images and plans
 <home>/data/extension-store/<extension>/<project>/<key>.json   durable extension values
-<home>/data/launches/<run>/          launch log bundles (persist; run state itself is memory-only)
+<home>/data/launches/<run>/          launch log bundles of the current daemon run (older ones are removed at start)
 <home>/data/quarantine/files/        set-aside managed files
 <home>/logs/application-YYYY-MM-DD.jsonl   daemon log (fields: ts, level, source, component, message, context, error, conversationId?)
 <home>/logs/desktop-YYYY-MM-DD.jsonl       desktop shell log; startup.jsonl; performance-*.jsonl; access-audit.jsonl (auth events)
@@ -98,7 +97,7 @@ Project side: `<project>/.nerve/config/{agent,permissions,extensions,mcp,convers
 
 ### Home migration steps
 
-`manifest.json` lists applied steps (the server runs them through the bundle in `js/migrator/`). The supported baseline is 0.34.1; older homes are refused.
+`manifest.json` lists applied steps (the server runs them through the bundle in `crates/nerve-storage/migrator/`). The supported baseline is 0.34.1; older homes are refused.
 
 | Step                            | Released | Does                                                                                                  |
 | ------------------------------- | -------- | ----------------------------------------------------------------------------------------------------- |
@@ -108,18 +107,19 @@ Project side: `<project>/.nerve/config/{agent,permissions,extensions,mcp,convers
 | `0004-task-result-notices`      | 0.40.0   | `async_bash_event`/`sub_conversation_event` notices → one `task_result`                               |
 | `0005-extension-settings`       | 0.41.0   | accounts → `config/accounts.json` by kind; `tools.*` → `extensions.*`; removed tools' rules converted |
 | `0006-agent-resource-layout`    | 0.42.0   | `data/agent-profiles/` → `agent/agent-profiles/`; `accounts.json` → `account` table                   |
-| `0007-user-configuration-trust` | draft    | trust kinds renamed (`project_*` → neutral); `trusted` rows for existing user resources               |
+| `0007-user-configuration-trust` | 0.43.0   | trust kinds renamed (`project_*` → neutral); `trusted` rows for existing user resources               |
+| `0008-dictation-settings`       | 0.44.0   | dictation model in `config/ui.json`: old default and unknown models become Automatic                  |
 
-`js/migrator/migrations.lock.json` is authoritative for stages and release versions.
+`crates/nerve-storage/migrator/migrations.lock.json` is authoritative for stages and release versions.
 
-Application logging is off by default (`diagnostics.loggingEnabled` or `NERVE_LOGGING_ENABLED`); when on, logs keep 14 days at level `info`. Always locate output files through `asset.logical_path` rather than guessing paths. Most lifecycle steps are **not** logged, and deleting a conversation also removes log lines tagged with its `conversationId`. A missing log line proves nothing. Renderer errors appear as `component: web-runtime`. Unreadable conversations log `"Conversation read failed; skipped"` with `context.operation`.
+Application logging is off by default (`diagnostics.loggingEnabled` or `NERVE_LOGGING_ENABLED`); when on, logs keep 14 days at level `info`. Always locate output files through `asset.logical_path` rather than guessing paths. Most lifecycle steps are **not** logged, so a missing log line proves nothing. Errors of the client are not in the server's log. Unreadable conversations log `conversation read failed` with `context.operation` (`recovery`, `status.refresh` …).
 
 ## Source of truth
 
 - SQLite schema and its migrations: `crates/nerve-storage/src/db/migrations.rs`
 - Stored queries: `crates/nerve-core/src/store/`
 - Trust and accounts: `crates/nerve-config/src/trust/`, `crates/nerve-pi/src/`, `docs/architecture/trust.md`
-- Home migrations: `js/migrator/` (the TypeScript steps as a committed bundle), `crates/nerve-storage/src/home/`, `docs/architecture/migrations.md`
+- Home migrations: `crates/nerve-storage/migrator/` (the TypeScript steps as a committed bundle), `crates/nerve-storage/src/home/`, `docs/architecture/migrations.md`
 - Shapes: `crates/nerve-contracts/src/domains/`
 - Status and executions: `crates/nerve-core/src/status.rs`
 - Recovery: `crates/nerve-core/src/recovery.rs`

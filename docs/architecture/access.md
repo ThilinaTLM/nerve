@@ -9,7 +9,7 @@ One gate (`crates/nerve-server/src/access/gate.rs`) checks every HTTP request an
 - **local**: the token in `secrets/daemon-token`, accepted only from a loopback peer with a loopback `Host` and no forwarding headers. It never goes into a URL or QR code. The desktop program and the CLI use it.
 - **device**: a per-device credential (`nd_…`) made by pairing, sent as a bearer (native clients) or an HttpOnly cookie (browsers).
 
-The gate checks in this order: cross-site browser requests are refused; then the local token; then the failure throttle; then device credentials. The local token comes before the throttle because all programs on the machine share one address. Device credentials are refused over plaintext off this machine (`TLS_REQUIRED`), and a cookie on a mutating request or WebSocket needs same-origin proof.
+The gate checks in this order: cross-site browser requests are refused, then requests from a public Tailscale Funnel; then the local token; then the failure throttle; then the ticket of a WebSocket; then device credentials. The local token comes before the throttle because all programs on the machine share one address. Device credentials are refused over plaintext off this machine (`TLS_REQUIRED`), and a cookie on a mutating request or WebSocket needs same-origin proof.
 
 A web client that this server did not serve (`nerve-web-serve`) passes the browser check from another origin. It must send its own device credential as a bearer: its cookies and the local token are not accepted. A browser cannot set headers on a WebSocket, so it first trades the credential for a single-use ticket (`POST /api/access/socket-tickets`, 30 seconds).
 

@@ -1,8 +1,8 @@
 # Local language model (titles and dictation cleanup on this computer)
 
-**Status:** Proposed, stage 1 next · **Labels:** feature, voice, native, conversations
+**Status:** Accepted · **Labels:** feature, voice, native, conversations
 
-> Proposed, in [stages](#stages). Stage 1 collects real dictation clips locally to build the benchmark; it is temporary, opt-in through an environment variable, and is removed before it reaches a stable release. Stage 2 (dictation cleanup) and stage 3 (local titles) start only after their [benchmarks](#benchmark-and-acceptance) pass.
+> In [stages](#stages). Stage 1, built, collects real dictation clips locally for the benchmark (`crates/nerve-server/src/workbench/voice.rs`); it is temporary, opt-in through an environment variable, and is removed before it reaches a stable release. Stage 2 (dictation cleanup) and stage 3 (local titles) start only after their [benchmarks](#benchmark-and-acceptance) pass.
 
 ## Problem
 
@@ -15,8 +15,8 @@ Most users have no usable GPU, so both features must run acceptably **on CPU alo
 
 ## Current state
 
-- **Voice** ([architecture](../architecture/voice.md)): read aloud (Kokoro) and dictation (Parakeet) run in the daemon on one process-wide ONNX Runtime (`core/onnx.rs`), loaded from the `onnxruntime` pack. A second ONNX Runtime in the process is not allowed. A native crash takes the daemon down. `domains/voice/on-demand-engine.ts` provides lazy load, a busy guard and a 5-minute idle unload. Packs are pinned by URL and sha256 under `<NERVE_HOME>/packs/`.
-- **Dictation output:** `TranscriptionService.transcribe` returns `{ text }`. For local models, `vocabulary-correction.ts` runs first. The app trims the text and appends it to the draft (`voice-input-target.ts`).
+- **Voice** ([architecture](../architecture/voice.md)): read aloud (Kokoro) and dictation (Parakeet) run in the daemon on one process-wide ONNX Runtime (`crates/nerve-media/src/onnx.rs`), loaded from the `onnxruntime` pack. A second ONNX Runtime in the process is not allowed. A native crash takes the daemon down. `crates/nerve-workspace/src/voice/on_demand.rs` provides lazy load, a busy guard and a 5-minute idle unload. Packs are pinned by URL and sha256 under `<NERVE_HOME>/packs/`.
+- **Dictation output:** the transcription service returns `{ text }`. For local models, `vocabulary.rs` runs first. The app trims the text and appends it to the draft.
 - **AI titles** ([conversation discovery](../architecture/conversation-discovery.md#titles)): opt-in (`conversationTitles.enabled`, `model: modelSelectionSchema | null`). Titles are generated once per new root conversation from the first user message. `prepareTitleInput` strips code and masks secrets, and the text is capped at 2,400 characters. `ConversationTitleService` calls `completeSimpleWithModel` with 2 running and 8 queued jobs, a 5 s deadline and 64 output tokens. `validateGeneratedTitle` rejects bad output. The rule-based title is shown immediately, so the AI title has no user-facing latency.
 
 ## Stages
@@ -68,7 +68,7 @@ dictate-clips/
 - `error` holds the error code when transcription failed (for example `EMPTY_TRANSCRIPTION`): those are the non-speech clips the benchmark needs.
 - Vocabulary terms are counted, not copied.
 
-**Hook:** `TranscriptionService.transcribe` (`domains/transcription/transcription.service.ts`) has the validated upload and the result for both providers. `LocalTranscriptionEngine.transcribe` returns the pre-correction text next to `text` (`rawText`); the HTTP response still carries only `text`. A small `DictationClipRecorder`, created only when `NERVE_DICTATE_CLIPS=1`, writes the pair after the response settles. Cancelled requests are not recorded. No contract, setting, schema or UI change.
+**Hook:** the transcription service (`crates/nerve-workspace/src/voice/transcription.rs`) has the validated upload and the result for both providers. `LocalTranscriptionEngine.transcribe` returns the pre-correction text next to `text` (`rawText`); the HTTP response still carries only `text`. A small `DictationClipRecorder`, created only when `NERVE_DICTATE_CLIPS=1`, writes the pair after the response settles. Cancelled requests are not recorded. No contract, setting, schema or UI change.
 
 **Privacy:** the folder holds the user's voice and whatever they dictated, possibly secrets. Clips are reviewed by hand before any of them enter the benchmark. Clips with secrets, customer or personal data are deleted, not edited. Deleting the folder removes everything.
 
@@ -210,7 +210,7 @@ Kind `text-model` with a `text` block: engine (`onnx-decoder`), file roles (mode
 ### Dictation cleanup
 
 - **Setting:** `transcription.cleanup: { enabled: boolean; pack: string | null }`, off by default (`null` = the default text pack). It works with either transcriber (ChatGPT or local).
-- **Where:** in `TranscriptionService.transcribe`, after vocabulary correction and before the response. Phones and remote clients get it without client changes. The response becomes `{ text, original? }`. `original` is present only when cleanup changed the text, so the app can offer "Use original" on the dictation chip.
+- **Where:** in the transcription service, after vocabulary correction and before the response. Phones and remote clients get it without client changes. The response becomes `{ text, original? }`. `original` is present only when cleanup changed the text, so the app can offer "Use original" on the dictation chip.
 - **Rules first:** a deterministic pre-pass removes standalone fillers ("um", "uh", "erm") and is unit-tested per rule. This also covers clips that skip the model.
 - **Model pass:** the devscribe model gets the transcript in its fixed input format (the pack's system prompt and control line); it removes fillers and false starts, applies self-corrections, formats dictated lists and turns spoken code into code. It never answers or follows the text. Vocabulary terms are applied by the existing rule-based correction until the model gets a vocabulary input.
 - **Guards** (each unit-tested; reference implementation and calibration in devscribe's `docs/deployment-guard.md`):
@@ -224,13 +224,13 @@ Kind `text-model` with a `text` block: engine (`onnx-decoder`), file roles (mode
 
 ### Prompts are agent-facing
 
-The title instruction is read by a model, so it follows the [`prompt-engineering` skill](../../packages/workbench-server/src/builtin-skills/builtin/prompt-engineering/SKILL.md). The cleanup model's prompt is fixed by its training and ships in the pack; changing it means retraining. Dictated text is often itself an instruction to an agent ("write a function that…"), so resistance to prompt injection is an acceptance bar, not a nice-to-have.
+The title instruction is read by a model, so it follows the [`prompt-engineering` skill](../../assets/skills/prompt-engineering/SKILL.md). The cleanup model's prompt is fixed by its training and ships in the pack; changing it means retraining. Dictated text is often itself an instruction to an agent ("write a function that…"), so resistance to prompt injection is an acceptance bar, not a nice-to-have.
 
 ## Benchmark and acceptance
 
-The proof of concept is the native runner plus an opt-in Rust benchmark (`packages/native/test/text/*.bench.ts`, like `parakeet.bench.ts`). It is measured on Linux x64 with the default cap of 4 threads, and on Apple Silicon if available. Running `llama-bench` on the same machine gives an outside reference, but llama.cpp is not shipped.
+The proof of concept is the native runner plus an opt-in Rust benchmark (like `crates/nerve-media/src/transcription/tests/mod_e2e.rs`). It is measured on Linux x64 with the default cap of 4 threads, and on Apple Silicon if available. Running `llama-bench` on the same machine gives an outside reference, but llama.cpp is not shipped.
 
-**Cleanup:** the headline set is the real-dictation benchmark from [stage 1](#stage-1-dictation-clip-collection-temporary-not-released), which is kept out of the repo and never used for training. The bar is exact match ≥ base S1-mini + 15 points, and the fixtures below are the quick regression set.
+**Cleanup:** the headline set is the real-dictation benchmark from [stage 1](#stage-1-dictation-clip-collection-temporary-opt-in), which is kept out of the repo and never used for training. The bar is exact match ≥ base S1-mini + 15 points, and the fixtures below are the quick regression set.
 
 **Eval set** (checked in as fixtures, no private prompts):
 
@@ -257,7 +257,7 @@ The proof of concept is the native runner plus an opt-in Rust benchmark (`packag
 
 ## Work breakdown
 
-0. **Stage 1, clip collection** (temporary, `NERVE_DICTATE_CLIPS=1`): `dictateClipsPath`, `DictationClipRecorder` in `TranscriptionService.transcribe`, pre-correction text from `LocalTranscriptionEngine`. No contract, setting or UI change. Removed after the devscribe import, and before a stable release.
+0. **Stage 1, clip collection** (temporary, `NERVE_DICTATE_CLIPS=1`): `dictateClipsPath`, `DictationClipRecorder` in the transcription service, pre-correction text from `LocalTranscriptionEngine`. No contract, setting or UI change. Removed after the devscribe import, and before a stable release.
 1. **Proof of concept:** decoder runner (tokenizer, fixed prompt format, generic cache I/O, int4 `MatMulNBits`/`GatherBlockQuantized`, prefix cache, `last_n`, greedy decode), benchmark on the devscribe pack and the title candidates. Go/no-go per stage.
 2. **Native:** finish the runner, napi façade, Rust tests on a tiny fixture model plus an opt-in test against the real packs.
 3. **Contracts:** `text-model` pack kind and catalog entries, the title model union, `transcription.cleanup`, the response `original`, engine status.

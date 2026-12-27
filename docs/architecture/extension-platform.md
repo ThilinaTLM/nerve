@@ -2,15 +2,15 @@
 
 An **extension** is a unit of capability with its own settings, accounts and permissions. It adds `quick_script` namespaces and optionally direct tools. It brings no screens of its own.
 
-Built-in extensions (Web Search, Atlassian, Diagrams, Image generation, Image explanation) live in `crates/nerve-extensions/js/extensions/` and are compiled into the program. Installed extensions are folders the user builds or receives. Both use [`@nervekit/extension-api`](../../js/extension-api/src/types.ts) and run in QuickJS. The doc comments of that package describe the API; this page covers design and security rules. Related: [code mode](code-mode.md), [permissions](permissions.md), [configuration](configuration.md#extension-settings).
+Built-in extensions (Web Search, Atlassian, Diagrams, Image generation, Image explanation) live in `crates/nerve-extensions/js/extensions/` and are compiled into the program. Installed extensions are folders the user builds or receives. Both use [`@nervekit/extension-api`](../../packages/extension-api/src/types.ts) and run in QuickJS. The doc comments of that package describe the API; this page covers design and security rules. Related: [code mode](code-mode.md), [permissions](permissions.md), [configuration](configuration.md#extension-settings).
 
-| Concern                                   | Code                                                             |
-| ----------------------------------------- | ---------------------------------------------------------------- |
-| Definition, runtimes, `ctx`, direct tools | [`host/`](../../crates/nerve-extensions/src/host/mod.rs)         |
-| Installed extensions and consent          | [`catalog/`](../../crates/nerve-extensions/src/catalog/mod.rs)   |
-| Accounts, credential vault, sign-in       | [`nerve-pi`](../../crates/nerve-pi/src/accounts/mod.rs)          |
-| Server adapters                           | [`adapters/extensions/`](../../crates/nerve-server/src/adapters) |
-| Build tool for installed extensions       | [`js/extension-sdk`](../../js/extension-sdk/README.md)           |
+| Concern                                   | Code                                                               |
+| ----------------------------------------- | ------------------------------------------------------------------ |
+| Definition, runtimes, `ctx`, direct tools | [`host/`](../../crates/nerve-extensions/src/host/mod.rs)           |
+| Installed extensions and consent          | [`catalog/`](../../crates/nerve-extensions/src/catalog/mod.rs)     |
+| Accounts, credential vault, sign-in       | [`nerve-pi`](../../crates/nerve-pi/src/accounts/mod.rs)            |
+| Server adapters                           | [`adapters/extensions/`](../../crates/nerve-server/src/adapters)   |
+| Build tool for installed extensions       | [`packages/extension-sdk`](../../packages/extension-sdk/README.md) |
 
 ## Rules
 
@@ -61,7 +61,7 @@ flowchart LR
 
 ### Account kinds and providers
 
-An account kind declares non-secret fields, typed-in secrets, how requests send them, the allowed origins and a provider ([`settings.ts`](../../js/extension-api/src/settings.ts)):
+An account kind declares non-secret fields, typed-in secrets, how requests send them, the allowed origins and a provider ([`settings.ts`](../../packages/extension-api/src/settings.ts)):
 
 - **none** (static): the typed-in secrets, sent as declared.
 - **`oauth2`**: OAuth 2.0 run by the host, with authorization code and PKCE or a device code. The client id is an account field; Nerve ships no OAuth apps.
@@ -120,7 +120,7 @@ An installed extension is a folder `<root>/<id>/` with sources and a built `dist
 - **Format:** `manifest.json` (the plain data of the definition, plus `version` and `sdkVersion`), `backend.js` and optionally `credentials.js`.
 - **Loading:** the host reads the manifest without running code, checks names, sizes, text limits and the SDK version, asks for consent, then runs `backend.js` in a throwaway runtime and refuses the extension if what it registers differs from the manifest ([`installed.rs`](../../crates/nerve-extensions/src/catalog/installed.rs)).
 - **Names:** tool names start with the id (hyphens as underscores) and `_`; account kinds start with the id.
-- **Compatibility:** `sdkVersion` must lie between `OLDEST_SDK` in `installed.rs` and the running Nerve version. There are no adapters: an older extension is rebuilt, following [`UPGRADING.md`](../../js/extension-sdk/UPGRADING.md). `public-surface.test.ts` in the SDK fails on any change to the public surface.
+- **Compatibility:** `sdkVersion` must lie between `OLDEST_SDK` in `installed.rs` and the running Nerve version. There are no adapters: an older extension is rebuilt, following [`UPGRADING.md`](../../packages/extension-sdk/UPGRADING.md). `public-surface.test.ts` in the SDK fails on any change to the public surface.
 
 ### Consent
 

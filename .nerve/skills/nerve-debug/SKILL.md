@@ -1,6 +1,6 @@
 ---
 name: nerve-debug
-description: Diagnose Nerve conversation state from a Nerve home (SQLite, managed files, logs) without modifying it. Use when a conversation is stuck running, a prompt/approval/question is missing, a sub-agent or background command never reports back, input is not delivered, transcript/branches look wrong, tool output is missing, a conversation cannot load, or the UI disagrees with stored state.
+description: Diagnose Nerve conversation state from a Nerve home (SQLite, managed files, logs) without modifying it. Use when a conversation is stuck running, a prompt/approval/question is missing, a sub-agent or background command never reports back, input is not delivered, transcript/branches look wrong, tool output is missing, a conversation cannot load, or the UI disagrees with stored state. To check a change by running Nerve use nerve-qa.
 ---
 
 # Debug Nerve state
@@ -17,7 +17,8 @@ Reconstruct what was durably recorded, compare it with what should have happened
 
 - Dev instances: `data/storage-<N>/` in the repo (`cargo xtask dev`/`server` default slot 1; HTTP `43967 + 2*(N-1)`).
 - Production desktop: `~/.nerve` (port 3747), or whatever `NERVE_HOME` the affected daemon uses.
-- Release snapshots: `data/snapshots/v<x>-<y>-<z>/` are frozen homes of older releases (0.34.1, 0.37.0 … 0.42.0) for migration testing. Inspect them read-only; never start a daemon on one (copy it to a slot first, see step 4).
+- QA instances: `data/storage-60` to `-69` (`cargo xtask qa serve`), and `target/scenario/<run>/nerve-home` of a failed scenario.
+- Release snapshots: `data/snapshots/v<x>-<y>-<z>/` are frozen homes of released versions for migration testing (`ls data/snapshots`). Inspect them read-only; never start a daemon on one (copy it to a slot first, see step 4).
 - Confirm with `<home>/daemon.json` (`pid`, `port`, `dataDir`, `version`). If the expected database is missing, stop and ask; do not fall back to another home.
 - Get the conversation ID (`conv_…`) and an approximate UTC time window from the user, or find it:
 
@@ -68,7 +69,7 @@ When behavior and docs disagree, read the owning source listed at the end of dat
 
 ## 4. Reproduce (only if needed)
 
-Never reproduce against the affected home. Clone a **stopped** home into an unused disposable slot with `cargo xtask storage copy --from <home> --slot <N>` (N ≠ 1), then run it with `cargo xtask server --slot <N>` and the `gpui-qa` skill. For upgrade bugs, copy the matching `data/snapshots/vx-y-z` the same way; the daemon migrates the copy on start (`cargo xtask storage rehearse --from <home> --slot <N>` rehearses that). A `$D snapshot` DB alone is not a runnable home. Stop only the processes you started.
+Never reproduce against the affected home. Clone a **stopped** home into an unused disposable slot with `cargo xtask storage copy --from <home> --slot <N>` (N ≠ 1), then run it with `cargo xtask server --slot <N>` and the `nerve-qa` skill. When the state can be produced without the user's data, a scripted run is faster (`cargo xtask qa serve`, same skill), and a scenario keeps the bug from coming back. For upgrade bugs, copy the matching `data/snapshots/vx-y-z` the same way; the daemon migrates the copy on start (`cargo xtask storage rehearse --from <home> --slot <N>` rehearses that). A `$D snapshot` DB alone is not a runnable home. Stop only the processes you started.
 
 ## 5. Report
 
