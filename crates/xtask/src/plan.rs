@@ -11,8 +11,9 @@ use crate::run::{command, repository_root};
 /// Files whose change can affect anything.
 const EVERYTHING: [&str; 4] = [".cargo/", ".github/", "crates/xtask/", "rust-toolchain"];
 const SYSTEMS: [&str; 3] = ["ubuntu-latest", "macos-latest", "windows-latest"];
-/// Where the backend's Windows code is. A pull request tests only these there:
-/// the other crates' tests check the same logic on Linux.
+/// Where the backend's Windows code is. A change tests only these there: the
+/// other crates' tests check the same logic on Linux, and everywhere when
+/// everything runs.
 const WINDOWS_CRATES: [&str; 6] = [
     "nerve-config",
     "nerve-files",
@@ -192,12 +193,11 @@ pub fn git(args: &[&str]) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// `xtask ci-plan [--base REV] [--pull-request]`: `name=value` lines for `$GITHUB_OUTPUT`.
+/// `xtask ci-plan [--base REV] [--no-macos]`: `name=value` lines for `$GITHUB_OUTPUT`.
 /// Without a base, or when the base is unknown, everything is selected.
-/// `--pull-request` leaves out macOS, whose runners are scarce, and the Windows
-/// tests of logic that Linux covers.
+/// `--no-macos` is for pull requests: those runners are scarce.
 pub fn run_ci_plan(args: &[String]) -> Result<(), String> {
-    let (mut base, mut pull_request) = (None, false);
+    let (mut base, mut systems) = (None, SYSTEMS.to_vec());
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         match (arg.as_str(), args.as_slice()) {
@@ -205,14 +205,11 @@ pub fn run_ci_plan(args: &[String]) -> Result<(), String> {
                 base = Some(rev);
                 args.next();
             }
-            ("--pull-request", _) => pull_request = true,
-            _ => return Err("usage: xtask ci-plan [--base REV] [--pull-request]".to_owned()),
+            ("--no-macos", _) => systems.retain(|system| !system.starts_with("macos")),
+            _ => return Err("usage: xtask ci-plan [--base REV] [--no-macos]".to_owned()),
         }
     }
-    let mut systems = SYSTEMS.to_vec();
-    if pull_request {
-        systems.retain(|system| !system.starts_with("macos"));
-    }
+    let windows_code_only = base.is_some();
     let graph = graph()?;
     let plan = match base.map(|base| changed_paths(base)) {
         Some(Ok(paths)) => plan(&paths, &graph),
@@ -233,14 +230,19 @@ pub fn run_ci_plan(args: &[String]) -> Result<(), String> {
         println!("{name}={value}");
     }
     println!("systems={}", json!(systems));
-    println!("rust_matrix={}", rust_matrix(&plan, &systems, pull_request));
+    println!(
+        "rust_matrix={}",
+        rust_matrix(&plan, &systems, windows_code_only)
+    );
     Ok(())
 }
 
 /// The backend's test job on a system: `crates` to test, and whether to `build`
-/// the server because the tests do not compile all of its code.
-fn backend_job(plan: &Plan, os: &str, pull_request: bool) -> Value {
-    let windows_code_only = pull_request && os.starts_with("windows");
+/// the server because the tests do not compile all of its code. The Windows part
+/// has a name of its own because the name keys the cache: fewer crates build
+/// their dependencies with other features.
+fn backend_job(plan: &Plan, os: &str, windows_code_only: bool) -> Value {
+    let windows_code_only = windows_code_only && os.starts_with("windows");
     let crates: Vec<&str> = plan
         .crates
         .iter()
@@ -250,7 +252,7 @@ fn backend_job(plan: &Plan, os: &str, pull_request: bool) -> Value {
         .collect();
     json!({
         "os": os,
-        "part": "backend",
+        "part": if windows_code_only { "backend windows" } else { "backend" },
         "crates": crates.join(" "),
         "build": windows_code_only,
     })
@@ -258,13 +260,13 @@ fn backend_job(plan: &Plan, os: &str, pull_request: bool) -> Value {
 
 /// The Rust jobs of a plan. Only selected ones: a job that starts to find out
 /// that it has nothing to do still waits for a macOS runner.
-fn rust_matrix(plan: &Plan, systems: &[&str], pull_request: bool) -> Value {
+fn rust_matrix(plan: &Plan, systems: &[&str], windows_code_only: bool) -> Value {
     let mut jobs = Vec::new();
     for (part, selected) in [("backend", plan.rust), ("clients", plan.desktop)] {
         if selected {
             for os in systems {
                 jobs.push(if part == "backend" {
-                    backend_job(plan, os, pull_request)
+                    backend_job(plan, os, windows_code_only)
                 } else {
                     json!({ "os": os, "part": part })
                 });

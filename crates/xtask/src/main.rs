@@ -34,7 +34,7 @@ const USAGE: &str = "usage: xtask <command>
   lab [mock] [lab args]
   check [rust|desktop|web|js|packages|website|policies|format]... [--base REV] [--dry-run]
   fix [--base REV]
-  ci-plan [--base REV] [--pull-request]
+  ci-plan [--base REV] [--no-macos]
   clean-agents [--below GB] [--stale-hours N] [--dry-run]
   js [build|check|test] [--out DIR]
   pack server|gpui|web|launchers [--triple T --bin FILE] [--out DIR]

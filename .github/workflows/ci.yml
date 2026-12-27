@@ -2,9 +2,9 @@ name: CI
 
 # Pull requests and pushes run the jobs their changes affect (`cargo xtask
 # ci-plan`). Everything runs nightly (when the branch moved), on manual dispatch
-# and from Release: Cut. Pull requests skip macOS, whose runners are scarce, and
-# on Windows test only the backend crates with Windows code. The npm packages are
-# checked by Release: Cut.
+# and from Release: Cut; otherwise Windows tests only the backend crates with
+# Windows code. macOS runners are scarce, so pull requests skip them. The npm
+# packages are checked by Release: Cut.
 on:
   pull_request:
   push:
@@ -61,7 +61,7 @@ jobs:
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: rust-plan
+          shared-key: rust-xtask-Linux
           save-if: ${{ github.ref == 'refs/heads/main' }}
       # Without a base everything is selected: the nightly run, dispatch and
       # Release: Cut, where github.event_name is the caller's.
@@ -74,7 +74,7 @@ jobs:
         run: |
           set -euo pipefail
           case "${EVENT}" in
-            pull_request) cargo xtask ci-plan --base "${PR_BASE}" --pull-request ;;
+            pull_request) cargo xtask ci-plan --base "${PR_BASE}" --no-macos ;;
             push) cargo xtask ci-plan --base "${PUSH_BEFORE}" ;;
             schedule)
               # Nothing to cover when the branch has not moved since last night.
@@ -113,7 +113,7 @@ jobs:
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: rust-lint
+          shared-key: rust-xtask-Linux
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -165,6 +165,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libasound2-dev libfontconfig-dev libfreetype-dev libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev libvulkan-dev
+      # aws-lc-sys records short paths, which change when a cache is restored, and
+      # would be built again each time: https://github.com/aws/aws-lc-rs/issues/1401
+      - name: Turn off short paths
+        if: runner.os == 'Windows'
+        run: fsutil 8dot3name set 1
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -241,8 +246,10 @@ jobs:
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: rust-js-${{ runner.os }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          shared-key: rust-xtask-${{ runner.os }}
+          # Linux restores the one of Changes, whose older system runs programs
+          # built here only by chance.
+          save-if: ${{ github.ref == 'refs/heads/main' && runner.os != 'Linux' }}
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Type check

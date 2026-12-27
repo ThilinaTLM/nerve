@@ -96,14 +96,15 @@ fn only_changed_backend_crates_are_tested() {
 }
 
 #[test]
-fn a_pull_request_tests_only_windows_code_on_windows() {
+fn a_change_tests_only_windows_code_on_windows() {
     let plan = Plan {
         crates: ["nerve-files", "nerve-server"].map(str::to_owned).into(),
         ..Plan::default()
     };
-    let job = |pull_request| backend_job(&plan, "windows-latest", pull_request);
+    let job = |windows_code_only| backend_job(&plan, "windows-latest", windows_code_only);
     assert_eq!(job(true)["crates"], "nerve-files");
     assert_eq!(job(true)["build"], true);
+    assert_ne!(job(true)["part"], job(false)["part"]);
     assert_eq!(job(false)["crates"], "nerve-files nerve-server");
     assert_eq!(job(false)["build"], false);
 }
