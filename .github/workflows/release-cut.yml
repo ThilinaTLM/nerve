@@ -1,7 +1,8 @@
 name: "Release: Cut"
 run-name: ${{ inputs.dry_run && 'Release dry run' || 'Cut release' }} v${{ inputs.version }} (${{ github.ref_name }})
 
-# Bump commit, full tests and packaging, then fast-forward main, tag and create
+# Bump commit, full tests and packaging, then fast-forward the branch the cut
+# was dispatched from (main, or the 0.45 release branch), tag and create
 # a draft GitHub release holding the tested tarballs. Nothing is tagged until
 # the release commit has passed everything. Release: Publish takes it from there.
 on:
@@ -40,12 +41,13 @@ jobs:
       sha: ${{ steps.commit.outputs.sha }}
 
     steps:
-      # Real cuts start from main HEAD. Dry runs may start from any branch, to
-      # test a candidate or changes to this workflow.
-      - name: Require main for a real release
-        if: ${{ !inputs.dry_run && github.ref != 'refs/heads/main' }}
+      # Real cuts start from the HEAD of main or of the 0.45 release branch, which
+      # is not merged into main. Dry runs may start from any branch, to test a
+      # candidate or changes to this workflow.
+      - name: Require a release branch for a real release
+        if: ${{ !inputs.dry_run && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/chore/pi-ai-1.12.0-release-0.45' }}
         run: |
-          echo "Releases are cut from main; run from main or set dry_run." >&2
+          echo "Releases are cut from main or chore/pi-ai-1.12.0-release-0.45; run from one of them or set dry_run." >&2
           exit 1
 
       - name: Check out release base
@@ -295,7 +297,7 @@ jobs:
   # Every step is idempotent, so "Re-run failed jobs" can finish a partly
   # completed finalize.
   finalize:
-    name: Fast-forward main, tag and draft release
+    name: Fast-forward branch, tag and draft release
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
     needs:
@@ -332,19 +334,19 @@ jobs:
           node scripts/release/release-artifacts.ts checksums release/assets "${VERSION}"
           node scripts/release/release-artifacts.ts verify release/assets "${VERSION}"
 
-      # Fails when main moved during the run: the tag must point at the tested
-      # commit, so rerun the cut from the new main.
-      - name: Fast-forward main to the release commit
+      # Moves only the dispatched branch. Fails when it moved during the run: the
+      # tag must point at the tested commit, so rerun the cut from its new HEAD.
+      - name: Fast-forward ${{ github.ref_name }} to the release commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          current="$(gh api "repos/${GH_REPO}/git/ref/heads/main" -q .object.sha)"
+          current="$(gh api "repos/${GH_REPO}/git/ref/heads/${GITHUB_REF_NAME}" -q .object.sha)"
           if [ "${current}" = "${SHA}" ]; then
-            echo "main already points at ${SHA}"
+            echo "${GITHUB_REF_NAME} already points at ${SHA}"
           else
-            gh api -X PATCH "repos/${GH_REPO}/git/refs/heads/main" -f sha="${SHA}" -F force=false >/dev/null
-            echo "main fast-forwarded to ${SHA}"
+            gh api -X PATCH "repos/${GH_REPO}/git/refs/heads/${GITHUB_REF_NAME}" -f sha="${SHA}" -F force=false >/dev/null
+            echo "${GITHUB_REF_NAME} fast-forwarded to ${SHA}"
           fi
 
       # The v* tag ruleset admits only the nervekit-release app.

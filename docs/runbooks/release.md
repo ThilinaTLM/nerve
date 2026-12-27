@@ -41,7 +41,7 @@ gh workflow run release-cut.yml --ref <branch> -f version=X.Y.Z -f dry_run=true
 4. **Finalize**, only when everything passed and `dry_run` is false: fast-forward `main` to the release commit (fails when `main` moved during the run; rerun the cut), create the lightweight tag `vX.Y.Z` (it shows the GitHub-signed release commit as Verified) with the `nervekit-release` app token, and create a **draft** GitHub release with the ten tarballs and `SHA256SUMS`.
 5. **Clean up.** `release/vX.Y.Z` is deleted whether the run passed, failed or was a dry run.
 
-A dry run may start from any branch; it tests the release commit built on that branch and stops before finalize. Real cuts must start from `main`.
+A dry run may start from any branch; it tests the release commit built on that branch and stops before finalize. Real cuts must start from `main`, or for 0.45 from `chore/pi-ai-1.12.0-release-0.45`, which is released without merging into `main`: finalize then moves that branch instead of `main`. The `release` environment must allow the branch, and Promote must run from the tag (`--ref vX.Y.Z`), because `main` has a different package list.
 
 Finalize is idempotent: when it fails partway (for example after moving `main`), use **Re-run failed jobs** on the same run. A fresh cut of the same version would fail, because `main` already carries it. The fast-forwarded `main` commit gets no `push` CI run of its own; it already passed the same jobs.
 
