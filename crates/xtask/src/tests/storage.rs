@@ -10,11 +10,11 @@ fn parse(args: &str) -> Result<Copy, String> {
 fn a_copy_defaults_to_the_real_home_and_slot_one() {
     let copy = parse("").unwrap();
     assert_eq!(copy.from, Path::new("/user/.nerve"));
-    assert_eq!(copy.to, Path::new("/checkout/data/storage-1"));
+    assert_eq!(copy.to, Path::new("/checkout/local/slots/1/home"));
     assert!(!copy.keep_sign_ins);
     let selected = parse("--slot 2").unwrap();
     assert_eq!(selected.from, copy.from);
-    assert_eq!(selected.to, Path::new("/checkout/data/storage-2"));
+    assert_eq!(selected.to, Path::new("/checkout/local/slots/2/home"));
     assert_eq!(parse("--slot 100").unwrap().slot.unwrap().number, 100);
 }
 
@@ -28,7 +28,7 @@ fn the_options_come_in_either_order_and_sign_ins_are_kept_only_on_request() {
             std::path::absolute("/archive").unwrap(),
             "{args}"
         );
-        assert_eq!(copy.to, Path::new("/checkout/data/storage-4"));
+        assert_eq!(copy.to, Path::new("/checkout/local/slots/4/home"));
     }
     let kept = parse("--keep-oauth-sign-ins --slot 4").unwrap();
     assert!(kept.keep_sign_ins);

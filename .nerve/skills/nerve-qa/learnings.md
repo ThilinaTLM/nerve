@@ -116,7 +116,7 @@ status`, `button:pending` for waiting conversations. Below 640px wide the
 
 - **No daemon needed, but `start` still wants a `daemon.json`:** export
   `NERVE_GPUI_MARKDOWN_SAMPLE=1` (`=stream` streams and restarts after 3 s)
-  and pass `--home` a scratch dir under `.nerve/tmp/` holding `{}` as
+  and pass `--home` a scratch dir under `local/scratch/` holding `{}` as
   `daemon.json`. Code-block Copy buttons are `button=Copy code` (hidden
   until hovered); links are not in the tree, so click them as `X,Y`. A
   `PATH` with a stub `xdg-open` that logs its arguments shows which link

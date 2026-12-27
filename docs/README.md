@@ -61,10 +61,10 @@ Start with the codebase overview, then the conversation core.
 | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | Public behavior, guides, operations, protocol, and developer reference      | [`website/src/content/docs`](../website/src/content/docs)                                        |
 | Cross-package architecture, its design rationale, and maintainer procedures | Root `docs/`                                                                                     |
-| Designs in active development                                               | `docs/proposals/` (create when needed; delete when implemented)                                  |
-| Backlog designs (planned for later)                                         | GitHub issues, labeled as described in [`CONTRIBUTING.md`](../CONTRIBUTING.md#issues-and-labels) |
+| Work that needs a design, research or stages                                | [`plans/`](../plans/README.md), deleted when done                                                |
+| Bug reports, requests and short ideas                                       | GitHub issues, labeled as described in [`CONTRIBUTING.md`](../CONTRIBUTING.md#issues-and-labels) |
 | Package ownership and local development rules                               | Package `README.md` and `AGENTS.md` files                                                        |
 | Repository contribution and security policy                                 | [`CONTRIBUTING.md`](../CONTRIBUTING.md) and [`SECURITY.md`](../SECURITY.md)                      |
 | Schemas, catalogs, limits, and changing behavior                            | Owning contracts, implementation, and tests                                                      |
 
-Do not copy changing schemas or catalogs into prose. Link the owning symbols and describe only stable boundaries or rationale. Implemented or superseded proposals are removed from `docs/proposals/` (Git history is the archive); backlog designs are closed as issues.
+Do not copy changing schemas or catalogs into prose. Link the owning symbols and describe only stable boundaries or rationale.

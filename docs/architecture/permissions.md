@@ -41,7 +41,7 @@ flowchart TD
 ```
 
 - The policy of a conversation, lead or sub-agent, is Baseline, the rule set, then the user, project and conversation overlays of that rule set. An overlay belongs to one rule set, so a grant under one does not leak into another.
-- An allow rule must cover every target of the call. A pattern on a shell command is matched against the whole line, so `git status*` also allows `git status && rm x` ([planned fix](../proposals/permission-followups.md)). Unnormalizable arguments and unreadable policy block the call.
+- An allow rule must cover every target of the call. A pattern on a shell command is matched against the whole line, so `git status*` also allows `git status && rm x` ([planned fix](../../plans/permission-followups.md)). Unnormalizable arguments and unreadable policy block the call.
 - Policy is checked again after an approval wait and after a restart. A changed target needs new approval.
 - The decision and its reason are stored with the call.
 - A sub-agent uses its own profile's rule set, not the lead's ([delegation](conversation-core/delegation.md)).

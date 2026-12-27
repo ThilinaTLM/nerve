@@ -492,7 +492,7 @@ def main() -> None:
     # SUPPRESS so an omitted flag does not overwrite a value given before the subcommand.
     common = argparse.ArgumentParser(add_help=False)
     for parser, default in ((ap, None), (common, argparse.SUPPRESS)):
-        parser.add_argument("--home", default=default, help="Nerve home (e.g. data/storage-1 or ~/.nerve); used for files and logs")
+        parser.add_argument("--home", default=default, help="Nerve home (e.g. local/slots/1/home or ~/.nerve); used for files and logs")
         parser.add_argument("--db", default=default, help="SQLite file to query instead of <home>/data/nerve.sqlite (e.g. a snapshot)")
         parser.add_argument("--preview", type=int, default=0 if default is None else default,
                             help="show up to N redacted chars of text/arguments (default: lengths only)")

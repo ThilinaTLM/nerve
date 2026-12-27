@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn recognises_dev_slots_and_typed_paths() {
     assert_eq!(
-        dev_slot(std::path::Path::new("/r/nerve/data/storage-8")),
+        dev_slot(std::path::Path::new("/r/nerve/local/slots/8/home")),
         Some(8)
     );
     assert_eq!(dev_slot(std::path::Path::new("/home/me/.nerve")), None);

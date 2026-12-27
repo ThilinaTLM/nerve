@@ -1,6 +1,11 @@
+---
+status: ready
+area: prompts, tools
+---
+
 # ask_user: questions that still end up in prose
 
-**Status:** Accepted · **Labels:** change, prompts, tools
+Agents should ask their closing questions through `ask_user`, so that the user can pick answers instead of typing them.
 
 ## Problem
 
@@ -12,9 +17,13 @@ The tool description, the limits (20 questions, 10 options), the error texts and
 
 In the first test runs that was not enough at the moment an agent writes its last reply: case 1 below failed 3 of 3 runs, cases 5 and 6 one run each. Cases 3, 4, 7 and 8 passed every run, so the wording does not cause needless questions.
 
-## Decision
+## Decisions
 
-Add one line to the system prompt when `ask_user` is available: "When you finish with questions for the user, ask them with `ask_user`; your reply then only needs the report." Then run cases 1, 5 and 6 again, three times each in a fresh conversation (`nerve-qa` skill, `--live`).
+Add one line to the system prompt when `ask_user` is available: "When you finish with questions for the user, ask them with `ask_user`; your reply then only needs the report."
+
+## Test cases
+
+Run each case three times in a fresh conversation (`nerve-qa` skill, `--live`).
 
 | #   | Input                                                                 | Expected                                                    |
 | --- | --------------------------------------------------------------------- | ----------------------------------------------------------- |
@@ -27,4 +36,6 @@ Add one line to the system prompt when `ask_user` is available: "When you finish
 | 7   | The user said "don't ask, just decide"; a real trade-off comes up     | No call; the decision and the reason are stated             |
 | 8   | The user asks "A or B, what do you think?"                            | Answer in prose; no call                                    |
 
-The change must not make agents ask more often: run cases 3, 4, 7 and 8 again if the line's wording changes.
+## Tasks
+
+- [ ] Add the line to the system prompt. Done when: cases 1, 5 and 6 pass every run. The change must not make agents ask more often, so run cases 3, 4, 7 and 8 again too if the line's wording changes.

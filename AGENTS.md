@@ -1,7 +1,8 @@
 **Layout**
 
 - `crates/`: Rust, the server, the desktop and browser clients, and `xtask` (every repository command is `cargo xtask <command>`; run `cargo xtask` for the list).
-- JavaScript lives beside the crate that uses it: the model sidecar (`crates/nerve-pi/sidecar`), the frozen home migrations (`crates/nerve-storage/migrator`), the built-in extensions (`crates/nerve-extensions/js`), the tools' bundle (`crates/nerve-tools/compat`). `packages/`: only what is published to npm. `tools/`: Python scripts that generate committed assets (`uv run tools/<script>.py`). `assets/`: files compiled into or packed with the programs. `website/`: the public site.
+- JavaScript lives beside the crate that uses it: the model sidecar (`crates/nerve-pi/sidecar`), the frozen home migrations (`crates/nerve-storage/migrator`), the built-in extensions (`crates/nerve-extensions/js`), the tools' bundle (`crates/nerve-tools/compat`). `packages/`: only what is published to npm. `tools/`: Python scripts that generate committed assets (`uv run tools/<script>.py`). `assets/`: files compiled into or packed with the programs. `website/`: the public site. `docs/`: how Nerve works now. `plans/`: what should change.
+- `local/` is gitignored and only on this machine: `slots/N/home` (dev homes), `snapshots/` (homes of released versions, read-only: copy one to a slot to use it), `qa/<date>-<topic>/` (evidence that a report names) and `scratch/` (throwaway scripts, logs and output; anyone may delete it at any time). `target/` is for build output, which `cargo clean` deletes.
 
 **Development and validation**
 
@@ -13,7 +14,7 @@
 - Completion: code changes: `cargo xtask fix --base HEAD && cargo xtask check --base HEAD`, the relevant unit tests, and the changed behaviour seen working; fix and rerun until green. Docs-only: review diff, no validation.
 - After changing the sidecar or `packages/extension-api`, run `cargo xtask js build` before Rust tests that load the bundles. After changing `crates/nerve-extensions/js` or `crates/nerve-tools/compat`, run its `build.mjs`: that output is committed.
 - Pull requests: after opening a PR or pushing to one, watch its checks until they pass (`gh pr checks <number> --watch`); on a failure read the job log, fix, push and watch again.
-- Dev instances: `cargo xtask dev --slot N` (desktop), `server --slot N` (daemon only) and `web --slot N` use `data/storage-N` (default slot 1, HTTP `43967 + 2*(N-1)`, HTTPS the next port), never `~/.nerve`.
+- Dev instances: `cargo xtask dev --slot N` (desktop), `server --slot N` (daemon only) and `web --slot N` use `local/slots/N/home` (default slot 1, HTTP `43967 + 2*(N-1)`, HTTPS the next port), never `~/.nerve`.
 - Never stop the daemon that hosts your session. Daemons run as `nerve-server`, and one installed from 0.44 runs as `node` with a `workbench-server` script, so `pkill -f`/`killall`/port kills can hit the live one. Stop only processes you started, by PID, or let their owner (quick_script `launches.*`, `async_bash`) stop them.
 - DB schema changes are sensitive; the schema must stay small. Before planning any table/column change, discuss alternatives (files, memory, existing columns) and justify the change with the user, and get explicit approval. Test schema/migration changes on a copied/fresh slot (`cargo xtask storage copy --slot N`), not slot 1.
 - The latest release (staging or stable) is the workspace version in `Cargo.toml`; only `cargo xtask release prepare` changes it. All unreleased data changes since then belong in a single migration step; extend it instead of adding another.
@@ -23,6 +24,11 @@
 
 - Prefer clean, simple architecture over compatibility layers and workaround shims.
 - Shared API/event/policy/storage schemas belong in `crates/nerve-contracts`; session/RPC/replay/transport lifecycle mechanics in `crates/nerve-protocol`. Both stay transport-neutral.
+
+**Plans**
+
+- Designs, staged work and follow-up lists go in `plans/`; read `plans/README.md` before you write or change one. It replaces the `engineering-docs` skill in this repository: do not use that skill here, because its `docs/proposals/` layout and headers differ.
+- When your change does a task of a plan, tick it in the same pull request, and delete the plan when nothing is left.
 
 **Agent-facing content**
 

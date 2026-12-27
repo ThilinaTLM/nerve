@@ -15,7 +15,7 @@ cargo xtask qa rpc conversation.getSnapshot '{conversationId: "conv_…"}'
 
 `ask` returns once the conversation and its sub-agents rest. Its exit code says how: 0 idle, 1 failed or interrupted, 3 waiting for an answer (it prints what for, and the commands that approve and deny), 2 the command itself failed, also when `--timeout` (180 s) passed while the agent still ran. A background command does not keep it waiting; its report arrives later in the same conversation.
 
-`rpc` sends any protocol operation. `conversation.getSnapshot` gives the state (status, open calls, queue, sub-agents) and `conversation.getHistory '{conversationId: "conv_…", limit: 50}'` the messages. Names are in `crates/nerve-contracts/src/catalog.rs`, parameters in `crates/nerve-contracts/src/domains/`. For HTTP routes use `curl` with `Authorization: Bearer $(cat data/storage-N/secrets/daemon-token)` on the port `qa serve` printed.
+`rpc` sends any protocol operation. `conversation.getSnapshot` gives the state (status, open calls, queue, sub-agents) and `conversation.getHistory '{conversationId: "conv_…", limit: 50}'` the messages. Names are in `crates/nerve-contracts/src/catalog.rs`, parameters in `crates/nerve-contracts/src/domains/`. For HTTP routes use `curl` with `Authorization: Bearer $(cat local/slots/N/home/secrets/daemon-token)` on the port `qa serve` printed.
 
 ## Script the model
 
@@ -32,13 +32,13 @@ The scripted model answers by rules: the first whose `when` matches replies. The
 | `qa:long`       | Markdown of every common kind, streamed for about 6 s        |
 | `qa:error`      | A failed run                                                 |
 
-For anything else, copy that file to `.nerve/tmp/`, add rules and start with `qa serve --script FILE`. Saving the file reloads it, so you need no restart. What a rule can do (any tool call, pauses, a cut connection, HTTP errors, a raw stream) is documented in `crates/xtask/src/fake_provider/script.rs`. A rule for a tool's follow-up uses `toolResultFor`, or the last rule answers it.
+For anything else, copy that file to `local/scratch/`, add rules and start with `qa serve --script FILE`. Saving the file reloads it, so you need no restart. What a rule can do (any tool call, pauses, a cut connection, HTTP errors, a raw stream) is documented in `crates/xtask/src/fake_provider/script.rs`. A rule for a tool's follow-up uses `toolResultFor`, or the last rule answers it.
 
 `target/qa/slot-N/requests.jsonl` holds every request the scripted model got since the home was new, one JSON object per line with the full `body`. Read it to check what Nerve sends: the system prompt, tool definitions, results, history after compaction.
 
 ## Restart and recovery
 
-Stop `qa serve` and start it again with `--slot N --resume`: it keeps the home. For a crash, `kill -9` the `pid` in `data/storage-N/daemon.json` of your own QA slot; `qa serve` keeps running then, so stop it before you resume.
+Stop `qa serve` and start it again with `--slot N --resume`: it keeps the home. For a crash, `kill -9` the `pid` in `local/slots/N/home/daemon.json` of your own QA slot; `qa serve` keeps running then, so stop it before you resume.
 
 ## Scenarios: the checks that stay
 

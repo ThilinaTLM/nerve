@@ -11,7 +11,7 @@ The browser client is the native client compiled to WebAssembly. Check layout an
    agent-browser open "<link>"
    agent-browser find role button click --name Connect
    sleep 10                                              # the debug build is a 120 MB download
-   agent-browser screenshot "$PWD/.nerve/tmp/web.png"    # an absolute path
+   agent-browser screenshot "$PWD/local/scratch/web.png"    # an absolute path
    agent-browser console                                 # "Desktop startup ready" means it runs
    agent-browser close
    ```

@@ -9,7 +9,7 @@ fn a_slot_becomes_the_target_home() {
     let args = strings(&["--slot", "72", "--source", "/s", "--access-tokens"]);
     let passed = arguments(&args).unwrap();
     assert_eq!(passed[..3], strings(&["--from", "/s", "--to"])[..]);
-    assert!(passed[3].ends_with("storage-72"), "{passed:?}");
+    assert!(passed[3].ends_with("slots/72/home"), "{passed:?}");
     assert_eq!(passed[4], "--access-tokens");
 }
 

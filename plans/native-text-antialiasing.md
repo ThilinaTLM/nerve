@@ -1,8 +1,11 @@
+---
+status: idea
+area: native, typography, settings
+---
+
 # Native text antialiasing (GPUI client)
 
-**Status:** Draft · **Labels:** change, native, typography, settings
-
-> Make the GPUI client's text antialiasing follow the operating system, with a client setting in Settings › Appearance to override it. Today the client always draws grayscale text at gamma 1.0. Nothing here changes the daemon, the protocol or the database.
+Make the GPUI client's text antialiasing follow the operating system, with a client setting in Settings › Appearance to override it. Today the client always draws grayscale text at gamma 1.0. Nothing here changes the daemon, the protocol or the database.
 
 ## Problem
 
@@ -76,12 +79,6 @@ Read once at startup, then again when the OS reports a change, where it does:
 - `nerve-ui`: a small `text_rendering` module that owns the setting type, the system probe and `apply(cx)`. `load_fonts` calls `apply` instead of hardcoding `Grayscale`.
 - `nerve-app`: reads the setting from `LocalStorage` at startup, before the renderer exists, so `text.gamma` can set `GPUI_FONTS_GAMMA`. It writes the setting from the Appearance page, then calls `apply` and refreshes windows. Gamma changes ask for a restart.
 
-## Work packages
-
-1. **System probe and default:** the `system` mode on Linux (portal, then fontconfig), Windows and macOS, with unit tests for the value mapping. An environment variable `NERVE_GPUI_TEXT_AA=system|grayscale|subpixel` overrides it, for QA.
-2. **Setting storage:** `text.antialiasing` and `text.gamma` in `LocalStorage`, read at startup.
-3. **Settings screen:** add both to Settings › Appearance, with a live preview line.
-
 ## Verification
 
 - Unit tests: mapping of each system value, and env var and setting precedence.
@@ -92,3 +89,11 @@ Read once at startup, then again when the OS reports a change, where it does:
 
 - Should `subpixel` be offered at all when the window reports no support, or should the setting be disabled with a hint?
 - Does the portal emit `font-antialiasing` changes on KDE, or only on GNOME? This decides whether we also watch fontconfig files.
+
+## Tasks
+
+- [ ] **System probe and default:** the `system` mode on Linux (portal, then fontconfig), Windows and macOS, with unit tests for the value mapping. An environment variable `NERVE_GPUI_TEXT_AA=system|grayscale|subpixel` overrides it, for QA.
+- [ ] **Setting storage:** `text.antialiasing` and `text.gamma` in `LocalStorage`, read at startup.
+- [ ] **Settings screen:** add both to Settings › Appearance, with a live preview line.
+
+Done when: the checks under [Verification](#verification) pass.

@@ -1,8 +1,11 @@
+---
+status: idea
+area: security, server, ci
+---
+
 # CodeQL alerts of the Rust server
 
-**Status:** Draft · **Labels:** bug, security, server, ci
-
-> Nine alerts are open on `main`. None shows a leaked secret or unsafe parsing, but the critical one led to a real fault that CodeQL does not name: some routes read a request of any size into memory.
+Nine alerts are open on `main`. None shows a leaked secret or unsafe parsing, but the critical one led to a real fault that CodeQL does not name: some routes read a request of any size into memory.
 
 ## Problem
 
@@ -37,16 +40,17 @@ Paths without a crate are in `crates/nerve-server/`. The commands behind 337 to 
 
 ## Recommendation
 
+Not agreed with the user yet.
+
 1. **Limit every request.** Make the limit of `body::read` required, so that a route cannot forget it. Use 64 KiB for pairing and the other access and sign-in routes, 1 MiB for client logs, settings documents and reading aloud (the text is at most 20,000 characters), and for audio the 25 MiB the service accepts plus room for the form. For saving a file, use the largest size the editor opens. Above the limit the answer is 413.
 2. **Refuse early.** When `Content-Length` is above the limit, answer before reading, as the protocol route does. Move that check into `body::read`.
 3. **Dismiss the nine alerts** with the findings above once the limits are in. Tests and command-line output stay in the scan, because excluding them would hide a real leak later.
 
-## Done when
-
-- A test sends an oversized body to each route in the first table, with and without `Content-Length`, and gets 413.
-- The measurement above, repeated for pairing, no longer raises the memory by the size of the body.
-- No CodeQL alert is open on `main`.
-
 ## Open questions
 
 - CodeQL checks Rust only after a merge, so a pull request does not show new Rust alerts. Is a Rust scan per pull request worth its time?
+
+## Tasks
+
+- [ ] Limit every request and refuse early (1 and 2). Done when: a test sends an oversized body to each route in the first table, with and without `Content-Length`, and gets 413; the measurement above, repeated for pairing, no longer raises the memory by the size of the body.
+- [ ] Dismiss the alerts (3). Done when: no CodeQL alert is open on `main`.

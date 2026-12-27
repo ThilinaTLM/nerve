@@ -86,7 +86,7 @@ pub fn parse(args: impl IntoIterator<Item = String>, cwd: &Path) -> Result<Comma
             "--home" => home = Some(PathBuf::from(value()?)),
             "--slot" => {
                 let slot: u32 = value()?.parse().context("--slot needs a number")?;
-                home = Some(repo_root(cwd)?.join("data").join(format!("storage-{slot}")));
+                home = Some(repo_root(cwd)?.join(format!("local/slots/{slot}/home")));
                 parsed.daemon_env = slot_env(slot);
             }
             "--attach" => parsed.attach = true,

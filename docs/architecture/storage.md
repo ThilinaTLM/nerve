@@ -1,6 +1,6 @@
 # Storage architecture
 
-A Nerve home holds everything the server keeps. It is `NERVE_HOME`, else `~/.nerve`; development uses `data/storage-N`. `crates/nerve-storage` owns its layout (`paths.rs`), locks, atomic writes, secrets and database.
+A Nerve home holds everything the server keeps. It is `NERVE_HOME`, else `~/.nerve`; development uses `local/slots/N/home`. `crates/nerve-storage` owns its layout (`paths.rs`), locks, atomic writes, secrets and database.
 
 ## Home layout
 

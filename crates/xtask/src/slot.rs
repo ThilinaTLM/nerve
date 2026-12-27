@@ -1,4 +1,4 @@
-//! Development slots: `data/storage-N` of this checkout with its own ports, so
+//! Development slots: `local/slots/N` of this checkout with its own ports, so
 //! that development never touches `~/.nerve` or another instance.
 
 use std::fs;
@@ -29,6 +29,12 @@ pub struct Slot {
     pub https: u16,
 }
 
+/// Where the slots of a checkout are: `<N>/home` is a Nerve home, and other files of the
+/// slot are beside it.
+pub fn slots(repository: &Path) -> PathBuf {
+    repository.join("local/slots")
+}
+
 impl Slot {
     pub fn new(repository: &Path, number: u16) -> Result<Self, String> {
         if !(1..=100).contains(&number) {
@@ -38,7 +44,7 @@ impl Slot {
         Ok(Slot {
             number,
             repository: repository.to_owned(),
-            home: repository.join("data").join(format!("storage-{number}")),
+            home: slots(repository).join(number.to_string()).join("home"),
             http,
             https: http + 1,
         })
@@ -57,10 +63,16 @@ impl Slot {
         Slot::new(repository, number)
     }
 
-    /// Refuses a data folder that is a link or a file, so that nothing is ever
+    /// Refuses a folder on the way to the home that is a link or a file, so that nothing is ever
     /// created or written outside this checkout.
     pub fn check_paths(&self) -> Result<(), String> {
-        for path in [&self.repository.join("data"), &self.home] {
+        let slots = slots(&self.repository);
+        for path in [
+            &self.repository.join("local"),
+            &slots,
+            &slots.join(self.number.to_string()),
+            &self.home,
+        ] {
             match fs::symlink_metadata(path) {
                 Ok(meta) if !meta.is_dir() => {
                     return Err(format!(
