@@ -41,6 +41,7 @@ async fn open(
 ) -> Result<PersistentSandbox, InvocationError> {
     let options = PersistentOptions {
         preludes: vec![prelude.into()],
+        modules: Default::default(),
         limits: SandboxLimits {
             memory_bytes,
             ..SandboxLimits::default()

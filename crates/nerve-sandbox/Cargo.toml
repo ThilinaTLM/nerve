@@ -9,7 +9,7 @@ description = "The QuickJS engine"
 [dependencies]
 async-trait = { workspace = true }
 nerve-compat = { workspace = true }
-rquickjs = { workspace = true, features = ["allocator"] }
+rquickjs = { workspace = true, features = ["allocator", "loader"] }
 serde_json = { workspace = true }
 swc_common = { workspace = true }
 swc_ts_fast_strip = { workspace = true }

@@ -2,6 +2,7 @@
 
 use crate::MAX_ACTIVE_RUNTIMES;
 use crate::host::{self, HostCalls};
+use crate::modules::ModuleSources;
 use crate::persistent::{self, Command, Event, RuntimeLimits, Settlement, Shared};
 use nerve_compat::json::replace_lone_surrogates;
 use std::collections::HashMap;
@@ -50,6 +51,8 @@ impl Default for SandboxLimits {
 pub struct PersistentOptions {
     /// Classic scripts evaluated once, in order; they define the globals that `invoke` calls.
     pub preludes: Vec<String>,
+    /// What `import()` in the preludes and the modules themselves can load.
+    pub modules: ModuleSources,
     pub limits: SandboxLimits,
     pub host: Arc<dyn HostCalls>,
     /// Host methods that never count toward the host call budget.
@@ -126,6 +129,7 @@ impl PersistentSandbox {
         let failed = |message: &str| error(InvocationStatus::Failed, message);
         let PersistentOptions {
             preludes,
+            modules,
             limits,
             host,
             uncounted_host_methods,
@@ -208,7 +212,7 @@ impl PersistentSandbox {
                             .close(reason.as_deref().unwrap_or("Sandbox closed"), status);
                     }
                 });
-                persistent::run(sources, limits, receiver, thread_shared, sink);
+                persistent::run(sources, modules, limits, receiver, thread_shared, sink);
             })
             .map_err(|e| failed(&format!("sandbox thread: {e}")))?;
 

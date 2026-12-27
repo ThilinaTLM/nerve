@@ -13,6 +13,7 @@
 //! - Preludes may only define globals; `invoke` calls one by name as `fn(args, invocation)`.
 
 use crate::limited::{LimitedAllocator, describe, describe_value};
+use crate::modules::{ModuleSources, Modules};
 use rquickjs::{Context, Ctx, Function, Persistent, Promise, Runtime, function::Opt};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -137,6 +138,7 @@ struct State {
 /// Runs the runtime until disposed, closed or panicked. Always ends with `Event::Closed`.
 pub(crate) fn run(
     preludes: Vec<(String, String)>,
+    modules: ModuleSources,
     limits: RuntimeLimits,
     commands: Receiver<Command>,
     shared: Arc<Shared>,
@@ -144,7 +146,7 @@ pub(crate) fn run(
 ) {
     let events = Rc::new(events);
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        serve(preludes, limits, commands, shared, &events)
+        serve(preludes, modules, limits, commands, shared, &events)
     }));
     let reason = match outcome {
         Ok(reason) => reason,
@@ -162,6 +164,7 @@ pub(crate) fn run(
 
 fn serve(
     preludes: Vec<(String, String)>,
+    modules: ModuleSources,
     limits: RuntimeLimits,
     commands: Receiver<Command>,
     shared: Arc<Shared>,
@@ -176,6 +179,7 @@ fn serve(
         })
         .map_err(|e| format!("sandbox runtime: {e}"))?;
         runtime.set_max_stack_size(limits.stack_bytes);
+        runtime.set_loader(Modules(modules.clone()), Modules(modules));
         let handler_shared = shared.clone();
         runtime.set_interrupt_handler(Some(Box::new(move || handler_shared.interrupted())));
         let context = Context::full(&runtime).map_err(|e| format!("sandbox context: {e}"))?;

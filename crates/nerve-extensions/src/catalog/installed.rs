@@ -2,6 +2,7 @@
 //! Port of `read-installed.ts`, `load-installed.ts` and `content-hash.ts`.
 
 use crate::host::Extension;
+use crate::personal;
 use nerve_compat::path::RealPath as _;
 use nerve_config::skills::ignore::{IGNORE_FILE_NAMES, IgnoreRules};
 use nerve_contracts::{Diagnostic, InstalledExtensionManifest};
@@ -338,6 +339,13 @@ fn validate(result: &mut Installed, nerve_version: &str) -> Result<(), Vec<Diagn
             ),
         ));
     }
+    if personal::is_personal(&result.folder) {
+        personal::files(&result.folder)
+            .and_then(|_| personal::definition(&name, &result.folder))
+            .map(|definition| result.manifest = Some(definition))
+            .map_err(|e| fail("code-unreadable", e))?;
+        return Ok(());
+    }
     let dist = result.folder.join("dist");
     let path = dist.join("manifest.json");
     let info = path.metadata().map_err(|error| {
@@ -466,7 +474,7 @@ pub(super) fn folders(root: &Path) -> Vec<(String, PathBuf)> {
 }
 
 /// Hash of what an installed extension runs and declares: every file under `dist/`, in a
-/// stable order, by relative path and content.
+/// stable order, by relative path and content. A personal extension: all its files.
 pub fn hash_content(folder: &Path) -> String {
     fn walk(dir: &Path, root: &Path, files: &mut Vec<String>) {
         let Ok(entries) = std::fs::read_dir(dir) else {
@@ -485,6 +493,10 @@ pub fn hash_content(folder: &Path) -> String {
                 files.push(relative.to_string_lossy().replace('\\', "/"));
             }
         }
+    }
+    if personal::is_personal(folder) {
+        let files = personal::files(folder).unwrap_or_default();
+        return personal::hash(&files);
     }
     let dist = folder.join("dist");
     let mut files = Vec::new();
@@ -525,6 +537,7 @@ async fn describe(runtime: &str, bundle: &str, function: &str) -> Result<Value, 
     };
     let options = PersistentOptions {
         preludes: vec![runtime.to_owned(), bundle.to_owned()],
+        modules: Default::default(),
         limits,
         host: Arc::new(NoHost),
         uncounted_host_methods: Vec::new(),

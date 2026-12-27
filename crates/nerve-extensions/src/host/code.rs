@@ -175,6 +175,7 @@ impl ExtensionCode {
         };
         let options = PersistentOptions {
             preludes: vec![RUNTIME.to_owned(), self.extension.bundle.to_string()],
+            modules: Default::default(),
             limits,
             host: self.calls.clone(),
             uncounted_host_methods: UNCOUNTED.map(str::to_owned).into(),
