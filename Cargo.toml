@@ -118,7 +118,7 @@ socket2 = "0.6"
 tower = "0.5"
 rmcp = { version = "3.17", default-features = false }
 
-# Cryptography (areas 03, 06, 08). `nerve-client` has its own browser-safe set.
+# Cryptography (areas 03, 06, 08). `nerve-client` also runs in browsers: no aws-lc-rs there.
 aes-gcm = "0.11"
 aws-lc-rs = "1"
 getrandom = "0.4"
@@ -145,7 +145,7 @@ windows-sys = "0.61"
 # Files, search, git, media and speech (areas 04, 09, 10). The pins are
 # today's versions, so behaviour does not move during the migration.
 flate2 = "1"
-gix = { version = "=0.86.0", default-features = false }
+gix = { version = "=0.91.0", default-features = false }
 globset = "0.4"
 grep-matcher = "0.1"
 grep-regex = "0.1"
