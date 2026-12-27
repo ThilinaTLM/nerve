@@ -243,7 +243,6 @@ impl PullRequestPane {
                 Availability::Blocked { .. } => ButtonStyle::Destructive,
                 Availability::Waiting { .. } => ButtonStyle::Outlined,
             };
-            let disabled = merging || !available.is_ready() || method.is_none();
             let confirm = {
                 let (core, model, repo) = (core.clone(), model.clone(), repo.clone());
                 let blockers = available.reason().map(str::to_string);
@@ -303,21 +302,20 @@ impl PullRequestPane {
                     r.to_string()
                 }
             });
-            let button = SplitButton::new("pr-merge", "Merge", "Choose merge method")
+            SplitButton::new("pr-merge", label, "Choose merge method")
+                .icon(IconName::GitMerge)
+                .busy(merging)
                 .style(style)
-                .disabled(disabled)
-                .menu(if merging || (!available.is_ready() && !can_bypass) {
-                    Vec::new()
-                } else {
+                .disabled(merging)
+                // The menu stays usable: it has the bypass.
+                .action_disabled(!available.is_ready() || method.is_none())
+                .menu(if available.is_ready() || can_bypass {
                     entries
+                } else {
+                    Vec::new()
                 })
                 .on_click(move |_, window, cx| confirm(false, method, window, cx))
-                .child(Icon::new(IconName::GitMerge).size(IconSize::Small))
-                .child(label);
-            div()
-                .id("pr-merge-status")
-                .when_some(reason, |el, reason| el.tooltip(Tooltip::text(reason)))
-                .child(button)
+                .when_some(reason, |el, reason| el.tooltip(reason))
         });
 
         let ready_button = (open && core.is_draft).then(|| {

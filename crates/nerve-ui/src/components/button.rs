@@ -39,16 +39,16 @@ pub enum ButtonStyle {
     GhostDestructive,
 }
 
-struct StateColors {
-    bg: Hsla,
+pub(super) struct StateColors {
+    pub bg: Hsla,
     hover: Hsla,
     active: Hsla,
-    fg: Hsla,
-    border: Option<Hsla>,
+    pub fg: Hsla,
+    pub border: Option<Hsla>,
 }
 
 impl ButtonStyle {
-    fn colors(self, cx: &App) -> StateColors {
+    pub(super) fn colors(self, cx: &App) -> StateColors {
         let c = &cx.theme().colors;
         match self {
             ButtonStyle::Ghost => StateColors {
@@ -126,9 +126,20 @@ impl ButtonStyle {
         }
     }
 
-    fn is_solid(self) -> bool {
+    pub(super) fn is_solid(self) -> bool {
         matches!(self, ButtonStyle::Solid)
     }
+}
+
+/// Which part of a [`SplitButton`](super::SplitButton) a button is. The split
+/// button draws the outline and fill; the part lies over them, outline
+/// included, and draws only its own tint and focus ring.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SplitPart {
+    /// The action without a menu beside it.
+    Whole,
+    Action,
+    Menu,
 }
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
@@ -155,6 +166,7 @@ pub struct ButtonLike {
     auto_height: bool,
     muted: bool,
     highlighted: bool,
+    split_part: Option<SplitPart>,
     reveal_group: Option<SharedString>,
     focus_handle: Option<FocusHandle>,
     tooltip: Option<(SharedString, Option<SharedString>)>,
@@ -186,6 +198,7 @@ impl ButtonLike {
             auto_height: false,
             muted: false,
             highlighted: false,
+            split_part: None,
             reveal_group: None,
             focus_handle: None,
             tooltip: None,
@@ -279,6 +292,12 @@ impl ButtonLike {
         self
     }
 
+    /// Draws the button as a part of a split button.
+    pub(super) fn split_part(mut self, part: SplitPart) -> Self {
+        self.split_part = Some(part);
+        self
+    }
+
     /// Muted text until hovered or selected (toolbar triggers). Children
     /// that set their own colour can follow with `group_hover(BUTTON_GROUP)`.
     pub fn muted(mut self) -> Self {
@@ -339,13 +358,28 @@ impl ParentElement for ButtonLike {
 
 impl RenderOnce for ButtonLike {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let s = self.style.colors(cx);
+        let mut s = self.style.colors(cx);
         let c = &cx.theme().colors;
-        let focus = c.border.focused;
+        let mut focus = c.border.focused;
+        if self.split_part.is_some() {
+            s = StateColors {
+                bg: gpui::transparent_black(),
+                hover: s.fg.opacity(0.1),
+                active: s.fg.opacity(0.18),
+                fg: s.fg,
+                border: None,
+            };
+            // The ring is inside the fill here, where the accent would not show.
+            if self.style.is_solid() {
+                focus = s.fg;
+            }
+        }
         let selected_bg = c.ghost.selected;
         let height = self.size.height();
         let (bg, fg) = if self.disabled {
-            let bg = if self.style == ButtonStyle::Ghost || self.style == ButtonStyle::Outlined {
+            let bg = if self.split_part.is_some() {
+                s.bg
+            } else if self.style == ButtonStyle::Ghost || self.style == ButtonStyle::Outlined {
                 c.ghost.background
             } else {
                 c.element.disabled
@@ -355,6 +389,8 @@ impl RenderOnce for ButtonLike {
             (selected_bg, s.fg)
         } else if self.highlighted {
             (s.hover, s.fg)
+        } else if self.split_part.is_some() && self.expanded == Some(true) {
+            (s.active, s.fg)
         } else if self.muted {
             (s.bg, c.text.muted)
         } else {
@@ -395,7 +431,12 @@ impl RenderOnce for ButtonLike {
                 ControlSize::Small | ControlSize::Compact => el.px_1p5(),
             })
             .when(self.full_width, |el| el.w_full())
-            .rounded(radius::MD)
+            .map(|el| match self.split_part {
+                None => el.rounded(radius::MD),
+                Some(SplitPart::Whole) => el.m(px(-1.)).rounded(radius::MD),
+                Some(SplitPart::Action) => el.my(px(-1.)).ml(px(-1.)).rounded_l(radius::MD),
+                Some(SplitPart::Menu) => el.my(px(-1.)).mr(px(-1.)).rounded_r(radius::MD),
+            })
             // A transparent border reserves the focus ring's space.
             .border_1()
             .border_color(if self.highlighted && !self.disabled {
