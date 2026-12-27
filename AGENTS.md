@@ -1,7 +1,7 @@
 **Layout**
 
 - `crates/`: Rust, the server, the desktop and browser clients, and `xtask` (every repository command is `cargo xtask <command>`; run `cargo xtask` for the list).
-- JavaScript lives beside the crate that uses it: the model sidecar (`crates/nerve-pi/sidecar`), the frozen home migrations (`crates/nerve-storage/migrator`), the built-in extensions (`crates/nerve-extensions/js`), the tools' bundle (`crates/nerve-tools/compat`). `packages/`: only what is published to npm. `tools/`: repository scripts. `assets/`: files compiled into or packed with the programs. `website/`: the public site.
+- JavaScript lives beside the crate that uses it: the model sidecar (`crates/nerve-pi/sidecar`), the frozen home migrations (`crates/nerve-storage/migrator`), the built-in extensions (`crates/nerve-extensions/js`), the tools' bundle (`crates/nerve-tools/compat`). `packages/`: only what is published to npm. `tools/`: Python scripts that generate committed assets (`uv run tools/<script>.py`). `assets/`: files compiled into or packed with the programs. `website/`: the public site.
 
 **Development and validation**
 

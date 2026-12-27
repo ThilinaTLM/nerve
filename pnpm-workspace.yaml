@@ -1,6 +1,5 @@
 packages:
   - "packages/*"
-  - "tools"
   - "crates/nerve-pi/sidecar"
   - "crates/nerve-tools/compat"
   - "crates/nerve-extensions/js"

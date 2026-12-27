@@ -4,7 +4,7 @@ dist/
 .vite/
 .DS_Store
 *.tsbuildinfo
-# Copied by `prepack` (tools/copy-license.mjs)
+# Copied by `prepack` of the published packages
 /packages/extension-api/LICENSE
 /packages/extension-api/NOTICE
 /packages/extension-sdk/NOTICE

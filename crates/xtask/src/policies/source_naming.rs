@@ -14,7 +14,7 @@ const ALLOWED: [&str; 1] = ["packages/extension-api/src/types.ts"];
 
 pub fn violation(file: &str) -> Option<String> {
     let name = file.rsplit('/').next()?;
-    let generic = if ["crates/", "packages/", "tools/"]
+    let generic = if ["crates/", "packages/"]
         .iter()
         .any(|folder| file.starts_with(folder))
     {

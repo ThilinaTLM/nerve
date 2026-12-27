@@ -16,7 +16,7 @@ export class CliError extends Error {
 }
 
 /** True when `metaUrl` is the module executed directly by node/tsx. */
-export function isEntrypoint(metaUrl: string): boolean {
+function isEntrypoint(metaUrl: string): boolean {
   return (
     process.argv[1] !== undefined &&
     resolve(process.argv[1]) === fileURLToPath(metaUrl)

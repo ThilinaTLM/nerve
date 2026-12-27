@@ -41,7 +41,7 @@
   "scripts": {
     "build": "tsc -b && node scripts/bundle.mjs",
     "check": "tsc -b --pretty false",
-    "prepack": "node ../../tools/copy-license.mjs",
+    "prepack": "cp ../../LICENSE ../../NOTICE .",
     "test": "tsx --test \"test/**/*.test.ts\"",
     "e2e": "tsx scripts/e2e-npm.ts"
   },

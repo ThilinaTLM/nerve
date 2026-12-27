@@ -1,11 +1,11 @@
 # /// script
-# requires-python = ">=3.10"
+# requires-python = ">=3.12"
 # dependencies = ["fonttools[woff]==4.63.0"]
 # ///
-"""Generates the bundled Iosevka faces from the web app's copy.
+"""Generates the bundled Iosevka faces.
 
-The web app serves Iosevka 400 and 500 from `@fontsource/iosevka`
-(`@fontsource/iosevka`, a dependency of this folder). This script converts those faces to TTF,
+The npm package `@fontsource/iosevka` has Iosevka 400 and 500 as web fonts. This script
+converts those faces to TTF,
 keeps the characters and features code needs (Latin, Greek, Cyrillic,
 punctuation, arrows, maths, box drawing and symbols, with ligatures and
 kerning; the cvXX/ssXX variants and hinting go) and writes two families:
@@ -22,8 +22,7 @@ OFL with the same copyright and license file
 (`assets/fonts/Iosevka-LICENSE.txt`), and the name table says how they were
 made.
 
-Run from the repository root after `pnpm install`, or after updating
-`@fontsource/iosevka`:
+Run from the repository root, after raising the version below:
 
     uv run tools/bundle-iosevka.py
 
@@ -38,9 +37,13 @@ from pathlib import Path
 from fontTools import subset
 from fontTools.ttLib import TTFont
 
+from npm_package import fetch
+
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "tools" / "node_modules" / "@fontsource" / "iosevka"
-FONTS = Path(__file__).resolve().parents[1] / "assets" / "fonts"
+VERSION = "5.2.5"
+SHA512 = "Zv/UHJodDug1LcnWv2u2+GPp3oWP3U6Xp16cJOsqqZQNsCu8sA/ttT331N0NypxBZ+7c8szlSRlYDcy9liZ8pw=="
+SOURCE = fetch("@fontsource/iosevka", VERSION, SHA512)
+FONTS = ROOT / "assets" / "fonts"
 WEIGHTS = {"Regular": 400, "Medium": 500}
 # The web's inline `code { font-size: 0.9em }` (Markdown.svelte).
 INLINE_SCALE = 0.9

@@ -30,7 +30,7 @@ const EXEMPT: [&str; 8] = [
 ];
 
 pub fn violations(file: &str, text: &str) -> Vec<String> {
-    let scanned = ["crates/", "packages/", "tools/"]
+    let scanned = ["crates/", "packages/"]
         .iter()
         .any(|folder| file.starts_with(folder))
         && [".rs", ".ts", ".js", ".mjs", ".json"]

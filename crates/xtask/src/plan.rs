@@ -96,10 +96,6 @@ pub fn plan(paths: &[String], graph: &Graph) -> Plan {
             plan.packages = true;
             // The built-in extensions are written against the same API.
             changed.insert("nerve-extensions".to_owned());
-        } else if path.starts_with("tools/") {
-            // Both run its command line helpers.
-            plan.packages = true;
-            plan.website = true;
         } else if path.starts_with("website/") {
             plan.website = true;
         } else if matches!(

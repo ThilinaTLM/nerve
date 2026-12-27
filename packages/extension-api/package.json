@@ -34,7 +34,7 @@
     "build": "tsc -b",
     "check": "tsc -b --pretty false",
     "test": "tsx --test \"test/**/*.test.ts\"",
-    "prepack": "node ../../tools/copy-license.mjs"
+    "prepack": "cp ../../LICENSE ../../NOTICE ."
   },
   "devDependencies": {
     "@types/node": "24.10.1",
