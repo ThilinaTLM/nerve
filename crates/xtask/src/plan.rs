@@ -11,13 +11,15 @@ use crate::run::{command, repository_root};
 /// Files whose change can affect anything.
 const EVERYTHING: [&str; 4] = [".cargo/", ".github/", "crates/xtask/", "rust-toolchain"];
 const SYSTEMS: [&str; 3] = ["ubuntu-latest", "macos-latest", "windows-latest"];
-/// How the npm tarballs are made. Release: Cut builds and checks the real ones,
-/// so other changes leave that slow check to the nightly run.
-const PACKAGING: [&str; 4] = [
-    "packages/launcher/",
-    "about.",
-    "crates/xtask/src/pack.rs",
-    "crates/xtask/src/licenses.rs",
+/// Where the backend's Windows code is. A pull request tests only these there:
+/// the other crates' tests check the same logic on Linux.
+const WINDOWS_CRATES: [&str; 6] = [
+    "nerve-config",
+    "nerve-files",
+    "nerve-git",
+    "nerve-process",
+    "nerve-storage",
+    "nerve-tools",
 ];
 /// What the JavaScript job covers: the sidecar, the launchers and the sources of
 /// the committed bundles.
@@ -28,9 +30,6 @@ const JAVASCRIPT: [&str; 5] = [
     "packages/extension-api/",
     "packages/launcher/",
 ];
-/// Tested on a runner of their own on Windows, which builds slowest: nothing
-/// depends on them, and their tests take as long to build as all others.
-const SERVER_CRATES: [&str; 2] = ["nerve-server", "nerve-workspace"];
 const WEB_CRATES: [&str; 2] = ["nerve-web", "nerve-web-serve"];
 
 #[derive(Debug, Default, PartialEq)]
@@ -46,8 +45,6 @@ pub struct Plan {
     /// The published extension packages.
     pub packages: bool,
     pub website: bool,
-    /// The npm tarballs: how they are built changed.
-    pub package: bool,
     /// Crates to test: the changed ones and everything that depends on them.
     pub crates: BTreeSet<String>,
 }
@@ -61,7 +58,6 @@ impl Plan {
             js: true,
             packages: true,
             website: true,
-            package: true,
             crates: graph.keys().cloned().collect(),
         }
     }
@@ -73,18 +69,12 @@ pub type Graph = BTreeMap<String, BTreeSet<String>>;
 pub fn plan(paths: &[String], graph: &Graph) -> Plan {
     let mut plan = Plan::default();
     let mut changed = BTreeSet::new();
-    let package = paths
-        .iter()
-        .any(|path| PACKAGING.iter().any(|prefix| path.starts_with(prefix)));
     for path in paths {
         let path = path.as_str();
         if matches!(path, "Cargo.toml" | "Cargo.lock")
             || EVERYTHING.iter().any(|prefix| path.starts_with(prefix))
         {
-            return Plan {
-                package,
-                ..Plan::everything(graph)
-            };
+            return Plan::everything(graph);
         }
         plan.js |= JAVASCRIPT.iter().any(|folder| path.starts_with(folder));
         if let Some(rest) = path.strip_prefix("crates/") {
@@ -110,7 +100,6 @@ pub fn plan(paths: &[String], graph: &Graph) -> Plan {
             plan.website = true;
         }
     }
-    plan.package = package;
     plan.crates = with_dependents(changed, graph);
     for name in &plan.crates {
         if CLIENT_PACKAGES.contains(&name.as_str()) {
@@ -203,11 +192,12 @@ pub fn git(args: &[&str]) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// `xtask ci-plan [--base REV] [--no-macos]`: `name=value` lines for `$GITHUB_OUTPUT`.
+/// `xtask ci-plan [--base REV] [--pull-request]`: `name=value` lines for `$GITHUB_OUTPUT`.
 /// Without a base, or when the base is unknown, everything is selected.
-/// `--no-macos` is for pull requests: those runners are scarce.
+/// `--pull-request` leaves out macOS, whose runners are scarce, and the Windows
+/// tests of logic that Linux covers.
 pub fn run_ci_plan(args: &[String]) -> Result<(), String> {
-    let (mut base, mut systems) = (None, SYSTEMS.to_vec());
+    let (mut base, mut pull_request) = (None, false);
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         match (arg.as_str(), args.as_slice()) {
@@ -215,9 +205,13 @@ pub fn run_ci_plan(args: &[String]) -> Result<(), String> {
                 base = Some(rev);
                 args.next();
             }
-            ("--no-macos", _) => systems.retain(|system| !system.starts_with("macos")),
-            _ => return Err("usage: xtask ci-plan [--base REV] [--no-macos]".to_owned()),
+            ("--pull-request", _) => pull_request = true,
+            _ => return Err("usage: xtask ci-plan [--base REV] [--pull-request]".to_owned()),
         }
+    }
+    let mut systems = SYSTEMS.to_vec();
+    if pull_request {
+        systems.retain(|system| !system.starts_with("macos"));
     }
     let graph = graph()?;
     let plan = match base.map(|base| changed_paths(base)) {
@@ -235,45 +229,45 @@ pub fn run_ci_plan(args: &[String]) -> Result<(), String> {
         ("js", plan.js),
         ("packages", plan.packages),
         ("website", plan.website),
-        ("package", plan.package),
     ] {
         println!("{name}={value}");
     }
     println!("systems={}", json!(systems));
-    println!("rust_matrix={}", rust_matrix(&plan, &systems));
+    println!("rust_matrix={}", rust_matrix(&plan, &systems, pull_request));
     Ok(())
 }
 
-/// The backend's test jobs on a system: their name and the crates each tests.
-fn backend_jobs(plan: &Plan, os: &str) -> Vec<(&'static str, String)> {
-    let backend = plan
+/// The backend's test job on a system: `crates` to test, and whether to `build`
+/// the server because the tests do not compile all of its code.
+fn backend_job(plan: &Plan, os: &str, pull_request: bool) -> Value {
+    let windows_code_only = pull_request && os.starts_with("windows");
+    let crates: Vec<&str> = plan
         .crates
         .iter()
         .map(String::as_str)
-        .filter(|name| !CLIENT_PACKAGES.contains(name));
-    let (server, rest): (Vec<_>, Vec<_>) =
-        backend.partition(|name| os.starts_with("windows") && SERVER_CRATES.contains(name));
-    [("backend", rest), ("backend server", server)]
-        .into_iter()
-        .filter(|(_, crates)| !crates.is_empty())
-        .map(|(part, crates)| (part, crates.join(" ")))
-        .collect()
+        .filter(|name| !CLIENT_PACKAGES.contains(name))
+        .filter(|name| !windows_code_only || WINDOWS_CRATES.contains(name))
+        .collect();
+    json!({
+        "os": os,
+        "part": "backend",
+        "crates": crates.join(" "),
+        "build": windows_code_only,
+    })
 }
 
 /// The Rust jobs of a plan. Only selected ones: a job that starts to find out
 /// that it has nothing to do still waits for a macOS runner.
-fn rust_matrix(plan: &Plan, systems: &[&str]) -> Value {
+fn rust_matrix(plan: &Plan, systems: &[&str], pull_request: bool) -> Value {
     let mut jobs = Vec::new();
     for (part, selected) in [("backend", plan.rust), ("clients", plan.desktop)] {
         if selected {
             for os in systems {
-                if part == "backend" {
-                    for (part, crates) in backend_jobs(plan, os) {
-                        jobs.push(json!({ "os": os, "part": part, "crates": crates }));
-                    }
+                jobs.push(if part == "backend" {
+                    backend_job(plan, os, pull_request)
                 } else {
-                    jobs.push(json!({ "os": os, "part": part }));
-                }
+                    json!({ "os": os, "part": part })
+                });
             }
             // Beside the tests, on a runner of its own: both compile everything.
             jobs.push(json!({ "os": "ubuntu-latest", "part": format!("{part} lint") }));

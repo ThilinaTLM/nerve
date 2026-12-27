@@ -58,26 +58,14 @@ fn build_inputs_select_everything() {
         ".github/workflows/ci.yml",
         "crates/xtask/src/a.rs",
     ] {
-        let everything = Plan {
-            package: false,
-            ..Plan::everything(&graph())
-        };
-        assert_eq!(of(&[path]), everything, "{path}");
+        assert_eq!(of(&[path]), Plan::everything(&graph()), "{path}");
     }
-}
-
-#[test]
-fn packaging_paths_select_the_tarball_check() {
-    assert!(of(&["packages/launcher/src/desktop.js"]).package);
-    assert!(of(&["about.toml"]).package);
-    assert!(of(&["Cargo.lock", "crates/xtask/src/pack.rs"]).package);
-    assert!(!of(&["crates/nerve-storage/migrator/src/main.ts"]).package);
 }
 
 #[test]
 fn only_selected_rust_jobs_get_a_runner() {
     let jobs = |paths: &[&str]| -> Vec<String> {
-        rust_matrix(&of(paths), &SYSTEMS)["include"]
+        rust_matrix(&of(paths), &SYSTEMS, false)["include"]
             .as_array()
             .unwrap()
             .iter()
@@ -90,37 +78,32 @@ fn only_selected_rust_jobs_get_a_runner() {
             "backend ubuntu-latest",
             "backend macos-latest",
             "backend windows-latest",
-            "backend server windows-latest",
             "backend lint ubuntu-latest"
         ]
     );
-    // The backend's Windows tests are split once both halves have a crate.
-    assert_eq!(jobs(&["crates/nerve-contracts/src/lib.rs"]).len(), 10);
+    assert_eq!(jobs(&["crates/nerve-contracts/src/lib.rs"]).len(), 9);
     assert!(jobs(&["docs/a.md"]).is_empty());
 }
 
 #[test]
 fn only_changed_backend_crates_are_tested() {
-    let jobs = |path: &str, os: &str| backend_jobs(&of(&[path]), os);
-    let job = |part, crates: &str| (part, crates.to_owned());
-    let server = "crates/nerve-server/src/main.rs";
+    let crates = |path: &str| backend_job(&of(&[path]), "ubuntu-latest", true)["crates"].clone();
+    assert_eq!(crates("crates/nerve-server/src/main.rs"), "nerve-server");
     assert_eq!(
-        jobs(server, "ubuntu-latest"),
-        [job("backend", "nerve-server")]
+        crates("Cargo.lock"),
+        "nerve-contracts nerve-pi nerve-server"
     );
-    assert_eq!(
-        jobs(server, "windows-latest"),
-        [job("backend server", "nerve-server")]
-    );
-    assert_eq!(
-        jobs("Cargo.lock", "ubuntu-latest"),
-        [job("backend", "nerve-contracts nerve-pi nerve-server")]
-    );
-    assert_eq!(
-        jobs("Cargo.lock", "windows-latest"),
-        [
-            job("backend", "nerve-contracts nerve-pi"),
-            job("backend server", "nerve-server")
-        ]
-    );
+}
+
+#[test]
+fn a_pull_request_tests_only_windows_code_on_windows() {
+    let plan = Plan {
+        crates: ["nerve-files", "nerve-server"].map(str::to_owned).into(),
+        ..Plan::default()
+    };
+    let job = |pull_request| backend_job(&plan, "windows-latest", pull_request);
+    assert_eq!(job(true)["crates"], "nerve-files");
+    assert_eq!(job(true)["build"], true);
+    assert_eq!(job(false)["crates"], "nerve-files nerve-server");
+    assert_eq!(job(false)["build"], false);
 }
