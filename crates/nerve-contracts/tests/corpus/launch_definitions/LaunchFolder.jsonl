@@ -1,0 +1,21 @@
+{"type":"LaunchFolder"}
+{"in":{"id":"launchfolder_a","label":"read","parentFolderId":null,"order":1},"ok":true}
+{"in":{"id":"launchfolder_a","label":"read","parentFolderId":"launchfolder_a","order":1},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"id":"launchfolder_a","label":"read","parentFolderId":"launchfolder_a","order":1,"unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"label":"read","parentFolderId":"launchfolder_a","order":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"id":null,"label":"read","parentFolderId":"launchfolder_a","order":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"id":7,"label":"read","parentFolderId":"launchfolder_a","order":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"id":"","label":"read","parentFolderId":"launchfolder_a","order":1},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"starts_with","prefix":"launchfolder_","path":["id"],"message":"Invalid string: must start with \"launchfolder_\""}]}
+{"in":{"id":"launchfolder_a","parentFolderId":"launchfolder_a","order":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["label"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"id":"launchfolder_a","label":null,"parentFolderId":"launchfolder_a","order":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["label"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"id":"launchfolder_a","label":7,"parentFolderId":"launchfolder_a","order":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["label"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"id":"launchfolder_a","label":"","parentFolderId":"launchfolder_a","order":1},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["label"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"id":"launchfolder_a","label":"  padded  ","parentFolderId":"launchfolder_a","order":1},"ok":false,"issues":[{"code":"custom","path":["label"],"message":"Folder label must be trimmed"}]}
+{"in":{"id":"launchfolder_a","label":"not valid!","parentFolderId":"launchfolder_a","order":1},"ok":true}
+{"in":{"id":"launchfolder_a","label":"read","order":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["parentFolderId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"id":"launchfolder_a","label":"read","parentFolderId":7,"order":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["parentFolderId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"id":"launchfolder_a","label":"read","parentFolderId":"","order":1},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"starts_with","prefix":"launchfolder_","path":["parentFolderId"],"message":"Invalid string: must start with \"launchfolder_\""}]}
+{"in":{"id":"launchfolder_a","label":"read","parentFolderId":"launchfolder_a"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["order"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"id":"launchfolder_a","label":"read","parentFolderId":"launchfolder_a","order":0},"ok":true}

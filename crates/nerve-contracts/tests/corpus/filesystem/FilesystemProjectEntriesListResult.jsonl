@@ -1,0 +1,31 @@
+{"type":"FilesystemProjectEntriesListResult"}
+{"in":{"projectId":"read","path":"read","entries":[]},"ok":true}
+{"in":{"projectId":"read","path":"read","entries":[{"name":"read","path":"read","kind":"file","symlink":true,"ignored":true}],"nextCursor":"read"},"ok":true}
+{"in":{"projectId":"read","path":"read","entries":[{"name":"read","path":"read","kind":"directory","symlink":true,"ignored":true}],"nextCursor":"read"},"ok":true}
+{"in":{"projectId":"read","path":"read","entries":[{"name":"read","path":"read","kind":"other","symlink":true,"ignored":true}],"nextCursor":"read"},"ok":true}
+{"in":{"projectId":"read","path":"read","entries":[{"name":"read","path":"read","kind":"file","symlink":false,"ignored":true}],"nextCursor":"read"},"ok":true}
+{"in":{"projectId":"read","path":"read","entries":[{"name":"read","path":"read","kind":"file","symlink":true,"ignored":true}]},"ok":true}
+{"in":{"projectId":"read","path":"read","entries":[],"nextCursor":"read"},"ok":true}
+{"in":{"projectId":"read","path":"read","entries":[{"name":"read","path":"read","kind":"other","symlink":true,"ignored":true}]},"ok":true}
+{"in":{"projectId":"read","path":"read","entries":[{"name":"read","path":"read","kind":"other","symlink":false,"ignored":true}],"nextCursor":"read"},"ok":true}
+{"in":{"projectId":"read","path":"read","entries":[{"name":"read","path":"read","kind":"other","symlink":true}],"nextCursor":"read"},"ok":true}
+{"in":{"projectId":"read","path":"read","entries":[{"name":"read","path":"read","kind":"other","symlink":false}],"nextCursor":"read"},"ok":true}
+{"in":{"projectId":"read","path":"read","entries":[{"name":"read","path":"read","kind":"directory","symlink":false}],"nextCursor":"read"},"ok":true}
+{"in":{"projectId":"read","path":"read","entries":[{"name":"read","path":"read","kind":"directory","symlink":true,"ignored":true}]},"ok":true}
+{"in":{"projectId":"read","path":"read","entries":[{"name":"read","path":"read","kind":"directory","symlink":false,"ignored":true}]},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"path":"read","entries":[{"name":"read","path":"read","kind":"file","symlink":true,"ignored":true}],"nextCursor":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"projectId":null,"path":"read","entries":[{"name":"read","path":"read","kind":"file","symlink":true,"ignored":true}],"nextCursor":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"projectId":7,"path":"read","entries":[{"name":"read","path":"read","kind":"file","symlink":true,"ignored":true}],"nextCursor":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"projectId":"","path":"read","entries":[{"name":"read","path":"read","kind":"file","symlink":true,"ignored":true}],"nextCursor":"read"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["projectId"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"projectId":"read","entries":[{"name":"read","path":"read","kind":"file","symlink":true,"ignored":true}],"nextCursor":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"projectId":"read","path":null,"entries":[{"name":"read","path":"read","kind":"file","symlink":true,"ignored":true}],"nextCursor":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"projectId":"read","path":7,"entries":[{"name":"read","path":"read","kind":"file","symlink":true,"ignored":true}],"nextCursor":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"projectId":"read","path":"read","nextCursor":"read"},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["entries"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"projectId":"read","path":"read","entries":null,"nextCursor":"read"},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["entries"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"projectId":"read","path":"read","entries":{},"nextCursor":"read"},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["entries"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"projectId":"read","path":"read","entries":[{"name":"read","path":"read","kind":"file","symlink":true,"ignored":true}],"nextCursor":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["nextCursor"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"projectId":"read","path":"read","entries":[{"name":"read","path":"read","kind":"file","symlink":true,"ignored":true}],"nextCursor":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["nextCursor"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"projectId":"read","path":"read","entries":[{"name":"read","path":"read","kind":"file","symlink":true,"ignored":true}],"nextCursor":""},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["nextCursor"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"projectId":"read","path":"read","entries":[null],"nextCursor":"read"},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["entries",0],"message":"Invalid input: expected object, received null"}]}

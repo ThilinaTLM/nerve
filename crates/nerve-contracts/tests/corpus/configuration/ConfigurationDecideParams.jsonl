@@ -1,0 +1,31 @@
+{"type":"ConfigurationDecideParams"}
+{"in":{"target":{"kind":"agent-preferences","scope":"user","id":"read"},"digest":"read","trusted":false},"ok":true}
+{"in":{"target":{"kind":"agent-preferences","scope":"user","projectId":"read","id":"read"},"digest":"read","trusted":true},"ok":true}
+{"in":{"target":{"kind":"agent-profile","scope":"project","id":"read"},"digest":"read","trusted":false},"ok":true}
+{"in":{"target":{"kind":"agent-profile","scope":"project","projectId":"read","id":"read"},"digest":"read","trusted":true},"ok":true}
+{"in":{"target":{"kind":"rule-set","scope":"user","id":"read"},"digest":"read","trusted":false},"ok":true}
+{"in":{"target":{"kind":"rule-set","scope":"user","projectId":"read","id":"read"},"digest":"read","trusted":true},"ok":true}
+{"in":{"target":{"kind":"permission-overlay","scope":"project","id":"read"},"digest":"read","trusted":false},"ok":true}
+{"in":{"target":{"kind":"permission-overlay","scope":"project","projectId":"read","id":"read"},"digest":"read","trusted":true},"ok":true}
+{"in":{"target":{"kind":"launch-catalog","scope":"user","id":"read"},"digest":"read","trusted":false},"ok":true}
+{"in":{"target":{"kind":"launch-catalog","scope":"user","projectId":"read","id":"read"},"digest":"read","trusted":true},"ok":true}
+{"in":{"target":{"kind":"launch-catalog","scope":"user","id":"read"},"digest":"read","trusted":true},"ok":true}
+{"in":{"target":{"kind":"permission-overlay","scope":"user","projectId":"read","id":"read"},"digest":"read","trusted":true},"ok":true}
+{"in":{"target":{"kind":"prompt-suggestion","scope":"user","projectId":"read","id":"read"},"digest":"read","trusted":true},"ok":true}
+{"in":{"target":{"kind":"rule-set","scope":"user","id":"read"},"digest":"read","trusted":true},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"target":{"kind":"agent-preferences","scope":"user","projectId":"read","id":"read"},"digest":"read","trusted":true,"unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"digest":"read","trusted":true},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["target"],"message":"Invalid input: expected object, received undefined"}]}
+{"in":{"target":null,"digest":"read","trusted":true},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["target"],"message":"Invalid input: expected object, received null"}]}
+{"in":{"target":{"kind":"agent-preferences","scope":"user","projectId":"read","id":"read","unknownKey":1},"digest":"read","trusted":true},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":["target"],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":{"target":"x","digest":"read","trusted":true},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["target"],"message":"Invalid input: expected object, received string"}]}
+{"in":{"target":{"kind":"agent-preferences","scope":"user","projectId":"read","id":"read"},"trusted":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["digest"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"target":{"kind":"agent-preferences","scope":"user","projectId":"read","id":"read"},"digest":null,"trusted":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["digest"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"target":{"kind":"agent-preferences","scope":"user","projectId":"read","id":"read"},"digest":7,"trusted":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["digest"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"target":{"kind":"agent-preferences","scope":"user","projectId":"read","id":"read"},"digest":"","trusted":true},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["digest"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"target":{"kind":"agent-preferences","scope":"user","projectId":"read","id":"read"},"digest":"read"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["trusted"],"message":"Invalid input: expected boolean, received undefined"}]}
+{"in":{"target":{"kind":"agent-preferences","scope":"user","projectId":"read","id":"read"},"digest":"read","trusted":null},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["trusted"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"target":{"kind":"agent-preferences","scope":"user","projectId":"read","id":"read"},"digest":"read","trusted":"true"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["trusted"],"message":"Invalid input: expected boolean, received string"}]}
+{"in":{"target":{"scope":"user","projectId":"read","id":"read"},"digest":"read","trusted":true},"ok":false,"issues":[{"code":"invalid_value","values":["agent-preferences","agent-profile","rule-set","permission-overlay","launch-catalog","mcp-servers","skill","prompt-suggestion","extension"],"path":["target","kind"],"message":"Invalid option: expected one of \"agent-preferences\"|\"agent-profile\"|\"rule-set\"|\"permission-overlay\"|\"launch-catalog\"|\"mcp-servers\"|\"skill\"|\"prompt-suggestion\"|\"extension\""}]}
+{"in":{"target":{"kind":"agent-preferences","projectId":"read","id":"read"},"digest":"read","trusted":true},"ok":false,"issues":[{"code":"invalid_value","values":["user","project"],"path":["target","scope"],"message":"Invalid option: expected one of \"user\"|\"project\""}]}

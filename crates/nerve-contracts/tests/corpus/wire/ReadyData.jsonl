@@ -1,0 +1,17 @@
+{"type":"ReadyData"}
+{"in":{"sessionId":"read"},"ok":true}
+{"in":{"sessionId":"read","status":"booting"},"ok":true}
+{"in":{"sessionId":"read","status":"ready"},"ok":true}
+{"in":{"sessionId":"read","status":"degraded"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"sessionId":"read","status":"booting","unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"status":"booting"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["sessionId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"sessionId":null,"status":"booting"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["sessionId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"sessionId":7,"status":"booting"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["sessionId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"sessionId":"","status":"booting"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["sessionId"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"sessionId":"  padded  ","status":"booting"},"ok":true}
+{"in":{"sessionId":"not valid!","status":"booting"},"ok":true}
+{"in":{"sessionId":"read","status":null},"ok":false,"issues":[{"code":"invalid_value","values":["booting","ready","degraded"],"path":["status"],"message":"Invalid option: expected one of \"booting\"|\"ready\"|\"degraded\""}]}
+{"in":{"sessionId":"  padded  ","status":"ready"},"ok":true}
+{"in":{"sessionId":"not valid!","status":"ready"},"ok":true}

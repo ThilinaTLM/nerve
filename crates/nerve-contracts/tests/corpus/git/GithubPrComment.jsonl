@@ -1,0 +1,31 @@
+{"type":"GithubPrComment"}
+{"in":{"id":"read","author":null,"body":"read","createdAt":"read"},"ok":true}
+{"in":{"id":"read","author":"read","authorAvatarUrl":"read","body":"read","createdAt":"read","updatedAt":"read","url":"read"},"ok":true}
+{"in":{"id":"read","author":"read","body":"read","createdAt":"read","url":"read"},"ok":true}
+{"in":{"id":"read","author":"read","body":"read","createdAt":"read","updatedAt":"read","url":"read"},"ok":true}
+{"in":{"id":"read","author":null,"body":"read","createdAt":"read","updatedAt":"read","url":"read"},"ok":true}
+{"in":{"id":"read","author":null,"body":"read","createdAt":"read","url":"read"},"ok":true}
+{"in":{"id":"read","author":null,"authorAvatarUrl":"read","body":"read","createdAt":"read","updatedAt":"read","url":"read"},"ok":true}
+{"in":{"id":"read","author":null,"authorAvatarUrl":"read","body":"read","createdAt":"read","url":"read"},"ok":true}
+{"in":{"id":"read","author":"read","authorAvatarUrl":"read","body":"read","createdAt":"read","url":"read"},"ok":true}
+{"in":{"id":"read","author":"read","authorAvatarUrl":"read","body":"read","createdAt":"read","updatedAt":"read"},"ok":true}
+{"in":{"id":"read","author":"read","authorAvatarUrl":"read","body":"read","createdAt":"read"},"ok":true}
+{"in":{"id":"read","author":null,"authorAvatarUrl":"read","body":"read","createdAt":"read"},"ok":true}
+{"in":{"id":"read","author":null,"authorAvatarUrl":"read","body":"read","createdAt":"read","updatedAt":"read"},"ok":true}
+{"in":{"id":"read","author":"read","body":"read","createdAt":"read","updatedAt":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"author":"read","authorAvatarUrl":"read","body":"read","createdAt":"read","updatedAt":"read","url":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"id":null,"author":"read","authorAvatarUrl":"read","body":"read","createdAt":"read","updatedAt":"read","url":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"id":7,"author":"read","authorAvatarUrl":"read","body":"read","createdAt":"read","updatedAt":"read","url":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"id":"read","authorAvatarUrl":"read","body":"read","createdAt":"read","updatedAt":"read","url":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["author"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"id":"read","author":7,"authorAvatarUrl":"read","body":"read","createdAt":"read","updatedAt":"read","url":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["author"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"id":"read","author":"read","authorAvatarUrl":null,"body":"read","createdAt":"read","updatedAt":"read","url":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["authorAvatarUrl"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"id":"read","author":"read","authorAvatarUrl":7,"body":"read","createdAt":"read","updatedAt":"read","url":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["authorAvatarUrl"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"id":"read","author":"read","authorAvatarUrl":"read","createdAt":"read","updatedAt":"read","url":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["body"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"id":"read","author":"read","authorAvatarUrl":"read","body":null,"createdAt":"read","updatedAt":"read","url":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["body"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"id":"read","author":"read","authorAvatarUrl":"read","body":7,"createdAt":"read","updatedAt":"read","url":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["body"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"id":"read","author":"read","authorAvatarUrl":"read","body":"read","updatedAt":"read","url":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["createdAt"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"id":"read","author":"read","authorAvatarUrl":"read","body":"read","createdAt":null,"updatedAt":"read","url":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["createdAt"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"id":"read","author":"read","authorAvatarUrl":"read","body":"read","createdAt":7,"updatedAt":"read","url":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["createdAt"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"id":"read","author":"read","authorAvatarUrl":"read","body":"read","createdAt":"read","updatedAt":null,"url":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["updatedAt"],"message":"Invalid input: expected string, received null"}]}

@@ -1,0 +1,29 @@
+{"type":"GitStashEntry"}
+{"in":{"index":1,"ref":"stash@{0}","hash":"args.path","message":"read","relativeDate":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"index":1,"ref":"stash@{0}","hash":"args.path","message":"read","relativeDate":"read","unknownKey":1},"ok":true,"out":{"index":1,"ref":"stash@{0}","hash":"args.path","message":"read","relativeDate":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"ref":"stash@{0}","hash":"args.path","message":"read","relativeDate":"read"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["index"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"index":null,"ref":"stash@{0}","hash":"args.path","message":"read","relativeDate":"read"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["index"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"index":"1","ref":"stash@{0}","hash":"args.path","message":"read","relativeDate":"read"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["index"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"index":-1,"ref":"stash@{0}","hash":"args.path","message":"read","relativeDate":"read"},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["index"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"index":1.5,"ref":"stash@{0}","hash":"args.path","message":"read","relativeDate":"read"},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["index"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"index":0,"ref":"stash@{0}","hash":"args.path","message":"read","relativeDate":"read"},"ok":true}
+{"in":{"index":9007199254740992,"ref":"stash@{0}","hash":"args.path","message":"read","relativeDate":"read"},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["index"],"message":"Too big: expected int to be <=9007199254740991"}]}
+{"in":{"index":1,"hash":"args.path","message":"read","relativeDate":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["ref"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"index":1,"ref":null,"hash":"args.path","message":"read","relativeDate":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["ref"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"index":1,"ref":7,"hash":"args.path","message":"read","relativeDate":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["ref"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"index":1,"ref":"","hash":"args.path","message":"read","relativeDate":"read"},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^stash@\\{\\d+\\}$/","path":["ref"],"message":"Invalid string: must match pattern /^stash@\\{\\d+\\}$/"}]}
+{"in":{"index":1,"ref":"stash@{0}","message":"read","relativeDate":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["hash"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"index":1,"ref":"stash@{0}","hash":null,"message":"read","relativeDate":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["hash"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"index":1,"ref":"stash@{0}","hash":7,"message":"read","relativeDate":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["hash"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"index":1,"ref":"stash@{0}","hash":"","message":"read","relativeDate":"read"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":7,"inclusive":true,"path":["hash"],"message":"Too small: expected string to have >=7 characters"}]}
+{"in":{"index":1,"ref":"stash@{0}","hash":"  padded  ","message":"read","relativeDate":"read"},"ok":true}
+{"in":{"index":1,"ref":"stash@{0}","hash":"not valid!","message":"read","relativeDate":"read"},"ok":true}
+{"in":{"index":1,"ref":"stash@{0}","hash":"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé","message":"read","relativeDate":"read"},"ok":true}
+{"in":{"index":1,"ref":"stash@{0}","hash":"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀","message":"read","relativeDate":"read"},"ok":true}
+{"in":{"index":1,"ref":"stash@{0}","hash":"args.path","message":"","relativeDate":"read"},"ok":true}
+{"in":{"index":1,"ref":"stash@{0}","hash":"args.path","message":"  padded  ","relativeDate":"read"},"ok":true}
+{"in":{"index":1,"ref":"stash@{0}","hash":"args.path","message":"not valid!","relativeDate":"read"},"ok":true}
+{"in":{"index":1,"ref":"stash@{0}","hash":"args.path","message":"read","relativeDate":""},"ok":true}
+{"in":{"index":1,"ref":"stash@{0}","hash":"args.path","message":"read","relativeDate":"  padded  "},"ok":true}

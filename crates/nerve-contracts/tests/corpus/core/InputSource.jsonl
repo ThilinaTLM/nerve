@@ -1,0 +1,5 @@
+{"type":"InputSource"}
+{"in":"user","ok":true}
+{"in":"parent_conversation","ok":true}
+{"in":"system","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["user","parent_conversation","system"],"path":[],"message":"Invalid option: expected one of \"user\"|\"parent_conversation\"|\"system\""}]}

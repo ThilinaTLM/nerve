@@ -1,0 +1,14 @@
+{"type":"ServerLifecycleRetryRequest"}
+{"in":{},"ok":true}
+{"in":{"discardIds":["read"]},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"discardIds":["read"],"unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"discardIds":null},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["discardIds"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"discardIds":{}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["discardIds"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"discardIds":[]},"ok":false,"issues":[{"origin":"array","code":"too_small","minimum":1,"inclusive":true,"path":["discardIds"],"message":"Too small: expected array to have >=1 items"}]}
+{"in":{"discardIds":[null]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["discardIds",0],"message":"Invalid input: expected string, received null"}]}
+{"in":{"discardIds":[7]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["discardIds",0],"message":"Invalid input: expected string, received number"}]}
+{"in":{"discardIds":[""]},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["discardIds",0],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"discardIds":["  padded  "]},"ok":true}
+{"in":{"discardIds":["not valid!"]},"ok":true}

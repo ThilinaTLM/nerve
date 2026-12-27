@@ -1,0 +1,9 @@
+{"type":"ToolListResult"}
+{"in":{"tools":[]},"ok":true}
+{"in":{"tools":[{"name":{},"kind":"filesystem","groups":["read"],"baseRisk":"read","primaryArguments":["read"],"targetKinds":["path"],"argumentSensitive":true,"description":"read","group":"subagents","extension":"read","view":{"header":{"argument":"read","format":"text"},"meta":["read"],"sections":[{"id":"read","type":"text"}]},"executionKind":"local","traits":["write_capable"],"permission":{"ruleKind":"path_glob","durableAllow":"never"}}]},"ok":false,"issues":[{"code":"custom","path":["tools",0,"name"],"message":"Invalid tool name."}]}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"tools":[],"unknownKey":1},"ok":true,"out":{"tools":[]}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["tools"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"tools":null},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["tools"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"tools":{}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["tools"],"message":"Invalid input: expected array, received object"}]}

@@ -1,0 +1,8 @@
+{"type":"PlanReviewStatus"}
+{"in":"pending","ok":true}
+{"in":"accepted","ok":true}
+{"in":"accepted_in_new_chat","ok":true}
+{"in":"changes_requested","ok":true}
+{"in":"discarded","ok":true}
+{"in":"force_exited","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["pending","accepted","accepted_in_new_chat","changes_requested","discarded","force_exited"],"path":[],"message":"Invalid option: expected one of \"pending\"|\"accepted\"|\"accepted_in_new_chat\"|\"changes_requested\"|\"discarded\"|\"force_exited\""}]}

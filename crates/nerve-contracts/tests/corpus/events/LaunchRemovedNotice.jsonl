@@ -1,0 +1,9 @@
+{"type":"LaunchRemovedNotice"}
+{"in":{"launchId":"launch_a"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"launchId":"launch_a","unknownKey":1},"ok":true,"out":{"launchId":"launch_a"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["launchId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"launchId":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["launchId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"launchId":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["launchId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"launchId":""},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"starts_with","prefix":"launch_","path":["launchId"],"message":"Invalid string: must start with \"launch_\""}]}

@@ -1,0 +1,21 @@
+{"type":"GithubPrMergeResult"}
+{"in":{"number":1,"merged":false,"url":"read"},"ok":true}
+{"in":{"number":1,"merged":true,"url":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"number":1,"merged":true,"url":"read","unknownKey":1},"ok":true,"out":{"number":1,"merged":true,"url":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"merged":true,"url":"read"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["number"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"number":null,"merged":true,"url":"read"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["number"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"number":"1","merged":true,"url":"read"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["number"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"number":-1,"merged":true,"url":"read"},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":false,"path":["number"],"message":"Too small: expected number to be >0"}]}
+{"in":{"number":1.5,"merged":true,"url":"read"},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["number"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"number":9007199254740992,"merged":true,"url":"read"},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["number"],"message":"Too big: expected int to be <=9007199254740991"}]}
+{"in":{"number":1,"url":"read"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["merged"],"message":"Invalid input: expected boolean, received undefined"}]}
+{"in":{"number":1,"merged":null,"url":"read"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["merged"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"number":1,"merged":"true","url":"read"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["merged"],"message":"Invalid input: expected boolean, received string"}]}
+{"in":{"number":1,"merged":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["url"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"number":1,"merged":true,"url":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["url"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"number":1,"merged":true,"url":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["url"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"number":1,"merged":true,"url":""},"ok":true}
+{"in":{"number":1,"merged":true,"url":"  padded  "},"ok":true}
+{"in":{"number":1,"merged":true,"url":"not valid!"},"ok":true}

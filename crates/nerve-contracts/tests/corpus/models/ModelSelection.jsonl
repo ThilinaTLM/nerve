@@ -1,0 +1,17 @@
+{"type":"ModelSelection"}
+{"in":{"provider":"read","modelId":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"provider":"read","modelId":"read","unknownKey":1},"ok":true,"out":{"provider":"read","modelId":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"modelId":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["provider"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"provider":null,"modelId":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["provider"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"provider":7,"modelId":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["provider"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"provider":"","modelId":"read"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["provider"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"provider":"  padded  ","modelId":"read"},"ok":true}
+{"in":{"provider":"not valid!","modelId":"read"},"ok":true}
+{"in":{"provider":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["modelId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"provider":"read","modelId":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["modelId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"provider":"read","modelId":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["modelId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"provider":"read","modelId":""},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["modelId"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"provider":"read","modelId":"  padded  "},"ok":true}
+{"in":{"provider":"read","modelId":"not valid!"},"ok":true}

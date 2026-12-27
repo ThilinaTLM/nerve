@@ -1,0 +1,31 @@
+{"type":"GitBranchSummary"}
+{"in":{"name":"read","current":false,"remote":false,"upstream":null,"updatedAt":null},"ok":true}
+{"in":{"name":"read","current":true,"remote":true,"upstream":"read","updatedAt":"2026-01-02T03:04:05.000Z"},"ok":true}
+{"in":{"name":"read","current":true,"remote":false,"upstream":null,"updatedAt":"2026-01-02T03:04:05.000Z"},"ok":true}
+{"in":{"name":"read","current":true,"remote":false,"upstream":"read","updatedAt":"2026-01-02T03:04:05.000Z"},"ok":true}
+{"in":{"name":"read","current":false,"remote":false,"upstream":"read","updatedAt":"2026-01-02T03:04:05.000Z"},"ok":true}
+{"in":{"name":"read","current":false,"remote":false,"upstream":null,"updatedAt":"2026-01-02T03:04:05.000Z"},"ok":true}
+{"in":{"name":"read","current":false,"remote":true,"upstream":"read","updatedAt":"2026-01-02T03:04:05.000Z"},"ok":true}
+{"in":{"name":"read","current":false,"remote":true,"upstream":null,"updatedAt":"2026-01-02T03:04:05.000Z"},"ok":true}
+{"in":{"name":"read","current":true,"remote":true,"upstream":null,"updatedAt":"2026-01-02T03:04:05.000Z"},"ok":true}
+{"in":{"name":"read","current":true,"remote":true,"upstream":"read","updatedAt":null},"ok":true}
+{"in":{"name":"read","current":true,"remote":true,"upstream":null,"updatedAt":null},"ok":true}
+{"in":{"name":"read","current":false,"remote":true,"upstream":null,"updatedAt":null},"ok":true}
+{"in":{"name":"read","current":false,"remote":true,"upstream":"read","updatedAt":null},"ok":true}
+{"in":{"name":"read","current":true,"remote":false,"upstream":"read","updatedAt":null},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"current":true,"remote":true,"upstream":"read","updatedAt":"2026-01-02T03:04:05.000Z"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"name":null,"current":true,"remote":true,"upstream":"read","updatedAt":"2026-01-02T03:04:05.000Z"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"name":7,"current":true,"remote":true,"upstream":"read","updatedAt":"2026-01-02T03:04:05.000Z"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"name":"read","remote":true,"upstream":"read","updatedAt":"2026-01-02T03:04:05.000Z"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["current"],"message":"Invalid input: expected boolean, received undefined"}]}
+{"in":{"name":"read","current":null,"remote":true,"upstream":"read","updatedAt":"2026-01-02T03:04:05.000Z"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["current"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"name":"read","current":"true","remote":true,"upstream":"read","updatedAt":"2026-01-02T03:04:05.000Z"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["current"],"message":"Invalid input: expected boolean, received string"}]}
+{"in":{"name":"read","current":true,"upstream":"read","updatedAt":"2026-01-02T03:04:05.000Z"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["remote"],"message":"Invalid input: expected boolean, received undefined"}]}
+{"in":{"name":"read","current":true,"remote":null,"upstream":"read","updatedAt":"2026-01-02T03:04:05.000Z"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["remote"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"name":"read","current":true,"remote":"true","upstream":"read","updatedAt":"2026-01-02T03:04:05.000Z"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["remote"],"message":"Invalid input: expected boolean, received string"}]}
+{"in":{"name":"read","current":true,"remote":true,"updatedAt":"2026-01-02T03:04:05.000Z"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["upstream"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"name":"read","current":true,"remote":true,"upstream":7,"updatedAt":"2026-01-02T03:04:05.000Z"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["upstream"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"name":"read","current":true,"remote":true,"upstream":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["updatedAt"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"name":"read","current":true,"remote":true,"upstream":"read","updatedAt":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["updatedAt"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"name":"read","current":true,"remote":true,"upstream":"read","updatedAt":""},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"datetime","pattern":"/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$/","path":["updatedAt"],"message":"Invalid ISO datetime"}]}

@@ -1,0 +1,5 @@
+{
+  "reference": "e15ac8c62bfa0e3a5be3034b366d6d2291685302",
+  "esbuild": "0.28.1",
+  "target": "node24"
+}

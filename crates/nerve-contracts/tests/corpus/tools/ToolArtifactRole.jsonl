@@ -1,0 +1,5 @@
+{"type":"ToolArtifactRole"}
+{"in":"primary_result","ok":true}
+{"in":"supporting_data","ok":true}
+{"in":"overflow_recovery","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["primary_result","supporting_data","overflow_recovery"],"path":[],"message":"Invalid option: expected one of \"primary_result\"|\"supporting_data\"|\"overflow_recovery\""}]}

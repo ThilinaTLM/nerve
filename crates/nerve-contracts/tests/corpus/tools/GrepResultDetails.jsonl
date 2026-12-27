@@ -1,0 +1,25 @@
+{"type":"GrepResultDetails"}
+{"in":{},"ok":true}
+{"in":{"totalMatches":1,"totalFiles":1,"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"totalMatches":1},"ok":true}
+{"in":{"totalMatches":1,"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"totalFiles":1,"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"totalFiles":1},"ok":true}
+{"in":{"totalMatches":1,"totalFiles":1},"ok":true}
+{"in":{"totalMatches":1,"totalFiles":1,"extra":"x"},"ok":true}
+{"in":{"totalFiles":1,"extra":"x"},"ok":true}
+{"in":{"totalMatches":1,"extra":"x"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"totalMatches":1,"totalFiles":1,"extra":{"k":[1,null,"x"]},"unknownKey":1},"ok":true}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"totalMatches":null,"totalFiles":1,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["totalMatches"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"totalMatches":"1","totalFiles":1,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["totalMatches"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"totalMatches":-1,"totalFiles":1,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["totalMatches"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"totalMatches":1.5,"totalFiles":1,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["totalMatches"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"totalMatches":9007199254740992,"totalFiles":1,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["totalMatches"],"message":"Too big: expected int to be <=9007199254740991"}]}
+{"in":{"totalMatches":1,"totalFiles":null,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["totalFiles"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"totalMatches":1,"totalFiles":"1","extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["totalFiles"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"totalMatches":1,"totalFiles":-1,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["totalFiles"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"totalMatches":1,"totalFiles":1.5,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["totalFiles"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"totalMatches":1,"totalFiles":9007199254740992,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["totalFiles"],"message":"Too big: expected int to be <=9007199254740991"}]}

@@ -1,0 +1,12 @@
+pub(crate) mod backend_status;
+pub mod dock;
+pub(crate) mod drop_to_open;
+pub(crate) mod folder_dialog;
+mod go_to_file;
+pub mod panel;
+pub(crate) mod quit_guard;
+pub mod startup_error;
+pub(crate) mod startup_failure;
+mod status_bar;
+pub(crate) mod title_bar;
+pub mod workspace;

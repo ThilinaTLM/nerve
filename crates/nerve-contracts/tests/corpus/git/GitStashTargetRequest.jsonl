@@ -1,0 +1,27 @@
+{"type":"GitStashTargetRequest"}
+{"in":{"index":1,"expectedHash":"args.path"},"ok":true,"out":{"repo":".","index":1,"expectedHash":"args.path"}}
+{"in":{"repo":"read","index":1,"expectedHash":"args.path"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"repo":"read","index":1,"expectedHash":"args.path","unknownKey":1},"ok":true,"out":{"repo":"read","index":1,"expectedHash":"args.path"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"repo":null,"index":1,"expectedHash":"args.path"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["repo"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"repo":7,"index":1,"expectedHash":"args.path"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["repo"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"repo":"","index":1,"expectedHash":"args.path"},"ok":true}
+{"in":{"repo":"  padded  ","index":1,"expectedHash":"args.path"},"ok":true}
+{"in":{"repo":"not valid!","index":1,"expectedHash":"args.path"},"ok":true}
+{"in":{"repo":"read","expectedHash":"args.path"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["index"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"repo":"read","index":null,"expectedHash":"args.path"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["index"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"repo":"read","index":"1","expectedHash":"args.path"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["index"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"repo":"read","index":-1,"expectedHash":"args.path"},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["index"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"repo":"read","index":1.5,"expectedHash":"args.path"},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["index"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"repo":"read","index":0,"expectedHash":"args.path"},"ok":true}
+{"in":{"repo":"read","index":9007199254740992,"expectedHash":"args.path"},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["index"],"message":"Too big: expected int to be <=9007199254740991"}]}
+{"in":{"repo":"read","index":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["expectedHash"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"repo":"read","index":1,"expectedHash":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["expectedHash"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"repo":"read","index":1,"expectedHash":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["expectedHash"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"repo":"read","index":1,"expectedHash":""},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":7,"inclusive":true,"path":["expectedHash"],"message":"Too small: expected string to have >=7 characters"}]}
+{"in":{"repo":"read","index":1,"expectedHash":"  padded  "},"ok":true}
+{"in":{"repo":"read","index":1,"expectedHash":"not valid!"},"ok":true}
+{"in":{"repo":"read","index":1,"expectedHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"ok":false,"issues":[{"origin":"string","code":"too_big","maximum":128,"inclusive":true,"path":["expectedHash"],"message":"Too big: expected string to have <=128 characters"}]}
+{"in":{"repo":"read","index":1,"expectedHash":"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"},"ok":true}
+{"in":{"repo":"read","index":1,"expectedHash":"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"},"ok":true}

@@ -1,0 +1,71 @@
+---
+title: History, branches, and recovery
+description: Go back to an earlier point, edit a prompt, manage context, and recover from failures.
+sidebar:
+  order: 7
+---
+
+import DocsScreenshot from "../../../components/docs/DocsScreenshot.astro";
+import historyDark from "../../../assets/screenshots/desktop/history-dark.webp";
+import historyLight from "../../../assets/screenshots/desktop/history-light.webp";
+
+Every conversation keeps its full history. You can step back to an earlier point and try a different direction without losing what you had.
+
+## Go back and branch
+
+Open **History** with the History button beside the composer or **Ctrl+Shift+H** (**⌘⇧H** on macOS). It opens in its own tab and shows the conversation as a tree of cards. One card is a message of yours with the reply you got. Where you went back and tried something else, the tree forks into branches. A long stretch without forks folds into one box that you can open.
+
+Click a card to read more of it, see when it was and how many tool calls it took, and act on it. A right-click offers the same actions:
+
+- **Go to message** shows a message of the current branch in the conversation. On another branch the button is **Switch to this branch**.
+- **Continue from here** goes back to the end of that reply, so your next message starts a new branch.
+- **Edit and resend** puts the message in the composer. Sending it starts a new branch.
+- **Fork into a new conversation** copies the history up to that reply into a new conversation in the same working directory. Sub-agents are not copied.
+
+Drag to move around the tree and use the buttons in the corner to zoom or fit it to the view. The arrow keys select a card, **Enter** goes to it and **Space** opens it.
+
+After a switch or a rewind, a strip above the composer lets you go back. Switching and rewinding change only the conversation, never the files in your project. You can't switch, rewind, edit or fork while the conversation has running work. Sub-agent conversations have no History.
+
+In the transcript, a message with other versions links to them (**1 other branch**). A message's context menu has **Edit message**, **Rewind to here** and **Fork from here**. **Alt+↑** and **Alt+↓** move between your messages.
+
+<DocsScreenshot
+  light={historyLight}
+  dark={historyDark}
+  alt="The History tab showing one message card that forks into three branches"
+  caption="Three branches that start from the same reply. All of them stay in the history."
+  widths={[480, 768, 1024, 1440]}
+  sizes="(min-width: 72rem) 48rem, calc(100vw - 3rem)"
+/>
+
+## Edit an earlier prompt
+
+Choose **Edit message** on one of your messages, or **Edit and resend** on its card in History. Nerve goes back to just before it and puts the text in the composer. Change it and send it yourself, since Nerve never resends on its own.
+
+## Make room in the context
+
+Long conversations eventually fill the model's context. Nerve compacts them by summarizing older work and keeping recent messages.
+
+- **Automatic:** compaction starts when context use reaches a threshold. Balanced (about 80%) is the default. Aggressive (70%) and Conservative (90%) are the other presets, and Custom lets you pick between 60% and 90%.
+- **Manual:** use `/compact` or the compact button in the context popover beside the composer.
+
+While compaction runs, a card previews the summary and sending is paused. If the summary can't be made, the existing context stays unchanged. Your stored history is never deleted. The figures it reports are estimates.
+
+The context meter shows `?` right after compaction until the next response. Summaries lose detail, so keep lasting requirements in project instructions or repeat them.
+
+## Recover from a failure
+
+- **Retries:** Nerve retries temporary model errors automatically, up to three times.
+- **Continue:** when a run stops, fails or is interrupted, the end of the conversation shows **Continue**. It restarts the agent from where it left off, without a new message.
+- **Restart:** after Nerve restarts, an unfinished run is marked interrupted and isn't silently rerun. Check the last messages and tool results, then choose **Continue** or send a follow-up prompt.
+- **Background work:** commands the agent started don't survive a restart. Their status becomes `lost`. Saved launch definitions and their logs remain, so you can start them again.
+
+## Good to know
+
+- Background commands tell the agent when they finish, and sub-agents report back to the main agent.
+- For stuck or lost processes, see [Process recovery](/troubleshooting/tasks-and-recovery/).
+
+## Next steps
+
+- [Find and organize conversations](/guides/conversations/)
+- [Back up, move, and upgrade data](/operations/storage-migration/)
+- [Process recovery](/troubleshooting/tasks-and-recovery/)

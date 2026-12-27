@@ -1,0 +1,5 @@
+{"type":"DeviceMethod"}
+{"in":"pairing","ok":true}
+{"in":"passkey","ok":true}
+{"in":"legacy-token","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["pairing","passkey","legacy-token"],"path":[],"message":"Invalid option: expected one of \"pairing\"|\"passkey\"|\"legacy-token\""}]}

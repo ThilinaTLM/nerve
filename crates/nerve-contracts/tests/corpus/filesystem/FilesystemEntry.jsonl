@@ -1,0 +1,29 @@
+{"type":"FilesystemEntry"}
+{"in":{"name":"read","path":"read","kind":"directory","hidden":false,"signals":[]},"ok":true}
+{"in":{"name":"read","path":"read","kind":"directory","hidden":true,"signals":["git"]},"ok":true}
+{"in":{"name":"read","path":"read","kind":"directory","hidden":true,"signals":["package"]},"ok":true}
+{"in":{"name":"read","path":"read","kind":"directory","hidden":true,"signals":["workspace"]},"ok":true}
+{"in":{"name":"read","path":"read","kind":"directory","hidden":true,"signals":["python"]},"ok":true}
+{"in":{"name":"read","path":"read","kind":"directory","hidden":true,"signals":["rust"]},"ok":true}
+{"in":{"name":"read","path":"read","kind":"directory","hidden":true,"signals":["go"]},"ok":true}
+{"in":{"name":"read","path":"read","kind":"directory","hidden":false,"signals":["package"]},"ok":true}
+{"in":{"name":"read","path":"read","kind":"directory","hidden":true,"signals":[]},"ok":true}
+{"in":{"name":"read","path":"read","kind":"directory","hidden":false,"signals":["go"]},"ok":true}
+{"in":{"name":"read","path":"read","kind":"directory","hidden":false,"signals":["git"]},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"name":"read","path":"read","kind":"directory","hidden":true,"signals":["git"],"unknownKey":1},"ok":true,"out":{"name":"read","path":"read","kind":"directory","hidden":true,"signals":["git"]}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"path":"read","kind":"directory","hidden":true,"signals":["git"]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"name":null,"path":"read","kind":"directory","hidden":true,"signals":["git"]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"name":7,"path":"read","kind":"directory","hidden":true,"signals":["git"]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"name":"","path":"read","kind":"directory","hidden":true,"signals":["git"]},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["name"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"name":"read","kind":"directory","hidden":true,"signals":["git"]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"name":"read","path":null,"kind":"directory","hidden":true,"signals":["git"]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"name":"read","path":7,"kind":"directory","hidden":true,"signals":["git"]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"name":"read","path":"","kind":"directory","hidden":true,"signals":["git"]},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["path"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"name":"read","path":"read","hidden":true,"signals":["git"]},"ok":false,"issues":[{"code":"invalid_value","values":["directory"],"path":["kind"],"message":"Invalid input: expected \"directory\""}]}
+{"in":{"name":"read","path":"read","kind":"directory","signals":["git"]},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["hidden"],"message":"Invalid input: expected boolean, received undefined"}]}
+{"in":{"name":"read","path":"read","kind":"directory","hidden":null,"signals":["git"]},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["hidden"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"name":"read","path":"read","kind":"directory","hidden":"true","signals":["git"]},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["hidden"],"message":"Invalid input: expected boolean, received string"}]}
+{"in":{"name":"read","path":"read","kind":"directory","hidden":true},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["signals"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"name":"read","path":"read","kind":"directory","hidden":true,"signals":null},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["signals"],"message":"Invalid input: expected array, received null"}]}

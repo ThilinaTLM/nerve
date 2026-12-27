@@ -1,0 +1,6 @@
+{"type":"HtmlPreviewResourceCategory"}
+{"in":"script","ok":true}
+{"in":"style","ok":true}
+{"in":"image","ok":true}
+{"in":"font","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["script","style","image","font"],"path":[],"message":"Invalid option: expected one of \"script\"|\"style\"|\"image\"|\"font\""}]}

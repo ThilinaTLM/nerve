@@ -1,0 +1,6 @@
+{"type":"DeviceKind"}
+{"in":"browser","ok":true}
+{"in":"mobile","ok":true}
+{"in":"desktop","ok":true}
+{"in":"cli","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["browser","mobile","desktop","cli"],"path":[],"message":"Invalid option: expected one of \"browser\"|\"mobile\"|\"desktop\"|\"cli\""}]}

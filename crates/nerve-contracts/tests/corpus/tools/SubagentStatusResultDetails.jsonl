@@ -1,0 +1,31 @@
+{"type":"SubagentStatusResultDetails"}
+{"in":{},"ok":true}
+{"in":{"agents":[{"name":"read","agentId":"read","profile":"read","state":"running","contextPercent":1,"lastActivityAt":"2026-01-02T03:04:05.000Z"}],"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"agents":[{"name":"read","agentId":"read","profile":"read","state":"waiting","contextPercent":1,"lastActivityAt":"2026-01-02T03:04:05.000Z"}],"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"agents":[{"name":"read","agentId":"read","profile":"read","state":"idle","contextPercent":1,"lastActivityAt":"2026-01-02T03:04:05.000Z"}],"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"agents":[{"name":"read","agentId":"read","profile":"read","state":"stopped","contextPercent":1,"lastActivityAt":"2026-01-02T03:04:05.000Z"}],"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"agents":[{"name":"read","agentId":"read","profile":"read","state":"failed","contextPercent":1,"lastActivityAt":"2026-01-02T03:04:05.000Z"}],"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"agents":[{"name":"read","agentId":"read","profile":"read","state":"interrupted","contextPercent":1,"lastActivityAt":"2026-01-02T03:04:05.000Z"}],"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"agents":[]},"ok":true}
+{"in":{"agents":[],"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"agents":[{"name":"read","agentId":"read","profile":"read","state":"waiting","lastActivityAt":"2026-01-02T03:04:05.000Z"}]},"ok":true}
+{"in":{"agents":[{"name":"read","agentId":"read","profile":"read","state":"waiting","contextPercent":1}],"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"extra":"x"},"ok":true}
+{"in":{"agents":[{"name":"read","profile":"read","state":"waiting","contextPercent":1}],"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"agents":null,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["agents"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"agents":{},"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["agents"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"agents":[null],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["agents",0],"message":"Invalid input: expected object, received null"}]}
+{"in":{"agents":["x"],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["agents",0],"message":"Invalid input: expected object, received string"}]}
+{"in":{"agents":[{"agentId":"read","profile":"read","state":"running","contextPercent":1,"lastActivityAt":"2026-01-02T03:04:05.000Z"}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["agents",0,"name"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"agents":[{"name":null,"agentId":"read","profile":"read","state":"running","contextPercent":1,"lastActivityAt":"2026-01-02T03:04:05.000Z"}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["agents",0,"name"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"agents":[{"name":7,"agentId":"read","profile":"read","state":"running","contextPercent":1,"lastActivityAt":"2026-01-02T03:04:05.000Z"}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["agents",0,"name"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"agents":[{"name":"read","agentId":null,"profile":"read","state":"running","contextPercent":1,"lastActivityAt":"2026-01-02T03:04:05.000Z"}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["agents",0,"agentId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"agents":[{"name":"read","agentId":7,"profile":"read","state":"running","contextPercent":1,"lastActivityAt":"2026-01-02T03:04:05.000Z"}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["agents",0,"agentId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"agents":[{"name":"read","agentId":"read","profile":null,"state":"running","contextPercent":1,"lastActivityAt":"2026-01-02T03:04:05.000Z"}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["agents",0,"profile"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"agents":[{"name":"read","agentId":"read","profile":7,"state":"running","contextPercent":1,"lastActivityAt":"2026-01-02T03:04:05.000Z"}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["agents",0,"profile"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"agents":[{"name":"read","agentId":"read","profile":"read","contextPercent":1,"lastActivityAt":"2026-01-02T03:04:05.000Z"}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"code":"invalid_value","values":["running","waiting","idle","stopped","failed","interrupted"],"path":["agents",0,"state"],"message":"Invalid option: expected one of \"running\"|\"waiting\"|\"idle\"|\"stopped\"|\"failed\"|\"interrupted\""}]}
+{"in":{"agents":[{"name":"read","agentId":"read","profile":"read","state":"running","contextPercent":null,"lastActivityAt":"2026-01-02T03:04:05.000Z"}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["agents",0,"contextPercent"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"agents":[{"name":"read","agentId":"read","profile":"read","state":"running","contextPercent":"1","lastActivityAt":"2026-01-02T03:04:05.000Z"}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["agents",0,"contextPercent"],"message":"Invalid input: expected number, received string"}]}

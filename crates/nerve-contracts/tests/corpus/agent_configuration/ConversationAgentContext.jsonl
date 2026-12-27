@@ -1,0 +1,18 @@
+{"type":"ConversationAgentContext"}
+{"in":{},"ok":true}
+{"in":{"instructions":"read","systemPrompt":"read"},"ok":true}
+{"in":{"instructions":"read"},"ok":true}
+{"in":{"systemPrompt":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"instructions":"read","systemPrompt":"read","unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"instructions":null,"systemPrompt":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["instructions"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"instructions":7,"systemPrompt":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["instructions"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"instructions":"","systemPrompt":"read"},"ok":true}
+{"in":{"instructions":"  padded  ","systemPrompt":"read"},"ok":true}
+{"in":{"instructions":"not valid!","systemPrompt":"read"},"ok":true}
+{"in":{"instructions":"read","systemPrompt":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["systemPrompt"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"instructions":"read","systemPrompt":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["systemPrompt"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"instructions":"read","systemPrompt":""},"ok":true}
+{"in":{"instructions":"read","systemPrompt":"  padded  "},"ok":true}
+{"in":{"instructions":"read","systemPrompt":"not valid!"},"ok":true}

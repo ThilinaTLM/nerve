@@ -1,0 +1,29 @@
+{"type":"MaintenanceCurrentItem"}
+{"in":{"conversationId":"read","stage":"read","removedRows":1,"detachedLinks":1},"ok":true}
+{"in":{"conversationId":"read","title":"read","stage":"read","removedRows":1,"detachedLinks":1},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"conversationId":"read","title":"read","stage":"read","removedRows":1,"detachedLinks":1,"unknownKey":1},"ok":true,"out":{"conversationId":"read","title":"read","stage":"read","removedRows":1,"detachedLinks":1}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"title":"read","stage":"read","removedRows":1,"detachedLinks":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["conversationId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"conversationId":null,"title":"read","stage":"read","removedRows":1,"detachedLinks":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["conversationId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"conversationId":7,"title":"read","stage":"read","removedRows":1,"detachedLinks":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["conversationId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"conversationId":"","title":"read","stage":"read","removedRows":1,"detachedLinks":1},"ok":true}
+{"in":{"conversationId":"  padded  ","title":"read","stage":"read","removedRows":1,"detachedLinks":1},"ok":true}
+{"in":{"conversationId":"not valid!","title":"read","stage":"read","removedRows":1,"detachedLinks":1},"ok":true}
+{"in":{"conversationId":"read","title":null,"stage":"read","removedRows":1,"detachedLinks":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["title"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"conversationId":"read","title":7,"stage":"read","removedRows":1,"detachedLinks":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["title"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"conversationId":"read","title":"","stage":"read","removedRows":1,"detachedLinks":1},"ok":true}
+{"in":{"conversationId":"read","title":"  padded  ","stage":"read","removedRows":1,"detachedLinks":1},"ok":true}
+{"in":{"conversationId":"read","title":"not valid!","stage":"read","removedRows":1,"detachedLinks":1},"ok":true}
+{"in":{"conversationId":"read","title":"read","removedRows":1,"detachedLinks":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["stage"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"conversationId":"read","title":"read","stage":null,"removedRows":1,"detachedLinks":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["stage"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"conversationId":"read","title":"read","stage":7,"removedRows":1,"detachedLinks":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["stage"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"conversationId":"read","title":"read","stage":"","removedRows":1,"detachedLinks":1},"ok":true}
+{"in":{"conversationId":"read","title":"read","stage":"  padded  ","removedRows":1,"detachedLinks":1},"ok":true}
+{"in":{"conversationId":"read","title":"read","stage":"not valid!","removedRows":1,"detachedLinks":1},"ok":true}
+{"in":{"conversationId":"read","title":"read","stage":"read","detachedLinks":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["removedRows"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"conversationId":"read","title":"read","stage":"read","removedRows":null,"detachedLinks":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["removedRows"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"conversationId":"read","title":"read","stage":"read","removedRows":"1","detachedLinks":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["removedRows"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"conversationId":"read","title":"read","stage":"read","removedRows":-1,"detachedLinks":1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["removedRows"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"conversationId":"read","title":"read","stage":"read","removedRows":1.5,"detachedLinks":1},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["removedRows"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"conversationId":"read","title":"read","stage":"read","removedRows":9007199254740992,"detachedLinks":1},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["removedRows"],"message":"Too big: expected int to be <=9007199254740991"}]}

@@ -1,0 +1,24 @@
+{"type":"UserInputOption"}
+{"in":{"label":"read"},"ok":true}
+{"in":{"label":"read","description":"read","recommended":true},"ok":true}
+{"in":{"label":"read","description":"read"},"ok":true}
+{"in":{"label":"read","recommended":true},"ok":true}
+{"in":{"label":"read","recommended":false},"ok":true}
+{"in":{"label":"read","description":"read","recommended":false},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"label":"read","description":"read","recommended":true,"unknownKey":1},"ok":true,"out":{"label":"read","description":"read","recommended":true}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"description":"read","recommended":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["label"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"label":null,"description":"read","recommended":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["label"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"label":7,"description":"read","recommended":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["label"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"label":"","description":"read","recommended":true},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["label"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"label":"  padded  ","description":"read","recommended":true},"ok":true}
+{"in":{"label":"not valid!","description":"read","recommended":true},"ok":true}
+{"in":{"label":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","description":"read","recommended":true},"ok":false,"issues":[{"origin":"string","code":"too_big","maximum":200,"inclusive":true,"path":["label"],"message":"Too big: expected string to have <=200 characters"}]}
+{"in":{"label":"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé","description":"read","recommended":true},"ok":true}
+{"in":{"label":"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀","description":"read","recommended":true},"ok":true}
+{"in":{"label":"read","description":null,"recommended":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["description"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"label":"read","description":7,"recommended":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["description"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"label":"read","description":"","recommended":true},"ok":true}
+{"in":{"label":"read","description":"read","recommended":null},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["recommended"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"label":"read","description":"read","recommended":"true"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["recommended"],"message":"Invalid input: expected boolean, received string"}]}

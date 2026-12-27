@@ -1,0 +1,31 @@
+{"type":"ModelCostTier"}
+{"in":{"inputTokensAbove":1},"ok":true,"out":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"inputTokensAbove":1}}
+{"in":{"input":1,"output":1,"cacheRead":1,"cacheWrite":1,"inputTokensAbove":1},"ok":true}
+{"in":{"input":1,"cacheWrite":1,"inputTokensAbove":1},"ok":true,"out":{"input":1,"output":0,"cacheRead":0,"cacheWrite":1,"inputTokensAbove":1}}
+{"in":{"input":1,"cacheRead":1,"cacheWrite":1,"inputTokensAbove":1},"ok":true,"out":{"input":1,"output":0,"cacheRead":1,"cacheWrite":1,"inputTokensAbove":1}}
+{"in":{"cacheRead":1,"cacheWrite":1,"inputTokensAbove":1},"ok":true,"out":{"input":0,"output":0,"cacheRead":1,"cacheWrite":1,"inputTokensAbove":1}}
+{"in":{"cacheWrite":1,"inputTokensAbove":1},"ok":true,"out":{"input":0,"output":0,"cacheRead":0,"cacheWrite":1,"inputTokensAbove":1}}
+{"in":{"output":1,"cacheRead":1,"cacheWrite":1,"inputTokensAbove":1},"ok":true,"out":{"input":0,"output":1,"cacheRead":1,"cacheWrite":1,"inputTokensAbove":1}}
+{"in":{"output":1,"cacheWrite":1,"inputTokensAbove":1},"ok":true,"out":{"input":0,"output":1,"cacheRead":0,"cacheWrite":1,"inputTokensAbove":1}}
+{"in":{"input":1,"output":1,"cacheWrite":1,"inputTokensAbove":1},"ok":true,"out":{"input":1,"output":1,"cacheRead":0,"cacheWrite":1,"inputTokensAbove":1}}
+{"in":{"input":1,"output":1,"cacheRead":1,"inputTokensAbove":1},"ok":true,"out":{"input":1,"output":1,"cacheRead":1,"cacheWrite":0,"inputTokensAbove":1}}
+{"in":{"input":1,"output":1,"inputTokensAbove":1},"ok":true,"out":{"input":1,"output":1,"cacheRead":0,"cacheWrite":0,"inputTokensAbove":1}}
+{"in":{"output":1,"inputTokensAbove":1},"ok":true,"out":{"input":0,"output":1,"cacheRead":0,"cacheWrite":0,"inputTokensAbove":1}}
+{"in":{"output":1,"cacheRead":1,"inputTokensAbove":1},"ok":true,"out":{"input":0,"output":1,"cacheRead":1,"cacheWrite":0,"inputTokensAbove":1}}
+{"in":{"input":1,"cacheRead":1,"inputTokensAbove":1},"ok":true,"out":{"input":1,"output":0,"cacheRead":1,"cacheWrite":0,"inputTokensAbove":1}}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"input":null,"output":1,"cacheRead":1,"cacheWrite":1,"inputTokensAbove":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["input"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"input":"1","output":1,"cacheRead":1,"cacheWrite":1,"inputTokensAbove":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["input"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"input":-1,"output":1,"cacheRead":1,"cacheWrite":1,"inputTokensAbove":1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["input"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"input":1,"output":null,"cacheRead":1,"cacheWrite":1,"inputTokensAbove":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["output"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"input":1,"output":"1","cacheRead":1,"cacheWrite":1,"inputTokensAbove":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["output"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"input":1,"output":-1,"cacheRead":1,"cacheWrite":1,"inputTokensAbove":1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["output"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"input":1,"output":1,"cacheRead":null,"cacheWrite":1,"inputTokensAbove":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["cacheRead"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"input":1,"output":1,"cacheRead":"1","cacheWrite":1,"inputTokensAbove":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["cacheRead"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"input":1,"output":1,"cacheRead":-1,"cacheWrite":1,"inputTokensAbove":1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["cacheRead"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"input":1,"output":1,"cacheRead":1,"cacheWrite":null,"inputTokensAbove":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["cacheWrite"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"input":1,"output":1,"cacheRead":1,"cacheWrite":"1","inputTokensAbove":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["cacheWrite"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"input":1,"output":1,"cacheRead":1,"cacheWrite":-1,"inputTokensAbove":1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["cacheWrite"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"input":1,"output":1,"cacheRead":1,"cacheWrite":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["inputTokensAbove"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"input":1,"output":1,"cacheRead":1,"cacheWrite":1,"inputTokensAbove":null},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["inputTokensAbove"],"message":"Invalid input: expected number, received null"}]}

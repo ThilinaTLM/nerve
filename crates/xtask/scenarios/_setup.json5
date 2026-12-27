@@ -1,0 +1,58 @@
+// A custom provider on the fake server, one model, one project.
+{
+  setup: [
+    {
+      rpc: {
+        on: "workbench",
+        method: "providerCatalog.custom.upsert",
+        params: {
+          id: "fake",
+          displayName: "Fake",
+          api: "openai-completions",
+          baseUrl: "${fake}/v1",
+        },
+      },
+    },
+    {
+      rpc: {
+        on: "workbench",
+        method: "providerCatalog.model.upsert",
+        params: { provider: "fake", modelId: "fake-model", name: "Fake model" },
+      },
+    },
+    {
+      http: {
+        method: "PUT",
+        path: "/api/provider-keys",
+        body: { provider: "fake", apiKey: "fake-key" },
+      },
+      expect: 200,
+    },
+    { fs: { write: "${project}/notes.txt", content: "one\ntwo\n" } },
+    {
+      rpc: {
+        method: "project.create",
+        params: {
+          id: "proj_compare",
+          name: "Compare",
+          directory: "${project}",
+        },
+      },
+    },
+    {
+      rpc: {
+        method: "conversation.create",
+        params: {
+          id: "conv_compare",
+          projectId: "proj_compare",
+          title: "Compare",
+          config: {},
+          overrides: {
+            model: { provider: "fake", modelId: "fake-model" },
+            permissionRuleSetId: "supervised",
+          },
+        },
+      },
+    },
+  ],
+}

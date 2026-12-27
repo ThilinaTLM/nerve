@@ -1,0 +1,16 @@
+{"type":"FilesystemProjectRefreshResult"}
+{"in":{"active":false,"generation":1},"ok":true}
+{"in":{"active":true,"generation":1},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"active":true,"generation":1,"unknownKey":1},"ok":true,"out":{"active":true,"generation":1}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"generation":1},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["active"],"message":"Invalid input: expected boolean, received undefined"}]}
+{"in":{"active":null,"generation":1},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["active"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"active":"true","generation":1},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["active"],"message":"Invalid input: expected boolean, received string"}]}
+{"in":{"active":true},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["generation"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"active":true,"generation":null},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["generation"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"active":true,"generation":"1"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["generation"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"active":true,"generation":-1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["generation"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"active":true,"generation":1.5},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["generation"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"active":true,"generation":0},"ok":true}
+{"in":{"active":true,"generation":9007199254740992},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["generation"],"message":"Too big: expected int to be <=9007199254740991"}]}

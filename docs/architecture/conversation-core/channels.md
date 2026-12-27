@@ -41,12 +41,10 @@ Workbench panels recover from snapshots and scoped resource-change notices, and 
 
 ## Where it lives
 
-| Concern                                    | Owner                                                                                                                                  |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| Conversation operation and event catalogs  | [`conversationChannelOperations`, `conversationChannelEventSchemas`](../../../packages/contracts/src/domains/core/channel.ts)          |
-| Server binding, scoping and replay handoff | [`createConversationProtocolSession`](../../../packages/workbench-server/src/adapters/protocol/conversation-channel.ts)                |
-| Workbench ownership predicates             | [`isWorkbenchOperation`, `isWorkbenchEvent`](../../../packages/contracts/src/events/workbench-events.ts)                               |
-| Public event transfer                      | [`transferConversationEvent`](../../../packages/contracts/src/domains/core/event.ts)                                                   |
-| Workbench snapshot recovery                | [`recoverWorkbenchPanels`](../../../packages/workbench-app/src/lib/application/events/workbench-event-bus.ts)                          |
-| Navigation summaries                       | [`ConversationListStore`](../../../packages/workbench-app/src/lib/features/conversations/state/core-conversation-list-store.svelte.ts) |
-| Shared detail subscriptions                | [`retainConversationStore`](../../../packages/workbench-app/src/lib/features/conversations/state/open-conversation-stores.ts)          |
+| Concern                                | Owner                                                            |
+| -------------------------------------- | ---------------------------------------------------------------- |
+| Operation and event catalogs           | [`domains/`](../../../crates/nerve-contracts/src/domains)        |
+| Session, delivery and replay mechanics | [`nerve-protocol`](../../../crates/nerve-protocol/src/lib.rs)    |
+| Server channels                        | [`ws/`](../../../crates/nerve-server/src/ws/mod.rs)              |
+| Client connection                      | [`nerve-client`](../../../crates/nerve-client/src/connection.rs) |
+| Client event routing                   | [`hub.rs`](../../../crates/nerve-app/src/hub.rs)                 |

@@ -1,0 +1,45 @@
+@startuml
+!pragma layout smetana
+hide footbox
+autonumber
+
+title Desktop startup, supervision and shutdown
+
+actor User
+participant "Desktop app" as App
+participant "nerve-server" as Server
+participant "Migrator (Node)" as Migrator
+
+User -> App : open
+alt A healthy daemon already uses the home
+  App -> Server : connect (not owned)
+else No daemon
+  App -> Server : start (owned)
+  Server -> Server : lock the home, listen with the boot routes
+  Server -> Migrator : run pending home steps
+  App -> Server : read /api/lifecycle
+  alt Storage opens
+    Migrator --> Server : done
+    Server -> Server : open the database, mount all routes
+  else Storage fails
+    Migrator --> Server : failure
+    App -> Server : retry or roll back
+  end
+end
+App -> Server : open /ws/conversations and /ws/workbench
+
+loop While the app runs, for an owned daemon
+  App -> Server : health check
+  opt it exits or stops answering
+    App -> Server : restart with backoff, write a crash report
+  end
+end
+
+User -> App : close the window
+alt Owned daemon
+  App -> User : ask first if work is running
+  App -> Server : stop
+else Not owned
+  note over App, Server : the daemon keeps running
+end
+@enduml

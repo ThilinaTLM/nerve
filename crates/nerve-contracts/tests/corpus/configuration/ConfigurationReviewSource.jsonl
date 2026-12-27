@@ -1,0 +1,28 @@
+{"type":"ConfigurationReviewSource"}
+{"in":{"path":"read","label":"read"},"ok":true}
+{"in":{"path":"read","label":"read","bytes":1,"script":true},"ok":true}
+{"in":{"path":"read","label":"read","bytes":1},"ok":true}
+{"in":{"path":"read","label":"read","script":true},"ok":true}
+{"in":{"path":"read","label":"read","script":false},"ok":true}
+{"in":{"path":"read","label":"read","bytes":1,"script":false},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"path":"read","label":"read","bytes":1,"script":true,"unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"label":"read","bytes":1,"script":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"path":null,"label":"read","bytes":1,"script":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"path":7,"label":"read","bytes":1,"script":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"path":"","label":"read","bytes":1,"script":true},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["path"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"path":"  padded  ","label":"read","bytes":1,"script":true},"ok":true}
+{"in":{"path":"not valid!","label":"read","bytes":1,"script":true},"ok":true}
+{"in":{"path":"read","bytes":1,"script":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["label"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"path":"read","label":null,"bytes":1,"script":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["label"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"path":"read","label":7,"bytes":1,"script":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["label"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"path":"read","label":"","bytes":1,"script":true},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["label"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"path":"read","label":"  padded  ","bytes":1,"script":true},"ok":true}
+{"in":{"path":"read","label":"not valid!","bytes":1,"script":true},"ok":true}
+{"in":{"path":"read","label":"read","bytes":null,"script":true},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["bytes"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"path":"read","label":"read","bytes":"1","script":true},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["bytes"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"path":"read","label":"read","bytes":-1,"script":true},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["bytes"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"path":"read","label":"read","bytes":1.5,"script":true},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["bytes"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"path":"read","label":"read","bytes":0,"script":true},"ok":true}
+{"in":{"path":"read","label":"read","bytes":9007199254740992,"script":true},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["bytes"],"message":"Too big: expected int to be <=9007199254740991"}]}

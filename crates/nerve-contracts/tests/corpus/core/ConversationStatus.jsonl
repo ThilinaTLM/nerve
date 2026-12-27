@@ -1,0 +1,7 @@
+{"type":"ConversationStatus"}
+{"in":"idle","ok":true}
+{"in":"running","ok":true}
+{"in":"waiting","ok":true}
+{"in":"failed","ok":true}
+{"in":"interrupted","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["idle","running","waiting","failed","interrupted"],"path":[],"message":"Invalid option: expected one of \"idle\"|\"running\"|\"waiting\"|\"failed\"|\"interrupted\""}]}

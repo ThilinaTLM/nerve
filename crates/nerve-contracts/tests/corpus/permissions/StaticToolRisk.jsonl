@@ -1,0 +1,12 @@
+{"type":"StaticToolRisk"}
+{"in":"read","ok":true}
+{"in":"write","ok":true}
+{"in":"external_read","ok":true}
+{"in":"external_write","ok":true}
+{"in":"secret","ok":true}
+{"in":"destructive","ok":true}
+{"in":"deployment","ok":true}
+{"in":"agent_spawn","ok":true}
+{"in":"interaction","ok":true}
+{"in":"unknown","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["read","write","external_read","external_write","secret","destructive","deployment","agent_spawn","interaction","unknown"],"path":[],"message":"Invalid option: expected one of \"read\"|\"write\"|\"external_read\"|\"external_write\"|\"secret\"|\"destructive\"|\"deployment\"|\"agent_spawn\"|\"interaction\"|\"unknown\""}]}

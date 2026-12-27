@@ -1,0 +1,29 @@
+{"type":"FilesystemProjectPathMatch"}
+{"in":{"path":"read","kind":"file","score":1,"positions":[]},"ok":true}
+{"in":{"path":"read","kind":"file","score":1,"positions":[1]},"ok":true}
+{"in":{"path":"read","kind":"directory","score":1,"positions":[]},"ok":true}
+{"in":{"path":"read","kind":"directory","score":1,"positions":[1]},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"path":"read","kind":"file","score":1,"positions":[1],"unknownKey":1},"ok":true,"out":{"path":"read","kind":"file","score":1,"positions":[1]}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"kind":"file","score":1,"positions":[1]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"path":null,"kind":"file","score":1,"positions":[1]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"path":7,"kind":"file","score":1,"positions":[1]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"path":"","kind":"file","score":1,"positions":[1]},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["path"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"path":"  padded  ","kind":"file","score":1,"positions":[1]},"ok":true}
+{"in":{"path":"not valid!","kind":"file","score":1,"positions":[1]},"ok":true}
+{"in":{"path":"read","score":1,"positions":[1]},"ok":false,"issues":[{"code":"invalid_value","values":["file","directory"],"path":["kind"],"message":"Invalid option: expected one of \"file\"|\"directory\""}]}
+{"in":{"path":"read","kind":"file","positions":[1]},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["score"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"path":"read","kind":"file","score":null,"positions":[1]},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["score"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"path":"read","kind":"file","score":"1","positions":[1]},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["score"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"path":"read","kind":"file","score":-1,"positions":[1]},"ok":true}
+{"in":{"path":"read","kind":"file","score":1.5,"positions":[1]},"ok":true}
+{"in":{"path":"read","kind":"file","score":0,"positions":[1]},"ok":true}
+{"in":{"path":"read","kind":"file","score":9007199254740992,"positions":[1]},"ok":true}
+{"in":{"path":"read","kind":"file","score":1},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["positions"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"path":"read","kind":"file","score":1,"positions":null},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["positions"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"path":"read","kind":"file","score":1,"positions":{}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["positions"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"path":"read","kind":"file","score":1,"positions":[null]},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["positions",0],"message":"Invalid input: expected number, received null"}]}
+{"in":{"path":"read","kind":"file","score":1,"positions":["1"]},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["positions",0],"message":"Invalid input: expected number, received string"}]}
+{"in":{"path":"read","kind":"file","score":1,"positions":[-1]},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["positions",0],"message":"Too small: expected number to be >=0"}]}
+{"in":{"path":"read","kind":"file","score":1,"positions":[0]},"ok":true}

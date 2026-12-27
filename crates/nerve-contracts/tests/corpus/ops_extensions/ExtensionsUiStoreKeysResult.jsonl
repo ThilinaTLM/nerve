@@ -1,0 +1,23 @@
+{"type":"ExtensionsUiStoreKeysResult"}
+{"in":{"keys":[]},"ok":true}
+{"in":{"keys":[{"key":"read","revision":1,"size":1}]},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"keys":[{"key":"read","revision":1,"size":1}],"unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["keys"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"keys":null},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["keys"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"keys":{}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["keys"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"keys":[null]},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["keys",0],"message":"Invalid input: expected object, received null"}]}
+{"in":{"keys":[{"key":"read","revision":1,"size":1,"unknownKey":1}]},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":["keys",0],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":{"keys":["x"]},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["keys",0],"message":"Invalid input: expected object, received string"}]}
+{"in":{"keys":[{"revision":1,"size":1}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["keys",0,"key"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"keys":[{"key":null,"revision":1,"size":1}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["keys",0,"key"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"keys":[{"key":7,"revision":1,"size":1}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["keys",0,"key"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"keys":[{"key":"","revision":1,"size":1}]},"ok":true}
+{"in":{"keys":[{"key":"  padded  ","revision":1,"size":1}]},"ok":true}
+{"in":{"keys":[{"key":"not valid!","revision":1,"size":1}]},"ok":true}
+{"in":{"keys":[{"key":"read","size":1}]},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["keys",0,"revision"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"keys":[{"key":"read","revision":null,"size":1}]},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["keys",0,"revision"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"keys":[{"key":"read","revision":"1","size":1}]},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["keys",0,"revision"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"keys":[{"key":"read","revision":-1,"size":1}]},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":false,"path":["keys",0,"revision"],"message":"Too small: expected number to be >0"}]}
+{"in":{"keys":[{"key":"read","revision":1,"size":0}]},"ok":true}

@@ -36,7 +36,7 @@ Cancellation removes an undelivered row without appending an event. Deduplicatio
 
 ## Where it lives
 
-| Concern                                     | Owner                                                                                                                          |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Sources, targeting and payloads             | [`queuedInputSchema`, `submitInputRequestSchema`, `systemNoticeSchema`](../../../packages/contracts/src/domains/core/input.ts) |
-| Acceptance, eligibility and atomic delivery | [`InputQueueService`](../../../packages/conversation-core/src/inputs/input-queue.service.ts)                                   |
+| Concern                              | Owner                                                              |
+| ------------------------------------ | ------------------------------------------------------------------ |
+| Sources, targeting and payloads      | [`input.rs`](../../../crates/nerve-contracts/src/domains/input.rs) |
+| Acceptance, eligibility and delivery | [`inputs.rs`](../../../crates/nerve-core/src/inputs.rs)            |

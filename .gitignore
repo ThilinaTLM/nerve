@@ -1,22 +1,13 @@
 node_modules/
 dist/
-# Prebuilt by the SDK for the server's installed-extension tests
-!/packages/workbench-server/test/extensions/installed/sdk-fixture/*/dist/
-.svelte-kit/
 .astro/
 .vite/
 .DS_Store
 *.tsbuildinfo
-packages/desktop-shell/build/
-# Copied by `prepack` (scripts/release/copy-license.mjs)
-/packages/extension-api/LICENSE
-/packages/extension-api/NOTICE
-/packages/ui-kit/LICENSE
-/packages/ui-kit/NOTICE
-/packages/extension-sdk/LICENSE
-/packages/extension-sdk/NOTICE
-packages/desktop-shell/release/
-packages/native/prebuilds/
+# Copied by `prepack` (js/tools/copy-license.mjs)
+/js/extension-api/LICENSE
+/js/extension-api/NOTICE
+/js/extension-sdk/NOTICE
 target/
 /release/
 /data/
@@ -24,9 +15,6 @@ target/
 .env.*
 !.env.example
 worktrees
-
-# Local Design Lab prototypes (runner and catalog remain versioned)
-/packages/workbench-app/src/lib/app/design-lab/wireframes/
 
 # Editor & Agents
 .vscode
@@ -55,12 +43,4 @@ assets/brand/*
 !assets/brand/nerve-app-icon.svg
 dogfood-output/
 coverage/
-playwright-report/
-test-results/
 .idea/
-
-# Raw screenshot captures (see packages/website/scripts/screenshots/README.md)
-packages/website/.screenshots/
-
-# Scratch output of the SDK component declaration generator
-packages/extension-sdk/.components-*

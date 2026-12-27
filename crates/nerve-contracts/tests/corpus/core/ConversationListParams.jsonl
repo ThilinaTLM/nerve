@@ -1,0 +1,17 @@
+{"type":"ConversationListParams"}
+{"in":{"projectId":"read"},"ok":true}
+{"in":{"projectId":"read","parentConversationId":"read"},"ok":true}
+{"in":{"projectId":"read","parentConversationId":null},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"projectId":"read","parentConversationId":"read","unknownKey":1},"ok":true,"out":{"projectId":"read","parentConversationId":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"parentConversationId":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"projectId":null,"parentConversationId":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"projectId":7,"parentConversationId":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"projectId":"","parentConversationId":"read"},"ok":true}
+{"in":{"projectId":"  padded  ","parentConversationId":"read"},"ok":true}
+{"in":{"projectId":"not valid!","parentConversationId":"read"},"ok":true}
+{"in":{"projectId":"read","parentConversationId":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["parentConversationId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"projectId":"read","parentConversationId":""},"ok":true}
+{"in":{"projectId":"read","parentConversationId":"  padded  "},"ok":true}
+{"in":{"projectId":"read","parentConversationId":"not valid!"},"ok":true}

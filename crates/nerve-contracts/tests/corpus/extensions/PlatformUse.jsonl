@@ -1,0 +1,29 @@
+{"type":"PlatformUse"}
+{"in":{"platform":"read"},"ok":true}
+{"in":{"platform":"read","scopes":["read"],"origins":["read"]},"ok":true}
+{"in":{"platform":"read","scopes":[]},"ok":true}
+{"in":{"platform":"read","scopes":[],"origins":["read"]},"ok":true}
+{"in":{"platform":"read","origins":["read"]},"ok":true}
+{"in":{"platform":"read","origins":[]},"ok":true}
+{"in":{"platform":"read","scopes":["read"]},"ok":true}
+{"in":{"platform":"read","scopes":["read"],"origins":[]},"ok":true}
+{"in":{"platform":"read","scopes":[],"origins":[]},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"platform":"read","scopes":["read"],"origins":["read"],"unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"scopes":["read"],"origins":["read"]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["platform"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"platform":null,"scopes":["read"],"origins":["read"]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["platform"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"platform":7,"scopes":["read"],"origins":["read"]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["platform"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"platform":"","scopes":["read"],"origins":["read"]},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/","path":["platform"],"message":"Invalid string: must match pattern /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/"}]}
+{"in":{"platform":"read","scopes":null,"origins":["read"]},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["scopes"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"platform":"read","scopes":{},"origins":["read"]},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["scopes"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"platform":"read","scopes":["read"],"origins":null},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["origins"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"platform":"read","scopes":["read"],"origins":{}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["origins"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"platform":"read","scopes":[null],"origins":["read"]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["scopes",0],"message":"Invalid input: expected string, received null"}]}
+{"in":{"platform":"read","scopes":[7],"origins":["read"]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["scopes",0],"message":"Invalid input: expected string, received number"}]}
+{"in":{"platform":"read","scopes":[""],"origins":["read"]},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["scopes",0],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"platform":"read","scopes":["  padded  "],"origins":["read"]},"ok":true}
+{"in":{"platform":"read","scopes":["not valid!"],"origins":["read"]},"ok":true}
+{"in":{"platform":"read","scopes":["read"],"origins":[null]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["origins",0],"message":"Invalid input: expected string, received null"}]}
+{"in":{"platform":"read","scopes":["read"],"origins":[7]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["origins",0],"message":"Invalid input: expected string, received number"}]}
+{"in":{"platform":"read","scopes":["read"],"origins":["  padded  "]},"ok":true}

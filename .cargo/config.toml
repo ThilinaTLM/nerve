@@ -1,0 +1,8 @@
+[alias]
+xtask = "run --package xtask --"
+
+# The tree-sitter grammars of the browser client are C. Browsers have no C
+# library, so these builds compile them through a wrapper that brings the few
+# headers they need.
+[env]
+CC_wasm32_unknown_unknown = { value = "crates/nerve-web/wasm-cc/clang", relative = true }

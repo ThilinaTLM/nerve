@@ -1,0 +1,6 @@
+{"type":"PathRoot"}
+{"in":"project","ok":true}
+{"in":"nerve_home","ok":true}
+{"in":"nerve_data","ok":true}
+{"in":"plans","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["project","nerve_home","nerve_data","plans"],"path":[],"message":"Invalid option: expected one of \"project\"|\"nerve_home\"|\"nerve_data\"|\"plans\""}]}

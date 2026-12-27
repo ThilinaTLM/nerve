@@ -1,0 +1,28 @@
+{"type":"RespondOAuthFlowRequest"}
+{"in":{"type":"select","interactionId":"read","selectedId":"read"},"ok":true}
+{"in":{"type":"text","interactionId":"read","value":"read"},"ok":true}
+{"in":{"type":"manual_redirect","interactionId":"read","value":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"type":"select","interactionId":"read","selectedId":"read","unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"interactionId":"read","selectedId":"read"},"ok":false,"issues":[{"code":"invalid_union","errors":[],"note":"No matching discriminator","discriminator":"type","options":["select","text","manual_redirect"],"path":["type"],"message":"Invalid discriminator value. Expected 'select' | 'text' | 'manual_redirect'"}]}
+{"in":{"type":"select","selectedId":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["interactionId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"type":"select","interactionId":null,"selectedId":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["interactionId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"type":"select","interactionId":7,"selectedId":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["interactionId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"type":"select","interactionId":"","selectedId":"read"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["interactionId"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"type":"select","interactionId":"  padded  ","selectedId":"read"},"ok":true}
+{"in":{"type":"select","interactionId":"not valid!","selectedId":"read"},"ok":true}
+{"in":{"type":"select","interactionId":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["selectedId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"type":"select","interactionId":"read","selectedId":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["selectedId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"type":"select","interactionId":"read","selectedId":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["selectedId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"type":"select","interactionId":"read","selectedId":""},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["selectedId"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"type":"select","interactionId":"read","selectedId":"  padded  "},"ok":true}
+{"in":{"type":"select","interactionId":"read","selectedId":"not valid!"},"ok":true}
+{"in":{"type":"text","interactionId":"  padded  ","value":"read"},"ok":true}
+{"in":{"type":"text","interactionId":"not valid!","value":"read"},"ok":true}
+{"in":{"type":"text","interactionId":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["value"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"type":"text","interactionId":"read","value":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["value"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"type":"text","interactionId":"read","value":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["value"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"type":"text","interactionId":"read","value":""},"ok":true}
+{"in":{"type":"text","interactionId":"read","value":"  padded  "},"ok":true}
+{"in":{"type":"text","interactionId":"read","value":"not valid!"},"ok":true}

@@ -1,0 +1,14 @@
+{"type":"ActivityDeleteConversationParams"}
+{"in":{"conversationIds":["read"]},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"conversationIds":["read"],"unknownKey":1},"ok":true,"out":{"conversationIds":["read"]}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["conversationIds"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"conversationIds":null},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["conversationIds"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"conversationIds":{}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["conversationIds"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"conversationIds":[]},"ok":false,"issues":[{"origin":"array","code":"too_small","minimum":1,"inclusive":true,"path":["conversationIds"],"message":"Too small: expected array to have >=1 items"}]}
+{"in":{"conversationIds":[null]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["conversationIds",0],"message":"Invalid input: expected string, received null"}]}
+{"in":{"conversationIds":[7]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["conversationIds",0],"message":"Invalid input: expected string, received number"}]}
+{"in":{"conversationIds":[""]},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["conversationIds",0],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"conversationIds":["  padded  "]},"ok":true}
+{"in":{"conversationIds":["not valid!"]},"ok":true}

@@ -1,0 +1,10 @@
+{"type":"AccessErrorCode"}
+{"in":"UNAUTHORIZED","ok":true}
+{"in":"FORBIDDEN","ok":true}
+{"in":"MISDIRECTED_REQUEST","ok":true}
+{"in":"TLS_REQUIRED","ok":true}
+{"in":"RATE_LIMITED","ok":true}
+{"in":"PAIRING_CODE_INVALID","ok":true}
+{"in":"LOCAL_ONLY","ok":true}
+{"in":"DEVICE_NOT_FOUND","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["UNAUTHORIZED","FORBIDDEN","MISDIRECTED_REQUEST","TLS_REQUIRED","RATE_LIMITED","PAIRING_CODE_INVALID","LOCAL_ONLY","DEVICE_NOT_FOUND"],"path":[],"message":"Invalid option: expected one of \"UNAUTHORIZED\"|\"FORBIDDEN\"|\"MISDIRECTED_REQUEST\"|\"TLS_REQUIRED\"|\"RATE_LIMITED\"|\"PAIRING_CODE_INVALID\"|\"LOCAL_ONLY\"|\"DEVICE_NOT_FOUND\""}]}

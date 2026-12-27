@@ -1,0 +1,23 @@
+{"type":"GitRecentCommit"}
+{"in":{"hash":"read","subject":"read","relativeDate":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"hash":"read","subject":"read","relativeDate":"read","unknownKey":1},"ok":true,"out":{"hash":"read","subject":"read","relativeDate":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"subject":"read","relativeDate":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["hash"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"hash":null,"subject":"read","relativeDate":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["hash"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"hash":7,"subject":"read","relativeDate":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["hash"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"hash":"","subject":"read","relativeDate":"read"},"ok":true}
+{"in":{"hash":"  padded  ","subject":"read","relativeDate":"read"},"ok":true}
+{"in":{"hash":"not valid!","subject":"read","relativeDate":"read"},"ok":true}
+{"in":{"hash":"read","relativeDate":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["subject"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"hash":"read","subject":null,"relativeDate":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["subject"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"hash":"read","subject":7,"relativeDate":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["subject"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"hash":"read","subject":"","relativeDate":"read"},"ok":true}
+{"in":{"hash":"read","subject":"  padded  ","relativeDate":"read"},"ok":true}
+{"in":{"hash":"read","subject":"not valid!","relativeDate":"read"},"ok":true}
+{"in":{"hash":"read","subject":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["relativeDate"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"hash":"read","subject":"read","relativeDate":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["relativeDate"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"hash":"read","subject":"read","relativeDate":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["relativeDate"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"hash":"read","subject":"read","relativeDate":""},"ok":true}
+{"in":{"hash":"read","subject":"read","relativeDate":"  padded  "},"ok":true}
+{"in":{"hash":"read","subject":"read","relativeDate":"not valid!"},"ok":true}

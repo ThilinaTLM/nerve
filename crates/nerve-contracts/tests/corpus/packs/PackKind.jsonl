@@ -1,0 +1,5 @@
+{"type":"PackKind"}
+{"in":"runtime","ok":true}
+{"in":"speech-model","ok":true}
+{"in":"transcription-model","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["runtime","speech-model","transcription-model"],"path":[],"message":"Invalid option: expected one of \"runtime\"|\"speech-model\"|\"transcription-model\""}]}

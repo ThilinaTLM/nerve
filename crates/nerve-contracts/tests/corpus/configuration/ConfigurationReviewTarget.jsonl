@@ -1,0 +1,26 @@
+{"type":"ConfigurationReviewTarget"}
+{"in":{"kind":"agent-preferences","scope":"user","id":"read"},"ok":true}
+{"in":{"kind":"agent-preferences","scope":"user","projectId":"read","id":"read"},"ok":true}
+{"in":{"kind":"agent-profile","scope":"project","id":"read"},"ok":true}
+{"in":{"kind":"agent-profile","scope":"project","projectId":"read","id":"read"},"ok":true}
+{"in":{"kind":"rule-set","scope":"user","id":"read"},"ok":true}
+{"in":{"kind":"rule-set","scope":"user","projectId":"read","id":"read"},"ok":true}
+{"in":{"kind":"permission-overlay","scope":"project","id":"read"},"ok":true}
+{"in":{"kind":"permission-overlay","scope":"project","projectId":"read","id":"read"},"ok":true}
+{"in":{"kind":"launch-catalog","scope":"user","id":"read"},"ok":true}
+{"in":{"kind":"launch-catalog","scope":"user","projectId":"read","id":"read"},"ok":true}
+{"in":{"kind":"permission-overlay","scope":"user","projectId":"read","id":"read"},"ok":true}
+{"in":{"kind":"prompt-suggestion","scope":"user","projectId":"read","id":"read"},"ok":true}
+{"in":{"kind":"mcp-servers","scope":"user","projectId":"read","id":"read"},"ok":true}
+{"in":{"kind":"skill","scope":"project","id":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"kind":"agent-preferences","scope":"user","projectId":"read","id":"read","unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"scope":"user","projectId":"read","id":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["agent-preferences","agent-profile","rule-set","permission-overlay","launch-catalog","mcp-servers","skill","prompt-suggestion","extension"],"path":["kind"],"message":"Invalid option: expected one of \"agent-preferences\"|\"agent-profile\"|\"rule-set\"|\"permission-overlay\"|\"launch-catalog\"|\"mcp-servers\"|\"skill\"|\"prompt-suggestion\"|\"extension\""}]}
+{"in":{"kind":"agent-preferences","projectId":"read","id":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["user","project"],"path":["scope"],"message":"Invalid option: expected one of \"user\"|\"project\""}]}
+{"in":{"kind":"agent-preferences","scope":"user","projectId":null,"id":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"kind":"agent-preferences","scope":"user","projectId":7,"id":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"kind":"agent-preferences","scope":"user","projectId":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"kind":"agent-preferences","scope":"user","projectId":"read","id":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"kind":"agent-preferences","scope":"user","projectId":"read","id":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"kind":"agent-preferences","scope":"user","projectId":"read","id":""},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["id"],"message":"Too small: expected string to have >=1 characters"}]}

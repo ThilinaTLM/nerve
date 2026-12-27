@@ -1,0 +1,15 @@
+{"type":"OauthInteractionLink"}
+{"in":{"url":"https://example.com/a"},"ok":true}
+{"in":{"url":"https://example.com/a","label":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"url":"https://example.com/a","label":"read","unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"label":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["url"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"url":null,"label":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["url"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"url":7,"label":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["url"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"url":"","label":"read"},"ok":false,"issues":[{"code":"invalid_format","format":"url","path":["url"],"message":"Invalid URL"}]}
+{"in":{"url":"https://example.com/a","label":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["label"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"url":"https://example.com/a","label":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["label"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"url":"https://example.com/a","label":""},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["label"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"url":"https://example.com/a","label":"  padded  "},"ok":true}
+{"in":{"url":"https://example.com/a","label":"not valid!"},"ok":true}

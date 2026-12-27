@@ -1,0 +1,7 @@
+{"type":"SpeechEngineState"}
+{"in":"unavailable","ok":true}
+{"in":"not_loaded","ok":true}
+{"in":"loading","ok":true}
+{"in":"ready","ok":true}
+{"in":"failed","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["unavailable","not_loaded","loading","ready","failed"],"path":[],"message":"Invalid option: expected one of \"unavailable\"|\"not_loaded\"|\"loading\"|\"ready\"|\"failed\""}]}

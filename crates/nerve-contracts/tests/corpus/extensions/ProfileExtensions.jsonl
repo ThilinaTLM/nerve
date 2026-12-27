@@ -1,0 +1,31 @@
+{"type":"ProfileExtensions"}
+{"in":{},"ok":true}
+{"in":{"recommendations":{"key":{"version":1,"enabled":true,"settings":{"key":{"k":[1,null,"x"]}}}},"requirements":{"key":{"version":1,"enabled":true,"settings":{"key":{"k":[1,null,"x"]}}}}},"ok":true}
+{"in":{"recommendations":{}},"ok":true}
+{"in":{"recommendations":{},"requirements":{"key":{"version":1,"enabled":true}}},"ok":true}
+{"in":{"recommendations":{},"requirements":{"key":{"version":1,"enabled":true,"settings":{}}}},"ok":true}
+{"in":{"recommendations":{},"requirements":{"key":{"version":1,"enabled":false}}},"ok":true}
+{"in":{"requirements":{"key":{"version":1,"enabled":true,"settings":{}}}},"ok":true}
+{"in":{"recommendations":{"key":{"version":1,"enabled":true,"settings":{}}},"requirements":{}},"ok":true}
+{"in":{"recommendations":{"key":{"version":1,"enabled":true,"settings":{"key":"x"}}},"requirements":{"key":{"version":1,"settings":{}}}},"ok":true}
+{"in":{"requirements":{}},"ok":true}
+{"in":{"recommendations":{"key":{"version":1,"settings":{"key":{"k":[1,null,"x"]}}}}},"ok":true}
+{"in":{"recommendations":{"key":{"version":1,"enabled":true,"settings":{"key":{"k":[1,null,"x"]}}}},"requirements":{}},"ok":true}
+{"in":{"requirements":{"key":{"version":1,"enabled":true}}},"ok":true}
+{"in":{"recommendations":{"key":{"version":1,"enabled":false,"settings":{"key":{"k":[1,null,"x"]}}}},"requirements":{"key":{"version":1}}},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"recommendations":{"key":{"version":1,"enabled":true,"settings":{"key":{"k":[1,null,"x"]}}}},"requirements":{"key":{"version":1,"enabled":true,"settings":{"key":{"k":[1,null,"x"]}}}},"unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"recommendations":null,"requirements":{"key":{"version":1,"enabled":true,"settings":{"key":{"k":[1,null,"x"]}}}}},"ok":false,"issues":[{"expected":"record","code":"invalid_type","path":["recommendations"],"message":"Invalid input: expected record, received null"}]}
+{"in":{"recommendations":[],"requirements":{"key":{"version":1,"enabled":true,"settings":{"key":{"k":[1,null,"x"]}}}}},"ok":false,"issues":[{"expected":"record","code":"invalid_type","path":["recommendations"],"message":"Invalid input: expected record, received array"}]}
+{"in":{"recommendations":{"key":{"version":1,"enabled":true,"settings":{"key":{"k":[1,null,"x"]}}}},"requirements":null},"ok":false,"issues":[{"expected":"record","code":"invalid_type","path":["requirements"],"message":"Invalid input: expected record, received null"}]}
+{"in":{"recommendations":{"key":{"version":1,"enabled":true,"settings":{"key":{"k":[1,null,"x"]}}}},"requirements":[]},"ok":false,"issues":[{"expected":"record","code":"invalid_type","path":["requirements"],"message":"Invalid input: expected record, received array"}]}
+{"in":{"recommendations":{"key":null},"requirements":{"key":{"version":1,"enabled":true,"settings":{"key":{"k":[1,null,"x"]}}}}},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["recommendations","key"],"message":"Invalid input: expected object, received null"}]}
+{"in":{"recommendations":{"key":{"version":1,"enabled":true,"settings":{"key":{"k":[1,null,"x"]}},"unknownKey":1}},"requirements":{"key":{"version":1,"enabled":true,"settings":{"key":{"k":[1,null,"x"]}}}}},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":["recommendations","key"],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":{"recommendations":{"key":"x"},"requirements":{"key":{"version":1,"enabled":true,"settings":{"key":{"k":[1,null,"x"]}}}}},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["recommendations","key"],"message":"Invalid input: expected object, received string"}]}
+{"in":{"recommendations":{"key":{"version":1,"enabled":true,"settings":{"key":{"k":[1,null,"x"]}}}},"requirements":{"key":null}},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["requirements","key"],"message":"Invalid input: expected object, received null"}]}
+{"in":{"recommendations":{"key":{"version":1,"enabled":true,"settings":{"key":{"k":[1,null,"x"]}}}},"requirements":{"key":{"version":1,"enabled":true,"settings":{"key":{"k":[1,null,"x"]}},"unknownKey":1}}},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":["requirements","key"],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":{"recommendations":{"key":{"version":1,"enabled":true,"settings":{"key":{"k":[1,null,"x"]}}}},"requirements":{"key":"x"}},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["requirements","key"],"message":"Invalid input: expected object, received string"}]}
+{"in":{"recommendations":{"key":{"enabled":true,"settings":{"key":{"k":[1,null,"x"]}}}},"requirements":{"key":{"version":1,"enabled":true,"settings":{"key":{"k":[1,null,"x"]}}}}},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["recommendations","key","version"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"recommendations":{"key":{"version":null,"enabled":true,"settings":{"key":{"k":[1,null,"x"]}}}},"requirements":{"key":{"version":1,"enabled":true,"settings":{"key":{"k":[1,null,"x"]}}}}},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["recommendations","key","version"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"recommendations":{"key":{"version":"1","enabled":true,"settings":{"key":{"k":[1,null,"x"]}}}},"requirements":{"key":{"version":1,"enabled":true,"settings":{"key":{"k":[1,null,"x"]}}}}},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["recommendations","key","version"],"message":"Invalid input: expected number, received string"}]}

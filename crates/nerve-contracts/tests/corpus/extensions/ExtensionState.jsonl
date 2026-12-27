@@ -1,0 +1,7 @@
+{"type":"ExtensionState"}
+{"in":"enabled","ok":true}
+{"in":"pending_consent","ok":true}
+{"in":"incompatible","ok":true}
+{"in":"invalid","ok":true}
+{"in":"shadowed","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["enabled","pending_consent","incompatible","invalid","shadowed"],"path":[],"message":"Invalid option: expected one of \"enabled\"|\"pending_consent\"|\"incompatible\"|\"invalid\"|\"shadowed\""}]}

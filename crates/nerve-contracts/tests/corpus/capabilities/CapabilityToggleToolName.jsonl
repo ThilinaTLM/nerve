@@ -1,0 +1,8 @@
+{"type":"CapabilityToggleToolName"}
+{"in":"plan_present","ok":true}
+{"in":"web_search","ok":true}
+{"in":"web_fetch","ok":true}
+{"in":"python_exec","ok":true}
+{"in":"subagents","ok":true}
+{"in":"quick_script","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["plan_present","web_search","web_fetch","python_exec","subagents","quick_script"],"path":[],"message":"Invalid option: expected one of \"plan_present\"|\"web_search\"|\"web_fetch\"|\"python_exec\"|\"subagents\"|\"quick_script\""}]}

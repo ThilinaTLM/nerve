@@ -1,0 +1,19 @@
+{"type":"LaunchDefinitionDeleteParams"}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","expectedRevision":"read","definitionId":"launchdef_a"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","expectedRevision":"read","definitionId":"launchdef_a","unknownKey":1},"ok":true,"out":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","expectedRevision":"read","definitionId":"launchdef_a"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"expectedRevision":"read","definitionId":"launchdef_a"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"projectId":null,"expectedRevision":"read","definitionId":"launchdef_a"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"projectId":7,"expectedRevision":"read","definitionId":"launchdef_a"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"projectId":"","expectedRevision":"read","definitionId":"launchdef_a"},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"starts_with","prefix":"proj_","path":["projectId"],"message":"Invalid string: must start with \"proj_\""}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","definitionId":"launchdef_a"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["expectedRevision"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","expectedRevision":null,"definitionId":"launchdef_a"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["expectedRevision"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","expectedRevision":7,"definitionId":"launchdef_a"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["expectedRevision"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","expectedRevision":"","definitionId":"launchdef_a"},"ok":true}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","expectedRevision":"  padded  ","definitionId":"launchdef_a"},"ok":true}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","expectedRevision":"not valid!","definitionId":"launchdef_a"},"ok":true}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","expectedRevision":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["definitionId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","expectedRevision":"read","definitionId":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["definitionId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","expectedRevision":"read","definitionId":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["definitionId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","expectedRevision":"read","definitionId":""},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"starts_with","prefix":"launchdef_","path":["definitionId"],"message":"Invalid string: must start with \"launchdef_\""}]}

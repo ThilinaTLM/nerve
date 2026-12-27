@@ -1,0 +1,24 @@
+{"type":"PromptSuggestionEnabledUpdateParams"}
+{"in":{"definitionKey":"read","enabled":null},"ok":true}
+{"in":{"definitionKey":"read","enabled":true,"scope":"user","projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0"},"ok":false,"issues":[{"code":"custom","path":[],"message":"A project scope needs a projectId, and only it takes one."}]}
+{"in":{"definitionKey":"read","enabled":true,"scope":"project","projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0"},"ok":true}
+{"in":{"definitionKey":"read","enabled":false,"scope":"project","projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0"},"ok":true}
+{"in":{"definitionKey":"read","enabled":null,"scope":"project","projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0"},"ok":true}
+{"in":{"definitionKey":"read","enabled":true},"ok":true}
+{"in":{"definitionKey":"read","enabled":null,"scope":"user"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"definitionKey":"read","enabled":true,"scope":"project","projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","unknownKey":1},"ok":true,"out":{"definitionKey":"read","enabled":true,"scope":"project","projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"enabled":true,"scope":"project","projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["definitionKey"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"definitionKey":null,"enabled":true,"scope":"project","projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["definitionKey"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"definitionKey":7,"enabled":true,"scope":"project","projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["definitionKey"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"definitionKey":"","enabled":true,"scope":"project","projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["definitionKey"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"definitionKey":"  padded  ","enabled":true,"scope":"project","projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0"},"ok":true}
+{"in":{"definitionKey":"not valid!","enabled":true,"scope":"project","projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0"},"ok":true}
+{"in":{"definitionKey":"read","scope":"project","projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["enabled"],"message":"Invalid input: expected boolean, received undefined"}]}
+{"in":{"definitionKey":"read","enabled":"true","scope":"project","projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["enabled"],"message":"Invalid input: expected boolean, received string"}]}
+{"in":{"definitionKey":"read","enabled":true,"scope":null,"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0"},"ok":false,"issues":[{"code":"invalid_value","values":["user","project"],"path":["scope"],"message":"Invalid option: expected one of \"user\"|\"project\""}]}
+{"in":{"definitionKey":"read","enabled":true,"scope":"project","projectId":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"definitionKey":"read","enabled":true,"scope":"project","projectId":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"definitionKey":"read","enabled":true,"scope":"project","projectId":""},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"starts_with","prefix":"proj_","path":["projectId"],"message":"Invalid string: must start with \"proj_\""},{"code":"custom","path":[],"message":"A project scope needs a projectId, and only it takes one."}]}
+{"in":{"definitionKey":"read","enabled":true,"scope":"project","projectId":"  padded  "},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"starts_with","prefix":"proj_","path":["projectId"],"message":"Invalid string: must start with \"proj_\""}]}

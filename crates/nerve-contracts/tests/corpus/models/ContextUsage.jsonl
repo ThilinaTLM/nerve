@@ -1,0 +1,27 @@
+{"type":"ContextUsage"}
+{"in":{"tokens":null,"contextWindow":1,"percent":null},"ok":true}
+{"in":{"tokens":1,"contextWindow":1,"percent":1},"ok":true}
+{"in":{"tokens":1,"contextWindow":1,"percent":null},"ok":true}
+{"in":{"tokens":null,"contextWindow":1,"percent":1},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"tokens":1,"contextWindow":1,"percent":1,"unknownKey":1},"ok":true,"out":{"tokens":1,"contextWindow":1,"percent":1}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"contextWindow":1,"percent":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["tokens"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"tokens":"1","contextWindow":1,"percent":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["tokens"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"tokens":-1,"contextWindow":1,"percent":1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["tokens"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"tokens":1.5,"contextWindow":1,"percent":1},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["tokens"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"tokens":0,"contextWindow":1,"percent":1},"ok":true}
+{"in":{"tokens":9007199254740992,"contextWindow":1,"percent":1},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["tokens"],"message":"Too big: expected int to be <=9007199254740991"}]}
+{"in":{"tokens":1,"percent":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["contextWindow"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"tokens":1,"contextWindow":null,"percent":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["contextWindow"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"tokens":1,"contextWindow":"1","percent":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["contextWindow"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"tokens":1,"contextWindow":-1,"percent":1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["contextWindow"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"tokens":1,"contextWindow":1.5,"percent":1},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["contextWindow"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"tokens":1,"contextWindow":0,"percent":1},"ok":true}
+{"in":{"tokens":1,"contextWindow":9007199254740992,"percent":1},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["contextWindow"],"message":"Too big: expected int to be <=9007199254740991"}]}
+{"in":{"tokens":1,"contextWindow":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["percent"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"tokens":1,"contextWindow":1,"percent":"1"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["percent"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"tokens":1,"contextWindow":1,"percent":-1},"ok":true}
+{"in":{"tokens":1,"contextWindow":1,"percent":1.5},"ok":true}
+{"in":{"tokens":1,"contextWindow":1,"percent":0},"ok":true}
+{"in":{"tokens":1,"contextWindow":1,"percent":9007199254740992},"ok":true}

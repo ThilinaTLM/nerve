@@ -1,0 +1,4 @@
+{"type":"LaunchDefinitionRunPolicy"}
+{"in":"single","ok":true}
+{"in":"concurrent","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["single","concurrent"],"path":[],"message":"Invalid option: expected one of \"single\"|\"concurrent\""}]}

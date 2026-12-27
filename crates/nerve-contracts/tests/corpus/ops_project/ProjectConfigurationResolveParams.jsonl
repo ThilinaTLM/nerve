@@ -1,0 +1,24 @@
+{"type":"ProjectConfigurationResolveParams"}
+{"in":{"projectId":"read","action":"reload","type":"read"},"ok":true}
+{"in":{"projectId":"read","action":"remove-legacy","type":"legacy-files","confirmed":true},"ok":true}
+{"in":{"projectId":"read","action":"reset","type":"read","confirmed":true},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"},{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"projectId":"read","action":"reload","type":"read","unknownKey":1},"ok":true,"out":{"projectId":"read","action":"reload","type":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"},{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"action":"reload","type":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"projectId":null,"action":"reload","type":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"projectId":7,"action":"reload","type":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"projectId":"","action":"reload","type":"read"},"ok":true}
+{"in":{"projectId":"  padded  ","action":"reload","type":"read"},"ok":true}
+{"in":{"projectId":"not valid!","action":"reload","type":"read"},"ok":true}
+{"in":{"projectId":"read","type":"read"},"ok":false,"issues":[{"code":"invalid_union","errors":[],"note":"No matching discriminator","discriminator":"action","options":["reload","remove-legacy","reset"],"path":["action"],"message":"Invalid discriminator value. Expected 'reload' | 'remove-legacy' | 'reset'"}]}
+{"in":{"projectId":"read","action":"reload"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["type"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"projectId":"read","action":"reload","type":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["type"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"projectId":"read","action":"reload","type":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["type"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"projectId":"read","action":"reload","type":""},"ok":true}
+{"in":{"projectId":"read","action":"reload","type":"  padded  "},"ok":true}
+{"in":{"projectId":"read","action":"reload","type":"not valid!"},"ok":true}
+{"in":{"projectId":"read","action":"remove-legacy","type":"legacy-files","confirmed":true,"unknownKey":1},"ok":true,"out":{"projectId":"read","action":"remove-legacy","type":"legacy-files","confirmed":true}}
+{"in":{"projectId":"","action":"remove-legacy","type":"legacy-files","confirmed":true},"ok":true}
+{"in":{"projectId":"read","action":"remove-legacy","confirmed":true},"ok":false,"issues":[{"code":"invalid_value","values":["legacy-files"],"path":["type"],"message":"Invalid input: expected \"legacy-files\""}]}
+{"in":{"projectId":"read","action":"remove-legacy","type":"legacy-files"},"ok":false,"issues":[{"code":"invalid_value","values":[true],"path":["confirmed"],"message":"Invalid input: expected true"}]}

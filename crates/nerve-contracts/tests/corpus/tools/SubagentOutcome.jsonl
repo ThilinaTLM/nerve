@@ -1,0 +1,6 @@
+{"type":"SubagentOutcome"}
+{"in":"completed","ok":true}
+{"in":"cancelled","ok":true}
+{"in":"failed","ok":true}
+{"in":"interrupted","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["completed","cancelled","failed","interrupted"],"path":[],"message":"Invalid option: expected one of \"completed\"|\"cancelled\"|\"failed\"|\"interrupted\""}]}

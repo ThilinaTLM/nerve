@@ -1,0 +1,4 @@
+{"type":"LaunchVisibility"}
+{"in":"foreground","ok":true}
+{"in":"background","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["foreground","background"],"path":[],"message":"Invalid option: expected one of \"foreground\"|\"background\""}]}

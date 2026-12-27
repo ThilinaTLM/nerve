@@ -1,0 +1,12 @@
+{"type":"ToolTextContent"}
+{"in":{"type":"text","text":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"type":"text","text":"read","unknownKey":1},"ok":true,"out":{"type":"text","text":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"text":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["text"],"path":["type"],"message":"Invalid input: expected \"text\""}]}
+{"in":{"type":"text"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["text"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"type":"text","text":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["text"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"type":"text","text":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["text"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"type":"text","text":""},"ok":true}
+{"in":{"type":"text","text":"  padded  "},"ok":true}
+{"in":{"type":"text","text":"not valid!"},"ok":true}

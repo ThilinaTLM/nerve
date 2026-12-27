@@ -1,0 +1,24 @@
+{"type":"ApiErrorBody"}
+{"in":{"error":{"code":"read","message":"read"}},"ok":true}
+{"in":{"error":{"code":"read","message":"read","details":{"k":[1,null,"x"]}}},"ok":true}
+{"in":{"error":{"code":"read","message":"read","details":"x"}},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"error":{"code":"read","message":"read","details":{"k":[1,null,"x"]}},"unknownKey":1},"ok":true,"out":{"error":{"code":"read","message":"read","details":{"k":[1,null,"x"]}}}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["error"],"message":"Invalid input: expected object, received undefined"}]}
+{"in":{"error":null},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["error"],"message":"Invalid input: expected object, received null"}]}
+{"in":{"error":{"code":"read","message":"read","details":{"k":[1,null,"x"]},"unknownKey":1}},"ok":true,"out":{"error":{"code":"read","message":"read","details":{"k":[1,null,"x"]}}}}
+{"in":{"error":"x"},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["error"],"message":"Invalid input: expected object, received string"}]}
+{"in":{"error":{"message":"read","details":{"k":[1,null,"x"]}}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["error","code"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"error":{"code":null,"message":"read","details":{"k":[1,null,"x"]}}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["error","code"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"error":{"code":7,"message":"read","details":{"k":[1,null,"x"]}}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["error","code"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"error":{"code":"","message":"read","details":{"k":[1,null,"x"]}}},"ok":true}
+{"in":{"error":{"code":"  padded  ","message":"read","details":{"k":[1,null,"x"]}}},"ok":true}
+{"in":{"error":{"code":"not valid!","message":"read","details":{"k":[1,null,"x"]}}},"ok":true}
+{"in":{"error":{"code":"read","details":{"k":[1,null,"x"]}}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["error","message"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"error":{"code":"read","message":null,"details":{"k":[1,null,"x"]}}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["error","message"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"error":{"code":"read","message":7,"details":{"k":[1,null,"x"]}}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["error","message"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"error":{"code":"read","message":"","details":{"k":[1,null,"x"]}}},"ok":true}
+{"in":{"error":{"code":"read","message":"  padded  ","details":{"k":[1,null,"x"]}}},"ok":true}
+{"in":{"error":{"code":"read","message":"not valid!","details":{"k":[1,null,"x"]}}},"ok":true}
+{"in":{"error":{"code":"read","message":"read","details":null}},"ok":true}

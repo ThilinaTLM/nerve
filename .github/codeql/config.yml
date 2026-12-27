@@ -1,0 +1,8 @@
+name: Nerve
+
+# Checked-in build output. CI checks that the extension and tool bundles match
+# their sources, which are analyzed themselves.
+paths-ignore:
+  - js/migrator/dist
+  - crates/nerve-extensions/assets
+  - crates/nerve-tools/assets

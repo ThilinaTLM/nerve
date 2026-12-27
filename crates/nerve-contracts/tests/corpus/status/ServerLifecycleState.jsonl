@@ -1,0 +1,6 @@
+{"type":"ServerLifecycleState"}
+{"in":"starting","ok":true}
+{"in":"upgrading","ok":true}
+{"in":"ready","ok":true}
+{"in":"failed","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["starting","upgrading","ready","failed"],"path":[],"message":"Invalid option: expected one of \"starting\"|\"upgrading\"|\"ready\"|\"failed\""}]}

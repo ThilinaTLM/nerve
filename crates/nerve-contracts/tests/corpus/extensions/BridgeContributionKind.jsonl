@@ -1,0 +1,5 @@
+{"type":"BridgeContributionKind"}
+{"in":"preview","ok":true}
+{"in":"page","ok":true}
+{"in":"panel","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["preview","page","panel"],"path":[],"message":"Invalid option: expected one of \"preview\"|\"page\"|\"panel\""}]}

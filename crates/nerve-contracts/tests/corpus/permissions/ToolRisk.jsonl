@@ -1,0 +1,12 @@
+{"type":"ToolRisk"}
+{"in":"read","ok":true}
+{"in":"workspace_write","ok":true}
+{"in":"external_write","ok":true}
+{"in":"command","ok":true}
+{"in":"external_read","ok":true}
+{"in":"secret","ok":true}
+{"in":"destructive","ok":true}
+{"in":"agent_spawn","ok":true}
+{"in":"deployment","ok":true}
+{"in":"interaction","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["read","workspace_write","external_write","command","external_read","secret","destructive","agent_spawn","deployment","interaction"],"path":[],"message":"Invalid option: expected one of \"read\"|\"workspace_write\"|\"external_write\"|\"command\"|\"external_read\"|\"secret\"|\"destructive\"|\"agent_spawn\"|\"deployment\"|\"interaction\""}]}

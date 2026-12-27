@@ -1,0 +1,9 @@
+{"type":"StorageUsageGetParams"}
+{"in":{"force":true},"ok":true}
+{"in":{},"ok":true}
+{"in":{"force":false},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"force":true,"unknownKey":1},"ok":true,"out":{"force":true}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"force":null},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["force"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"force":"true"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["force"],"message":"Invalid input: expected boolean, received string"}]}

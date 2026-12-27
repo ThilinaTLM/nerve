@@ -1,0 +1,17 @@
+{"type":"FilesystemDirectoryQuery"}
+{"in":{},"ok":true}
+{"in":{"path":"read","showHidden":true},"ok":true}
+{"in":{"path":"read"},"ok":true}
+{"in":{"showHidden":true},"ok":true}
+{"in":{"showHidden":false},"ok":true}
+{"in":{"path":"read","showHidden":false},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"path":"read","showHidden":true,"unknownKey":1},"ok":true,"out":{"path":"read","showHidden":true}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"path":null,"showHidden":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"path":7,"showHidden":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"path":"","showHidden":true},"ok":true}
+{"in":{"path":"  padded  ","showHidden":true},"ok":true}
+{"in":{"path":"not valid!","showHidden":true},"ok":true}
+{"in":{"path":"read","showHidden":null},"ok":true,"out":{"path":"read","showHidden":false}}
+{"in":{"path":"read","showHidden":"true"},"ok":true,"out":{"path":"read","showHidden":true}}

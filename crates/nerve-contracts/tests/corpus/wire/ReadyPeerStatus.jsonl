@@ -1,0 +1,5 @@
+{"type":"ReadyPeerStatus"}
+{"in":"booting","ok":true}
+{"in":"ready","ok":true}
+{"in":"degraded","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["booting","ready","degraded"],"path":[],"message":"Invalid option: expected one of \"booting\"|\"ready\"|\"degraded\""}]}

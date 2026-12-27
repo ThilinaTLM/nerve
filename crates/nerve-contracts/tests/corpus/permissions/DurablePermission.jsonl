@@ -1,0 +1,5 @@
+{"type":"DurablePermission"}
+{"in":"never","ok":true}
+{"in":"tool","ok":true}
+{"in":"target","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["never","tool","target"],"path":[],"message":"Invalid option: expected one of \"never\"|\"tool\"|\"target\""}]}

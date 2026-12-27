@@ -1,0 +1,18 @@
+{"type":"SettingsConfigurationSource"}
+{"in":{"kind":"settings"},"ok":true}
+{"in":{"kind":"settings","name":"read"},"ok":true}
+{"in":{"kind":"environment"},"ok":true}
+{"in":{"kind":"environment","name":"read"},"ok":true}
+{"in":{"kind":"command_line"},"ok":true}
+{"in":{"kind":"command_line","name":"read"},"ok":true}
+{"in":{"kind":"development_default"},"ok":true}
+{"in":{"kind":"development_default","name":"read"},"ok":true}
+{"in":{"kind":"automatic"},"ok":true}
+{"in":{"kind":"automatic","name":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"kind":"settings","name":"read","unknownKey":1},"ok":true,"out":{"kind":"settings","name":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"name":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["settings","environment","command_line","development_default","automatic"],"path":["kind"],"message":"Invalid option: expected one of \"settings\"|\"environment\"|\"command_line\"|\"development_default\"|\"automatic\""}]}
+{"in":{"kind":"settings","name":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"kind":"settings","name":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"kind":"settings","name":""},"ok":true}

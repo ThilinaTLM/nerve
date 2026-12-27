@@ -1,0 +1,6 @@
+{"type":"TextLimitDirection"}
+{"in":"head","ok":true}
+{"in":"tail","ok":true}
+{"in":"line","ok":true}
+{"in":"head_tail","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["head","tail","line","head_tail"],"path":[],"message":"Invalid option: expected one of \"head\"|\"tail\"|\"line\"|\"head_tail\""}]}

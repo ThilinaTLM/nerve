@@ -1,0 +1,31 @@
+{"type":"AutoCompactionSettings"}
+{"in":{"auto":false,"profile":"aggressive","customTriggerPercent":60},"ok":true}
+{"in":{"auto":true,"profile":"aggressive","customTriggerPercent":60,"triggerTokenLimit":30000},"ok":true}
+{"in":{"auto":false,"profile":"balanced","customTriggerPercent":60},"ok":true}
+{"in":{"auto":true,"profile":"balanced","customTriggerPercent":60,"triggerTokenLimit":30000},"ok":true}
+{"in":{"auto":false,"profile":"conservative","customTriggerPercent":60},"ok":true}
+{"in":{"auto":true,"profile":"conservative","customTriggerPercent":60,"triggerTokenLimit":30000},"ok":true}
+{"in":{"auto":false,"profile":"custom","customTriggerPercent":60},"ok":true}
+{"in":{"auto":true,"profile":"custom","customTriggerPercent":60,"triggerTokenLimit":30000},"ok":true}
+{"in":{"auto":true,"profile":"conservative","customTriggerPercent":60},"ok":true}
+{"in":{"auto":false,"profile":"conservative","customTriggerPercent":60,"triggerTokenLimit":30000},"ok":true}
+{"in":{"auto":true,"profile":"aggressive","customTriggerPercent":60},"ok":true}
+{"in":{"auto":false,"profile":"balanced","customTriggerPercent":60,"triggerTokenLimit":30000},"ok":true}
+{"in":{"auto":true,"profile":"balanced","customTriggerPercent":60},"ok":true}
+{"in":{"auto":true,"profile":"custom","customTriggerPercent":60,"triggerTokenLimit":null},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"auto":true,"profile":"aggressive","customTriggerPercent":60,"triggerTokenLimit":30000,"unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"profile":"aggressive","customTriggerPercent":60,"triggerTokenLimit":30000},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["auto"],"message":"Invalid input: expected boolean, received undefined"}]}
+{"in":{"auto":null,"profile":"aggressive","customTriggerPercent":60,"triggerTokenLimit":30000},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["auto"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"auto":"true","profile":"aggressive","customTriggerPercent":60,"triggerTokenLimit":30000},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["auto"],"message":"Invalid input: expected boolean, received string"}]}
+{"in":{"auto":true,"customTriggerPercent":60,"triggerTokenLimit":30000},"ok":false,"issues":[{"code":"invalid_value","values":["aggressive","balanced","conservative","custom"],"path":["profile"],"message":"Invalid option: expected one of \"aggressive\"|\"balanced\"|\"conservative\"|\"custom\""}]}
+{"in":{"auto":true,"profile":"aggressive","triggerTokenLimit":30000},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["customTriggerPercent"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"auto":true,"profile":"aggressive","customTriggerPercent":null,"triggerTokenLimit":30000},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["customTriggerPercent"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"auto":true,"profile":"aggressive","customTriggerPercent":"1","triggerTokenLimit":30000},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["customTriggerPercent"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"auto":true,"profile":"aggressive","customTriggerPercent":-1,"triggerTokenLimit":30000},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":60,"inclusive":true,"path":["customTriggerPercent"],"message":"Too small: expected number to be >=60"}]}
+{"in":{"auto":true,"profile":"aggressive","customTriggerPercent":1.5,"triggerTokenLimit":30000},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["customTriggerPercent"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"auto":true,"profile":"aggressive","customTriggerPercent":9007199254740992,"triggerTokenLimit":30000},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["customTriggerPercent"],"message":"Too big: expected int to be <=9007199254740991"},{"origin":"number","code":"too_big","maximum":90,"inclusive":true,"path":["customTriggerPercent"],"message":"Too big: expected number to be <=90"}]}
+{"in":{"auto":true,"profile":"aggressive","customTriggerPercent":91,"triggerTokenLimit":30000},"ok":false,"issues":[{"origin":"number","code":"too_big","maximum":90,"inclusive":true,"path":["customTriggerPercent"],"message":"Too big: expected number to be <=90"}]}
+{"in":{"auto":true,"profile":"aggressive","customTriggerPercent":60,"triggerTokenLimit":"1"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["triggerTokenLimit"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"auto":true,"profile":"aggressive","customTriggerPercent":60,"triggerTokenLimit":-1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":20000,"inclusive":true,"path":["triggerTokenLimit"],"message":"Too small: expected number to be >=20000"}]}

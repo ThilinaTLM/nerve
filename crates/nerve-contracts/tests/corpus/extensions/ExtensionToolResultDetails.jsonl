@@ -1,0 +1,31 @@
+{"type":"ExtensionToolResultDetails"}
+{"in":{"extension":"read","tool":"read","sections":[]},"ok":true}
+{"in":{"extension":"read","tool":"read","sections":[{"id":"read","type":"text","label":"read","value":{"k":[1,null,"x"]}}],"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"extension":"read","tool":"read","sections":[{"id":"read","type":"markdown","label":"read","value":{"k":[1,null,"x"]}}],"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"extension":"read","tool":"read","sections":[{"id":"read","type":"links","label":"read","value":{"k":[1,null,"x"]}}],"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"extension":"read","tool":"read","sections":[{"id":"read","type":"table","label":"read","value":{"k":[1,null,"x"]}}],"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"extension":"read","tool":"read","sections":[{"id":"read","type":"artifacts","label":"read","value":{"k":[1,null,"x"]}}],"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"extension":"read","tool":"read","sections":[{"id":"read","type":"artifacts","value":{"k":[1,null,"x"]}}],"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"extension":"read","tool":"read","sections":[{"id":"read","type":"text","value":{"k":[1,null,"x"]}}],"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"extension":"read","tool":"read","sections":[{"id":"read","type":"links","label":"read","value":{"k":[1,null,"x"]}}],"extra":"x"},"ok":true}
+{"in":{"extension":"read","tool":"read","sections":[],"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"extension":"read","tool":"read","sections":[{"id":"read","type":"text","label":"read","value":{"k":[1,null,"x"]}}],"extra":"x"},"ok":true}
+{"in":{"extension":"read","tool":"read","sections":[],"extra":"x"},"ok":true}
+{"in":{"extension":"read","tool":"read","sections":[{"id":"read","type":"links","value":{"k":[1,null,"x"]}}],"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"extension":"read","tool":"read","sections":[{"id":"read","type":"artifacts","label":"read","value":"x"}],"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"tool":"read","sections":[{"id":"read","type":"text","label":"read","value":{"k":[1,null,"x"]}}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["extension"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"extension":null,"tool":"read","sections":[{"id":"read","type":"text","label":"read","value":{"k":[1,null,"x"]}}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["extension"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"extension":7,"tool":"read","sections":[{"id":"read","type":"text","label":"read","value":{"k":[1,null,"x"]}}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["extension"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"extension":"read","sections":[{"id":"read","type":"text","label":"read","value":{"k":[1,null,"x"]}}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["tool"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"extension":"read","tool":null,"sections":[{"id":"read","type":"text","label":"read","value":{"k":[1,null,"x"]}}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["tool"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"extension":"read","tool":7,"sections":[{"id":"read","type":"text","label":"read","value":{"k":[1,null,"x"]}}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["tool"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"extension":"read","tool":"read","extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["sections"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"extension":"read","tool":"read","sections":null,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["sections"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"extension":"read","tool":"read","sections":{},"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["sections"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"extension":"read","tool":"read","sections":[null],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["sections",0],"message":"Invalid input: expected object, received null"}]}
+{"in":{"extension":"read","tool":"read","sections":[{"id":"read","type":"text","label":"read","value":{"k":[1,null,"x"]},"unknownKey":1}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":["sections",0],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":{"extension":"read","tool":"read","sections":["x"],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["sections",0],"message":"Invalid input: expected object, received string"}]}
+{"in":{"extension":"read","tool":"read","sections":[{"type":"text","label":"read","value":{"k":[1,null,"x"]}}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["sections",0,"id"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"extension":"read","tool":"read","sections":[{"id":null,"type":"text","label":"read","value":{"k":[1,null,"x"]}}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["sections",0,"id"],"message":"Invalid input: expected string, received null"}]}

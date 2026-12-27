@@ -1,0 +1,12 @@
+{"type":"LaunchDefinitionDeleteResult"}
+{"in":{"ok":true,"revision":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"ok":true,"revision":"read","unknownKey":1},"ok":true,"out":{"ok":true,"revision":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"revision":"read"},"ok":false,"issues":[{"code":"invalid_value","values":[true],"path":["ok"],"message":"Invalid input: expected true"}]}
+{"in":{"ok":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["revision"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"ok":true,"revision":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["revision"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"ok":true,"revision":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["revision"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"ok":true,"revision":""},"ok":true}
+{"in":{"ok":true,"revision":"  padded  "},"ok":true}
+{"in":{"ok":true,"revision":"not valid!"},"ok":true}

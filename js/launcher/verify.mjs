@@ -1,0 +1,181 @@
+// Installs packed tarballs from a registry on this machine and checks that what
+// ships works here: only this platform's packages are installed, the launchers
+// answer, and the server starts on an empty home and serves. Nothing is
+// published and no live instance is touched.
+// Usage: node js/launcher/verify.mjs <folder with the tarballs>
+import assert from "node:assert/strict";
+import { execFile, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { createServer } from "node:http";
+import { createServer as createSocket } from "node:net";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { promisify } from "node:util";
+import { platformBinaries } from "./platform.js";
+
+const run = promisify(execFile);
+const windows = process.platform === "win32";
+const folder = resolve(process.argv[2] ?? "target/npm");
+const work = mkdtempSync(join(tmpdir(), "nerve-verify-"));
+
+const packages = new Map();
+for (const file of readdirSync(folder).filter((name) =>
+  name.endsWith(".tgz"),
+)) {
+  const tarball = join(folder, file);
+  const { stdout } = await run("tar", [
+    "-xOzf",
+    tarball,
+    "package/package.json",
+  ]);
+  const manifest = JSON.parse(stdout);
+  packages.set(manifest.name, { manifest, bytes: readFileSync(tarball) });
+}
+const launcher = packages.get("@nervekit/desktop");
+assert.ok(launcher, `${folder} has no @nervekit/desktop tarball`);
+const { version } = launcher.manifest;
+
+let origin;
+const registry = createServer((request, response) => {
+  const path = decodeURIComponent(request.url.split("?")[0]).slice(1);
+  const tarball = packages.get(path.replace(/^tarball\//, ""));
+  if (path.startsWith("tarball/") && tarball)
+    return response.end(tarball.bytes);
+  const item = packages.get(path);
+  // Packages of other platforms are optional, so npm goes on without them.
+  if (!item) return response.writeHead(404).end("{}");
+  const digest = createHash("sha512").update(item.bytes).digest("base64");
+  response.setHeader("content-type", "application/json");
+  response.end(
+    JSON.stringify({
+      name: path,
+      "dist-tags": { latest: version },
+      versions: {
+        [version]: {
+          ...item.manifest,
+          dist: {
+            tarball: `${origin}/tarball/${path}`,
+            integrity: `sha512-${digest}`,
+          },
+        },
+      },
+    }),
+  );
+});
+await new Promise((done) => registry.listen(0, "127.0.0.1", done));
+origin = `http://127.0.0.1:${registry.address().port}`;
+
+const config = join(work, "npmrc");
+writeFileSync(config, `registry=${origin}/\n@nervekit:registry=${origin}/\n`);
+writeFileSync(join(work, "package.json"), "{}");
+const environment = {
+  ...process.env,
+  npm_config_userconfig: config,
+  npm_config_cache: join(work, "cache"),
+  NO_PROXY: "127.0.0.1",
+  no_proxy: "127.0.0.1",
+};
+const npmRoot = (
+  await run("npm", ["root", "--global"], { shell: windows })
+).stdout.trim();
+const npm = (args) =>
+  run(process.execPath, [join(npmRoot, "npm", "bin", "npm-cli.js"), ...args], {
+    cwd: work,
+    env: environment,
+    timeout: 300_000,
+  });
+
+async function freePort() {
+  const socket = createSocket();
+  await new Promise((done) => socket.listen(0, "127.0.0.1", done));
+  const { port } = socket.address();
+  await new Promise((done) => socket.close(done));
+  return port;
+}
+
+/** Starts the installed server on an empty home and asks for its health. */
+async function serve(program) {
+  const home = join(work, "home");
+  const port = await freePort();
+  const env = { ...process.env };
+  for (const name of Object.keys(env))
+    if (name.startsWith("NERVE_")) delete env[name];
+  Object.assign(env, {
+    NERVE_HOME: home,
+    NERVE_HOST: "127.0.0.1",
+    NERVE_PORT: String(port),
+    NERVE_HTTPS_PORT: String(await freePort()),
+    NERVE_ALLOW_REMOTE: "0",
+    NERVE_MOBILE_HTTPS: "0",
+    NERVE_NODE: process.execPath,
+    NERVE_SHUTDOWN_ON_STDIN_CLOSE: "1",
+  });
+  const server = spawn(program, [], { env, stdio: ["pipe", "ignore", "pipe"] });
+  let log = "";
+  server.stderr.on("data", (chunk) => (log = (log + chunk).slice(-4000)));
+  const exited = new Promise((done) => server.once("exit", done));
+  try {
+    for (let attempt = 0; attempt < 600; attempt += 1) {
+      assert.equal(server.exitCode, null, `the server stopped:\n${log}`);
+      const token = join(home, "secrets", "daemon-token");
+      if (existsSync(token)) {
+        const answer = await fetch(`http://127.0.0.1:${port}/api/health`, {
+          headers: {
+            authorization: `Bearer ${readFileSync(token, "utf8").trim()}`,
+          },
+        }).catch(() => undefined);
+        if (answer?.ok && (await answer.text()).includes('"ready"')) return;
+      }
+      await sleep(100);
+    }
+    assert.fail(`the server was not ready:\n${log}`);
+  } finally {
+    server.stdin.end();
+    const kill = setTimeout(() => server.kill("SIGKILL"), 10_000);
+    await exited;
+    clearTimeout(kill);
+  }
+}
+
+try {
+  const entries = ["desktop"];
+  if (packages.has("@nervekit/web") && process.platform === "linux")
+    entries.push("web");
+  await npm(["install", ...entries.map((e) => `@nervekit/${e}@${version}`)]);
+
+  const installed = readdirSync(join(work, "node_modules", "@nervekit"));
+  const wanted = new Set(entries);
+  let server;
+  for (const entry of entries) {
+    const found = platformBinaries(entry, process.platform, process.arch);
+    for (const { name, binary } of [found.server, found.client]) {
+      wanted.add(name.split("/")[1]);
+      const path = join(work, "node_modules", name, binary);
+      assert.ok(existsSync(path), `${name} was not installed`);
+      if (name === found.server.name) server = path;
+    }
+    const bin = join(work, "node_modules", "@nervekit", entry, `${entry}.js`);
+    for (const flag of ["--version", "--help"]) {
+      const { stdout } = await run(process.execPath, [bin, flag]);
+      assert.match(stdout, new RegExp(`@nervekit/${entry} ${version}`));
+    }
+  }
+  assert.deepEqual(installed.sort(), [...wanted].sort());
+
+  const { stdout } = await run(server, ["--version"]);
+  assert.equal(stdout.trim(), `nerve-server ${version}`);
+  await serve(server);
+  console.log(`ok: ${[...wanted].join(", ")} ${version}`);
+} finally {
+  registry.close();
+  rmSync(work, { recursive: true, force: true });
+}

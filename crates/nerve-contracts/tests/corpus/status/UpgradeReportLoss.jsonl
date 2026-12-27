@@ -1,0 +1,18 @@
+{"type":"UpgradeReportLoss"}
+{"in":{"reason":"read","count":1},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"reason":"read","count":1,"unknownKey":1},"ok":true,"out":{"reason":"read","count":1}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"count":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["reason"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"reason":null,"count":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["reason"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"reason":7,"count":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["reason"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"reason":"","count":1},"ok":true}
+{"in":{"reason":"  padded  ","count":1},"ok":true}
+{"in":{"reason":"not valid!","count":1},"ok":true}
+{"in":{"reason":"read"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["count"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"reason":"read","count":null},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["count"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"reason":"read","count":"1"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["count"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"reason":"read","count":-1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["count"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"reason":"read","count":1.5},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["count"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"reason":"read","count":0},"ok":true}
+{"in":{"reason":"read","count":9007199254740992},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["count"],"message":"Too big: expected int to be <=9007199254740991"}]}

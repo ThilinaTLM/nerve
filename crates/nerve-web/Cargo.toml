@@ -1,0 +1,18 @@
+[package]
+name = "nerve-web"
+description = "Nerve's GPUI client in a browser."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+# Empty for other targets, so `cargo build` of the workspace still works.
+[target.'cfg(target_family = "wasm")'.dependencies]
+nerve-app = { path = "../nerve-app", default-features = false }
+wasm-bindgen = "0.2"
+
+[lints]
+workspace = true

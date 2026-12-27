@@ -1,0 +1,16 @@
+{"type":"GitOperationCancelResult"}
+{"in":{"accepted":false},"ok":true}
+{"in":{"accepted":true,"reason":"read"},"ok":true}
+{"in":{"accepted":true},"ok":true}
+{"in":{"accepted":false,"reason":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"accepted":true,"reason":"read","unknownKey":1},"ok":true,"out":{"accepted":true,"reason":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"reason":"read"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["accepted"],"message":"Invalid input: expected boolean, received undefined"}]}
+{"in":{"accepted":null,"reason":"read"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["accepted"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"accepted":"true","reason":"read"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["accepted"],"message":"Invalid input: expected boolean, received string"}]}
+{"in":{"accepted":true,"reason":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["reason"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"accepted":true,"reason":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["reason"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"accepted":true,"reason":""},"ok":true}
+{"in":{"accepted":true,"reason":"  padded  "},"ok":true}
+{"in":{"accepted":true,"reason":"not valid!"},"ok":true}

@@ -1,0 +1,21 @@
+{"type":"AgentConfigurationReloadParams"}
+{"in":{"target":{"document":"agent","scope":{"scope":"user"}}},"ok":true}
+{"in":{"target":{"document":"agent","scope":{"scope":"user"},"legacyFile":"harness"}},"ok":true}
+{"in":{"target":{"document":"conversation-defaults","scope":{"scope":"project","projectId":"read"}}},"ok":true}
+{"in":{"target":{"document":"profile","scope":{"scope":"user"},"name":"read"}},"ok":true}
+{"in":{"target":{"document":"agent","scope":{"scope":"user"},"legacyFile":"integrations"}},"ok":true}
+{"in":{"target":{"document":"conversation-defaults","scope":{"scope":"user"}}},"ok":true}
+{"in":{"target":{"document":"profile","scope":{"scope":"project","projectId":"read"},"name":"read"}},"ok":true}
+{"in":{"target":{"document":"agent","scope":{"scope":"user"},"legacyFile":"subagents"}},"ok":true}
+{"in":{"target":{"document":"agent","scope":{"scope":"user"},"legacyFile":"capabilities"}},"ok":true}
+{"in":{"target":{"document":"agent","scope":{"scope":"conversation","conversationId":"read"},"legacyFile":"capabilities"}},"ok":false,"issues":[{"code":"custom","message":"Legacy repair is user/project only","path":["target"]}]}
+{"in":{"target":{"document":"agent","scope":{"scope":"project","projectId":"read"},"legacyFile":"harness"}},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"target":{"document":"agent","scope":{"scope":"user"},"legacyFile":"harness"},"unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"code":"invalid_union","errors":[[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received undefined"}],[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received undefined"}],[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received undefined"}]],"path":["target"],"message":"Invalid input"}]}
+{"in":{"target":{"document":"agent","scope":{"scope":"user"},"legacyFile":"harness","unknownKey":1}},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":["target"],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":{"target":{"document":"agent","scope":{"scope":"user","unknownKey":1},"legacyFile":"harness"}},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":["target","scope"],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":{"target":{"document":"conversation-defaults","scope":{"scope":"project","projectId":""}}},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["target","scope","projectId"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"target":{"document":"conversation-defaults","scope":{"scope":"project","projectId":"  padded  "}}},"ok":true}
+{"in":{"target":{"document":"conversation-defaults","scope":{"scope":"project","projectId":"not valid!"}}},"ok":true}

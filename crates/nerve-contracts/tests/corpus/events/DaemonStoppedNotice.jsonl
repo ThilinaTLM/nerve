@@ -1,0 +1,18 @@
+{"type":"DaemonStoppedNotice"}
+{"in":{"daemonId":"daemon_a","signal":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"daemonId":"daemon_a","signal":"read","unknownKey":1},"ok":true,"out":{"daemonId":"daemon_a","signal":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"signal":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["daemonId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"daemonId":null,"signal":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["daemonId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"daemonId":7,"signal":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["daemonId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"daemonId":"","signal":"read"},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"starts_with","prefix":"daemon_","path":["daemonId"],"message":"Invalid string: must start with \"daemon_\""}]}
+{"in":{"daemonId":"daemon_a"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["signal"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"daemonId":"daemon_a","signal":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["signal"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"daemonId":"daemon_a","signal":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["signal"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"daemonId":"daemon_a","signal":""},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["signal"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"daemonId":"daemon_a","signal":"  padded  "},"ok":true}
+{"in":{"daemonId":"daemon_a","signal":"not valid!"},"ok":true}
+{"in":{"daemonId":"daemon_a","signal":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"ok":false,"issues":[{"origin":"string","code":"too_big","maximum":32,"inclusive":true,"path":["signal"],"message":"Too big: expected string to have <=32 characters"}]}
+{"in":{"daemonId":"daemon_a","signal":"éééééééééééééééééééééééééééééééé"},"ok":true}
+{"in":{"daemonId":"daemon_a","signal":"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"},"ok":true}

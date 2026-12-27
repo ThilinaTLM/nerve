@@ -1,0 +1,31 @@
+{"type":"LaunchLogQuery"}
+{"in":{},"ok":true}
+{"in":{"mode":"recent","sinceSeq":1,"beforeSeq":1,"contains":"read","regex":"read","contextLines":1,"limit":1},"ok":false,"issues":[{"code":"custom","path":["sinceSeq"],"message":"recent cannot use sinceSeq."}]}
+{"in":{"mode":"errors","sinceSeq":1,"beforeSeq":1,"contains":"read","regex":"read","contextLines":1,"limit":1},"ok":false,"issues":[{"code":"custom","path":["sinceSeq"],"message":"errors cannot use sinceSeq."}]}
+{"in":{"mode":"warnings","sinceSeq":1,"beforeSeq":1,"contains":"read","regex":"read","contextLines":1,"limit":1},"ok":false,"issues":[{"code":"custom","path":["sinceSeq"],"message":"warnings cannot use sinceSeq."}]}
+{"in":{"mode":"since_cursor","sinceSeq":1,"beforeSeq":1,"contains":"read","regex":"read","contextLines":1,"limit":1},"ok":false,"issues":[{"code":"custom","path":["beforeSeq"],"message":"since_cursor cannot use beforeSeq."}]}
+{"in":{"mode":"first_failure","sinceSeq":1,"beforeSeq":1,"contains":"read","regex":"read","contextLines":1,"limit":1},"ok":false,"issues":[{"code":"custom","path":["sinceSeq"],"message":"first_failure cannot use sinceSeq."},{"code":"custom","path":["beforeSeq"],"message":"first_failure cannot use a directional cursor."}]}
+{"in":{"mode":"first_failure","beforeSeq":1,"contains":"read","regex":"read","contextLines":1,"limit":1},"ok":false,"issues":[{"code":"custom","path":["beforeSeq"],"message":"first_failure cannot use a directional cursor."}]}
+{"in":{"beforeSeq":1,"contains":"read","regex":"read","limit":1},"ok":true}
+{"in":{"mode":"recent","beforeSeq":1,"contains":"read","regex":"read","contextLines":1},"ok":true}
+{"in":{"contains":"read","regex":"read","contextLines":1},"ok":true}
+{"in":{"beforeSeq":1,"contains":"read","regex":"read","contextLines":1,"limit":1},"ok":true}
+{"in":{"mode":"recent","beforeSeq":1,"contains":"read","regex":"read","limit":1},"ok":true}
+{"in":{"mode":"warnings","beforeSeq":1,"contains":"read","regex":"read","limit":1},"ok":true}
+{"in":{"mode":"since_cursor","contains":"read","regex":"read"},"ok":true}
+{"in":{"mode":"errors","contains":"read","regex":"read","contextLines":1,"limit":1},"ok":true}
+{"in":{"mode":"recent","contains":"read"},"ok":true}
+{"in":{"mode":"recent","beforeSeq":1,"contains":"read","contextLines":1,"limit":1},"ok":true}
+{"in":{"mode":"errors","beforeSeq":1,"contains":"read","regex":"read","contextLines":1},"ok":true}
+{"in":{"contains":"read","regex":"read"},"ok":true}
+{"in":{"beforeSeq":1,"contains":"read","regex":"read","contextLines":1},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"beforeSeq":null,"contains":"read","regex":"read","limit":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["beforeSeq"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"beforeSeq":"1","contains":"read","regex":"read","limit":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["beforeSeq"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"beforeSeq":-1,"contains":"read","regex":"read","limit":1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["beforeSeq"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"beforeSeq":1.5,"contains":"read","regex":"read","limit":1},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["beforeSeq"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"beforeSeq":9007199254740992,"contains":"read","regex":"read","limit":1},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["beforeSeq"],"message":"Too big: expected int to be <=9007199254740991"}]}
+{"in":{"beforeSeq":1,"contains":null,"regex":"read","limit":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["contains"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"beforeSeq":1,"contains":7,"regex":"read","limit":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["contains"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"beforeSeq":1,"contains":"read","regex":null,"limit":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["regex"],"message":"Invalid input: expected string, received null"}]}

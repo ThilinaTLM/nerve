@@ -1,0 +1,11 @@
+{"type":"PlanPresentToolSettings"}
+{"in":{"approvalProfile":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"approvalProfile":"read","unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["approvalProfile"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"approvalProfile":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["approvalProfile"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"approvalProfile":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["approvalProfile"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"approvalProfile":""},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["approvalProfile"],"message":"Too small: expected string to have >=1 characters"},{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^[a-z0-9]+(-[a-z0-9]+)*$/","path":["approvalProfile"],"message":"Name must use lowercase letters, numbers, and single hyphens"}]}
+{"in":{"approvalProfile":"  padded  "},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^[a-z0-9]+(-[a-z0-9]+)*$/","path":["approvalProfile"],"message":"Name must use lowercase letters, numbers, and single hyphens"}]}
+{"in":{"approvalProfile":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"ok":false,"issues":[{"origin":"string","code":"too_big","maximum":32,"inclusive":true,"path":["approvalProfile"],"message":"Too big: expected string to have <=32 characters"}]}

@@ -1,0 +1,44 @@
+[package]
+name = "nerve-tools"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The agent tools: catalog, permission policy, execution and result projection"
+
+[dependencies]
+nerve-compat = { workspace = true, features = ["bounded-regex"] }
+async-trait = { workspace = true }
+nerve-contracts = { workspace = true }
+nerve-core = { path = "../nerve-core" }
+nerve-files = { workspace = true }
+nerve-net = { workspace = true }
+nerve-process = { workspace = true }
+reqwest = { workspace = true }
+rquickjs = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true, features = [
+  "preserve_order",
+  "float_roundtrip",
+  "raw_value",
+] }
+sha2 = { workspace = true }
+tempfile = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["fs", "macros", "rt", "sync", "time"] }
+tokio-util = { workspace = true }
+url = { workspace = true }
+uuid = { workspace = true }
+unicode-normalization = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = [
+  "io-util",
+  "macros",
+  "net",
+  "rt-multi-thread",
+  "time",
+] }
+
+[lints]
+workspace = true

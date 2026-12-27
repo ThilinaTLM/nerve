@@ -1,0 +1,17 @@
+{"type":"AccessTunnelChangedNotice"}
+{"in":{"status":{"state":"off"}},"ok":true}
+{"in":{"status":{"state":"starting"}},"ok":true}
+{"in":{"status":{"state":"certificate","url":"https://example.com/a"}},"ok":true}
+{"in":{"status":{"state":"ready","url":"https://example.com/a"}},"ok":true}
+{"in":{"status":{"state":"problem","problem":{"code":"permission_denied"}}},"ok":true}
+{"in":{"status":{"state":"problem","problem":{"code":"not_installed"}}},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"status":{"state":"off"},"unknownKey":1},"ok":true,"out":{"status":{"state":"off"}}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":["status"],"message":"Invalid input: expected object, received undefined"}]}
+{"in":{"status":null},"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":["status"],"message":"Invalid input: expected object, received null"}]}
+{"in":{"status":{"state":"off","unknownKey":1}},"ok":true,"out":{"status":{"state":"off"}}}
+{"in":{"status":"x"},"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":["status"],"message":"Invalid input: expected object, received string"}]}
+{"in":{"status":{}},"ok":false,"issues":[{"code":"invalid_union","errors":[],"note":"No matching discriminator","discriminator":"state","options":["off","starting","certificate","ready","problem"],"path":["status","state"],"message":"Invalid discriminator value. Expected 'off' | 'starting' | 'certificate' | 'ready' | 'problem'"}]}
+{"in":{"status":{"state":"starting"},"unknownKey":1},"ok":true,"out":{"status":{"state":"starting"}}}
+{"in":{"status":{"state":"starting","unknownKey":1}},"ok":true,"out":{"status":{"state":"starting"}}}

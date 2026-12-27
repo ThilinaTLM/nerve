@@ -1,0 +1,5 @@
+{"type":"AccessPrincipalKind"}
+{"in":"local","ok":true}
+{"in":"device","ok":true}
+{"in":"none","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["local","device","none"],"path":[],"message":"Invalid option: expected one of \"local\"|\"device\"|\"none\""}]}

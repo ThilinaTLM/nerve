@@ -1,0 +1,31 @@
+{"type":"ExternalEditorStatuses"}
+{"in":{"vscode":{"available":false},"zed":{"available":false}},"ok":true}
+{"in":{"vscode":{"available":true,"source":"path","executable":"read","error":"read"},"zed":{"available":true,"source":"path","executable":"read","error":"read"}},"ok":true}
+{"in":{"vscode":{"available":true,"source":"app","executable":"read","error":"read"},"zed":{"available":true,"source":"app","executable":"read","error":"read"}},"ok":true}
+{"in":{"vscode":{"available":true,"source":"known_path","executable":"read","error":"read"},"zed":{"available":true,"source":"known_path","executable":"read","error":"read"}},"ok":true}
+{"in":{"vscode":{"available":true,"error":"read"},"zed":{"available":true,"source":"known_path","executable":"read","error":"read"}},"ok":true}
+{"in":{"vscode":{"available":true,"executable":"read","error":"read"},"zed":{"available":true,"source":"path","executable":"read","error":"read"}},"ok":true}
+{"in":{"vscode":{"available":false,"executable":"read","error":"read"},"zed":{"available":true,"executable":"read","error":"read"}},"ok":true}
+{"in":{"vscode":{"available":true,"error":"read"},"zed":{"available":true,"source":"known_path"}},"ok":true}
+{"in":{"vscode":{"available":false,"error":"read"},"zed":{"available":true,"source":"path","executable":"read","error":"read"}},"ok":true}
+{"in":{"vscode":{"available":true,"executable":"read","error":"read"},"zed":{"available":true,"source":"known_path","error":"read"}},"ok":true}
+{"in":{"vscode":{"available":true,"executable":"read","error":"read"},"zed":{"available":true,"error":"read"}},"ok":true}
+{"in":{"vscode":{"available":false,"executable":"read","error":"read"},"zed":{"available":true,"source":"known_path","error":"read"}},"ok":true}
+{"in":{"vscode":{"available":true,"error":"read"},"zed":{"available":true,"source":"path","executable":"read"}},"ok":true}
+{"in":{"vscode":{"available":true,"error":"read"},"zed":{"available":true,"source":"known_path","error":"read"}},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"zed":{"available":true,"source":"path","executable":"read","error":"read"}},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["vscode"],"message":"Invalid input: expected object, received undefined"}]}
+{"in":{"vscode":null,"zed":{"available":true,"source":"path","executable":"read","error":"read"}},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["vscode"],"message":"Invalid input: expected object, received null"}]}
+{"in":{"vscode":"x","zed":{"available":true,"source":"path","executable":"read","error":"read"}},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["vscode"],"message":"Invalid input: expected object, received string"}]}
+{"in":{"vscode":{"available":true,"source":"path","executable":"read","error":"read"}},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["zed"],"message":"Invalid input: expected object, received undefined"}]}
+{"in":{"vscode":{"available":true,"source":"path","executable":"read","error":"read"},"zed":null},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["zed"],"message":"Invalid input: expected object, received null"}]}
+{"in":{"vscode":{"available":true,"source":"path","executable":"read","error":"read"},"zed":"x"},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["zed"],"message":"Invalid input: expected object, received string"}]}
+{"in":{"vscode":{"source":"path","executable":"read","error":"read"},"zed":{"available":true,"source":"path","executable":"read","error":"read"}},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["vscode","available"],"message":"Invalid input: expected boolean, received undefined"}]}
+{"in":{"vscode":{"available":null,"source":"path","executable":"read","error":"read"},"zed":{"available":true,"source":"path","executable":"read","error":"read"}},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["vscode","available"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"vscode":{"available":"true","source":"path","executable":"read","error":"read"},"zed":{"available":true,"source":"path","executable":"read","error":"read"}},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["vscode","available"],"message":"Invalid input: expected boolean, received string"}]}
+{"in":{"vscode":{"available":true,"source":null,"executable":"read","error":"read"},"zed":{"available":true,"source":"path","executable":"read","error":"read"}},"ok":false,"issues":[{"code":"invalid_value","values":["path","app","known_path"],"path":["vscode","source"],"message":"Invalid option: expected one of \"path\"|\"app\"|\"known_path\""}]}
+{"in":{"vscode":{"available":true,"source":"path","executable":null,"error":"read"},"zed":{"available":true,"source":"path","executable":"read","error":"read"}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["vscode","executable"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"vscode":{"available":true,"source":"path","executable":7,"error":"read"},"zed":{"available":true,"source":"path","executable":"read","error":"read"}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["vscode","executable"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"vscode":{"available":true,"source":"path","executable":"read","error":null},"zed":{"available":true,"source":"path","executable":"read","error":"read"}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["vscode","error"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"vscode":{"available":true,"source":"path","executable":"read","error":7},"zed":{"available":true,"source":"path","executable":"read","error":"read"}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["vscode","error"],"message":"Invalid input: expected string, received number"}]}

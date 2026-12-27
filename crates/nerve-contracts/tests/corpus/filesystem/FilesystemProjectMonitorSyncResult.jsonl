@@ -1,0 +1,21 @@
+{"type":"FilesystemProjectMonitorSyncResult"}
+{"in":{"active":false,"degraded":false,"watchedDirectoryCount":1},"ok":true}
+{"in":{"active":true,"degraded":true,"watchedDirectoryCount":1},"ok":true}
+{"in":{"active":true,"degraded":false,"watchedDirectoryCount":1},"ok":true}
+{"in":{"active":false,"degraded":true,"watchedDirectoryCount":1},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"active":true,"degraded":true,"watchedDirectoryCount":1,"unknownKey":1},"ok":true,"out":{"active":true,"degraded":true,"watchedDirectoryCount":1}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"degraded":true,"watchedDirectoryCount":1},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["active"],"message":"Invalid input: expected boolean, received undefined"}]}
+{"in":{"active":null,"degraded":true,"watchedDirectoryCount":1},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["active"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"active":"true","degraded":true,"watchedDirectoryCount":1},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["active"],"message":"Invalid input: expected boolean, received string"}]}
+{"in":{"active":true,"watchedDirectoryCount":1},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["degraded"],"message":"Invalid input: expected boolean, received undefined"}]}
+{"in":{"active":true,"degraded":null,"watchedDirectoryCount":1},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["degraded"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"active":true,"degraded":"true","watchedDirectoryCount":1},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["degraded"],"message":"Invalid input: expected boolean, received string"}]}
+{"in":{"active":true,"degraded":true},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["watchedDirectoryCount"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"active":true,"degraded":true,"watchedDirectoryCount":null},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["watchedDirectoryCount"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"active":true,"degraded":true,"watchedDirectoryCount":"1"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["watchedDirectoryCount"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"active":true,"degraded":true,"watchedDirectoryCount":-1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["watchedDirectoryCount"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"active":true,"degraded":true,"watchedDirectoryCount":1.5},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["watchedDirectoryCount"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"active":true,"degraded":true,"watchedDirectoryCount":0},"ok":true}
+{"in":{"active":true,"degraded":true,"watchedDirectoryCount":9007199254740992},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["watchedDirectoryCount"],"message":"Too big: expected int to be <=9007199254740991"}]}

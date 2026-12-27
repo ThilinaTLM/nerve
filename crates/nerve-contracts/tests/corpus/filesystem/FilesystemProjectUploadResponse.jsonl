@@ -1,0 +1,29 @@
+{"type":"FilesystemProjectUploadResponse"}
+{"in":{"entries":[]},"ok":true}
+{"in":{"entries":[{"name":"read","path":"read","kind":"file","symlink":true,"ignored":true}]},"ok":true}
+{"in":{"entries":[{"name":"read","path":"read","kind":"directory","symlink":true,"ignored":true}]},"ok":true}
+{"in":{"entries":[{"name":"read","path":"read","kind":"other","symlink":true,"ignored":true}]},"ok":true}
+{"in":{"entries":[{"name":"read","path":"read","kind":"file","symlink":false,"ignored":true}]},"ok":true}
+{"in":{"entries":[{"name":"read","path":"read","kind":"other","symlink":false,"ignored":true}]},"ok":true}
+{"in":{"entries":[{"name":"read","path":"read","kind":"other","symlink":true}]},"ok":true}
+{"in":{"entries":[{"name":"read","path":"read","kind":"other","symlink":false}]},"ok":true}
+{"in":{"entries":[{"name":"read","path":"read","kind":"directory","symlink":false}]},"ok":true}
+{"in":{"entries":[{"name":"read","path":"read","kind":"directory","symlink":false,"ignored":true}]},"ok":true}
+{"in":{"entries":[{"name":"read","path":"read","kind":"file","symlink":true}]},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"entries":[{"name":"read","path":"read","kind":"file","symlink":true,"ignored":true}],"unknownKey":1},"ok":true,"out":{"entries":[{"name":"read","path":"read","kind":"file","symlink":true,"ignored":true}]}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["entries"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"entries":null},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["entries"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"entries":{}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["entries"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"entries":[null]},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["entries",0],"message":"Invalid input: expected object, received null"}]}
+{"in":{"entries":["x"]},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["entries",0],"message":"Invalid input: expected object, received string"}]}
+{"in":{"entries":[{"path":"read","kind":"file","symlink":true,"ignored":true}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["entries",0,"name"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"entries":[{"name":null,"path":"read","kind":"file","symlink":true,"ignored":true}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["entries",0,"name"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"entries":[{"name":7,"path":"read","kind":"file","symlink":true,"ignored":true}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["entries",0,"name"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"entries":[{"name":"","path":"read","kind":"file","symlink":true,"ignored":true}]},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["entries",0,"name"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"entries":[{"name":"read","kind":"file","symlink":true,"ignored":true}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["entries",0,"path"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"entries":[{"name":"read","path":null,"kind":"file","symlink":true,"ignored":true}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["entries",0,"path"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"entries":[{"name":"read","path":7,"kind":"file","symlink":true,"ignored":true}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["entries",0,"path"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"entries":[{"name":"read","path":"","kind":"file","symlink":true,"ignored":true}]},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["entries",0,"path"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"entries":[{"name":"read","path":"read","symlink":true,"ignored":true}]},"ok":false,"issues":[{"code":"invalid_value","values":["file","directory","other"],"path":["entries",0,"kind"],"message":"Invalid option: expected one of \"file\"|\"directory\"|\"other\""}]}

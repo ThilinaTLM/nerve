@@ -1,0 +1,22 @@
+{"type":"ToolArtifactFormat"}
+{"in":{"kind":"markdown","mediaType":"read"},"ok":true}
+{"in":{"kind":"markdown","mediaType":"read","encoding":"utf-8"},"ok":true}
+{"in":{"kind":"text","mediaType":"read"},"ok":true}
+{"in":{"kind":"text","mediaType":"read","encoding":"utf-8"},"ok":true}
+{"in":{"kind":"json","mediaType":"read"},"ok":true}
+{"in":{"kind":"json","mediaType":"read","encoding":"utf-8"},"ok":true}
+{"in":{"kind":"jsonl","mediaType":"read"},"ok":true}
+{"in":{"kind":"jsonl","mediaType":"read","encoding":"utf-8"},"ok":true}
+{"in":{"kind":"image","mediaType":"read"},"ok":true}
+{"in":{"kind":"image","mediaType":"read","encoding":"utf-8"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"kind":"markdown","mediaType":"read","encoding":"utf-8","unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"mediaType":"read","encoding":"utf-8"},"ok":false,"issues":[{"code":"invalid_value","values":["markdown","text","json","jsonl","image","binary","directory_manifest"],"path":["kind"],"message":"Invalid option: expected one of \"markdown\"|\"text\"|\"json\"|\"jsonl\"|\"image\"|\"binary\"|\"directory_manifest\""}]}
+{"in":{"kind":"markdown","encoding":"utf-8"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["mediaType"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"kind":"markdown","mediaType":null,"encoding":"utf-8"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["mediaType"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"kind":"markdown","mediaType":7,"encoding":"utf-8"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["mediaType"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"kind":"markdown","mediaType":"","encoding":"utf-8"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["mediaType"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"kind":"markdown","mediaType":"  padded  ","encoding":"utf-8"},"ok":true}
+{"in":{"kind":"markdown","mediaType":"not valid!","encoding":"utf-8"},"ok":true}
+{"in":{"kind":"markdown","mediaType":"read","encoding":null},"ok":false,"issues":[{"code":"invalid_value","values":["utf-8"],"path":["encoding"],"message":"Invalid input: expected \"utf-8\""}]}

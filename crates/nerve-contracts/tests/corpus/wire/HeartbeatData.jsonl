@@ -1,0 +1,15 @@
+{"type":"HeartbeatData"}
+{"in":{"sessionId":"read","sentAt":"2026-01-02T03:04:05.000Z"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"sessionId":"read","sentAt":"2026-01-02T03:04:05.000Z","unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"sentAt":"2026-01-02T03:04:05.000Z"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["sessionId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"sessionId":null,"sentAt":"2026-01-02T03:04:05.000Z"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["sessionId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"sessionId":7,"sentAt":"2026-01-02T03:04:05.000Z"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["sessionId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"sessionId":"","sentAt":"2026-01-02T03:04:05.000Z"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["sessionId"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"sessionId":"  padded  ","sentAt":"2026-01-02T03:04:05.000Z"},"ok":true}
+{"in":{"sessionId":"not valid!","sentAt":"2026-01-02T03:04:05.000Z"},"ok":true}
+{"in":{"sessionId":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["sentAt"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"sessionId":"read","sentAt":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["sentAt"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"sessionId":"read","sentAt":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["sentAt"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"sessionId":"read","sentAt":""},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"datetime","pattern":"/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$/","path":["sentAt"],"message":"Invalid ISO datetime"}]}

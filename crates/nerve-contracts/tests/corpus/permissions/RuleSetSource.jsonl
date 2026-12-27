@@ -1,0 +1,4 @@
+{"type":"RuleSetSource"}
+{"in":"builtin","ok":true}
+{"in":"user","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["builtin","user"],"path":[],"message":"Invalid option: expected one of \"builtin\"|\"user\""}]}

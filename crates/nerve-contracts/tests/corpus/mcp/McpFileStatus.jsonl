@@ -1,0 +1,25 @@
+{"type":"McpFileStatus"}
+{"in":{"path":"read","exists":false,"problems":[]},"ok":true}
+{"in":{"path":"read","exists":true,"problems":["read"]},"ok":true}
+{"in":{"path":"read","exists":true,"problems":[]},"ok":true}
+{"in":{"path":"read","exists":false,"problems":["read"]},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"path":"read","exists":true,"problems":["read"],"unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"exists":true,"problems":["read"]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"path":null,"exists":true,"problems":["read"]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"path":7,"exists":true,"problems":["read"]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"path":"","exists":true,"problems":["read"]},"ok":true}
+{"in":{"path":"  padded  ","exists":true,"problems":["read"]},"ok":true}
+{"in":{"path":"not valid!","exists":true,"problems":["read"]},"ok":true}
+{"in":{"path":"read","problems":["read"]},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["exists"],"message":"Invalid input: expected boolean, received undefined"}]}
+{"in":{"path":"read","exists":null,"problems":["read"]},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["exists"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"path":"read","exists":"true","problems":["read"]},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["exists"],"message":"Invalid input: expected boolean, received string"}]}
+{"in":{"path":"read","exists":true},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["problems"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"path":"read","exists":true,"problems":null},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["problems"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"path":"read","exists":true,"problems":{}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["problems"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"path":"read","exists":true,"problems":[null]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["problems",0],"message":"Invalid input: expected string, received null"}]}
+{"in":{"path":"read","exists":true,"problems":[7]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["problems",0],"message":"Invalid input: expected string, received number"}]}
+{"in":{"path":"read","exists":true,"problems":[""]},"ok":true}
+{"in":{"path":"read","exists":true,"problems":["  padded  "]},"ok":true}
+{"in":{"path":"read","exists":true,"problems":["not valid!"]},"ok":true}

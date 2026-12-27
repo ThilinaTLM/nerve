@@ -1,0 +1,6 @@
+{"type":"LlmRepresentation"}
+{"in":"none","ok":true}
+{"in":"user","ok":true}
+{"in":"assistant","ok":true}
+{"in":"tool_result","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["none","user","assistant","tool_result"],"path":[],"message":"Invalid option: expected one of \"none\"|\"user\"|\"assistant\"|\"tool_result\""}]}

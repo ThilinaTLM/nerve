@@ -1,0 +1,6 @@
+{"type":"SettingsDocumentId"}
+{"in":"daemon","ok":true}
+{"in":"ui","ok":true}
+{"in":"permissions","ok":true}
+{"in":"providers","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["daemon","ui","permissions","providers"],"path":[],"message":"Invalid option: expected one of \"daemon\"|\"ui\"|\"permissions\"|\"providers\""}]}

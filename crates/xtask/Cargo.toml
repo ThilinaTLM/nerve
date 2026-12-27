@@ -1,0 +1,53 @@
+[package]
+name = "xtask"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# `scenario` and `fake-provider`. Without it `xtask` stays small and builds fast;
+# it runs itself with the feature for those commands.
+scenario = [
+  "dep:axum",
+  "dep:futures",
+  "dep:json5",
+  "dep:libc",
+  "dep:reqwest",
+  "dep:rusqlite",
+  "dep:serde",
+  "dep:tokio",
+  "dep:tokio-tungstenite",
+]
+
+[dependencies]
+axum = { workspace = true, optional = true }
+base64 = { workspace = true }
+futures = { workspace = true, optional = true }
+json5 = { workspace = true, optional = true }
+reqwest = { workspace = true, optional = true }
+rusqlite = { workspace = true, optional = true }
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+tokio = { workspace = true, features = [
+  "fs",
+  "io-util",
+  "macros",
+  "net",
+  "process",
+  "rt-multi-thread",
+  "signal",
+  "sync",
+  "time",
+], optional = true }
+tokio-tungstenite = { workspace = true, features = [
+  "connect",
+  "handshake",
+], optional = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true, optional = true }
+
+[lints]
+workspace = true

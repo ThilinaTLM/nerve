@@ -1,0 +1,6 @@
+{"type":"HomeAdmissionFailureKind"}
+{"in":"too_old","ok":true}
+{"in":"manifest_invalid","ok":true}
+{"in":"ledger_unexpected","ok":true}
+{"in":"layout_unrecognized","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["too_old","manifest_invalid","ledger_unexpected","layout_unrecognized"],"path":[],"message":"Invalid option: expected one of \"too_old\"|\"manifest_invalid\"|\"ledger_unexpected\"|\"layout_unrecognized\""}]}

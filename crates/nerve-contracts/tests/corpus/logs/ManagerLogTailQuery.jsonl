@@ -1,0 +1,31 @@
+{"type":"ManagerLogTailQuery"}
+{"in":{},"ok":true}
+{"in":{"level":"debug","contains":"read","sinceSeq":1,"limit":1},"ok":true}
+{"in":{"level":"info","contains":"read","sinceSeq":1,"limit":1},"ok":true}
+{"in":{"level":"warn","contains":"read","sinceSeq":1,"limit":1},"ok":true}
+{"in":{"level":"error","contains":"read","sinceSeq":1,"limit":1},"ok":true}
+{"in":{"level":"warn","sinceSeq":1,"limit":1},"ok":true}
+{"in":{"sinceSeq":1,"limit":1},"ok":true}
+{"in":{"limit":1},"ok":true}
+{"in":{"level":"debug","sinceSeq":1,"limit":1},"ok":true}
+{"in":{"contains":"read","sinceSeq":1,"limit":1},"ok":true}
+{"in":{"contains":"read","limit":1},"ok":true}
+{"in":{"level":"info","sinceSeq":1,"limit":1},"ok":true}
+{"in":{"level":"error","contains":"read","limit":1},"ok":true}
+{"in":{"level":"info","limit":1},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"level":null,"contains":"read","sinceSeq":1,"limit":1},"ok":false,"issues":[{"code":"invalid_value","values":["debug","info","warn","error"],"path":["level"],"message":"Invalid option: expected one of \"debug\"|\"info\"|\"warn\"|\"error\""}]}
+{"in":{"level":"debug","contains":null,"sinceSeq":1,"limit":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["contains"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"level":"debug","contains":7,"sinceSeq":1,"limit":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["contains"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"level":"debug","contains":"","sinceSeq":1,"limit":1},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["contains"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"level":"debug","contains":"read","sinceSeq":null,"limit":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["sinceSeq"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"level":"debug","contains":"read","sinceSeq":"1","limit":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["sinceSeq"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"level":"debug","contains":"read","sinceSeq":-1,"limit":1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["sinceSeq"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"level":"debug","contains":"read","sinceSeq":1.5,"limit":1},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["sinceSeq"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"level":"debug","contains":"read","sinceSeq":9007199254740992,"limit":1},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["sinceSeq"],"message":"Too big: expected int to be <=9007199254740991"}]}
+{"in":{"level":"debug","contains":"read","sinceSeq":1,"limit":null},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["limit"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"level":"debug","contains":"read","sinceSeq":1,"limit":"1"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["limit"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"level":"debug","contains":"read","sinceSeq":1,"limit":-1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":false,"path":["limit"],"message":"Too small: expected number to be >0"}]}
+{"in":{"level":"debug","contains":"read","sinceSeq":1,"limit":1.5},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["limit"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"level":"debug","contains":"read","sinceSeq":1,"limit":9007199254740992},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["limit"],"message":"Too big: expected int to be <=9007199254740991"},{"origin":"number","code":"too_big","maximum":1000,"inclusive":true,"path":["limit"],"message":"Too big: expected number to be <=1000"}]}

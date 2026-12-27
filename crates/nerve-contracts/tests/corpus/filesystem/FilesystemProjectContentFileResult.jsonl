@@ -1,0 +1,29 @@
+{"type":"FilesystemProjectContentFileResult"}
+{"in":{"path":"read","matches":[]},"ok":true}
+{"in":{"path":"read","matches":[{"line":1,"text":"read","ranges":[[1,1]]}]},"ok":true}
+{"in":{"path":"read","matches":[{"line":1,"text":"read","ranges":[]}]},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"path":"read","matches":[{"line":1,"text":"read","ranges":[[1,1]]}],"unknownKey":1},"ok":true,"out":{"path":"read","matches":[{"line":1,"text":"read","ranges":[[1,1]]}]}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"matches":[{"line":1,"text":"read","ranges":[[1,1]]}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"path":null,"matches":[{"line":1,"text":"read","ranges":[[1,1]]}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"path":7,"matches":[{"line":1,"text":"read","ranges":[[1,1]]}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"path":"","matches":[{"line":1,"text":"read","ranges":[[1,1]]}]},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["path"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"path":"  padded  ","matches":[{"line":1,"text":"read","ranges":[[1,1]]}]},"ok":true}
+{"in":{"path":"not valid!","matches":[{"line":1,"text":"read","ranges":[[1,1]]}]},"ok":true}
+{"in":{"path":"read"},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["matches"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"path":"read","matches":null},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["matches"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"path":"read","matches":{}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["matches"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"path":"read","matches":[null]},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["matches",0],"message":"Invalid input: expected object, received null"}]}
+{"in":{"path":"read","matches":[{"line":1,"text":"read","ranges":[[1,1]],"unknownKey":1}]},"ok":true,"out":{"path":"read","matches":[{"line":1,"text":"read","ranges":[[1,1]]}]}}
+{"in":{"path":"read","matches":["x"]},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["matches",0],"message":"Invalid input: expected object, received string"}]}
+{"in":{"path":"read","matches":[{"text":"read","ranges":[[1,1]]}]},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["matches",0,"line"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"path":"read","matches":[{"line":null,"text":"read","ranges":[[1,1]]}]},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["matches",0,"line"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"path":"read","matches":[{"line":"1","text":"read","ranges":[[1,1]]}]},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["matches",0,"line"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"path":"read","matches":[{"line":-1,"text":"read","ranges":[[1,1]]}]},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":false,"path":["matches",0,"line"],"message":"Too small: expected number to be >0"}]}
+{"in":{"path":"read","matches":[{"line":1.5,"text":"read","ranges":[[1,1]]}]},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["matches",0,"line"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"path":"read","matches":[{"line":1,"text":"","ranges":[[1,1]]}]},"ok":true}
+{"in":{"path":"read","matches":[{"line":1,"text":"  padded  ","ranges":[[1,1]]}]},"ok":true}
+{"in":{"path":"read","matches":[{"line":1,"text":"not valid!","ranges":[[1,1]]}]},"ok":true}
+{"in":{"path":"read","matches":[{"line":1,"text":"read","ranges":[[-1,1]]}]},"ok":true}
+{"in":{"path":"read","matches":[{"line":1,"text":"read","ranges":[[0,1]]}]},"ok":true}

@@ -1,0 +1,6 @@
+{"type":"PeerRole"}
+{"in":"workbench_server","ok":true}
+{"in":"ui","ok":true}
+{"in":"desktop_shell","ok":true}
+{"in":"cli","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["workbench_server","ui","desktop_shell","cli"],"path":[],"message":"Invalid option: expected one of \"workbench_server\"|\"ui\"|\"desktop_shell\"|\"cli\""}]}

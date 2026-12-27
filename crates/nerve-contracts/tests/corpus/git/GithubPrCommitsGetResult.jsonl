@@ -1,0 +1,31 @@
+{"type":"GithubPrCommitsGetResult"}
+{"in":{"commits":[]},"ok":true}
+{"in":{"commits":[{"oid":"read","abbrev":"read","messageHeadline":"read","authoredDate":"read","authorName":"read","authorLogin":"read","additions":1,"deletions":1}]},"ok":true}
+{"in":{"commits":[{"oid":"read","abbrev":"read","messageHeadline":"read","authorLogin":"read","additions":1,"deletions":1}]},"ok":true}
+{"in":{"commits":[{"oid":"read","abbrev":"read","messageHeadline":"read","authorName":"read","authorLogin":"read","additions":1,"deletions":1}]},"ok":true}
+{"in":{"commits":[{"oid":"read","abbrev":"read","messageHeadline":"read","authorName":"read","authorLogin":"read","additions":1}]},"ok":true}
+{"in":{"commits":[{"oid":"read","abbrev":"read","messageHeadline":"read","authoredDate":"read","authorName":"read","authorLogin":"read","additions":1}]},"ok":true}
+{"in":{"commits":[{"oid":"read","abbrev":"read","messageHeadline":"read","authoredDate":"read","authorLogin":"read","additions":1,"deletions":1}]},"ok":true}
+{"in":{"commits":[{"oid":"read","abbrev":"read","messageHeadline":"read","authoredDate":"read","authorName":"read","additions":1,"deletions":1}]},"ok":true}
+{"in":{"commits":[{"oid":"read","abbrev":"read","messageHeadline":"read","authoredDate":"read","additions":1,"deletions":1}]},"ok":true}
+{"in":{"commits":[{"oid":"read","abbrev":"read","messageHeadline":"read","authoredDate":"read","authorName":"read","additions":1}]},"ok":true}
+{"in":{"commits":[{"oid":"read","abbrev":"read","messageHeadline":"read","authoredDate":"read","additions":1}]},"ok":true}
+{"in":{"commits":[{"oid":"read","abbrev":"read","messageHeadline":"read","authoredDate":"read","authorLogin":"read","additions":1}]},"ok":true}
+{"in":{"commits":[{"oid":"read","abbrev":"read","messageHeadline":"read","authorLogin":"read","additions":1}]},"ok":true}
+{"in":{"commits":[{"oid":"read","abbrev":"read","messageHeadline":"read","authorName":"read","additions":1,"deletions":1}]},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["commits"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"commits":null},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["commits"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"commits":{}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["commits"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"commits":[null]},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["commits",0],"message":"Invalid input: expected object, received null"}]}
+{"in":{"commits":["x"]},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["commits",0],"message":"Invalid input: expected object, received string"}]}
+{"in":{"commits":[{"abbrev":"read","messageHeadline":"read","authoredDate":"read","authorName":"read","authorLogin":"read","additions":1,"deletions":1}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["commits",0,"oid"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"commits":[{"oid":null,"abbrev":"read","messageHeadline":"read","authoredDate":"read","authorName":"read","authorLogin":"read","additions":1,"deletions":1}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["commits",0,"oid"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"commits":[{"oid":7,"abbrev":"read","messageHeadline":"read","authoredDate":"read","authorName":"read","authorLogin":"read","additions":1,"deletions":1}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["commits",0,"oid"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"commits":[{"oid":"read","messageHeadline":"read","authoredDate":"read","authorName":"read","authorLogin":"read","additions":1,"deletions":1}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["commits",0,"abbrev"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"commits":[{"oid":"read","abbrev":null,"messageHeadline":"read","authoredDate":"read","authorName":"read","authorLogin":"read","additions":1,"deletions":1}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["commits",0,"abbrev"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"commits":[{"oid":"read","abbrev":7,"messageHeadline":"read","authoredDate":"read","authorName":"read","authorLogin":"read","additions":1,"deletions":1}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["commits",0,"abbrev"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"commits":[{"oid":"read","abbrev":"read","authoredDate":"read","authorName":"read","authorLogin":"read","additions":1,"deletions":1}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["commits",0,"messageHeadline"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"commits":[{"oid":"read","abbrev":"read","messageHeadline":null,"authoredDate":"read","authorName":"read","authorLogin":"read","additions":1,"deletions":1}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["commits",0,"messageHeadline"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"commits":[{"oid":"read","abbrev":"read","messageHeadline":7,"authoredDate":"read","authorName":"read","authorLogin":"read","additions":1,"deletions":1}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["commits",0,"messageHeadline"],"message":"Invalid input: expected string, received number"}]}

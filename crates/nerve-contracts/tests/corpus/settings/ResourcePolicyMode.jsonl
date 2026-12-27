@@ -1,0 +1,4 @@
+{"type":"ResourcePolicyMode"}
+{"in":"automatic","ok":true}
+{"in":"manual","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["automatic","manual"],"path":[],"message":"Invalid option: expected one of \"automatic\"|\"manual\""}]}

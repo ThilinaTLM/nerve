@@ -1,0 +1,31 @@
+{"type":"HomeMigrationStepSummary"}
+{"in":{"id":"read","ordinal":1,"description":"read","kind":"schema","stage":"draft","status":"pending","quarantined":1},"ok":true}
+{"in":{"id":"read","ordinal":1,"description":"read","kind":"schema","stage":"draft","status":"pending","durationMs":1,"quarantined":1},"ok":true}
+{"in":{"id":"read","ordinal":1,"description":"read","kind":"data","stage":"final","status":"applied","quarantined":1},"ok":true}
+{"in":{"id":"read","ordinal":1,"description":"read","kind":"data","stage":"final","status":"applied","durationMs":1,"quarantined":1},"ok":true}
+{"in":{"id":"read","ordinal":1,"description":"read","kind":"files","stage":"released","status":"adopted","quarantined":1},"ok":true}
+{"in":{"id":"read","ordinal":1,"description":"read","kind":"files","stage":"released","status":"adopted","durationMs":1,"quarantined":1},"ok":true}
+{"in":{"id":"read","ordinal":1,"description":"read","kind":"config","stage":"draft","status":"drifted","quarantined":1},"ok":true}
+{"in":{"id":"read","ordinal":1,"description":"read","kind":"config","stage":"draft","status":"drifted","durationMs":1,"quarantined":1},"ok":true}
+{"in":{"id":"read","ordinal":1,"description":"read","kind":"schema","stage":"final","status":"pending","quarantined":1},"ok":true}
+{"in":{"id":"read","ordinal":1,"description":"read","kind":"schema","stage":"final","status":"pending","durationMs":1,"quarantined":1},"ok":true}
+{"in":{"id":"read","ordinal":1,"description":"read","kind":"config","stage":"draft","status":"adopted","durationMs":1,"quarantined":1},"ok":true}
+{"in":{"id":"read","ordinal":1,"description":"read","kind":"files","stage":"draft","status":"applied","durationMs":1,"quarantined":1},"ok":true}
+{"in":{"id":"read","ordinal":1,"description":"read","kind":"data","stage":"draft","status":"drifted","durationMs":1,"quarantined":1},"ok":true}
+{"in":{"id":"read","ordinal":1,"description":"read","kind":"schema","stage":"draft","status":"adopted","durationMs":1,"quarantined":1},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"id":"read","ordinal":1,"description":"read","kind":"schema","stage":"draft","status":"pending","durationMs":1,"quarantined":1,"unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"ordinal":1,"description":"read","kind":"schema","stage":"draft","status":"pending","durationMs":1,"quarantined":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"id":null,"ordinal":1,"description":"read","kind":"schema","stage":"draft","status":"pending","durationMs":1,"quarantined":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"id":7,"ordinal":1,"description":"read","kind":"schema","stage":"draft","status":"pending","durationMs":1,"quarantined":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"id":"","ordinal":1,"description":"read","kind":"schema","stage":"draft","status":"pending","durationMs":1,"quarantined":1},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["id"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"id":"read","description":"read","kind":"schema","stage":"draft","status":"pending","durationMs":1,"quarantined":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["ordinal"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"id":"read","ordinal":null,"description":"read","kind":"schema","stage":"draft","status":"pending","durationMs":1,"quarantined":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["ordinal"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"id":"read","ordinal":"1","description":"read","kind":"schema","stage":"draft","status":"pending","durationMs":1,"quarantined":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["ordinal"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"id":"read","ordinal":-1,"description":"read","kind":"schema","stage":"draft","status":"pending","durationMs":1,"quarantined":1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["ordinal"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"id":"read","ordinal":1.5,"description":"read","kind":"schema","stage":"draft","status":"pending","durationMs":1,"quarantined":1},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["ordinal"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"id":"read","ordinal":9007199254740992,"description":"read","kind":"schema","stage":"draft","status":"pending","durationMs":1,"quarantined":1},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["ordinal"],"message":"Too big: expected int to be <=9007199254740991"}]}
+{"in":{"id":"read","ordinal":1,"kind":"schema","stage":"draft","status":"pending","durationMs":1,"quarantined":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["description"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"id":"read","ordinal":1,"description":null,"kind":"schema","stage":"draft","status":"pending","durationMs":1,"quarantined":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["description"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"id":"read","ordinal":1,"description":7,"kind":"schema","stage":"draft","status":"pending","durationMs":1,"quarantined":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["description"],"message":"Invalid input: expected string, received number"}]}

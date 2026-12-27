@@ -1,0 +1,27 @@
+{"type":"PermissionRuleDeleteParams"}
+{"in":{"scope":"user","ruleSetId":"read","ruleId":"read"},"ok":true}
+{"in":{"scope":"user","projectId":"read","ruleSetId":"read","ruleId":"read"},"ok":true}
+{"in":{"scope":"project","ruleSetId":"read","ruleId":"read"},"ok":true}
+{"in":{"scope":"project","projectId":"read","ruleSetId":"read","ruleId":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"scope":"user","projectId":"read","ruleSetId":"read","ruleId":"read","unknownKey":1},"ok":true,"out":{"scope":"user","projectId":"read","ruleSetId":"read","ruleId":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"projectId":"read","ruleSetId":"read","ruleId":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["user","project"],"path":["scope"],"message":"Invalid option: expected one of \"user\"|\"project\""}]}
+{"in":{"scope":"user","projectId":null,"ruleSetId":"read","ruleId":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"scope":"user","projectId":7,"ruleSetId":"read","ruleId":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"scope":"user","projectId":"","ruleSetId":"read","ruleId":"read"},"ok":true}
+{"in":{"scope":"user","projectId":"  padded  ","ruleSetId":"read","ruleId":"read"},"ok":true}
+{"in":{"scope":"user","projectId":"not valid!","ruleSetId":"read","ruleId":"read"},"ok":true}
+{"in":{"scope":"user","projectId":"read","ruleId":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["ruleSetId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"scope":"user","projectId":"read","ruleSetId":null,"ruleId":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["ruleSetId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"scope":"user","projectId":"read","ruleSetId":7,"ruleId":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["ruleSetId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"scope":"user","projectId":"read","ruleSetId":"","ruleId":"read"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["ruleSetId"],"message":"Too small: expected string to have >=1 characters"},{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/","path":["ruleSetId"],"message":"Invalid string: must match pattern /^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/"}]}
+{"in":{"scope":"user","projectId":"read","ruleSetId":"  padded  ","ruleId":"read"},"ok":true,"out":{"scope":"user","projectId":"read","ruleSetId":"padded","ruleId":"read"}}
+{"in":{"scope":"user","projectId":"read","ruleSetId":"not valid!","ruleId":"read"},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/","path":["ruleSetId"],"message":"Invalid string: must match pattern /^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/"}]}
+{"in":{"scope":"user","projectId":"read","ruleSetId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","ruleId":"read"},"ok":false,"issues":[{"origin":"string","code":"too_big","maximum":128,"inclusive":true,"path":["ruleSetId"],"message":"Too big: expected string to have <=128 characters"}]}
+{"in":{"scope":"user","projectId":"read","ruleSetId":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["ruleId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"scope":"user","projectId":"read","ruleSetId":"read","ruleId":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["ruleId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"scope":"user","projectId":"read","ruleSetId":"read","ruleId":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["ruleId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"scope":"user","projectId":"read","ruleSetId":"read","ruleId":""},"ok":true}
+{"in":{"scope":"user","projectId":"read","ruleSetId":"read","ruleId":"  padded  "},"ok":true}
+{"in":{"scope":"user","projectId":"read","ruleSetId":"read","ruleId":"not valid!"},"ok":true}

@@ -1,0 +1,9 @@
+{"type":"HomeMigrationPlannerOutcome"}
+{"in":"ahead","ok":true}
+{"in":"invalid","ok":true}
+{"in":"corrupt","ok":true}
+{"in":"drift","ok":true}
+{"in":"pending","ok":true}
+{"in":"sweep","ok":true}
+{"in":"current","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["ahead","invalid","corrupt","drift","pending","sweep","current"],"path":[],"message":"Invalid option: expected one of \"ahead\"|\"invalid\"|\"corrupt\"|\"drift\"|\"pending\"|\"sweep\"|\"current\""}]}

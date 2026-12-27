@@ -1,0 +1,31 @@
+{"type":"ToolCallContent"}
+{"in":{"type":"toolCall","id":"read","name":"read","arguments":{}},"ok":true}
+{"in":{"type":"toolCall","id":"read","name":"read","arguments":{"key":"read"},"argumentsError":"read","thoughtSignature":"read","namespace":"read"},"ok":true}
+{"in":{"type":"toolCall","id":"read","name":"read","arguments":{"key":1},"argumentsError":"read","thoughtSignature":"read","namespace":"read"},"ok":true}
+{"in":{"type":"toolCall","id":"read","name":"read","arguments":{"key":true},"argumentsError":"read","thoughtSignature":"read","namespace":"read"},"ok":true}
+{"in":{"type":"toolCall","id":"read","name":"read","arguments":{"key":null},"argumentsError":"read","thoughtSignature":"read","namespace":"read"},"ok":true}
+{"in":{"type":"toolCall","id":"read","name":"read","arguments":{"key":[[[[null]]]]},"argumentsError":"read","thoughtSignature":"read","namespace":"read"},"ok":true}
+{"in":{"type":"toolCall","id":"read","name":"read","arguments":{"key":{"key":{"key":{"key":{"key":null}}}}},"argumentsError":"read","thoughtSignature":"read","namespace":"read"},"ok":true}
+{"in":{"type":"toolCall","id":"read","name":"read","arguments":{},"thoughtSignature":"read","namespace":"read"},"ok":true}
+{"in":{"type":"toolCall","id":"read","name":"read","arguments":{},"argumentsError":"read","thoughtSignature":"read","namespace":"read"},"ok":true}
+{"in":{"type":"toolCall","id":"read","name":"read","arguments":{"key":{"key":1}},"argumentsError":"read","namespace":"read"},"ok":true}
+{"in":{"type":"toolCall","id":"read","name":"read","arguments":{"key":{"key":1}},"thoughtSignature":"read"},"ok":true}
+{"in":{"type":"toolCall","id":"read","name":"read","arguments":{"key":[1]},"argumentsError":"read","namespace":"read"},"ok":true}
+{"in":{"type":"toolCall","id":"read","name":"read","arguments":{"key":true},"argumentsError":"read"},"ok":true}
+{"in":{"type":"toolCall","id":"read","name":"read","arguments":{"key":1},"thoughtSignature":"read","namespace":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"id":"read","name":"read","arguments":{"key":"read"},"argumentsError":"read","thoughtSignature":"read","namespace":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["toolCall"],"path":["type"],"message":"Invalid input: expected \"toolCall\""}]}
+{"in":{"type":"toolCall","name":"read","arguments":{"key":"read"},"argumentsError":"read","thoughtSignature":"read","namespace":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"type":"toolCall","id":null,"name":"read","arguments":{"key":"read"},"argumentsError":"read","thoughtSignature":"read","namespace":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"type":"toolCall","id":7,"name":"read","arguments":{"key":"read"},"argumentsError":"read","thoughtSignature":"read","namespace":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"type":"toolCall","id":"read","arguments":{"key":"read"},"argumentsError":"read","thoughtSignature":"read","namespace":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"type":"toolCall","id":"read","name":null,"arguments":{"key":"read"},"argumentsError":"read","thoughtSignature":"read","namespace":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"type":"toolCall","id":"read","name":7,"arguments":{"key":"read"},"argumentsError":"read","thoughtSignature":"read","namespace":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"type":"toolCall","id":"read","name":"read","argumentsError":"read","thoughtSignature":"read","namespace":"read"},"ok":false,"issues":[{"expected":"record","code":"invalid_type","path":["arguments"],"message":"Invalid input: expected record, received undefined"}]}
+{"in":{"type":"toolCall","id":"read","name":"read","arguments":null,"argumentsError":"read","thoughtSignature":"read","namespace":"read"},"ok":false,"issues":[{"expected":"record","code":"invalid_type","path":["arguments"],"message":"Invalid input: expected record, received null"}]}
+{"in":{"type":"toolCall","id":"read","name":"read","arguments":[],"argumentsError":"read","thoughtSignature":"read","namespace":"read"},"ok":false,"issues":[{"expected":"record","code":"invalid_type","path":["arguments"],"message":"Invalid input: expected record, received array"}]}
+{"in":{"type":"toolCall","id":"read","name":"read","arguments":{"key":"read"},"argumentsError":null,"thoughtSignature":"read","namespace":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["argumentsError"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"type":"toolCall","id":"read","name":"read","arguments":{"key":"read"},"argumentsError":7,"thoughtSignature":"read","namespace":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["argumentsError"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"type":"toolCall","id":"read","name":"read","arguments":{"key":"read"},"argumentsError":"read","thoughtSignature":null,"namespace":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["thoughtSignature"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"type":"toolCall","id":"read","name":"read","arguments":{"key":"read"},"argumentsError":"read","thoughtSignature":7,"namespace":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["thoughtSignature"],"message":"Invalid input: expected string, received number"}]}

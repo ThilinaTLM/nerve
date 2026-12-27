@@ -1,0 +1,31 @@
+{"type":"CapabilitySkills"}
+{"in":{"file":{},"nerve":{},"agentBrowser":{}},"ok":true}
+{"in":{"file":{"key":true},"nerve":{"key":true},"agentBrowser":{"key":true},"browserValet":{"key":true}},"ok":true}
+{"in":{"file":{"key":false},"nerve":{},"agentBrowser":{"key":true},"browserValet":{"key":true}},"ok":true}
+{"in":{"file":{"key":false},"nerve":{"key":true},"agentBrowser":{"key":true}},"ok":true}
+{"in":{"file":{},"nerve":{},"agentBrowser":{"key":true},"browserValet":{}},"ok":true}
+{"in":{"file":{"key":false},"nerve":{},"agentBrowser":{"key":true},"browserValet":{"key":false}},"ok":true}
+{"in":{"file":{},"nerve":{},"agentBrowser":{},"browserValet":{"key":true}},"ok":true}
+{"in":{"file":{"key":false},"nerve":{"key":true},"agentBrowser":{"key":true},"browserValet":{}},"ok":true}
+{"in":{"file":{"key":false},"nerve":{"key":true},"agentBrowser":{"key":false}},"ok":true}
+{"in":{"file":{},"nerve":{},"agentBrowser":{"key":true},"browserValet":{"key":true}},"ok":true}
+{"in":{"file":{"key":false},"nerve":{},"agentBrowser":{"key":true},"browserValet":{}},"ok":true}
+{"in":{"file":{},"nerve":{"key":true},"agentBrowser":{"key":true},"browserValet":{}},"ok":true}
+{"in":{"file":{"key":true},"nerve":{"key":true},"agentBrowser":{"key":false},"browserValet":{}},"ok":true}
+{"in":{"file":{"key":true},"nerve":{"key":true},"agentBrowser":{"key":true}},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"file":{"key":true},"nerve":{"key":true},"agentBrowser":{"key":true},"browserValet":{"key":true},"unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"nerve":{"key":true},"agentBrowser":{"key":true},"browserValet":{"key":true}},"ok":false,"issues":[{"expected":"record","code":"invalid_type","path":["file"],"message":"Invalid input: expected record, received undefined"}]}
+{"in":{"file":null,"nerve":{"key":true},"agentBrowser":{"key":true},"browserValet":{"key":true}},"ok":false,"issues":[{"expected":"record","code":"invalid_type","path":["file"],"message":"Invalid input: expected record, received null"}]}
+{"in":{"file":[],"nerve":{"key":true},"agentBrowser":{"key":true},"browserValet":{"key":true}},"ok":false,"issues":[{"expected":"record","code":"invalid_type","path":["file"],"message":"Invalid input: expected record, received array"}]}
+{"in":{"file":{"key":true},"agentBrowser":{"key":true},"browserValet":{"key":true}},"ok":false,"issues":[{"expected":"record","code":"invalid_type","path":["nerve"],"message":"Invalid input: expected record, received undefined"}]}
+{"in":{"file":{"key":true},"nerve":null,"agentBrowser":{"key":true},"browserValet":{"key":true}},"ok":false,"issues":[{"expected":"record","code":"invalid_type","path":["nerve"],"message":"Invalid input: expected record, received null"}]}
+{"in":{"file":{"key":true},"nerve":[],"agentBrowser":{"key":true},"browserValet":{"key":true}},"ok":false,"issues":[{"expected":"record","code":"invalid_type","path":["nerve"],"message":"Invalid input: expected record, received array"}]}
+{"in":{"file":{"key":true},"nerve":{"key":true},"browserValet":{"key":true}},"ok":false,"issues":[{"expected":"record","code":"invalid_type","path":["agentBrowser"],"message":"Invalid input: expected record, received undefined"}]}
+{"in":{"file":{"key":true},"nerve":{"key":true},"agentBrowser":null,"browserValet":{"key":true}},"ok":false,"issues":[{"expected":"record","code":"invalid_type","path":["agentBrowser"],"message":"Invalid input: expected record, received null"}]}
+{"in":{"file":{"key":true},"nerve":{"key":true},"agentBrowser":[],"browserValet":{"key":true}},"ok":false,"issues":[{"expected":"record","code":"invalid_type","path":["agentBrowser"],"message":"Invalid input: expected record, received array"}]}
+{"in":{"file":{"key":true},"nerve":{"key":true},"agentBrowser":{"key":true},"browserValet":null},"ok":false,"issues":[{"expected":"record","code":"invalid_type","path":["browserValet"],"message":"Invalid input: expected record, received null"}]}
+{"in":{"file":{"key":true},"nerve":{"key":true},"agentBrowser":{"key":true},"browserValet":[]},"ok":false,"issues":[{"expected":"record","code":"invalid_type","path":["browserValet"],"message":"Invalid input: expected record, received array"}]}
+{"in":{"file":{"key":null},"nerve":{"key":true},"agentBrowser":{"key":true},"browserValet":{"key":true}},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["file","key"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"file":{"key":"true"},"nerve":{"key":true},"agentBrowser":{"key":true},"browserValet":{"key":true}},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["file","key"],"message":"Invalid input: expected boolean, received string"}]}

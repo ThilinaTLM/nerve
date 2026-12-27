@@ -1,0 +1,29 @@
+{"type":"WebSearchResultDetails"}
+{"in":{"query":"read","results":[]},"ok":true}
+{"in":{"query":"read","answer":"read","results":[{"title":"read","url":"read","content":"read","score":1}]},"ok":true}
+{"in":{"query":"read","answer":"read","results":[]},"ok":true}
+{"in":{"query":"read","results":[{"title":"read","url":"read","content":"read","score":1}]},"ok":true}
+{"in":{"query":"read","results":[{"title":"read","url":"read","score":1}]},"ok":true}
+{"in":{"query":"read","answer":"read","results":[{"title":"read","url":"read","score":1}]},"ok":true}
+{"in":{"query":"read","answer":"read","results":[{"title":"read","url":"read","content":"read"}]},"ok":true}
+{"in":{"query":"read","answer":"read","results":[{"title":"read","url":"read"}]},"ok":true}
+{"in":{"query":"read","results":[{"title":"read","url":"read"}]},"ok":true}
+{"in":{"query":"read","results":[{"title":"read","url":"read","content":"read"}]},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"query":"read","answer":"read","results":[{"title":"read","url":"read","content":"read","score":1}],"unknownKey":1},"ok":true,"out":{"query":"read","answer":"read","results":[{"title":"read","url":"read","content":"read","score":1}]}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"answer":"read","results":[{"title":"read","url":"read","content":"read","score":1}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["query"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"query":null,"answer":"read","results":[{"title":"read","url":"read","content":"read","score":1}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["query"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"query":7,"answer":"read","results":[{"title":"read","url":"read","content":"read","score":1}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["query"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"query":"","answer":"read","results":[{"title":"read","url":"read","content":"read","score":1}]},"ok":true}
+{"in":{"query":"read","answer":null,"results":[{"title":"read","url":"read","content":"read","score":1}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["answer"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"query":"read","answer":7,"results":[{"title":"read","url":"read","content":"read","score":1}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["answer"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"query":"read","answer":"read"},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["results"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"query":"read","answer":"read","results":null},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["results"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"query":"read","answer":"read","results":{}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["results"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"query":"read","answer":"read","results":[null]},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["results",0],"message":"Invalid input: expected object, received null"}]}
+{"in":{"query":"read","answer":"read","results":["x"]},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["results",0],"message":"Invalid input: expected object, received string"}]}
+{"in":{"query":"read","answer":"read","results":[{"url":"read","content":"read","score":1}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["results",0,"title"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"query":"read","answer":"read","results":[{"title":null,"url":"read","content":"read","score":1}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["results",0,"title"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"query":"read","answer":"read","results":[{"title":7,"url":"read","content":"read","score":1}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["results",0,"title"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"query":"read","answer":"read","results":[{"title":"read","content":"read","score":1}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["results",0,"url"],"message":"Invalid input: expected string, received undefined"}]}

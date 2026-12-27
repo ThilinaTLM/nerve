@@ -1,0 +1,8 @@
+{"type":"GithubPrSyncStatus"}
+{"in":"fresh","ok":true}
+{"in":"stale","ok":true}
+{"in":"rate_limited","ok":true}
+{"in":"unauthenticated","ok":true}
+{"in":"unavailable","ok":true}
+{"in":"error","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["fresh","stale","rate_limited","unauthenticated","unavailable","error"],"path":[],"message":"Invalid option: expected one of \"fresh\"|\"stale\"|\"rate_limited\"|\"unauthenticated\"|\"unavailable\"|\"error\""}]}

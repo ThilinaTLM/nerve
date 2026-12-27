@@ -1,0 +1,31 @@
+{"type":"ToolOutputArtifact"}
+{"in":{"kind":"full_output","path":"read"},"ok":true}
+{"in":{"kind":"full_output","path":"read","label":"read","bytes":1,"chars":1,"lines":1,"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"kind":"raw_result","path":"read"},"ok":true}
+{"in":{"kind":"raw_result","path":"read","label":"read","bytes":1,"chars":1,"lines":1,"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"kind":"fetched_content","path":"read"},"ok":true}
+{"in":{"kind":"fetched_content","path":"read","label":"read","bytes":1,"chars":1,"lines":1,"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"kind":"transcript","path":"read"},"ok":true}
+{"in":{"kind":"transcript","path":"read","label":"read","bytes":1,"chars":1,"lines":1,"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"kind":"transcript","path":"read","chars":1,"lines":1,"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"kind":"fetched_content","path":"read","bytes":1,"chars":1,"lines":1,"extra":"x"},"ok":true}
+{"in":{"kind":"raw_result","path":"read","bytes":1,"chars":1,"lines":1},"ok":true}
+{"in":{"kind":"full_output","path":"read","bytes":1,"chars":1,"lines":1,"extra":"x"},"ok":true}
+{"in":{"kind":"fetched_content","path":"read","chars":1,"lines":1,"extra":"x"},"ok":true}
+{"in":{"kind":"raw_result","path":"read","bytes":1,"chars":1,"lines":1,"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"path":"read","label":"read","bytes":1,"chars":1,"lines":1,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"code":"invalid_value","values":["full_output","raw_result","fetched_content","transcript"],"path":["kind"],"message":"Invalid option: expected one of \"full_output\"|\"raw_result\"|\"fetched_content\"|\"transcript\""}]}
+{"in":{"kind":"full_output","label":"read","bytes":1,"chars":1,"lines":1,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"kind":"full_output","path":null,"label":"read","bytes":1,"chars":1,"lines":1,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"kind":"full_output","path":7,"label":"read","bytes":1,"chars":1,"lines":1,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"kind":"full_output","path":"","label":"read","bytes":1,"chars":1,"lines":1,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["path"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"kind":"full_output","path":"read","label":null,"bytes":1,"chars":1,"lines":1,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["label"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"kind":"full_output","path":"read","label":7,"bytes":1,"chars":1,"lines":1,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["label"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"kind":"full_output","path":"read","label":"read","bytes":null,"chars":1,"lines":1,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["bytes"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"kind":"full_output","path":"read","label":"read","bytes":"1","chars":1,"lines":1,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["bytes"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"kind":"full_output","path":"read","label":"read","bytes":-1,"chars":1,"lines":1,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["bytes"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"kind":"full_output","path":"read","label":"read","bytes":1,"chars":null,"lines":1,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["chars"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"kind":"full_output","path":"read","label":"read","bytes":1,"chars":"1","lines":1,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["chars"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"kind":"full_output","path":"read","label":"read","bytes":1,"chars":-1,"lines":1,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["chars"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"kind":"full_output","path":"read","label":"read","bytes":1,"chars":1,"lines":null,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["lines"],"message":"Invalid input: expected number, received null"}]}

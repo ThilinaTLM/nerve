@@ -1,0 +1,14 @@
+{"type":"ComparableValue"}
+{"in":"read","ok":true}
+{"in":[],"ok":true}
+{"in":[1],"ok":true}
+{"in":false,"ok":true}
+{"in":true,"ok":true}
+{"in":["read"],"ok":true}
+{"in":1,"ok":true}
+{"in":[true],"ok":true}
+{"in":[false],"ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_union","errors":[[{"code":"invalid_union","errors":[[{"expected":"string","code":"invalid_type","path":[],"message":"Invalid input: expected string, received null"}],[{"expected":"number","code":"invalid_type","path":[],"message":"Invalid input: expected number, received null"}],[{"expected":"boolean","code":"invalid_type","path":[],"message":"Invalid input: expected boolean, received null"}]],"path":[],"message":"Invalid input"}],[{"expected":"array","code":"invalid_type","path":[],"message":"Invalid input: expected array, received null"}]],"path":[],"message":"Invalid input"}]}
+{"in":7,"ok":true}
+{"in":"","ok":true}
+{"in":"  padded  ","ok":true}

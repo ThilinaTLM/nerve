@@ -1,0 +1,7 @@
+{"type":"AssetCategory"}
+{"in":"payload","ok":true}
+{"in":"report","ok":true}
+{"in":"image","ok":true}
+{"in":"plan","ok":true}
+{"in":"bash_output","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["payload","report","image","plan","bash_output"],"path":[],"message":"Invalid option: expected one of \"payload\"|\"report\"|\"image\"|\"plan\"|\"bash_output\""}]}

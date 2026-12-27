@@ -1,0 +1,21 @@
+{"type":"GitOperationBulkStartResult"}
+{"in":{"operationId":"read","childOperationIds":[]},"ok":true}
+{"in":{"operationId":"read","childOperationIds":["read"]},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"operationId":"read","childOperationIds":["read"],"unknownKey":1},"ok":true,"out":{"operationId":"read","childOperationIds":["read"]}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"childOperationIds":["read"]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["operationId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"operationId":null,"childOperationIds":["read"]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["operationId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"operationId":7,"childOperationIds":["read"]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["operationId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"operationId":"","childOperationIds":["read"]},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["operationId"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"operationId":"  padded  ","childOperationIds":["read"]},"ok":true}
+{"in":{"operationId":"not valid!","childOperationIds":["read"]},"ok":true}
+{"in":{"operationId":"read"},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["childOperationIds"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"operationId":"read","childOperationIds":null},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["childOperationIds"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"operationId":"read","childOperationIds":{}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["childOperationIds"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"operationId":"read","childOperationIds":["read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read"]},"ok":false,"issues":[{"origin":"array","code":"too_big","maximum":100,"inclusive":true,"path":["childOperationIds"],"message":"Too big: expected array to have <=100 items"}]}
+{"in":{"operationId":"read","childOperationIds":[null]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["childOperationIds",0],"message":"Invalid input: expected string, received null"}]}
+{"in":{"operationId":"read","childOperationIds":[7]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["childOperationIds",0],"message":"Invalid input: expected string, received number"}]}
+{"in":{"operationId":"read","childOperationIds":[""]},"ok":true}
+{"in":{"operationId":"read","childOperationIds":["  padded  "]},"ok":true}
+{"in":{"operationId":"read","childOperationIds":["not valid!"]},"ok":true}

@@ -1,0 +1,16 @@
+{"type":"ToolName"}
+{"in":"read","ok":true}
+{"in":"bash","ok":true}
+{"in":"python_exec","ok":true}
+{"in":"edit","ok":true}
+{"in":"write","ok":true}
+{"in":"grep","ok":true}
+{"in":"find","ok":true}
+{"in":"ls","ok":true}
+{"in":"ask_user","ok":true}
+{"in":"web_fetch","ok":true}
+{"in":"plan_present","ok":true}
+{"in":"async_bash","ok":true}
+{"in":"subagent_stop","ok":true}
+{"in":"subagent_status","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["read","bash","python_exec","edit","write","grep","find","ls","ask_user","web_fetch","quick_script","subagent_prompt","subagent_status","subagent_stop","async_bash","plan_present"],"path":[],"message":"Invalid option: expected one of \"read\"|\"bash\"|\"python_exec\"|\"edit\"|\"write\"|\"grep\"|\"find\"|\"ls\"|\"ask_user\"|\"web_fetch\"|\"quick_script\"|\"subagent_prompt\"|\"subagent_status\"|\"subagent_stop\"|\"async_bash\"|\"plan_present\""}]}

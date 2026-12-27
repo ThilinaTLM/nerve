@@ -1,0 +1,11 @@
+{"type":"SocketTicket"}
+{"in":{"ticket":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"ticket":"read","unknownKey":1},"ok":true,"out":{"ticket":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["ticket"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"ticket":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["ticket"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"ticket":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["ticket"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"ticket":""},"ok":true}
+{"in":{"ticket":"  padded  "},"ok":true}
+{"in":{"ticket":"not valid!"},"ok":true}

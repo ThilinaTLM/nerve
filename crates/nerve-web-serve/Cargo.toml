@@ -1,0 +1,30 @@
+[package]
+name = "nerve-web-serve"
+description = "Serves Nerve's browser client from one self-contained program."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "nerve-web-serve"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+bytes = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+tokio = { version = "1.54", features = [
+  "fs",
+  "macros",
+  "net",
+  "process",
+  "rt-multi-thread",
+  "signal",
+  "time",
+] }
+
+[lints]
+workspace = true

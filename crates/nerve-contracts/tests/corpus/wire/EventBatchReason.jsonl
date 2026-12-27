@@ -1,0 +1,5 @@
+{"type":"EventBatchReason"}
+{"in":"replay","ok":true}
+{"in":"live","ok":true}
+{"in":"snapshot_delta","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["replay","live","snapshot_delta"],"path":[],"message":"Invalid option: expected one of \"replay\"|\"live\"|\"snapshot_delta\""}]}

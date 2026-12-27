@@ -1,0 +1,5 @@
+{"type":"GithubPrFileDiffUnavailableReason"}
+{"in":"content-too-large","ok":true}
+{"in":"repository-unavailable","ok":true}
+{"in":"content-unavailable","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["content-too-large","repository-unavailable","content-unavailable"],"path":[],"message":"Invalid option: expected one of \"content-too-large\"|\"repository-unavailable\"|\"content-unavailable\""}]}

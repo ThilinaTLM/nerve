@@ -1,0 +1,30 @@
+{"type":"ImplementationChoices"}
+{"in":{},"ok":true}
+{"in":{"model":{"provider":"read","modelId":"read"},"reasoningLevel":"off"},"ok":true}
+{"in":{"model":{"provider":"read","modelId":"read"},"reasoningLevel":"minimal"},"ok":true}
+{"in":{"model":{"provider":"read","modelId":"read"},"reasoningLevel":"low"},"ok":true}
+{"in":{"model":{"provider":"read","modelId":"read"},"reasoningLevel":"medium"},"ok":true}
+{"in":{"model":{"provider":"read","modelId":"read"},"reasoningLevel":"high"},"ok":true}
+{"in":{"model":{"provider":"read","modelId":"read"},"reasoningLevel":"xhigh"},"ok":true}
+{"in":{"model":{"provider":"read","modelId":"read"},"reasoningLevel":"max"},"ok":true}
+{"in":{"model":{"provider":"read","modelId":"read"}},"ok":true}
+{"in":{"reasoningLevel":"high"},"ok":true}
+{"in":{"reasoningLevel":"medium"},"ok":true}
+{"in":{"reasoningLevel":"low"},"ok":true}
+{"in":{"reasoningLevel":"minimal"},"ok":true}
+{"in":{"reasoningLevel":"off"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"model":{"provider":"read","modelId":"read"},"reasoningLevel":"off","unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"model":null,"reasoningLevel":"off"},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["model"],"message":"Invalid input: expected object, received null"}]}
+{"in":{"model":{"provider":"read","modelId":"read","unknownKey":1},"reasoningLevel":"off"},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":["model"],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":{"model":"x","reasoningLevel":"off"},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["model"],"message":"Invalid input: expected object, received string"}]}
+{"in":{"model":{"provider":"read","modelId":"read"},"reasoningLevel":null},"ok":false,"issues":[{"code":"invalid_value","values":["off","minimal","low","medium","high","xhigh","max"],"path":["reasoningLevel"],"message":"Invalid option: expected one of \"off\"|\"minimal\"|\"low\"|\"medium\"|\"high\"|\"xhigh\"|\"max\""}]}
+{"in":{"model":{"modelId":"read"},"reasoningLevel":"off"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["model","provider"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"model":{"provider":null,"modelId":"read"},"reasoningLevel":"off"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["model","provider"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"model":{"provider":7,"modelId":"read"},"reasoningLevel":"off"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["model","provider"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"model":{"provider":"","modelId":"read"},"reasoningLevel":"off"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["model","provider"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"model":{"provider":"read"},"reasoningLevel":"off"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["model","modelId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"model":{"provider":"read","modelId":null},"reasoningLevel":"off"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["model","modelId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"model":{"provider":"read","modelId":7},"reasoningLevel":"off"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["model","modelId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"model":{"provider":"read","modelId":""},"reasoningLevel":"off"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["model","modelId"],"message":"Too small: expected string to have >=1 characters"}]}

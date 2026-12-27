@@ -1,0 +1,28 @@
+@startuml
+!pragma layout smetana
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+skinparam defaultTextAlignment center
+skinparam ArrowThickness 1
+
+title Nerve system context
+
+actor "Nerve user" as user
+component "Desktop app\nnerve-gpui" as desktop
+component "Browser client\nbrowser or phone" as browser
+component "nerve-server\nDaemon: HTTP, Protocol v1,\nagent runtime, tools" as server
+component "Node child processes\nmodel sidecar (pi-ai)\nand data migrator" as node
+database "NERVE_HOME\nSQLite history and state\nfiles, configuration, secrets" as home
+cloud "Model providers" as providers
+cloud "Git remotes and\nproject resources" as resources
+
+user --> desktop
+user --> browser
+desktop --> server : HTTP + WebSocket\nstarts it when none runs
+browser <--> server : HTTP + WebSocket
+server --> home
+server --> node
+node --> providers
+server --> resources : Git, files, commands
+@enduml

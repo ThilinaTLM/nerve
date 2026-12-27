@@ -1,0 +1,17 @@
+{"type":"FilesystemDirectoriesCreateParams"}
+{"in":{"parent":"read","name":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"parent":"read","name":"read","unknownKey":1},"ok":true,"out":{"parent":"read","name":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"name":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["parent"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"parent":null,"name":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["parent"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"parent":7,"name":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["parent"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"parent":"","name":"read"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["parent"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"parent":"  padded  ","name":"read"},"ok":true}
+{"in":{"parent":"not valid!","name":"read"},"ok":true}
+{"in":{"parent":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"parent":"read","name":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"parent":"read","name":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"parent":"read","name":""},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["name"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"parent":"read","name":"  padded  "},"ok":true}
+{"in":{"parent":"read","name":"not valid!"},"ok":true}

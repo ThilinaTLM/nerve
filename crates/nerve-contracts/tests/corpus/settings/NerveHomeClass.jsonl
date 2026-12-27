@@ -1,0 +1,4 @@
+{"type":"NerveHomeClass"}
+{"in":"standard","ok":true}
+{"in":"disposable","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["standard","disposable"],"path":[],"message":"Invalid option: expected one of \"standard\"|\"disposable\""}]}

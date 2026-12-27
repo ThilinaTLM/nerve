@@ -1,0 +1,16 @@
+{"type":"TunnelProblem"}
+{"in":{"code":"not_installed"},"ok":true}
+{"in":{"code":"not_running"},"ok":true}
+{"in":{"code":"no_magic_dns"},"ok":true}
+{"in":{"code":"serve_not_enabled"},"ok":true}
+{"in":{"code":"serve_not_enabled","approvalUrl":"https://example.com/a"},"ok":true}
+{"in":{"code":"permission_denied"},"ok":true}
+{"in":{"code":"port_in_use","httpsPort":1},"ok":true}
+{"in":{"code":"funnel_enabled","httpsPort":1},"ok":true}
+{"in":{"code":"entry_changed"},"ok":true}
+{"in":{"code":"command_failed","detail":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"code":"not_installed","unknownKey":1},"ok":true,"out":{"code":"not_installed"}}
+{"in":"x","ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"code":"invalid_union","errors":[],"note":"No matching discriminator","discriminator":"code","options":["not_installed","not_running","no_magic_dns","serve_not_enabled","permission_denied","port_in_use","funnel_enabled","entry_changed","command_failed"],"path":["code"],"message":"Invalid discriminator value. Expected 'not_installed' | 'not_running' | 'no_magic_dns' | 'serve_not_enabled' | 'permission_denied' | 'port_in_use' | 'funnel_enabled' | 'entry_changed' | 'command_failed'"}]}
+{"in":{"code":"not_running","unknownKey":1},"ok":true,"out":{"code":"not_running"}}

@@ -1,0 +1,12 @@
+{"type":"TunnelStatus"}
+{"in":{"state":"off"},"ok":true}
+{"in":{"state":"starting"},"ok":true}
+{"in":{"state":"certificate","url":"https://example.com/a"},"ok":true}
+{"in":{"state":"ready","url":"https://example.com/a"},"ok":true}
+{"in":{"state":"problem","problem":{"code":"permission_denied"}},"ok":true}
+{"in":{"state":"problem","problem":{"code":"not_installed"}},"ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"state":"off","unknownKey":1},"ok":true,"out":{"state":"off"}}
+{"in":"x","ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"code":"invalid_union","errors":[],"note":"No matching discriminator","discriminator":"state","options":["off","starting","certificate","ready","problem"],"path":["state"],"message":"Invalid discriminator value. Expected 'off' | 'starting' | 'certificate' | 'ready' | 'problem'"}]}
+{"in":{"state":"starting","unknownKey":1},"ok":true,"out":{"state":"starting"}}

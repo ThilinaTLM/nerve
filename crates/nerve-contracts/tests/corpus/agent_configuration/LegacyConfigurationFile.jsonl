@@ -1,0 +1,6 @@
+{"type":"LegacyConfigurationFile"}
+{"in":"harness","ok":true}
+{"in":"capabilities","ok":true}
+{"in":"subagents","ok":true}
+{"in":"integrations","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["harness","capabilities","subagents","integrations"],"path":[],"message":"Invalid option: expected one of \"harness\"|\"capabilities\"|\"subagents\"|\"integrations\""}]}

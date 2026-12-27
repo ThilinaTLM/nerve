@@ -17,6 +17,12 @@ that no longer matches what you see.
   (confirmed 2026-12-17)
 - **`Found no xinput mouse pointers` in `app.log` is harmless**: clicks and
   wheel scrolls still arrive. (confirmed 2026-12-19)
+- **`start` drops most environment variables** (e.g. `SSL_CERT_FILE` for a
+  daemon with its own CA): from Python, wrap `Session._spawn_stack` and
+  update its `env` dict, then call `Session.start`. (confirmed 2026-12-26)
+- **Text links (`InteractiveText`) act on only every second `click`**: down
+  and up arrive before a repaint. Hold the button: `Session.move`, then
+  `_x('mousedown','1')`, a pause, `_x('mouseup','1')`. (confirmed 2026-12-26)
 - **The fold fixture never rests for long** (`NERVE_GPUI_FIXTURE_FOLDS`):
   it follows the tail and restarts after 8 s idle, so headers move between
   `tree` and `click`. Record expand/collapse on a real conversation of a

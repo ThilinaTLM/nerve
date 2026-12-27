@@ -1,0 +1,22 @@
+{"type":"CheckpointAnchor"}
+{"in":{"sourceEntryId":"read","kind":"request","text":"read"},"ok":true}
+{"in":{"sourceEntryId":"read","kind":"assignment","text":"read"},"ok":true}
+{"in":{"sourceEntryId":"read","kind":"steering","text":"read"},"ok":true}
+{"in":{"sourceEntryId":"read","kind":"plan","text":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"sourceEntryId":"read","kind":"request","text":"read","unknownKey":1},"ok":true,"out":{"sourceEntryId":"read","kind":"request","text":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"kind":"request","text":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["sourceEntryId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"sourceEntryId":null,"kind":"request","text":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["sourceEntryId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"sourceEntryId":7,"kind":"request","text":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["sourceEntryId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"sourceEntryId":"","kind":"request","text":"read"},"ok":true}
+{"in":{"sourceEntryId":"  padded  ","kind":"request","text":"read"},"ok":true}
+{"in":{"sourceEntryId":"not valid!","kind":"request","text":"read"},"ok":true}
+{"in":{"sourceEntryId":"read","text":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["request","assignment","steering","plan"],"path":["kind"],"message":"Invalid option: expected one of \"request\"|\"assignment\"|\"steering\"|\"plan\""}]}
+{"in":{"sourceEntryId":"read","kind":"request"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["text"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"sourceEntryId":"read","kind":"request","text":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["text"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"sourceEntryId":"read","kind":"request","text":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["text"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"sourceEntryId":"read","kind":"request","text":""},"ok":true}
+{"in":{"sourceEntryId":"read","kind":"request","text":"  padded  "},"ok":true}
+{"in":{"sourceEntryId":"read","kind":"request","text":"not valid!"},"ok":true}
+{"in":{"sourceEntryId":"read","kind":"assignment","text":"read","unknownKey":1},"ok":true,"out":{"sourceEntryId":"read","kind":"assignment","text":"read"}}

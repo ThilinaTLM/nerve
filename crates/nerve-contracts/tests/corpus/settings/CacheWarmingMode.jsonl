@@ -1,0 +1,5 @@
+{"type":"CacheWarmingMode"}
+{"in":"off","ok":true}
+{"in":"streaming","ok":true}
+{"in":"idle","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["off","streaming","idle"],"path":[],"message":"Invalid option: expected one of \"off\"|\"streaming\"|\"idle\""}]}

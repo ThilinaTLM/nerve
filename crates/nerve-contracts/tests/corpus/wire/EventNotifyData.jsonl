@@ -1,0 +1,22 @@
+{"type":"EventNotifyData"}
+{"in":{"events":[{"id":"evt_01JABCDEFGHJKMNPQRSTVWXYZ0","ts":"2026-01-02T03:04:05.000Z","type":"read","data":"x"}]},"ok":true}
+{"in":{"events":[{"id":"evt_01JABCDEFGHJKMNPQRSTVWXYZ0","ts":"2026-01-02T03:04:05.000Z","type":"read","data":{"k":[1,null,"x"]}}]},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"events":[{"id":"evt_01JABCDEFGHJKMNPQRSTVWXYZ0","ts":"2026-01-02T03:04:05.000Z","type":"read","data":{"k":[1,null,"x"]}}],"unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["events"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"events":null},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["events"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"events":{}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["events"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"events":[]},"ok":false,"issues":[{"origin":"array","code":"too_small","minimum":1,"inclusive":true,"path":["events"],"message":"Too small: expected array to have >=1 items"}]}
+{"in":{"events":[null]},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["events",0],"message":"Invalid input: expected object, received null"}]}
+{"in":{"events":[{"id":"evt_01JABCDEFGHJKMNPQRSTVWXYZ0","ts":"2026-01-02T03:04:05.000Z","type":"read","data":{"k":[1,null,"x"]},"unknownKey":1}]},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":["events",0],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":{"events":["x"]},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["events",0],"message":"Invalid input: expected object, received string"}]}
+{"in":{"events":[{"ts":"2026-01-02T03:04:05.000Z","type":"read","data":{"k":[1,null,"x"]}}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["events",0,"id"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"events":[{"id":null,"ts":"2026-01-02T03:04:05.000Z","type":"read","data":{"k":[1,null,"x"]}}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["events",0,"id"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"events":[{"id":7,"ts":"2026-01-02T03:04:05.000Z","type":"read","data":{"k":[1,null,"x"]}}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["events",0,"id"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"events":[{"id":"","ts":"2026-01-02T03:04:05.000Z","type":"read","data":{"k":[1,null,"x"]}}]},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"starts_with","prefix":"evt_","path":["events",0,"id"],"message":"Invalid string: must start with \"evt_\""}]}
+{"in":{"events":[{"id":"evt_01JABCDEFGHJKMNPQRSTVWXYZ0","type":"read","data":{"k":[1,null,"x"]}}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["events",0,"ts"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"events":[{"id":"evt_01JABCDEFGHJKMNPQRSTVWXYZ0","ts":null,"type":"read","data":{"k":[1,null,"x"]}}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["events",0,"ts"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"events":[{"id":"evt_01JABCDEFGHJKMNPQRSTVWXYZ0","ts":"2026-01-02T03:04:05.000Z","type":"  padded  ","data":{"k":[1,null,"x"]}}]},"ok":true}
+{"in":{"events":[{"id":"evt_01JABCDEFGHJKMNPQRSTVWXYZ0","ts":"2026-01-02T03:04:05.000Z","type":"not valid!","data":{"k":[1,null,"x"]}}]},"ok":true}
+{"in":{"events":[{"id":"evt_01JABCDEFGHJKMNPQRSTVWXYZ0","ts":"2026-01-02T03:04:05.000Z","type":"read","data":null}]},"ok":true}

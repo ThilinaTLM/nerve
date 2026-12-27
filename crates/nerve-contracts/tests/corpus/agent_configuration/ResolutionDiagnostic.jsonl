@@ -1,0 +1,18 @@
+{"type":"ResolutionDiagnostic"}
+{"in":{"code":"model-required","pointer":"read"},"ok":true}
+{"in":{"code":"reasoning-adjusted","pointer":"read"},"ok":true}
+{"in":{"code":"unsupported-reasoning","pointer":"read"},"ok":true}
+{"in":{"code":"missing-reference","pointer":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"code":"model-required","pointer":"read","unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"pointer":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["model-required","reasoning-adjusted","unsupported-reasoning","missing-reference"],"path":["code"],"message":"Invalid option: expected one of \"model-required\"|\"reasoning-adjusted\"|\"unsupported-reasoning\"|\"missing-reference\""}]}
+{"in":{"code":"model-required"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["pointer"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"code":"model-required","pointer":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["pointer"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"code":"model-required","pointer":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["pointer"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"code":"model-required","pointer":""},"ok":true}
+{"in":{"code":"model-required","pointer":"  padded  "},"ok":true}
+{"in":{"code":"model-required","pointer":"not valid!"},"ok":true}
+{"in":{"code":"reasoning-adjusted","pointer":""},"ok":true}
+{"in":{"code":"reasoning-adjusted","pointer":"  padded  "},"ok":true}
+{"in":{"code":"reasoning-adjusted","pointer":"not valid!"},"ok":true}

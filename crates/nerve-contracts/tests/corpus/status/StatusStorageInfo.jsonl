@@ -1,0 +1,29 @@
+{"type":"StatusStorageInfo"}
+{"in":{"dataDir":"read","sqlitePath":"read"},"ok":true}
+{"in":{"dataDir":"read","sqlitePath":"read","counts":{"projects":1,"conversations":1,"agents":1,"events":1,"launches":1}},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"dataDir":"read","sqlitePath":"read","counts":{"projects":1,"conversations":1,"agents":1,"events":1,"launches":1},"unknownKey":1},"ok":true,"out":{"dataDir":"read","sqlitePath":"read","counts":{"projects":1,"conversations":1,"agents":1,"events":1,"launches":1}}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"sqlitePath":"read","counts":{"projects":1,"conversations":1,"agents":1,"events":1,"launches":1}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["dataDir"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"dataDir":null,"sqlitePath":"read","counts":{"projects":1,"conversations":1,"agents":1,"events":1,"launches":1}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["dataDir"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"dataDir":7,"sqlitePath":"read","counts":{"projects":1,"conversations":1,"agents":1,"events":1,"launches":1}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["dataDir"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"dataDir":"","sqlitePath":"read","counts":{"projects":1,"conversations":1,"agents":1,"events":1,"launches":1}},"ok":true}
+{"in":{"dataDir":"  padded  ","sqlitePath":"read","counts":{"projects":1,"conversations":1,"agents":1,"events":1,"launches":1}},"ok":true}
+{"in":{"dataDir":"not valid!","sqlitePath":"read","counts":{"projects":1,"conversations":1,"agents":1,"events":1,"launches":1}},"ok":true}
+{"in":{"dataDir":"read","counts":{"projects":1,"conversations":1,"agents":1,"events":1,"launches":1}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["sqlitePath"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"dataDir":"read","sqlitePath":null,"counts":{"projects":1,"conversations":1,"agents":1,"events":1,"launches":1}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["sqlitePath"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"dataDir":"read","sqlitePath":7,"counts":{"projects":1,"conversations":1,"agents":1,"events":1,"launches":1}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["sqlitePath"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"dataDir":"read","sqlitePath":"","counts":{"projects":1,"conversations":1,"agents":1,"events":1,"launches":1}},"ok":true}
+{"in":{"dataDir":"read","sqlitePath":"  padded  ","counts":{"projects":1,"conversations":1,"agents":1,"events":1,"launches":1}},"ok":true}
+{"in":{"dataDir":"read","sqlitePath":"not valid!","counts":{"projects":1,"conversations":1,"agents":1,"events":1,"launches":1}},"ok":true}
+{"in":{"dataDir":"read","sqlitePath":"read","counts":null},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["counts"],"message":"Invalid input: expected object, received null"}]}
+{"in":{"dataDir":"read","sqlitePath":"read","counts":{"projects":1,"conversations":1,"agents":1,"events":1,"launches":1,"unknownKey":1}},"ok":true,"out":{"dataDir":"read","sqlitePath":"read","counts":{"projects":1,"conversations":1,"agents":1,"events":1,"launches":1}}}
+{"in":{"dataDir":"read","sqlitePath":"read","counts":"x"},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["counts"],"message":"Invalid input: expected object, received string"}]}
+{"in":{"dataDir":"read","sqlitePath":"read","counts":{"conversations":1,"agents":1,"events":1,"launches":1}},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["counts","projects"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"dataDir":"read","sqlitePath":"read","counts":{"projects":null,"conversations":1,"agents":1,"events":1,"launches":1}},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["counts","projects"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"dataDir":"read","sqlitePath":"read","counts":{"projects":"1","conversations":1,"agents":1,"events":1,"launches":1}},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["counts","projects"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"dataDir":"read","sqlitePath":"read","counts":{"projects":-1,"conversations":1,"agents":1,"events":1,"launches":1}},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["counts","projects"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"dataDir":"read","sqlitePath":"read","counts":{"projects":1.5,"conversations":1,"agents":1,"events":1,"launches":1}},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["counts","projects"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"dataDir":"read","sqlitePath":"read","counts":{"projects":0,"conversations":1,"agents":1,"events":1,"launches":1}},"ok":true}
+{"in":{"dataDir":"read","sqlitePath":"read","counts":{"projects":9007199254740992,"conversations":1,"agents":1,"events":1,"launches":1}},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["counts","projects"],"message":"Too big: expected int to be <=9007199254740991"}]}
+{"in":{"dataDir":"read","sqlitePath":"read","counts":{"projects":1,"conversations":0,"agents":1,"events":1,"launches":1}},"ok":true}

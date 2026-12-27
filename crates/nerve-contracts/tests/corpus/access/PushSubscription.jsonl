@@ -1,0 +1,24 @@
+{"type":"PushSubscription"}
+{"in":{"endpoint":"https://example.com/a","keys":{"p256dh":"read","auth":"read"}},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"endpoint":"https://example.com/a","keys":{"p256dh":"read","auth":"read"},"unknownKey":1},"ok":true,"out":{"endpoint":"https://example.com/a","keys":{"p256dh":"read","auth":"read"}}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"keys":{"p256dh":"read","auth":"read"}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["endpoint"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"endpoint":null,"keys":{"p256dh":"read","auth":"read"}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["endpoint"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"endpoint":7,"keys":{"p256dh":"read","auth":"read"}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["endpoint"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"endpoint":"","keys":{"p256dh":"read","auth":"read"}},"ok":false,"issues":[{"code":"invalid_format","format":"url","path":["endpoint"],"message":"Invalid URL"},{"origin":"string","code":"invalid_format","format":"starts_with","prefix":"https://","path":["endpoint"],"message":"Invalid string: must start with \"https://\""}]}
+{"in":{"endpoint":"https://example.com/a"},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["keys"],"message":"Invalid input: expected object, received undefined"}]}
+{"in":{"endpoint":"https://example.com/a","keys":null},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["keys"],"message":"Invalid input: expected object, received null"}]}
+{"in":{"endpoint":"https://example.com/a","keys":{"p256dh":"read","auth":"read","unknownKey":1}},"ok":true,"out":{"endpoint":"https://example.com/a","keys":{"p256dh":"read","auth":"read"}}}
+{"in":{"endpoint":"https://example.com/a","keys":"x"},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["keys"],"message":"Invalid input: expected object, received string"}]}
+{"in":{"endpoint":"https://example.com/a","keys":{"auth":"read"}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["keys","p256dh"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"endpoint":"https://example.com/a","keys":{"p256dh":null,"auth":"read"}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["keys","p256dh"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"endpoint":"https://example.com/a","keys":{"p256dh":7,"auth":"read"}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["keys","p256dh"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"endpoint":"https://example.com/a","keys":{"p256dh":"","auth":"read"}},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["keys","p256dh"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"endpoint":"https://example.com/a","keys":{"p256dh":"  padded  ","auth":"read"}},"ok":true}
+{"in":{"endpoint":"https://example.com/a","keys":{"p256dh":"not valid!","auth":"read"}},"ok":true}
+{"in":{"endpoint":"https://example.com/a","keys":{"p256dh":"read"}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["keys","auth"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"endpoint":"https://example.com/a","keys":{"p256dh":"read","auth":null}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["keys","auth"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"endpoint":"https://example.com/a","keys":{"p256dh":"read","auth":7}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["keys","auth"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"endpoint":"https://example.com/a","keys":{"p256dh":"read","auth":"  padded  "}},"ok":true}
+{"in":{"endpoint":"https://example.com/a","keys":{"p256dh":"read","auth":"not valid!"}},"ok":true}

@@ -1,0 +1,23 @@
+{"type":"PreviewToolDefinition"}
+{"in":{"name":"read","description":"read","parameters":{}},"ok":true}
+{"in":{"name":"read","description":"read","parameters":{"key":{"k":[1,null,"x"]}}},"ok":true}
+{"in":{"name":"read","description":"read","parameters":{"key":"x"}},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"name":"read","description":"read","parameters":{"key":{"k":[1,null,"x"]}},"unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"description":"read","parameters":{"key":{"k":[1,null,"x"]}}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"name":null,"description":"read","parameters":{"key":{"k":[1,null,"x"]}}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"name":7,"description":"read","parameters":{"key":{"k":[1,null,"x"]}}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"name":"","description":"read","parameters":{"key":{"k":[1,null,"x"]}}},"ok":true}
+{"in":{"name":"  padded  ","description":"read","parameters":{"key":{"k":[1,null,"x"]}}},"ok":true}
+{"in":{"name":"not valid!","description":"read","parameters":{"key":{"k":[1,null,"x"]}}},"ok":true}
+{"in":{"name":"read","parameters":{"key":{"k":[1,null,"x"]}}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["description"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"name":"read","description":null,"parameters":{"key":{"k":[1,null,"x"]}}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["description"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"name":"read","description":7,"parameters":{"key":{"k":[1,null,"x"]}}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["description"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"name":"read","description":"","parameters":{"key":{"k":[1,null,"x"]}}},"ok":true}
+{"in":{"name":"read","description":"  padded  ","parameters":{"key":{"k":[1,null,"x"]}}},"ok":true}
+{"in":{"name":"read","description":"not valid!","parameters":{"key":{"k":[1,null,"x"]}}},"ok":true}
+{"in":{"name":"read","description":"read"},"ok":false,"issues":[{"expected":"record","code":"invalid_type","path":["parameters"],"message":"Invalid input: expected record, received undefined"}]}
+{"in":{"name":"read","description":"read","parameters":null},"ok":false,"issues":[{"expected":"record","code":"invalid_type","path":["parameters"],"message":"Invalid input: expected record, received null"}]}
+{"in":{"name":"read","description":"read","parameters":[]},"ok":false,"issues":[{"expected":"record","code":"invalid_type","path":["parameters"],"message":"Invalid input: expected record, received array"}]}
+{"in":{"name":"read","description":"read","parameters":{"key":null}},"ok":true}

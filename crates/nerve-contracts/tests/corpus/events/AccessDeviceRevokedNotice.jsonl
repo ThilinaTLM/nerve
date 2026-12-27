@@ -1,0 +1,18 @@
+{"type":"AccessDeviceRevokedNotice"}
+{"in":{"deviceId":"read","reason":"revoked"},"ok":true}
+{"in":{"deviceId":"read","reason":"logout"},"ok":true}
+{"in":{"deviceId":"read","reason":"all"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"deviceId":"read","reason":"revoked","unknownKey":1},"ok":true,"out":{"deviceId":"read","reason":"revoked"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"reason":"revoked"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["deviceId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"deviceId":null,"reason":"revoked"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["deviceId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"deviceId":7,"reason":"revoked"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["deviceId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"deviceId":"","reason":"revoked"},"ok":true}
+{"in":{"deviceId":"  padded  ","reason":"revoked"},"ok":true}
+{"in":{"deviceId":"not valid!","reason":"revoked"},"ok":true}
+{"in":{"deviceId":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["revoked","logout","all"],"path":["reason"],"message":"Invalid option: expected one of \"revoked\"|\"logout\"|\"all\""}]}
+{"in":{"deviceId":"read","reason":"logout","unknownKey":1},"ok":true,"out":{"deviceId":"read","reason":"logout"}}
+{"in":{"deviceId":"","reason":"logout"},"ok":true}
+{"in":{"deviceId":"  padded  ","reason":"logout"},"ok":true}
+{"in":{"deviceId":"not valid!","reason":"logout"},"ok":true}

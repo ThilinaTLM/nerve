@@ -1,0 +1,6 @@
+{"type":"GithubCacheStatus"}
+{"in":"loading","ok":true}
+{"in":"fresh","ok":true}
+{"in":"stale","ok":true}
+{"in":"unavailable","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["loading","fresh","stale","unavailable"],"path":[],"message":"Invalid option: expected one of \"loading\"|\"fresh\"|\"stale\"|\"unavailable\""}]}

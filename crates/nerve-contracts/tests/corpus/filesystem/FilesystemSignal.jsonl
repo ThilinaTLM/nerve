@@ -1,0 +1,8 @@
+{"type":"FilesystemSignal"}
+{"in":"git","ok":true}
+{"in":"package","ok":true}
+{"in":"workspace","ok":true}
+{"in":"python","ok":true}
+{"in":"rust","ok":true}
+{"in":"go","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["git","package","workspace","python","rust","go"],"path":[],"message":"Invalid option: expected one of \"git\"|\"package\"|\"workspace\"|\"python\"|\"rust\"|\"go\""}]}

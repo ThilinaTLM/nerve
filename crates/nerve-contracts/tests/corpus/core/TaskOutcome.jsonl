@@ -1,0 +1,7 @@
+{"type":"TaskOutcome"}
+{"in":"completed","ok":true}
+{"in":"failed","ok":true}
+{"in":"cancelled","ok":true}
+{"in":"timed_out","ok":true}
+{"in":"interrupted","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["completed","failed","cancelled","timed_out","interrupted"],"path":[],"message":"Invalid option: expected one of \"completed\"|\"failed\"|\"cancelled\"|\"timed_out\"|\"interrupted\""}]}

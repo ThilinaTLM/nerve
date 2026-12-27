@@ -1,0 +1,7 @@
+{"type":"ConversationEventType"}
+{"in":"user_message","ok":true}
+{"in":"assistant_message","ok":true}
+{"in":"system_event","ok":true}
+{"in":"tool_call_response","ok":true}
+{"in":"compaction","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["user_message","assistant_message","system_event","tool_call_response","compaction"],"path":[],"message":"Invalid option: expected one of \"user_message\"|\"assistant_message\"|\"system_event\"|\"tool_call_response\"|\"compaction\""}]}

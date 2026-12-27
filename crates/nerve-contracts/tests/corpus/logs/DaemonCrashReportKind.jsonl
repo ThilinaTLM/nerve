@@ -1,0 +1,10 @@
+{"type":"DaemonCrashReportKind"}
+{"in":"uncaughtException","ok":true}
+{"in":"unhandledRejection","ok":true}
+{"in":"childExit","ok":true}
+{"in":"healthFailure","ok":true}
+{"in":"startupExit","ok":true}
+{"in":"startupTimeout","ok":true}
+{"in":"startupError","ok":true}
+{"in":"previousUncleanExit","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["uncaughtException","unhandledRejection","childExit","healthFailure","startupExit","startupTimeout","startupError","previousUncleanExit"],"path":[],"message":"Invalid option: expected one of \"uncaughtException\"|\"unhandledRejection\"|\"childExit\"|\"healthFailure\"|\"startupExit\"|\"startupTimeout\"|\"startupError\"|\"previousUncleanExit\""}]}

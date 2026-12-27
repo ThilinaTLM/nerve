@@ -1,0 +1,19 @@
+{"type":"BridgeEvent"}
+{"in":{"nerveBridge":1,"type":"event","event":"read"},"ok":true}
+{"in":{"nerveBridge":1,"type":"event","event":"read","data":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"nerveBridge":1,"type":"event","event":"read","data":"x"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"nerveBridge":1,"type":"event","event":"read","data":{"k":[1,null,"x"]},"unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"type":"event","event":"read","data":{"k":[1,null,"x"]}},"ok":false,"issues":[{"code":"invalid_value","values":[1],"path":["nerveBridge"],"message":"Invalid input: expected 1"}]}
+{"in":{"nerveBridge":1,"event":"read","data":{"k":[1,null,"x"]}},"ok":false,"issues":[{"code":"invalid_value","values":["event"],"path":["type"],"message":"Invalid input: expected \"event\""}]}
+{"in":{"nerveBridge":1,"type":"event","data":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["event"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"nerveBridge":1,"type":"event","event":null,"data":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["event"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"nerveBridge":1,"type":"event","event":7,"data":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["event"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"nerveBridge":1,"type":"event","event":"","data":{"k":[1,null,"x"]}},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["event"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"nerveBridge":1,"type":"event","event":"  padded  ","data":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"nerveBridge":1,"type":"event","event":"not valid!","data":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"nerveBridge":1,"type":"event","event":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","data":{"k":[1,null,"x"]}},"ok":false,"issues":[{"origin":"string","code":"too_big","maximum":64,"inclusive":true,"path":["event"],"message":"Too big: expected string to have <=64 characters"}]}
+{"in":{"nerveBridge":1,"type":"event","event":"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé","data":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"nerveBridge":1,"type":"event","event":"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀","data":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"nerveBridge":1,"type":"event","event":"read","data":null},"ok":true}

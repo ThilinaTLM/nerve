@@ -1,0 +1,29 @@
+{"type":"FilesystemProjectPathsSearchParams"}
+{"in":{"projectId":"read","query":"read"},"ok":true}
+{"in":{"projectId":"read","query":"read","limit":1,"kinds":["file"]},"ok":true}
+{"in":{"projectId":"read","query":"read","limit":1,"kinds":["directory"]},"ok":true}
+{"in":{"projectId":"read","query":"read","limit":1},"ok":true}
+{"in":{"projectId":"read","query":"read","kinds":["file"]},"ok":true}
+{"in":{"projectId":"read","query":"read","kinds":[]},"ok":true}
+{"in":{"projectId":"read","query":"read","limit":1,"kinds":[]},"ok":true}
+{"in":{"projectId":"read","query":"read","kinds":["directory"]},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"projectId":"read","query":"read","limit":1,"kinds":["file"],"unknownKey":1},"ok":true,"out":{"projectId":"read","query":"read","limit":1,"kinds":["file"]}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"query":"read","limit":1,"kinds":["file"]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"projectId":null,"query":"read","limit":1,"kinds":["file"]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"projectId":7,"query":"read","limit":1,"kinds":["file"]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"projectId":"","query":"read","limit":1,"kinds":["file"]},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["projectId"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"projectId":"  padded  ","query":"read","limit":1,"kinds":["file"]},"ok":true}
+{"in":{"projectId":"not valid!","query":"read","limit":1,"kinds":["file"]},"ok":true}
+{"in":{"projectId":"read","limit":1,"kinds":["file"]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["query"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"projectId":"read","query":null,"limit":1,"kinds":["file"]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["query"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"projectId":"read","query":7,"limit":1,"kinds":["file"]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["query"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"projectId":"read","query":"","limit":1,"kinds":["file"]},"ok":true}
+{"in":{"projectId":"read","query":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","limit":1,"kinds":["file"]},"ok":false,"issues":[{"origin":"string","code":"too_big","maximum":1024,"inclusive":true,"path":["query"],"message":"Too big: expected string to have <=1024 characters"}]}
+{"in":{"projectId":"read","query":"read","limit":null,"kinds":["file"]},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["limit"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"projectId":"read","query":"read","limit":"1","kinds":["file"]},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["limit"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"projectId":"read","query":"read","limit":-1,"kinds":["file"]},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":false,"path":["limit"],"message":"Too small: expected number to be >0"}]}
+{"in":{"projectId":"read","query":"read","limit":1.5,"kinds":["file"]},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["limit"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"projectId":"read","query":"read","limit":9007199254740992,"kinds":["file"]},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["limit"],"message":"Too big: expected int to be <=9007199254740991"},{"origin":"number","code":"too_big","maximum":500,"inclusive":true,"path":["limit"],"message":"Too big: expected number to be <=500"}]}
+{"in":{"projectId":"read","query":"read","limit":501,"kinds":["file"]},"ok":false,"issues":[{"origin":"number","code":"too_big","maximum":500,"inclusive":true,"path":["limit"],"message":"Too big: expected number to be <=500"}]}

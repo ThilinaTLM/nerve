@@ -1,0 +1,27 @@
+{"type":"PythonRuntimeStatus"}
+{"in":{"available":false,"source":"manual"},"ok":true}
+{"in":{"available":true,"source":"manual","executable":"read","version":"read","error":"read"},"ok":true}
+{"in":{"available":false,"source":"path"},"ok":true}
+{"in":{"available":true,"source":"path","executable":"read","version":"read","error":"read"},"ok":true}
+{"in":{"available":false,"source":"windows_launcher"},"ok":true}
+{"in":{"available":true,"source":"windows_launcher","executable":"read","version":"read","error":"read"},"ok":true}
+{"in":{"available":false,"source":"uv"},"ok":true}
+{"in":{"available":true,"source":"uv","executable":"read","version":"read","error":"read"},"ok":true}
+{"in":{"available":false,"source":"unavailable"},"ok":true}
+{"in":{"available":true,"source":"unavailable","executable":"read","version":"read","error":"read"},"ok":true}
+{"in":{"available":true,"source":"unavailable","version":"read","error":"read"},"ok":true}
+{"in":{"available":false,"source":"windows_launcher","executable":"read","version":"read","error":"read"},"ok":true}
+{"in":{"available":true,"source":"manual","version":"read","error":"read"},"ok":true}
+{"in":{"available":false,"source":"unavailable","version":"read","error":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"source":"manual","executable":"read","version":"read","error":"read"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["available"],"message":"Invalid input: expected boolean, received undefined"}]}
+{"in":{"available":null,"source":"manual","executable":"read","version":"read","error":"read"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["available"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"available":"true","source":"manual","executable":"read","version":"read","error":"read"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["available"],"message":"Invalid input: expected boolean, received string"}]}
+{"in":{"available":true,"executable":"read","version":"read","error":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["manual","path","windows_launcher","uv","unavailable"],"path":["source"],"message":"Invalid option: expected one of \"manual\"|\"path\"|\"windows_launcher\"|\"uv\"|\"unavailable\""}]}
+{"in":{"available":true,"source":"manual","executable":null,"version":"read","error":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["executable"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"available":true,"source":"manual","executable":7,"version":"read","error":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["executable"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"available":true,"source":"manual","executable":"read","version":null,"error":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["version"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"available":true,"source":"manual","executable":"read","version":7,"error":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["version"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"available":true,"source":"manual","executable":"read","version":"read","error":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["error"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"available":true,"source":"manual","executable":"read","version":"read","error":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["error"],"message":"Invalid input: expected string, received number"}]}

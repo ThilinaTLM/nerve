@@ -1,0 +1,26 @@
+{"type":"TunnelSettings"}
+{"in":{},"ok":true,"out":{"enabled":false,"httpsPort":443}}
+{"in":{"enabled":true,"httpsPort":443,"listenerPort":1},"ok":true}
+{"in":{"enabled":true,"httpsPort":8443,"listenerPort":1},"ok":true}
+{"in":{"enabled":true,"httpsPort":10000,"listenerPort":1},"ok":true}
+{"in":{"enabled":false,"listenerPort":1},"ok":true,"out":{"enabled":false,"httpsPort":443,"listenerPort":1}}
+{"in":{"enabled":false,"httpsPort":8443,"listenerPort":1},"ok":true}
+{"in":{"listenerPort":1},"ok":true,"out":{"enabled":false,"httpsPort":443,"listenerPort":1}}
+{"in":{"enabled":false,"httpsPort":8443},"ok":true}
+{"in":{"httpsPort":10000,"listenerPort":1},"ok":true,"out":{"enabled":false,"httpsPort":10000,"listenerPort":1}}
+{"in":{"enabled":true,"httpsPort":10000},"ok":true}
+{"in":{"httpsPort":443,"listenerPort":1},"ok":true,"out":{"enabled":false,"httpsPort":443,"listenerPort":1}}
+{"in":{"enabled":true,"listenerPort":1},"ok":true,"out":{"enabled":true,"httpsPort":443,"listenerPort":1}}
+{"in":{"enabled":true},"ok":true,"out":{"enabled":true,"httpsPort":443}}
+{"in":{"enabled":true,"httpsPort":443},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"enabled":null,"httpsPort":443,"listenerPort":1},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["enabled"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"enabled":"true","httpsPort":443,"listenerPort":1},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["enabled"],"message":"Invalid input: expected boolean, received string"}]}
+{"in":{"enabled":true,"httpsPort":null,"listenerPort":1},"ok":false,"issues":[{"code":"invalid_union","errors":[[{"code":"invalid_value","values":[443],"path":[],"message":"Invalid input: expected 443"}],[{"code":"invalid_value","values":[8443],"path":[],"message":"Invalid input: expected 8443"}],[{"code":"invalid_value","values":[10000],"path":[],"message":"Invalid input: expected 10000"}]],"path":["httpsPort"],"message":"Invalid input"}]}
+{"in":{"enabled":true,"httpsPort":443,"listenerPort":null},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["listenerPort"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"enabled":true,"httpsPort":443,"listenerPort":"1"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["listenerPort"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"enabled":true,"httpsPort":443,"listenerPort":-1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":1,"inclusive":true,"path":["listenerPort"],"message":"Too small: expected number to be >=1"}]}
+{"in":{"enabled":true,"httpsPort":443,"listenerPort":1.5},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["listenerPort"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"enabled":true,"httpsPort":443,"listenerPort":9007199254740992},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["listenerPort"],"message":"Too big: expected int to be <=9007199254740991"},{"origin":"number","code":"too_big","maximum":65535,"inclusive":true,"path":["listenerPort"],"message":"Too big: expected number to be <=65535"}]}
+{"in":{"enabled":true,"httpsPort":443,"listenerPort":65536},"ok":false,"issues":[{"origin":"number","code":"too_big","maximum":65535,"inclusive":true,"path":["listenerPort"],"message":"Too big: expected number to be <=65535"}]}

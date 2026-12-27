@@ -1,0 +1,29 @@
+{"type":"GitBranchesListResult"}
+{"in":{"branches":[]},"ok":true}
+{"in":{"branches":[{"name":"read","current":true,"remote":true,"upstream":"read","updatedAt":"2026-01-02T03:04:05.000Z"}]},"ok":true}
+{"in":{"branches":[{"name":"read","current":false,"remote":false,"upstream":"read","updatedAt":"2026-01-02T03:04:05.000Z"}]},"ok":true}
+{"in":{"branches":[{"name":"read","current":false,"remote":true,"upstream":"read","updatedAt":"2026-01-02T03:04:05.000Z"}]},"ok":true}
+{"in":{"branches":[{"name":"read","current":true,"remote":false,"upstream":"read","updatedAt":"2026-01-02T03:04:05.000Z"}]},"ok":true}
+{"in":{"branches":[{"name":"read","current":true,"remote":true,"upstream":null,"updatedAt":"2026-01-02T03:04:05.000Z"}]},"ok":true}
+{"in":{"branches":[{"name":"read","current":true,"remote":false,"upstream":null,"updatedAt":"2026-01-02T03:04:05.000Z"}]},"ok":true}
+{"in":{"branches":[{"name":"read","current":false,"remote":true,"upstream":null,"updatedAt":"2026-01-02T03:04:05.000Z"}]},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"branches":[{"name":"read","current":true,"remote":true,"upstream":"read","updatedAt":"2026-01-02T03:04:05.000Z"}],"unknownKey":1},"ok":true,"out":{"branches":[{"name":"read","current":true,"remote":true,"upstream":"read","updatedAt":"2026-01-02T03:04:05.000Z"}]}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["branches"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"branches":null},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["branches"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"branches":{}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["branches"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"branches":[null]},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["branches",0],"message":"Invalid input: expected object, received null"}]}
+{"in":{"branches":[{"name":"read","current":true,"remote":true,"upstream":"read","updatedAt":"2026-01-02T03:04:05.000Z","unknownKey":1}]},"ok":true,"out":{"branches":[{"name":"read","current":true,"remote":true,"upstream":"read","updatedAt":"2026-01-02T03:04:05.000Z"}]}}
+{"in":{"branches":["x"]},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["branches",0],"message":"Invalid input: expected object, received string"}]}
+{"in":{"branches":[{"current":true,"remote":true,"upstream":"read","updatedAt":"2026-01-02T03:04:05.000Z"}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["branches",0,"name"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"branches":[{"name":null,"current":true,"remote":true,"upstream":"read","updatedAt":"2026-01-02T03:04:05.000Z"}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["branches",0,"name"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"branches":[{"name":7,"current":true,"remote":true,"upstream":"read","updatedAt":"2026-01-02T03:04:05.000Z"}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["branches",0,"name"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"branches":[{"name":"","current":true,"remote":true,"upstream":"read","updatedAt":"2026-01-02T03:04:05.000Z"}]},"ok":true}
+{"in":{"branches":[{"name":"  padded  ","current":true,"remote":true,"upstream":"read","updatedAt":"2026-01-02T03:04:05.000Z"}]},"ok":true}
+{"in":{"branches":[{"name":"read","remote":true,"upstream":"read","updatedAt":"2026-01-02T03:04:05.000Z"}]},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["branches",0,"current"],"message":"Invalid input: expected boolean, received undefined"}]}
+{"in":{"branches":[{"name":"read","current":null,"remote":true,"upstream":"read","updatedAt":"2026-01-02T03:04:05.000Z"}]},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["branches",0,"current"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"branches":[{"name":"read","current":"true","remote":true,"upstream":"read","updatedAt":"2026-01-02T03:04:05.000Z"}]},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["branches",0,"current"],"message":"Invalid input: expected boolean, received string"}]}
+{"in":{"branches":[{"name":"read","current":true,"upstream":"read","updatedAt":"2026-01-02T03:04:05.000Z"}]},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["branches",0,"remote"],"message":"Invalid input: expected boolean, received undefined"}]}
+{"in":{"branches":[{"name":"read","current":true,"remote":null,"upstream":"read","updatedAt":"2026-01-02T03:04:05.000Z"}]},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["branches",0,"remote"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"branches":[{"name":"read","current":true,"remote":"true","upstream":"read","updatedAt":"2026-01-02T03:04:05.000Z"}]},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["branches",0,"remote"],"message":"Invalid input: expected boolean, received string"}]}

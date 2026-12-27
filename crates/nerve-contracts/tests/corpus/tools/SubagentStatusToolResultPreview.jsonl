@@ -1,0 +1,31 @@
+{"type":"SubagentStatusToolResultPreview"}
+{"in":{"teammate":{"name":"read","state":"idle"}},"ok":true}
+{"in":{"teammate":{"agentId":"read","name":"read","state":"idle","outcome":"completed","runId":"read"},"response":{"text":"read","complete":true,"runId":"read"}},"ok":true}
+{"in":{"teammate":{"name":"read","state":"running"}},"ok":true}
+{"in":{"teammate":{"agentId":"read","name":"read","state":"running","outcome":"cancelled","runId":"read"},"response":{"text":"read","complete":true,"runId":"read"}},"ok":true}
+{"in":{"teammate":{"name":"read","state":"stopping"}},"ok":true}
+{"in":{"teammate":{"agentId":"read","name":"read","state":"stopping","outcome":"failed","runId":"read"},"response":{"text":"read","complete":true,"runId":"read"}},"ok":true}
+{"in":{"teammate":{"agentId":"read","name":"read","state":"idle","outcome":"interrupted","runId":"read"},"response":{"text":"read","complete":true,"runId":"read"}},"ok":true}
+{"in":{"teammate":{"agentId":"read","name":"read","state":"running","outcome":"completed","runId":"read"},"response":{"text":"read","complete":true,"runId":"read"}},"ok":true}
+{"in":{"teammate":{"agentId":"read","name":"read","state":"stopping","outcome":"cancelled","runId":"read"},"response":{"text":"read","complete":true,"runId":"read"}},"ok":true}
+{"in":{"teammate":{"agentId":"read","name":"read","state":"idle","outcome":"failed","runId":"read"},"response":{"text":"read","complete":true,"runId":"read"}},"ok":true}
+{"in":{"teammate":{"agentId":"read","name":"read","state":"idle","runId":"read"},"response":{"text":"read","complete":true,"runId":"read"}},"ok":true}
+{"in":{"teammate":{"agentId":"read","name":"read","state":"idle","outcome":"interrupted","runId":"read"},"response":{"text":"read","complete":false,"runId":"read"}},"ok":true}
+{"in":{"teammate":{"name":"read","state":"idle","outcome":"cancelled","runId":"read"}},"ok":true}
+{"in":{"teammate":{"name":"read","state":"idle","runId":"read"},"response":{"text":"read","complete":true,"runId":"read"}},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"teammate":{"agentId":"read","name":"read","state":"idle","outcome":"completed","runId":"read"},"response":{"text":"read","complete":true,"runId":"read"},"unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"response":{"text":"read","complete":true,"runId":"read"}},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["teammate"],"message":"Invalid input: expected object, received undefined"}]}
+{"in":{"teammate":null,"response":{"text":"read","complete":true,"runId":"read"}},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["teammate"],"message":"Invalid input: expected object, received null"}]}
+{"in":{"teammate":{"agentId":"read","name":"read","state":"idle","outcome":"completed","runId":"read","unknownKey":1},"response":{"text":"read","complete":true,"runId":"read"}},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":["teammate"],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":{"teammate":"x","response":{"text":"read","complete":true,"runId":"read"}},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["teammate"],"message":"Invalid input: expected object, received string"}]}
+{"in":{"teammate":{"agentId":"read","name":"read","state":"idle","outcome":"completed","runId":"read"},"response":null},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["response"],"message":"Invalid input: expected object, received null"}]}
+{"in":{"teammate":{"agentId":"read","name":"read","state":"idle","outcome":"completed","runId":"read"},"response":{"text":"read","complete":true,"runId":"read","unknownKey":1}},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":["response"],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":{"teammate":{"agentId":"read","name":"read","state":"idle","outcome":"completed","runId":"read"},"response":"x"},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["response"],"message":"Invalid input: expected object, received string"}]}
+{"in":{"teammate":{"agentId":null,"name":"read","state":"idle","outcome":"completed","runId":"read"},"response":{"text":"read","complete":true,"runId":"read"}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["teammate","agentId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"teammate":{"agentId":7,"name":"read","state":"idle","outcome":"completed","runId":"read"},"response":{"text":"read","complete":true,"runId":"read"}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["teammate","agentId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"teammate":{"agentId":"read","state":"idle","outcome":"completed","runId":"read"},"response":{"text":"read","complete":true,"runId":"read"}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["teammate","name"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"teammate":{"agentId":"read","name":null,"state":"idle","outcome":"completed","runId":"read"},"response":{"text":"read","complete":true,"runId":"read"}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["teammate","name"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"teammate":{"agentId":"read","name":7,"state":"idle","outcome":"completed","runId":"read"},"response":{"text":"read","complete":true,"runId":"read"}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["teammate","name"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"teammate":{"agentId":"read","name":"read","outcome":"completed","runId":"read"},"response":{"text":"read","complete":true,"runId":"read"}},"ok":false,"issues":[{"code":"invalid_value","values":["idle","running","stopping"],"path":["teammate","state"],"message":"Invalid option: expected one of \"idle\"|\"running\"|\"stopping\""}]}

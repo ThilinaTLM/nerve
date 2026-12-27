@@ -1,0 +1,31 @@
+{"type":"GoodbyeData"}
+{"in":{"reason":"client_closing"},"ok":true}
+{"in":{"sessionId":"read","reason":"client_closing","message":"read","retryAfterMs":1},"ok":true}
+{"in":{"reason":"server_shutdown"},"ok":true}
+{"in":{"sessionId":"read","reason":"server_shutdown","message":"read","retryAfterMs":1},"ok":true}
+{"in":{"reason":"restart_required"},"ok":true}
+{"in":{"sessionId":"read","reason":"restart_required","message":"read","retryAfterMs":1},"ok":true}
+{"in":{"reason":"auth_expired"},"ok":true}
+{"in":{"sessionId":"read","reason":"auth_expired","message":"read","retryAfterMs":1},"ok":true}
+{"in":{"reason":"protocol_error"},"ok":true}
+{"in":{"sessionId":"read","reason":"protocol_error","message":"read","retryAfterMs":1},"ok":true}
+{"in":{"sessionId":"read","reason":"restart_required","retryAfterMs":1},"ok":true}
+{"in":{"reason":"resync_required","message":"read","retryAfterMs":1},"ok":true}
+{"in":{"reason":"protocol_error","retryAfterMs":1},"ok":true}
+{"in":{"reason":"restart_required","message":"read","retryAfterMs":1},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"sessionId":"read","reason":"client_closing","message":"read","retryAfterMs":1,"unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"sessionId":null,"reason":"client_closing","message":"read","retryAfterMs":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["sessionId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"sessionId":7,"reason":"client_closing","message":"read","retryAfterMs":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["sessionId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"sessionId":"","reason":"client_closing","message":"read","retryAfterMs":1},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["sessionId"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"sessionId":"read","message":"read","retryAfterMs":1},"ok":false,"issues":[{"code":"invalid_value","values":["client_closing","server_shutdown","restart_required","auth_expired","protocol_error","idle_timeout","resync_required","other"],"path":["reason"],"message":"Invalid option: expected one of \"client_closing\"|\"server_shutdown\"|\"restart_required\"|\"auth_expired\"|\"protocol_error\"|\"idle_timeout\"|\"resync_required\"|\"other\""}]}
+{"in":{"sessionId":"read","reason":"client_closing","message":null,"retryAfterMs":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["message"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"sessionId":"read","reason":"client_closing","message":7,"retryAfterMs":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["message"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"sessionId":"read","reason":"client_closing","message":"","retryAfterMs":1},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["message"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"sessionId":"read","reason":"client_closing","message":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","retryAfterMs":1},"ok":false,"issues":[{"origin":"string","code":"too_big","maximum":1024,"inclusive":true,"path":["message"],"message":"Too big: expected string to have <=1024 characters"}]}
+{"in":{"sessionId":"read","reason":"client_closing","message":"read","retryAfterMs":null},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["retryAfterMs"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"sessionId":"read","reason":"client_closing","message":"read","retryAfterMs":"1"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["retryAfterMs"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"sessionId":"read","reason":"client_closing","message":"read","retryAfterMs":-1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["retryAfterMs"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"sessionId":"read","reason":"client_closing","message":"read","retryAfterMs":1.5},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["retryAfterMs"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"sessionId":"read","reason":"client_closing","message":"read","retryAfterMs":9007199254740992},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["retryAfterMs"],"message":"Too big: expected int to be <=9007199254740991"},{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["retryAfterMs"],"message":"Too big: expected int to be <=9007199254740991"}]}

@@ -1,0 +1,28 @@
+{"type":"LiveDelta"}
+{"in":{"type":"assistant_reset","turnId":"read"},"ok":true}
+{"in":{"type":"assistant_text","turnId":"read","contentIndex":1,"delta":"read"},"ok":true}
+{"in":{"type":"assistant_thinking","turnId":"read","contentIndex":1,"delta":"read"},"ok":true}
+{"in":{"type":"tool_call_arguments","turnId":"read","contentIndex":1,"providerCallId":"read","name":"read","partialArgsText":"read"},"ok":true}
+{"in":{"type":"tool_progress","toolCallId":"read","update":{"chunk":"read"}},"ok":true}
+{"in":{"type":"tool_progress","toolCallId":"read","update":{"chunk":"read","stream":"read"}},"ok":true}
+{"in":{"type":"execution_activity","activity":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"type":"assistant_reset","turnId":"read","unknownKey":1},"ok":true,"out":{"type":"assistant_reset","turnId":"read"}}
+{"in":"x","ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"turnId":"read"},"ok":false,"issues":[{"code":"invalid_union","errors":[],"note":"No matching discriminator","discriminator":"type","options":["assistant_reset","assistant_text","assistant_thinking","tool_call_arguments","tool_progress","execution_activity"],"path":["type"],"message":"Invalid discriminator value. Expected 'assistant_reset' | 'assistant_text' | 'assistant_thinking' | 'tool_call_arguments' | 'tool_progress' | 'execution_activity'"}]}
+{"in":{"type":"assistant_reset"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["turnId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"type":"assistant_reset","turnId":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["turnId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"type":"assistant_reset","turnId":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["turnId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"type":"assistant_reset","turnId":""},"ok":true}
+{"in":{"type":"assistant_reset","turnId":"  padded  "},"ok":true}
+{"in":{"type":"assistant_reset","turnId":"not valid!"},"ok":true}
+{"in":{"type":"assistant_text","turnId":"read","contentIndex":1,"delta":"read","unknownKey":1},"ok":true,"out":{"type":"assistant_text","turnId":"read","contentIndex":1,"delta":"read"}}
+{"in":{"type":"assistant_text","turnId":"read","delta":"read"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["contentIndex"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"type":"assistant_text","turnId":"read","contentIndex":null,"delta":"read"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["contentIndex"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"type":"assistant_text","turnId":"read","contentIndex":"1","delta":"read"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["contentIndex"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"type":"assistant_text","turnId":"read","contentIndex":-1,"delta":"read"},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["contentIndex"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"type":"assistant_text","turnId":"read","contentIndex":1.5,"delta":"read"},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["contentIndex"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"type":"assistant_text","turnId":"read","contentIndex":9007199254740992,"delta":"read"},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["contentIndex"],"message":"Too big: expected int to be <=9007199254740991"}]}
+{"in":{"type":"assistant_text","turnId":"read","contentIndex":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["delta"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"type":"assistant_text","turnId":"read","contentIndex":1,"delta":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["delta"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"type":"assistant_text","turnId":"read","contentIndex":1,"delta":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["delta"],"message":"Invalid input: expected string, received number"}]}

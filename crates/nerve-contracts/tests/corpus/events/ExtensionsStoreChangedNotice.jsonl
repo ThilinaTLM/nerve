@@ -1,0 +1,29 @@
+{"type":"ExtensionsStoreChangedNotice"}
+{"in":{"projectId":"read","extensionId":"read","key":"read","revision":null},"ok":true}
+{"in":{"projectId":"read","extensionId":"read","key":"read","revision":1,"origin":"read"},"ok":true}
+{"in":{"projectId":"read","extensionId":"read","key":"read","revision":1},"ok":true}
+{"in":{"projectId":"read","extensionId":"read","key":"read","revision":null,"origin":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"projectId":"read","extensionId":"read","key":"read","revision":1,"origin":"read","unknownKey":1},"ok":true,"out":{"projectId":"read","extensionId":"read","key":"read","revision":1,"origin":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"extensionId":"read","key":"read","revision":1,"origin":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"projectId":null,"extensionId":"read","key":"read","revision":1,"origin":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"projectId":7,"extensionId":"read","key":"read","revision":1,"origin":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"projectId":"","extensionId":"read","key":"read","revision":1,"origin":"read"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["projectId"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"projectId":"  padded  ","extensionId":"read","key":"read","revision":1,"origin":"read"},"ok":true}
+{"in":{"projectId":"not valid!","extensionId":"read","key":"read","revision":1,"origin":"read"},"ok":true}
+{"in":{"projectId":"read","key":"read","revision":1,"origin":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["extensionId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"projectId":"read","extensionId":null,"key":"read","revision":1,"origin":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["extensionId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"projectId":"read","extensionId":7,"key":"read","revision":1,"origin":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["extensionId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"projectId":"read","extensionId":"","key":"read","revision":1,"origin":"read"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["extensionId"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"projectId":"read","extensionId":"  padded  ","key":"read","revision":1,"origin":"read"},"ok":true}
+{"in":{"projectId":"read","extensionId":"not valid!","key":"read","revision":1,"origin":"read"},"ok":true}
+{"in":{"projectId":"read","extensionId":"read","revision":1,"origin":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["key"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"projectId":"read","extensionId":"read","key":null,"revision":1,"origin":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["key"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"projectId":"read","extensionId":"read","key":7,"revision":1,"origin":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["key"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"projectId":"read","extensionId":"read","key":"","revision":1,"origin":"read"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["key"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"projectId":"read","extensionId":"read","key":"  padded  ","revision":1,"origin":"read"},"ok":true}
+{"in":{"projectId":"read","extensionId":"read","key":"not valid!","revision":1,"origin":"read"},"ok":true}
+{"in":{"projectId":"read","extensionId":"read","key":"read","origin":"read"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["revision"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"projectId":"read","extensionId":"read","key":"read","revision":"1","origin":"read"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["revision"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"projectId":"read","extensionId":"read","key":"read","revision":1,"origin":""},"ok":true}

@@ -1,0 +1,13 @@
+{"type":"StorageCategoryKey"}
+{"in":"database","ok":true}
+{"in":"payloads","ok":true}
+{"in":"images","ok":true}
+{"in":"plans","ok":true}
+{"in":"agentResources","ok":true}
+{"in":"logs","ok":true}
+{"in":"crashReports","ok":true}
+{"in":"cache","ok":true}
+{"in":"temporaryFiles","ok":true}
+{"in":"migrations","ok":true}
+{"in":"other","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["database","payloads","images","plans","agentResources","logs","crashReports","cache","temporaryFiles","migrations","backups","configurationIdentity","other"],"path":[],"message":"Invalid option: expected one of \"database\"|\"payloads\"|\"images\"|\"plans\"|\"agentResources\"|\"logs\"|\"crashReports\"|\"cache\"|\"temporaryFiles\"|\"migrations\"|\"backups\"|\"configurationIdentity\"|\"other\""}]}

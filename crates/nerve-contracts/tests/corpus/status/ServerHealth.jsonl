@@ -1,0 +1,20 @@
+{"type":"ServerHealth"}
+{"in":{"status":"ok","version":"read","lifecycle":"starting"},"ok":true}
+{"in":{"status":"ok","version":"read","lifecycle":"upgrading"},"ok":true}
+{"in":{"status":"ok","version":"read","lifecycle":"ready"},"ok":true}
+{"in":{"status":"ok","version":"read","lifecycle":"failed"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"status":"ok","version":"read","lifecycle":"starting","unknownKey":1},"ok":true,"out":{"status":"ok","version":"read","lifecycle":"starting"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"version":"read","lifecycle":"starting"},"ok":false,"issues":[{"code":"invalid_value","values":["ok"],"path":["status"],"message":"Invalid input: expected \"ok\""}]}
+{"in":{"status":"ok","lifecycle":"starting"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["version"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"status":"ok","version":null,"lifecycle":"starting"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["version"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"status":"ok","version":7,"lifecycle":"starting"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["version"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"status":"ok","version":"","lifecycle":"starting"},"ok":true}
+{"in":{"status":"ok","version":"  padded  ","lifecycle":"starting"},"ok":true}
+{"in":{"status":"ok","version":"not valid!","lifecycle":"starting"},"ok":true}
+{"in":{"status":"ok","version":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["starting","upgrading","ready","failed"],"path":["lifecycle"],"message":"Invalid option: expected one of \"starting\"|\"upgrading\"|\"ready\"|\"failed\""}]}
+{"in":{"status":"ok","version":"read","lifecycle":"upgrading","unknownKey":1},"ok":true,"out":{"status":"ok","version":"read","lifecycle":"upgrading"}}
+{"in":{"status":"ok","version":"","lifecycle":"upgrading"},"ok":true}
+{"in":{"status":"ok","version":"  padded  ","lifecycle":"upgrading"},"ok":true}
+{"in":{"status":"ok","version":"not valid!","lifecycle":"upgrading"},"ok":true}

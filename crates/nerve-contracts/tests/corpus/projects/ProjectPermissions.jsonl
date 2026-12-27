@@ -1,0 +1,10 @@
+{"type":"ProjectPermissions"}
+{"in":{"version":2,"exceptions":[]},"ok":true}
+{"in":{"version":2,"exceptions":[{"id":"exception_a","tool":{},"effect":"allow","rule":"read"}]},"ok":false,"issues":[{"code":"custom","path":["exceptions",0,"tool"],"message":"Not a core tool. Extension tools are targeted by operation: use tool \"quick_script\" with the operation as the rule, for example \"search.web\"."}]}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"version":2,"exceptions":[],"unknownKey":1},"ok":true,"out":{"version":2,"exceptions":[]}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"exceptions":[]},"ok":false,"issues":[{"code":"invalid_value","values":[2],"path":["version"],"message":"Invalid input: expected 2"}]}
+{"in":{"version":2},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["exceptions"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"version":2,"exceptions":null},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["exceptions"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"version":2,"exceptions":{}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["exceptions"],"message":"Invalid input: expected array, received object"}]}

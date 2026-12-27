@@ -1,0 +1,18 @@
+{"type":"ExtensionsUiSettingsGetResult"}
+{"in":{},"ok":true}
+{"in":{"value":"read"},"ok":true}
+{"in":{"value":1},"ok":true}
+{"in":{"value":true},"ok":true}
+{"in":{"value":null},"ok":true}
+{"in":{"value":[[[[[null]]]]]},"ok":true}
+{"in":{"value":{"key":{"key":{"key":{"key":{"key":null}}}}}},"ok":true}
+{"in":{"value":{"key":true}},"ok":true}
+{"in":{"value":{}},"ok":true}
+{"in":{"value":{"key":null}},"ok":true}
+{"in":{"value":[]},"ok":true}
+{"in":{"value":[[null]]},"ok":true}
+{"in":{"value":[[true]]},"ok":true}
+{"in":{"value":[[[]]]},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"value":"read","unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}

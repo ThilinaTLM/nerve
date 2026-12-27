@@ -1,0 +1,8 @@
+{"type":"ConfigurationBlockedResolution"}
+{"in":{"kind":"configuration_blocked","decision":"retry"},"ok":true}
+{"in":{"kind":"configuration_blocked","decision":"cancel"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"kind":"configuration_blocked","decision":"retry","unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"decision":"retry"},"ok":false,"issues":[{"code":"invalid_value","values":["configuration_blocked"],"path":["kind"],"message":"Invalid input: expected \"configuration_blocked\""}]}
+{"in":{"kind":"configuration_blocked"},"ok":false,"issues":[{"code":"invalid_value","values":["retry","cancel"],"path":["decision"],"message":"Invalid option: expected one of \"retry\"|\"cancel\""}]}

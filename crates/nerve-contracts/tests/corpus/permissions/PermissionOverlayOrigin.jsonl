@@ -1,0 +1,5 @@
+{"type":"PermissionOverlayOrigin"}
+{"in":"user","ok":true}
+{"in":"project","ok":true}
+{"in":"conversation","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["user","project","conversation"],"path":[],"message":"Invalid option: expected one of \"user\"|\"project\"|\"conversation\""}]}

@@ -1,0 +1,17 @@
+{"type":"CreateProjectRequest"}
+{"in":{"dir":"read"},"ok":true}
+{"in":{"dir":"read","name":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"dir":"read","name":"read","unknownKey":1},"ok":true,"out":{"dir":"read","name":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"name":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["dir"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"dir":null,"name":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["dir"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"dir":7,"name":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["dir"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"dir":"","name":"read"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["dir"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"dir":"  padded  ","name":"read"},"ok":true}
+{"in":{"dir":"not valid!","name":"read"},"ok":true}
+{"in":{"dir":"read","name":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"dir":"read","name":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"dir":"read","name":""},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["name"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"dir":"read","name":"  padded  "},"ok":true}
+{"in":{"dir":"read","name":"not valid!"},"ok":true}

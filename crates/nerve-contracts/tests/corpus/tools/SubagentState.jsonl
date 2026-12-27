@@ -1,0 +1,5 @@
+{"type":"SubagentState"}
+{"in":"idle","ok":true}
+{"in":"running","ok":true}
+{"in":"stopping","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["idle","running","stopping"],"path":[],"message":"Invalid option: expected one of \"idle\"|\"running\"|\"stopping\""}]}

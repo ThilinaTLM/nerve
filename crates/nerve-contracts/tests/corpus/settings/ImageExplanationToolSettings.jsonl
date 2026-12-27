@@ -1,0 +1,26 @@
+{"type":"ImageExplanationToolSettings"}
+{"in":{"thinkingLevel":"off"},"ok":true}
+{"in":{"model":{"provider":"read","modelId":"read"},"thinkingLevel":"off"},"ok":true}
+{"in":{"thinkingLevel":"minimal"},"ok":true}
+{"in":{"model":{"provider":"read","modelId":"read"},"thinkingLevel":"minimal"},"ok":true}
+{"in":{"thinkingLevel":"low"},"ok":true}
+{"in":{"model":{"provider":"read","modelId":"read"},"thinkingLevel":"low"},"ok":true}
+{"in":{"thinkingLevel":"medium"},"ok":true}
+{"in":{"model":{"provider":"read","modelId":"read"},"thinkingLevel":"medium"},"ok":true}
+{"in":{"thinkingLevel":"high"},"ok":true}
+{"in":{"model":{"provider":"read","modelId":"read"},"thinkingLevel":"high"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"model":{"provider":"read","modelId":"read"},"thinkingLevel":"off","unknownKey":1},"ok":true,"out":{"model":{"provider":"read","modelId":"read"},"thinkingLevel":"off"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"model":null,"thinkingLevel":"off"},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["model"],"message":"Invalid input: expected object, received null"}]}
+{"in":{"model":{"provider":"read","modelId":"read","unknownKey":1},"thinkingLevel":"off"},"ok":true,"out":{"model":{"provider":"read","modelId":"read"},"thinkingLevel":"off"}}
+{"in":{"model":"x","thinkingLevel":"off"},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["model"],"message":"Invalid input: expected object, received string"}]}
+{"in":{"model":{"provider":"read","modelId":"read"}},"ok":false,"issues":[{"code":"invalid_value","values":["off","minimal","low","medium","high","xhigh","max"],"path":["thinkingLevel"],"message":"Invalid option: expected one of \"off\"|\"minimal\"|\"low\"|\"medium\"|\"high\"|\"xhigh\"|\"max\""}]}
+{"in":{"model":{"modelId":"read"},"thinkingLevel":"off"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["model","provider"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"model":{"provider":null,"modelId":"read"},"thinkingLevel":"off"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["model","provider"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"model":{"provider":7,"modelId":"read"},"thinkingLevel":"off"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["model","provider"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"model":{"provider":"","modelId":"read"},"thinkingLevel":"off"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["model","provider"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"model":{"provider":"read"},"thinkingLevel":"off"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["model","modelId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"model":{"provider":"read","modelId":null},"thinkingLevel":"off"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["model","modelId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"model":{"provider":"read","modelId":7},"thinkingLevel":"off"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["model","modelId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"model":{"provider":"read","modelId":""},"thinkingLevel":"off"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["model","modelId"],"message":"Too small: expected string to have >=1 characters"}]}

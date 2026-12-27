@@ -1,0 +1,17 @@
+{"type":"OauthFailure"}
+{"in":{"message":"read"},"ok":true}
+{"in":{"message":"read","detail":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"message":"read","detail":"read","unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"detail":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["message"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"message":null,"detail":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["message"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"message":7,"detail":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["message"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"message":"","detail":"read"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["message"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"message":"  padded  ","detail":"read"},"ok":true}
+{"in":{"message":"not valid!","detail":"read"},"ok":true}
+{"in":{"message":"read","detail":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["detail"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"message":"read","detail":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["detail"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"message":"read","detail":""},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["detail"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"message":"read","detail":"  padded  "},"ok":true}
+{"in":{"message":"read","detail":"not valid!"},"ok":true}

@@ -1,0 +1,6 @@
+{"type":"OauthFlowState"}
+{"in":"active","ok":true}
+{"in":"succeeded","ok":true}
+{"in":"failed","ok":true}
+{"in":"cancelled","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["active","succeeded","failed","cancelled"],"path":[],"message":"Invalid option: expected one of \"active\"|\"succeeded\"|\"failed\"|\"cancelled\""}]}

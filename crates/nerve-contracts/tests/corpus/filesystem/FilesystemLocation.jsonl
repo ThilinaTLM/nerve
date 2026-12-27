@@ -1,0 +1,24 @@
+{"type":"FilesystemLocation"}
+{"in":{"kind":"root","label":"read","path":"read"},"ok":true}
+{"in":{"kind":"drive","label":"read","path":"read"},"ok":true}
+{"in":{"kind":"volume","label":"read","path":"read"},"ok":true}
+{"in":{"kind":"removable","label":"read","path":"read"},"ok":true}
+{"in":{"kind":"network","label":"read","path":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"kind":"root","label":"read","path":"read","unknownKey":1},"ok":true,"out":{"kind":"root","label":"read","path":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"label":"read","path":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["root","drive","volume","removable","network"],"path":["kind"],"message":"Invalid option: expected one of \"root\"|\"drive\"|\"volume\"|\"removable\"|\"network\""}]}
+{"in":{"kind":"root","path":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["label"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"kind":"root","label":null,"path":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["label"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"kind":"root","label":7,"path":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["label"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"kind":"root","label":"","path":"read"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["label"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"kind":"root","label":"  padded  ","path":"read"},"ok":true}
+{"in":{"kind":"root","label":"not valid!","path":"read"},"ok":true}
+{"in":{"kind":"root","label":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"kind":"root","label":"read","path":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"kind":"root","label":"read","path":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"kind":"root","label":"read","path":""},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["path"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"kind":"root","label":"read","path":"  padded  "},"ok":true}
+{"in":{"kind":"root","label":"read","path":"not valid!"},"ok":true}
+{"in":{"kind":"drive","label":"read","path":"read","unknownKey":1},"ok":true,"out":{"kind":"drive","label":"read","path":"read"}}
+{"in":{"kind":"drive","label":"  padded  ","path":"read"},"ok":true}

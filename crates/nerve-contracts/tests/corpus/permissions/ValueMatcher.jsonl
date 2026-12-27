@@ -1,0 +1,25 @@
+{"type":"ValueMatcher"}
+{"in":{"operator":"equals","value":"read"},"ok":true}
+{"in":{"operator":"in","value":[1]},"ok":true}
+{"in":{"operator":"glob","value":"read"},"ok":true}
+{"in":{"operator":"exists","value":false},"ok":true}
+{"in":{"operator":"exists","value":true},"ok":true}
+{"in":{"operator":"equals","value":1},"ok":true}
+{"in":{"operator":"in","value":[false]},"ok":true}
+{"in":{"operator":"in","value":[true]},"ok":true}
+{"in":{"operator":"equals","value":false},"ok":true}
+{"in":{"operator":"equals","value":true},"ok":true}
+{"in":{"operator":"not_equals","value":[1]},"ok":true}
+{"in":{"operator":"not_equals","value":"read"},"ok":true}
+{"in":{"operator":"equals","value":[true]},"ok":true}
+{"in":{"operator":"not_equals","value":[false]},"ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"operator":"equals","value":"read","unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"value":"read"},"ok":false,"issues":[{"code":"invalid_union","errors":[],"note":"No matching discriminator","discriminator":"operator","options":["equals","not_equals","in","glob","exists"],"path":["operator"],"message":"Invalid discriminator value. Expected 'equals' | 'not_equals' | 'in' | 'glob' | 'exists'"}]}
+{"in":{"operator":"equals"},"ok":false,"issues":[{"code":"invalid_union","errors":[[{"code":"invalid_union","errors":[[{"expected":"string","code":"invalid_type","path":[],"message":"Invalid input: expected string, received undefined"}],[{"expected":"number","code":"invalid_type","path":[],"message":"Invalid input: expected number, received undefined"}],[{"expected":"boolean","code":"invalid_type","path":[],"message":"Invalid input: expected boolean, received undefined"}]],"path":[],"message":"Invalid input"}],[{"expected":"array","code":"invalid_type","path":[],"message":"Invalid input: expected array, received undefined"}]],"path":["value"],"message":"Invalid input"}]}
+{"in":{"operator":"in"},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["value"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"operator":"in","value":null},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["value"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"operator":"in","value":{}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["value"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"operator":"in","value":[]},"ok":false,"issues":[{"origin":"array","code":"too_small","minimum":1,"inclusive":true,"path":["value"],"message":"Too small: expected array to have >=1 items"}]}
+{"in":{"operator":"in","value":[null]},"ok":false,"issues":[{"code":"invalid_union","errors":[[{"expected":"string","code":"invalid_type","path":[],"message":"Invalid input: expected string, received null"}],[{"expected":"number","code":"invalid_type","path":[],"message":"Invalid input: expected number, received null"}],[{"expected":"boolean","code":"invalid_type","path":[],"message":"Invalid input: expected boolean, received null"}]],"path":["value",0],"message":"Invalid input"}]}

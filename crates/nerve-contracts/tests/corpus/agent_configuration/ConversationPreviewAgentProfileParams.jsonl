@@ -1,0 +1,17 @@
+{"type":"ConversationPreviewAgentProfileParams"}
+{"in":{"conversationId":"read","profile":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"conversationId":"read","profile":"read","unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"profile":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["conversationId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"conversationId":null,"profile":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["conversationId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"conversationId":7,"profile":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["conversationId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"conversationId":"","profile":"read"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["conversationId"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"conversationId":"  padded  ","profile":"read"},"ok":true}
+{"in":{"conversationId":"not valid!","profile":"read"},"ok":true}
+{"in":{"conversationId":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["profile"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"conversationId":"read","profile":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["profile"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"conversationId":"read","profile":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["profile"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"conversationId":"read","profile":""},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["profile"],"message":"Too small: expected string to have >=1 characters"},{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^[a-z0-9]+(-[a-z0-9]+)*$/","path":["profile"],"message":"Name must use lowercase letters, numbers, and single hyphens"}]}
+{"in":{"conversationId":"read","profile":"  padded  "},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^[a-z0-9]+(-[a-z0-9]+)*$/","path":["profile"],"message":"Name must use lowercase letters, numbers, and single hyphens"}]}
+{"in":{"conversationId":"read","profile":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"ok":false,"issues":[{"origin":"string","code":"too_big","maximum":32,"inclusive":true,"path":["profile"],"message":"Too big: expected string to have <=32 characters"}]}

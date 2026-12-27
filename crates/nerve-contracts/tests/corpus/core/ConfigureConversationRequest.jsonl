@@ -1,0 +1,28 @@
+{"type":"ConfigureConversationRequest"}
+{"in":{"conversationId":"read","patch":{}},"ok":true}
+{"in":{"conversationId":"read","patch":{"systemPrompt":"read","instructions":"read","workingDirectory":"read"}},"ok":true}
+{"in":{"conversationId":"read","patch":{"systemPrompt":null,"workingDirectory":"read"}},"ok":true}
+{"in":{"conversationId":"read","patch":{"systemPrompt":null,"instructions":"read","workingDirectory":"read"}},"ok":true}
+{"in":{"conversationId":"read","patch":{"workingDirectory":"read"}},"ok":true}
+{"in":{"conversationId":"read","patch":{"instructions":"read","workingDirectory":"read"}},"ok":true}
+{"in":{"conversationId":"read","patch":{"instructions":null,"workingDirectory":"read"}},"ok":true}
+{"in":{"conversationId":"read","patch":{"systemPrompt":"read","workingDirectory":"read"}},"ok":true}
+{"in":{"conversationId":"read","patch":{"systemPrompt":"read","instructions":null,"workingDirectory":"read"}},"ok":true}
+{"in":{"conversationId":"read","patch":{"systemPrompt":"read"}},"ok":true}
+{"in":{"conversationId":"read","patch":{"instructions":null}},"ok":true}
+{"in":{"conversationId":"read","patch":{"instructions":"read"}},"ok":true}
+{"in":{"conversationId":"read","patch":{"systemPrompt":null,"instructions":null,"workingDirectory":"read"}},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"conversationId":"read","patch":{"systemPrompt":"read","instructions":"read","workingDirectory":"read"},"unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"patch":{"systemPrompt":"read","instructions":"read","workingDirectory":"read"}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["conversationId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"conversationId":null,"patch":{"systemPrompt":"read","instructions":"read","workingDirectory":"read"}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["conversationId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"conversationId":7,"patch":{"systemPrompt":"read","instructions":"read","workingDirectory":"read"}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["conversationId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"conversationId":"read"},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["patch"],"message":"Invalid input: expected object, received undefined"}]}
+{"in":{"conversationId":"read","patch":null},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["patch"],"message":"Invalid input: expected object, received null"}]}
+{"in":{"conversationId":"read","patch":{"systemPrompt":"read","instructions":"read","workingDirectory":"read","unknownKey":1}},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":["patch"],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":{"conversationId":"read","patch":"x"},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["patch"],"message":"Invalid input: expected object, received string"}]}
+{"in":{"conversationId":"read","patch":{"systemPrompt":7,"instructions":"read","workingDirectory":"read"}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["patch","systemPrompt"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"conversationId":"read","patch":{"systemPrompt":"read","instructions":7,"workingDirectory":"read"}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["patch","instructions"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"conversationId":"read","patch":{"systemPrompt":"read","instructions":"read","workingDirectory":null}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["patch","workingDirectory"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"conversationId":"read","patch":{"systemPrompt":"read","instructions":"read","workingDirectory":7}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["patch","workingDirectory"],"message":"Invalid input: expected string, received number"}]}

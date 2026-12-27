@@ -1,0 +1,31 @@
+{"type":"AccessAuditEvent"}
+{"in":{"at":1,"type":"pair"},"ok":true}
+{"in":{"at":1,"type":"pair","deviceId":"read","deviceName":"read","ip":"read","userAgent":"read","detail":"read"},"ok":true}
+{"in":{"at":1,"type":"failed"},"ok":true}
+{"in":{"at":1,"type":"failed","deviceId":"read","deviceName":"read","ip":"read","userAgent":"read","detail":"read"},"ok":true}
+{"in":{"at":1,"type":"revoked"},"ok":true}
+{"in":{"at":1,"type":"revoked","deviceId":"read","deviceName":"read","ip":"read","userAgent":"read","detail":"read"},"ok":true}
+{"in":{"at":1,"type":"rotated"},"ok":true}
+{"in":{"at":1,"type":"rotated","deviceId":"read","deviceName":"read","ip":"read","userAgent":"read","detail":"read"},"ok":true}
+{"in":{"at":1,"type":"local_token_rotated"},"ok":true}
+{"in":{"at":1,"type":"local_token_rotated","deviceId":"read","deviceName":"read","ip":"read","userAgent":"read","detail":"read"},"ok":true}
+{"in":{"at":1,"type":"rotated","ip":"read","userAgent":"read","detail":"read"},"ok":true}
+{"in":{"at":1,"type":"legacy_bearer","deviceName":"read","ip":"read","userAgent":"read","detail":"read"},"ok":true}
+{"in":{"at":1,"type":"passkey_removed","deviceName":"read","ip":"read","userAgent":"read"},"ok":true}
+{"in":{"at":1,"type":"failed","deviceName":"read","ip":"read","userAgent":"read","detail":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"type":"pair","deviceId":"read","deviceName":"read","ip":"read","userAgent":"read","detail":"read"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["at"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"at":null,"type":"pair","deviceId":"read","deviceName":"read","ip":"read","userAgent":"read","detail":"read"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["at"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"at":"1","type":"pair","deviceId":"read","deviceName":"read","ip":"read","userAgent":"read","detail":"read"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["at"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"at":1,"deviceId":"read","deviceName":"read","ip":"read","userAgent":"read","detail":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["pair","failed","revoked","rotated","local_token_rotated","cleared","legacy_bearer","login","passkey_registered","passkey_removed","reset"],"path":["type"],"message":"Invalid option: expected one of \"pair\"|\"failed\"|\"revoked\"|\"rotated\"|\"local_token_rotated\"|\"cleared\"|\"legacy_bearer\"|\"login\"|\"passkey_registered\"|\"passkey_removed\"|\"reset\""}]}
+{"in":{"at":1,"type":"pair","deviceId":null,"deviceName":"read","ip":"read","userAgent":"read","detail":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["deviceId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"at":1,"type":"pair","deviceId":7,"deviceName":"read","ip":"read","userAgent":"read","detail":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["deviceId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"at":1,"type":"pair","deviceId":"read","deviceName":null,"ip":"read","userAgent":"read","detail":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["deviceName"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"at":1,"type":"pair","deviceId":"read","deviceName":7,"ip":"read","userAgent":"read","detail":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["deviceName"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"at":1,"type":"pair","deviceId":"read","deviceName":"read","ip":null,"userAgent":"read","detail":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["ip"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"at":1,"type":"pair","deviceId":"read","deviceName":"read","ip":7,"userAgent":"read","detail":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["ip"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"at":1,"type":"pair","deviceId":"read","deviceName":"read","ip":"read","userAgent":null,"detail":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["userAgent"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"at":1,"type":"pair","deviceId":"read","deviceName":"read","ip":"read","userAgent":7,"detail":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["userAgent"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"at":1,"type":"pair","deviceId":"read","deviceName":"read","ip":"read","userAgent":"read","detail":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["detail"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"at":1,"type":"pair","deviceId":"read","deviceName":"read","ip":"read","userAgent":"read","detail":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["detail"],"message":"Invalid input: expected string, received number"}]}

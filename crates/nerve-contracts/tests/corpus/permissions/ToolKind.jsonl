@@ -1,0 +1,11 @@
+{"type":"ToolKind"}
+{"in":"filesystem","ok":true}
+{"in":"command","ok":true}
+{"in":"code","ok":true}
+{"in":"external_read","ok":true}
+{"in":"interaction","ok":true}
+{"in":"orchestration","ok":true}
+{"in":"deployment","ok":true}
+{"in":"integration","ok":true}
+{"in":"other","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["filesystem","command","code","external_read","interaction","orchestration","deployment","integration","other"],"path":[],"message":"Invalid option: expected one of \"filesystem\"|\"command\"|\"code\"|\"external_read\"|\"interaction\"|\"orchestration\"|\"deployment\"|\"integration\"|\"other\""}]}

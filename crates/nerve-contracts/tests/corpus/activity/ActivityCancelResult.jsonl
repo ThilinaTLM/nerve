@@ -1,0 +1,22 @@
+{"type":"ActivityCancelResult"}
+{"in":{"accepted":false},"ok":true}
+{"in":{"accepted":true,"activityId":"read","reason":"read"},"ok":true}
+{"in":{"accepted":true},"ok":true}
+{"in":{"accepted":true,"reason":"read"},"ok":true}
+{"in":{"accepted":false,"reason":"read"},"ok":true}
+{"in":{"accepted":false,"activityId":"read","reason":"read"},"ok":true}
+{"in":{"accepted":false,"activityId":"read"},"ok":true}
+{"in":{"accepted":true,"activityId":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"accepted":true,"activityId":"read","reason":"read","unknownKey":1},"ok":true,"out":{"accepted":true,"activityId":"read","reason":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"activityId":"read","reason":"read"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["accepted"],"message":"Invalid input: expected boolean, received undefined"}]}
+{"in":{"accepted":null,"activityId":"read","reason":"read"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["accepted"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"accepted":"true","activityId":"read","reason":"read"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["accepted"],"message":"Invalid input: expected boolean, received string"}]}
+{"in":{"accepted":true,"activityId":null,"reason":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["activityId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"accepted":true,"activityId":7,"reason":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["activityId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"accepted":true,"activityId":"","reason":"read"},"ok":true}
+{"in":{"accepted":true,"activityId":"  padded  ","reason":"read"},"ok":true}
+{"in":{"accepted":true,"activityId":"not valid!","reason":"read"},"ok":true}
+{"in":{"accepted":true,"activityId":"read","reason":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["reason"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"accepted":true,"activityId":"read","reason":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["reason"],"message":"Invalid input: expected string, received number"}]}

@@ -1,0 +1,8 @@
+{"type":"ActivityStatus"}
+{"in":"queued","ok":true}
+{"in":"running","ok":true}
+{"in":"succeeded","ok":true}
+{"in":"failed","ok":true}
+{"in":"cancelled","ok":true}
+{"in":"interrupted","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["queued","running","succeeded","failed","cancelled","interrupted"],"path":[],"message":"Invalid option: expected one of \"queued\"|\"running\"|\"succeeded\"|\"failed\"|\"cancelled\"|\"interrupted\""}]}

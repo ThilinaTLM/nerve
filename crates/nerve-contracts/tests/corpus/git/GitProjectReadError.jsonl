@@ -1,0 +1,29 @@
+{"type":"GitProjectReadError"}
+{"in":{"repo":"read","category":"read","message":"read","retryable":false},"ok":true}
+{"in":{"repo":"read","category":"read","message":"read","detail":"read","retryable":true},"ok":true}
+{"in":{"repo":"read","category":"read","message":"read","detail":"read","retryable":false},"ok":true}
+{"in":{"repo":"read","category":"read","message":"read","retryable":true},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"repo":"read","category":"read","message":"read","detail":"read","retryable":true,"unknownKey":1},"ok":true,"out":{"repo":"read","category":"read","message":"read","detail":"read","retryable":true}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"category":"read","message":"read","detail":"read","retryable":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["repo"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"repo":null,"category":"read","message":"read","detail":"read","retryable":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["repo"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"repo":7,"category":"read","message":"read","detail":"read","retryable":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["repo"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"repo":"","category":"read","message":"read","detail":"read","retryable":true},"ok":true}
+{"in":{"repo":"  padded  ","category":"read","message":"read","detail":"read","retryable":true},"ok":true}
+{"in":{"repo":"not valid!","category":"read","message":"read","detail":"read","retryable":true},"ok":true}
+{"in":{"repo":"read","message":"read","detail":"read","retryable":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["category"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"repo":"read","category":null,"message":"read","detail":"read","retryable":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["category"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"repo":"read","category":7,"message":"read","detail":"read","retryable":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["category"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"repo":"read","category":"","message":"read","detail":"read","retryable":true},"ok":true}
+{"in":{"repo":"read","category":"  padded  ","message":"read","detail":"read","retryable":true},"ok":true}
+{"in":{"repo":"read","category":"not valid!","message":"read","detail":"read","retryable":true},"ok":true}
+{"in":{"repo":"read","category":"read","detail":"read","retryable":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["message"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"repo":"read","category":"read","message":null,"detail":"read","retryable":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["message"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"repo":"read","category":"read","message":7,"detail":"read","retryable":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["message"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"repo":"read","category":"read","message":"","detail":"read","retryable":true},"ok":true}
+{"in":{"repo":"read","category":"read","message":"read","detail":null,"retryable":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["detail"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"repo":"read","category":"read","message":"read","detail":7,"retryable":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["detail"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"repo":"read","category":"read","message":"read","detail":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","retryable":true},"ok":false,"issues":[{"origin":"string","code":"too_big","maximum":1000,"inclusive":true,"path":["detail"],"message":"Too big: expected string to have <=1000 characters"}]}
+{"in":{"repo":"read","category":"read","message":"read","detail":"read"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["retryable"],"message":"Invalid input: expected boolean, received undefined"}]}
+{"in":{"repo":"read","category":"read","message":"read","detail":"read","retryable":null},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["retryable"],"message":"Invalid input: expected boolean, received null"}]}

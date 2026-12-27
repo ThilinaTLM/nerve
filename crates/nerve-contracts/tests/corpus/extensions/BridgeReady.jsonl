@@ -1,0 +1,7 @@
+{"type":"BridgeReady"}
+{"in":{"nerveBridge":1,"type":"ready"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"nerveBridge":1,"type":"ready","unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"type":"ready"},"ok":false,"issues":[{"code":"invalid_value","values":[1],"path":["nerveBridge"],"message":"Invalid input: expected 1"}]}
+{"in":{"nerveBridge":1},"ok":false,"issues":[{"code":"invalid_value","values":["ready"],"path":["type"],"message":"Invalid input: expected \"ready\""}]}

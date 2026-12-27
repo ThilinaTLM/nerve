@@ -1,0 +1,8 @@
+{"type":"ExtensionLucideIcon"}
+{"in":"blocks","ok":true}
+{"in":"eye","ok":true}
+{"in":"globe","ok":true}
+{"in":"image-plus","ok":true}
+{"in":"layers","ok":true}
+{"in":"workflow","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["blocks","eye","globe","image-plus","layers","workflow"],"path":[],"message":"Invalid option: expected one of \"blocks\"|\"eye\"|\"globe\"|\"image-plus\"|\"layers\"|\"workflow\""}]}

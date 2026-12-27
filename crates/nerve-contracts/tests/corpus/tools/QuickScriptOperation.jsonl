@@ -1,0 +1,28 @@
+{"type":"QuickScriptOperation"}
+{"in":{"operation":"read","targets":[],"targetsKnown":false,"count":1},"ok":true}
+{"in":{"operation":"read","targets":["read"],"targetsKnown":true,"count":1},"ok":true}
+{"in":{"operation":"read","targets":["read"],"targetsKnown":false,"count":1},"ok":true}
+{"in":{"operation":"read","targets":[],"targetsKnown":true,"count":1},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"operation":"read","targets":["read"],"targetsKnown":true,"count":1,"unknownKey":1},"ok":true,"out":{"operation":"read","targets":["read"],"targetsKnown":true,"count":1}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"targets":["read"],"targetsKnown":true,"count":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["operation"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"operation":null,"targets":["read"],"targetsKnown":true,"count":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["operation"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"operation":7,"targets":["read"],"targetsKnown":true,"count":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["operation"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"operation":"","targets":["read"],"targetsKnown":true,"count":1},"ok":true}
+{"in":{"operation":"  padded  ","targets":["read"],"targetsKnown":true,"count":1},"ok":true}
+{"in":{"operation":"not valid!","targets":["read"],"targetsKnown":true,"count":1},"ok":true}
+{"in":{"operation":"read","targetsKnown":true,"count":1},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["targets"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"operation":"read","targets":null,"targetsKnown":true,"count":1},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["targets"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"operation":"read","targets":{},"targetsKnown":true,"count":1},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["targets"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"operation":"read","targets":["read"],"count":1},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["targetsKnown"],"message":"Invalid input: expected boolean, received undefined"}]}
+{"in":{"operation":"read","targets":["read"],"targetsKnown":null,"count":1},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["targetsKnown"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"operation":"read","targets":["read"],"targetsKnown":"true","count":1},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["targetsKnown"],"message":"Invalid input: expected boolean, received string"}]}
+{"in":{"operation":"read","targets":["read"],"targetsKnown":true},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["count"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"operation":"read","targets":["read"],"targetsKnown":true,"count":null},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["count"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"operation":"read","targets":["read"],"targetsKnown":true,"count":"1"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["count"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"operation":"read","targets":["read"],"targetsKnown":true,"count":-1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":false,"path":["count"],"message":"Too small: expected number to be >0"}]}
+{"in":{"operation":"read","targets":["read"],"targetsKnown":true,"count":1.5},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["count"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"operation":"read","targets":[""],"targetsKnown":true,"count":1},"ok":true}
+{"in":{"operation":"read","targets":["  padded  "],"targetsKnown":true,"count":1},"ok":true}
+{"in":{"operation":"read","targets":["not valid!"],"targetsKnown":true,"count":1},"ok":true}

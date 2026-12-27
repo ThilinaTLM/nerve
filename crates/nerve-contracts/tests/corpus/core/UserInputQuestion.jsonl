@@ -1,0 +1,31 @@
+{"type":"UserInputQuestion"}
+{"in":{"id":"read","question":"read"},"ok":true}
+{"in":{"id":"read","question":"read","context":"read","recommendation":"read","options":[{"label":"read","description":"read","recommended":true}]},"ok":true}
+{"in":{"id":"read","question":"read","context":"read"},"ok":true}
+{"in":{"id":"read","question":"read","context":"read","options":[{"label":"read","description":"read","recommended":false}]},"ok":true}
+{"in":{"id":"read","question":"read","options":[{"label":"read","description":"read"}]},"ok":true}
+{"in":{"id":"read","question":"read","context":"read","options":[{"label":"read","description":"read","recommended":true}]},"ok":true}
+{"in":{"id":"read","question":"read","context":"read","options":[{"label":"read","description":"read"}]},"ok":true}
+{"in":{"id":"read","question":"read","options":[{"label":"read","description":"read","recommended":true}]},"ok":true}
+{"in":{"id":"read","question":"read","recommendation":"read","options":[{"label":"read","description":"read","recommended":false}]},"ok":true}
+{"in":{"id":"read","question":"read","context":"read","recommendation":"read","options":[{"label":"read","description":"read"}]},"ok":true}
+{"in":{"id":"read","question":"read","context":"read","recommendation":"read","options":[{"label":"read","description":"read","recommended":false}]},"ok":true}
+{"in":{"id":"read","question":"read","recommendation":"read"},"ok":true}
+{"in":{"id":"read","question":"read","context":"read","recommendation":"read"},"ok":true}
+{"in":{"id":"read","question":"read","recommendation":"read","options":[{"label":"read","description":"read"}]},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"question":"read","context":"read","recommendation":"read","options":[{"label":"read","description":"read","recommended":true}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"id":null,"question":"read","context":"read","recommendation":"read","options":[{"label":"read","description":"read","recommended":true}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"id":7,"question":"read","context":"read","recommendation":"read","options":[{"label":"read","description":"read","recommended":true}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"id":"","question":"read","context":"read","recommendation":"read","options":[{"label":"read","description":"read","recommended":true}]},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["id"],"message":"Too small: expected string to have >=1 characters"},{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^[a-z0-9_-]+$/","path":["id"],"message":"Invalid string: must match pattern /^[a-z0-9_-]+$/"}]}
+{"in":{"id":"  padded  ","question":"read","context":"read","recommendation":"read","options":[{"label":"read","description":"read","recommended":true}]},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^[a-z0-9_-]+$/","path":["id"],"message":"Invalid string: must match pattern /^[a-z0-9_-]+$/"}]}
+{"in":{"id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","question":"read","context":"read","recommendation":"read","options":[{"label":"read","description":"read","recommended":true}]},"ok":false,"issues":[{"origin":"string","code":"too_big","maximum":40,"inclusive":true,"path":["id"],"message":"Too big: expected string to have <=40 characters"}]}
+{"in":{"id":"read","context":"read","recommendation":"read","options":[{"label":"read","description":"read","recommended":true}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["question"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"id":"read","question":null,"context":"read","recommendation":"read","options":[{"label":"read","description":"read","recommended":true}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["question"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"id":"read","question":7,"context":"read","recommendation":"read","options":[{"label":"read","description":"read","recommended":true}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["question"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"id":"read","question":"read","context":null,"recommendation":"read","options":[{"label":"read","description":"read","recommended":true}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["context"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"id":"read","question":"read","context":7,"recommendation":"read","options":[{"label":"read","description":"read","recommended":true}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["context"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"id":"read","question":"read","context":"read","recommendation":null,"options":[{"label":"read","description":"read","recommended":true}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["recommendation"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"id":"read","question":"read","context":"read","recommendation":7,"options":[{"label":"read","description":"read","recommended":true}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["recommendation"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"id":"read","question":"read","context":"read","recommendation":"read","options":null},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["options"],"message":"Invalid input: expected array, received null"}]}

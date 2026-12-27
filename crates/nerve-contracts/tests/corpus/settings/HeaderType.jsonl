@@ -1,0 +1,6 @@
+{"type":"HeaderType"}
+{"in":"auto","ok":true}
+{"in":"linux","ok":true}
+{"in":"windows","ok":true}
+{"in":"macos","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["auto","linux","windows","macos"],"path":[],"message":"Invalid option: expected one of \"auto\"|\"linux\"|\"windows\"|\"macos\""}]}

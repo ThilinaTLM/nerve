@@ -1,0 +1,47 @@
+[package]
+name = "nerve-pi"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.100"
+license.workspace = true
+publish.workspace = true
+description = "Models and accounts: the pi-ai sidecar, credentials and accounts"
+
+[dependencies]
+aws-lc-rs = { workspace = true }
+nerve-compat = { path = "../nerve-compat" }
+nerve-media = { path = "../nerve-media" }
+nerve-net = { path = "../nerve-net" }
+nerve-storage = { path = "../nerve-storage" }
+regex = { workspace = true }
+reqwest = { workspace = true }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true, features = [
+  "preserve_order",
+  "float_roundtrip",
+] }
+sha2 = { workspace = true }
+thiserror = "2"
+tokio = { version = "1", features = [
+  "io-util",
+  "macros",
+  "net",
+  "process",
+  "rt",
+  "sync",
+  "time",
+] }
+tokio-util = "0.7"
+tracing = "0.1"
+url = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+flate2 = { workspace = true }
+image = { workspace = true, features = ["png"] }
+tempfile = "3"
+tokio = { version = "1", features = ["rt-multi-thread", "test-util"] }
+
+[lints]
+workspace = true

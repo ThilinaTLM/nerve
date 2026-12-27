@@ -1,0 +1,31 @@
+{"type":"CompletionSourceState"}
+{"in":{"source":"read","status":"loading"},"ok":true}
+{"in":{"source":"read","groups":["files"],"label":"read","reason":"read","action":"open_pull_requests","status":"loading","refreshing":true,"updatedAt":1},"ok":true}
+{"in":{"source":"read","status":"fresh"},"ok":true}
+{"in":{"source":"read","groups":["pull_requests"],"label":"read","reason":"read","action":"open_settings","status":"fresh","refreshing":true,"updatedAt":1},"ok":true}
+{"in":{"source":"read","status":"stale"},"ok":true}
+{"in":{"source":"read","groups":["issues"],"label":"read","reason":"read","action":"open_pull_requests","status":"stale","refreshing":true,"updatedAt":1},"ok":true}
+{"in":{"source":"read","status":"unavailable"},"ok":true}
+{"in":{"source":"read","groups":["skills"],"label":"read","reason":"read","action":"open_settings","status":"unavailable","refreshing":true,"updatedAt":1},"ok":true}
+{"in":{"source":"read","groups":["tools"],"label":"read","reason":"read","action":"open_pull_requests","status":"loading","refreshing":true,"updatedAt":1},"ok":true}
+{"in":{"source":"read","groups":["agents"],"label":"read","reason":"read","action":"open_settings","status":"fresh","refreshing":true,"updatedAt":1},"ok":true}
+{"in":{"source":"read","groups":[],"reason":"read","action":"open_settings","status":"fresh","refreshing":true,"updatedAt":1},"ok":true}
+{"in":{"source":"read","groups":[],"label":"read","reason":"read","action":"open_pull_requests","status":"unavailable","refreshing":true},"ok":true}
+{"in":{"source":"read","reason":"read","action":"open_settings","status":"fresh","refreshing":true},"ok":true}
+{"in":{"source":"read","groups":[],"label":"read","reason":"read","action":"open_pull_requests","status":"stale","refreshing":true},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"groups":["files"],"label":"read","reason":"read","action":"open_pull_requests","status":"loading","refreshing":true,"updatedAt":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["source"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"source":null,"groups":["files"],"label":"read","reason":"read","action":"open_pull_requests","status":"loading","refreshing":true,"updatedAt":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["source"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"source":7,"groups":["files"],"label":"read","reason":"read","action":"open_pull_requests","status":"loading","refreshing":true,"updatedAt":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["source"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"source":"","groups":["files"],"label":"read","reason":"read","action":"open_pull_requests","status":"loading","refreshing":true,"updatedAt":1},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["source"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"source":"read","groups":null,"label":"read","reason":"read","action":"open_pull_requests","status":"loading","refreshing":true,"updatedAt":1},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["groups"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"source":"read","groups":{},"label":"read","reason":"read","action":"open_pull_requests","status":"loading","refreshing":true,"updatedAt":1},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["groups"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"source":"read","groups":["files"],"label":null,"reason":"read","action":"open_pull_requests","status":"loading","refreshing":true,"updatedAt":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["label"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"source":"read","groups":["files"],"label":7,"reason":"read","action":"open_pull_requests","status":"loading","refreshing":true,"updatedAt":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["label"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"source":"read","groups":["files"],"label":"","reason":"read","action":"open_pull_requests","status":"loading","refreshing":true,"updatedAt":1},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["label"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"source":"read","groups":["files"],"label":"read","reason":null,"action":"open_pull_requests","status":"loading","refreshing":true,"updatedAt":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["reason"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"source":"read","groups":["files"],"label":"read","reason":7,"action":"open_pull_requests","status":"loading","refreshing":true,"updatedAt":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["reason"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"source":"read","groups":["files"],"label":"read","reason":"read","action":null,"status":"loading","refreshing":true,"updatedAt":1},"ok":false,"issues":[{"code":"invalid_value","values":["open_pull_requests","open_settings"],"path":["action"],"message":"Invalid option: expected one of \"open_pull_requests\"|\"open_settings\""}]}
+{"in":{"source":"read","groups":["files"],"label":"read","reason":"read","action":"open_pull_requests","refreshing":true,"updatedAt":1},"ok":false,"issues":[{"code":"invalid_value","values":["loading","fresh","stale","unavailable"],"path":["status"],"message":"Invalid option: expected one of \"loading\"|\"fresh\"|\"stale\"|\"unavailable\""}]}
+{"in":{"source":"read","groups":["files"],"label":"read","reason":"read","action":"open_pull_requests","status":"loading","refreshing":null,"updatedAt":1},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["refreshing"],"message":"Invalid input: expected boolean, received null"}]}

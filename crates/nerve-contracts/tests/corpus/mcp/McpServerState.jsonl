@@ -1,0 +1,8 @@
+{"type":"McpServerState"}
+{"in":"connected","ok":true}
+{"in":"idle","ok":true}
+{"in":"failed","ok":true}
+{"in":"disabled","ok":true}
+{"in":"needs_review","ok":true}
+{"in":"declined","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["connected","idle","failed","disabled","needs_review","declined"],"path":[],"message":"Invalid option: expected one of \"connected\"|\"idle\"|\"failed\"|\"disabled\"|\"needs_review\"|\"declined\""}]}

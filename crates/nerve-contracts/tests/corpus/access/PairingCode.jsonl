@@ -1,0 +1,31 @@
+{"type":"PairingCode"}
+{"in":{"code":"read","expiresAt":1,"purpose":"mobile","links":[]},"ok":true}
+{"in":{"code":"read","expiresAt":1,"purpose":"mobile","links":[{"kind":"public","label":"read","url":"read","setupUrl":"read"}]},"ok":true}
+{"in":{"code":"read","expiresAt":1,"purpose":"browser","links":[]},"ok":true}
+{"in":{"code":"read","expiresAt":1,"purpose":"browser","links":[{"kind":"tunnel","label":"read","url":"read","setupUrl":"read"}]},"ok":true}
+{"in":{"code":"read","expiresAt":1,"purpose":"desktop","links":[]},"ok":true}
+{"in":{"code":"read","expiresAt":1,"purpose":"desktop","links":[{"kind":"lan","label":"read","url":"read","setupUrl":"read"}]},"ok":true}
+{"in":{"code":"read","expiresAt":1,"purpose":"mobile","links":[{"kind":"tailscale","label":"read","url":"read","setupUrl":"read"}]},"ok":true}
+{"in":{"code":"read","expiresAt":1,"purpose":"browser","links":[{"kind":"vpn","label":"read","url":"read","setupUrl":"read"}]},"ok":true}
+{"in":{"code":"read","expiresAt":1,"purpose":"desktop","links":[{"kind":"other","label":"read","url":"read","setupUrl":"read"}]},"ok":true}
+{"in":{"code":"read","expiresAt":1,"purpose":"mobile","links":[{"kind":"other","label":"read","url":"read","setupUrl":"read"}]},"ok":true}
+{"in":{"code":"read","expiresAt":1,"purpose":"browser","links":[{"kind":"other","label":"read","url":"read","setupUrl":"read"}]},"ok":true}
+{"in":{"code":"read","expiresAt":1,"purpose":"desktop","links":[{"kind":"vpn","label":"read","url":"read","setupUrl":"read"}]},"ok":true}
+{"in":{"code":"read","expiresAt":1,"purpose":"browser","links":[{"kind":"tailscale","label":"read","url":"read","setupUrl":"read"}]},"ok":true}
+{"in":{"code":"read","expiresAt":1,"purpose":"mobile","links":[{"kind":"lan","label":"read","url":"read","setupUrl":"read"}]},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"expiresAt":1,"purpose":"mobile","links":[{"kind":"public","label":"read","url":"read","setupUrl":"read"}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["code"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"code":null,"expiresAt":1,"purpose":"mobile","links":[{"kind":"public","label":"read","url":"read","setupUrl":"read"}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["code"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"code":7,"expiresAt":1,"purpose":"mobile","links":[{"kind":"public","label":"read","url":"read","setupUrl":"read"}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["code"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"code":"read","purpose":"mobile","links":[{"kind":"public","label":"read","url":"read","setupUrl":"read"}]},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["expiresAt"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"code":"read","expiresAt":null,"purpose":"mobile","links":[{"kind":"public","label":"read","url":"read","setupUrl":"read"}]},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["expiresAt"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"code":"read","expiresAt":"1","purpose":"mobile","links":[{"kind":"public","label":"read","url":"read","setupUrl":"read"}]},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["expiresAt"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"code":"read","expiresAt":1,"links":[{"kind":"public","label":"read","url":"read","setupUrl":"read"}]},"ok":false,"issues":[{"code":"invalid_value","values":["mobile","browser","desktop"],"path":["purpose"],"message":"Invalid option: expected one of \"mobile\"|\"browser\"|\"desktop\""}]}
+{"in":{"code":"read","expiresAt":1,"purpose":"mobile"},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["links"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"code":"read","expiresAt":1,"purpose":"mobile","links":null},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["links"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"code":"read","expiresAt":1,"purpose":"mobile","links":{}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["links"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"code":"read","expiresAt":1,"purpose":"mobile","links":[null]},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["links",0],"message":"Invalid input: expected object, received null"}]}
+{"in":{"code":"read","expiresAt":1,"purpose":"mobile","links":["x"]},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["links",0],"message":"Invalid input: expected object, received string"}]}
+{"in":{"code":"read","expiresAt":1,"purpose":"mobile","links":[{"label":"read","url":"read","setupUrl":"read"}]},"ok":false,"issues":[{"code":"invalid_value","values":["public","tunnel","lan","tailscale","vpn","other"],"path":["links",0,"kind"],"message":"Invalid option: expected one of \"public\"|\"tunnel\"|\"lan\"|\"tailscale\"|\"vpn\"|\"other\""}]}
+{"in":{"code":"read","expiresAt":1,"purpose":"mobile","links":[{"kind":"public","url":"read","setupUrl":"read"}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["links",0,"label"],"message":"Invalid input: expected string, received undefined"}]}

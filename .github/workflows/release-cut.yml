@@ -1,8 +1,8 @@
 name: "Release: Cut"
 run-name: ${{ inputs.dry_run && 'Release dry run' || 'Cut release' }} v${{ inputs.version }} (${{ github.ref_name }})
 
-# Bump commit, full tests and packaging, then fast-forward main, tag and create
-# a draft GitHub release holding the tested tarballs. Nothing is tagged until
+# Bump commit, full tests and packaging, then fast-forward the branch the cut was
+# started from, tag and create a draft GitHub release holding the tested tarballs. Nothing is tagged until
 # the release commit has passed everything. Release: Publish takes it from there.
 on:
   workflow_dispatch:
@@ -12,7 +12,7 @@ on:
         type: string
         required: true
       dry_run:
-        description: Test the release commit only; do not move main, tag or create a release
+        description: Test the release commit only; do not move the branch, tag or create a release
         type: boolean
         default: false
 
@@ -40,35 +40,31 @@ jobs:
       sha: ${{ steps.commit.outputs.sha }}
 
     steps:
-      # Real cuts start from main HEAD. Dry runs may start from any branch, to
-      # test a candidate or changes to this workflow.
-      - name: Require main for a real release
-        if: ${{ !inputs.dry_run && github.ref != 'refs/heads/main' }}
+      # Real cuts start from the HEAD of a release branch: main or
+      # release/0.44 (fixes and rollback for the TypeScript line). Dry runs
+      # may start from any branch, to test a candidate or changes to this workflow.
+      - name: Require a release branch for a real release
+        if: >-
+          ${{ !inputs.dry_run &&
+          !contains(fromJSON('["refs/heads/main", "refs/heads/release/0.44"]'), github.ref) }}
         run: |
-          echo "Releases are cut from main; run from main or set dry_run." >&2
+          echo "Releases are cut from main or release/0.44; run from one of them or set dry_run." >&2
           exit 1
 
       - name: Check out release base
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
-      - name: Set up pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable 2026-08-05
         with:
-          version: 11.28.10
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+          toolchain: 1.100.1
 
-      # Checks the version (plain SemVer above the current one) and that the
-      # tag is free, then bumps manifests and Cargo files, stamps Discover news,
-      # releases draft migration steps. The migration lock check runs in CI
-      # below; it needs built packages and the native addon.
+      # Checks the version (plain SemVer above the current one), that the tag is
+      # free and that no migration step is a draft, then bumps the Cargo
+      # workspace and the JavaScript manifests.
       - name: Prepare release
-        run: pnpm release:prepare "${VERSION}"
+        run: cargo xtask release prepare "${VERSION}"
 
       - name: Commit release to ${{ env.RELEASE_BRANCH }}
         id: commit
@@ -76,7 +72,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           BASE_SHA: ${{ github.sha }}
         run: |
-          node scripts/release/commit-release.ts "${RELEASE_BRANCH}" "${BASE_SHA}" "chore(release): bump version to v${VERSION}"
+          cargo xtask release commit "${RELEASE_BRANCH}" "${BASE_SHA}" "chore(release): bump version to v${VERSION}"
 
   # Full coverage: called from workflow_dispatch, the paths job selects every
   # area (pushes to main run only the affected jobs). No coverage report.
@@ -89,104 +85,42 @@ jobs:
     permissions:
       contents: read
 
-  native-prebuilds:
-    name: Native prebuild (${{ matrix.target }})
+  # Linux runners are named: the runner's glibc is the lowest one the shipped
+  # binaries run on, and ubuntu-latest moves.
+  builds:
+    name: Build (${{ matrix.triple }})
     needs: prepare
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-            node_arch: x64
-          - os: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
-            node_arch: arm64
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            node_arch: x64
-          - os: windows-11-arm
-            target: aarch64-pc-windows-msvc
-            node_arch: arm64
-          - os: macos-15-intel
-            target: x86_64-apple-darwin
-            node_arch: x64
-          - os: macos-latest
-            target: aarch64-apple-darwin
-            node_arch: arm64
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.sha }}
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 11.28.10
-      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable 2026-08-05
-        with:
-          toolchain: 1.100.1
-          targets: ${{ matrix.target }}
-      - run: pnpm install --frozen-lockfile
-      - name: Verify runner architecture
-        env:
-          EXPECTED_NODE_ARCH: ${{ matrix.node_arch }}
-        run: node -e "if (process.arch !== process.env.EXPECTED_NODE_ARCH) throw new Error('Expected ' + process.env.EXPECTED_NODE_ARCH + ', got ' + process.arch)"
-      - name: Build native prebuild
-        working-directory: packages/native
-        run: pnpm exec napi build --cwd native --package-json-path ../package.json --platform --release --target ${{ matrix.target }} --output-dir ../prebuilds
-      # The tests import workspace packages (test-kit) through their dist.
-      - name: Build native test dependencies
-        run: pnpm --filter "@nervekit/native^..." build
-      - name: Test native prebuild
-        # A hung test must fail this step, not hit the job timeout: a
-        # job-timeout cancellation discards the log that names the test.
-        timeout-minutes: 12
-        run: pnpm --filter @nervekit/native test
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: native-prebuild-${{ matrix.target }}
-          path: packages/native/prebuilds/*.node
-          if-no-files-found: error
-
-  # The experimental native client (`@nervekit/gpui-<triple>`), one release
-  # build per native target on the same architecture-matched runners.
-  gpui-builds:
-    name: GPUI build (${{ matrix.target }})
-    needs: prepare
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
+            triple: linux-x64-gnu
             target: x86_64-unknown-linux-gnu
           - os: ubuntu-24.04-arm
+            triple: linux-arm64-gnu
             target: aarch64-unknown-linux-gnu
           - os: windows-latest
+            triple: win32-x64-msvc
             target: x86_64-pc-windows-msvc
           - os: windows-11-arm
+            triple: win32-arm64-msvc
             target: aarch64-pc-windows-msvc
           - os: macos-15-intel
+            triple: darwin-x64
             target: x86_64-apple-darwin
           - os: macos-latest
+            triple: darwin-arm64
             target: aarch64-apple-darwin
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 75
+    timeout-minutes: 90
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out release commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.prepare.outputs.sha }}
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 11.28.10
-      # packages/nerve-gpui/rust-toolchain.toml pins the same version.
-      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable 2026-08-05
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable 2026-08-05
         with:
           toolchain: 1.100.1
           targets: ${{ matrix.target }}
@@ -195,64 +129,70 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libasound2-dev libfontconfig-dev libfreetype-dev libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev libvulkan-dev
-      # nerve-contracts' build script exports the contracts schema with tsx.
-      - run: pnpm install --frozen-lockfile
-      - name: Build nerve-gpui
-        working-directory: packages/nerve-gpui
-        run: cargo build --release --locked -p nerve-desktop --target ${{ matrix.target }}
-      - name: Collect nerve-gpui
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: release-${{ matrix.triple }}
+          save-if: false
+      - name: Build the server and the desktop client
+        run: cargo build --release --locked -p nerve-server -p nerve-desktop --target ${{ matrix.target }}
+      - name: Collect the programs
         shell: bash
         env:
           TARGET: ${{ matrix.target }}
+          TRIPLE: ${{ matrix.triple }}
         run: |
+          set -euo pipefail
           exe=""
           if [[ "${TARGET}" == *windows* ]]; then exe=".exe"; fi
-          node scripts/release/gpui-builds.ts collect "${TARGET}" "packages/nerve-gpui/target/${TARGET}/release/nerve-gpui${exe}" release/gpui-bins
+          mkdir -p "release/bins/${TRIPLE}"
+          cp "target/${TARGET}/release/nerve-server${exe}" "target/${TARGET}/release/nerve-gpui${exe}" "release/bins/${TRIPLE}/"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: gpui-build-${{ matrix.target }}
-          path: release/gpui-bins/*
+          name: bins-${{ matrix.triple }}
+          path: release/bins/
           if-no-files-found: error
+          retention-days: 7
 
-  # `nerve-web-serve` with the browser client embedded, for `@nervekit/web`:
-  # static Linux programs, so one runner builds both architectures.
+  # The browser client, and `nerve-web-serve` with it embedded for
+  # `@nervekit/web`: static Linux programs, so one runner builds both.
   web-builds:
     name: Web client build
     needs: prepare
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out release commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.prepare.outputs.sha }}
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 11.28.10
-      # packages/nerve-gpui/rust-toolchain.toml pins the same version.
-      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable 2026-08-05
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable 2026-08-05
         with:
           toolchain: 1.100.1
-      - run: pnpm install --frozen-lockfile
-      - name: Build nerve-web-serve
-        run: pnpm gpui:web-serve --npm
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Build the browser client and nerve-web-serve
+        run: cargo xtask web-build --npm --out release/web/bins
+      - name: Collect the browser client
+        run: cp -r target/web/release/dist release/web/dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-builds
-          path: release/web-bins/*
+          path: release/web
           if-no-files-found: error
+          retention-days: 7
 
   build-and-package:
-    name: Build, smoke, and package (Ubuntu)
-    runs-on: ubuntu-latest
+    name: Package (Ubuntu)
+    runs-on: ubuntu-24.04
     needs:
       - prepare
-      - native-prebuilds
-      - gpui-builds
+      - builds
       - web-builds
-    timeout-minutes: 30
+    timeout-minutes: 60
 
     steps:
       - name: Check out release commit
@@ -269,53 +209,47 @@ jobs:
           node-version: 24
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Download native prebuilds
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable 2026-08-05
         with:
-          pattern: native-prebuild-*
-          path: packages/native/prebuilds
-          merge-multiple: true
-      - name: Verify native prebuild inventory
-        run: node scripts/release/verify-native-prebuilds.ts
-      - name: Download GPUI builds
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+          toolchain: 1.100.1
+      - name: Install cargo-about
+        run: cargo install cargo-about --version 0.9.3 --locked --features cli
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: gpui-build-*
-          path: release/gpui-bins
+          pattern: bins-*
+          path: release/bins
           merge-multiple: true
-      - name: Download web client builds
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: web-builds
-          path: release/web-bins
-      # The packing smoke runs `nerve-gpui --help`, which loads its shared libraries.
-      - name: Install GPUI runtime libraries
+          path: release/web
+      - name: Build the shipped JavaScript
+        run: cargo xtask js build
+      # Artifacts lose the executable bit; `xtask pack` sets it again.
+      - name: Pack
+        shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libasound2t64 libfontconfig1 libwayland-client0 libx11-xcb1 libxkbcommon-x11-0 libvulkan1
-      - name: Verify release tag
-        run: node scripts/release/verify-release-tag.ts "v${VERSION}"
-      - name: Build all packages
-        run: pnpm build
-      - name: Smoke built workbench HTTP and WebSocket parity
-        run: node scripts/release/smoke-workbench-release.ts
-      - name: Smoke desktop resolution and CLI
-        run: node scripts/release/smoke-desktop-release.ts
-      - name: Smoke generated desktop assets
-        run: node scripts/release/smoke-desktop-package.ts
-      - name: Pack and verify npm tarballs
-        run: node scripts/release/pack-npm.ts
-      - name: Upload verified desktop tarballs
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          set -euo pipefail
+          for dir in release/bins/*/; do
+            triple="$(basename "${dir}")"
+            exe=""
+            if [[ "${triple}" == win32-* ]]; then exe=".exe"; fi
+            cargo xtask pack server --triple "${triple}" --bin "${dir}nerve-server${exe}" --web-dist release/web/dist --out release/npm
+            cargo xtask pack gpui --triple "${triple}" --bin "${dir}nerve-gpui${exe}" --out release/npm
+          done
+          for triple in linux-x64 linux-arm64; do
+            cargo xtask pack web --triple "${triple}" --bin "release/web/bins/nerve-web-serve.${triple}" --out release/npm
+          done
+          cargo xtask pack launchers --out release/npm
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: npm-desktop-packages
           path: release/npm/*.tgz
           if-no-files-found: error
           retention-days: 7
 
-  # Installs the tarballs the Ubuntu job packed (the ones that ship) and smokes
-  # them on the other host OSes; nothing is rebuilt here.
-  native-package-smoke:
+  package-smoke:
     name: npm package smoke (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     needs:
@@ -325,31 +259,37 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os:
+          [
+            ubuntu-24.04,
+            ubuntu-24.04-arm,
+            windows-latest,
+            windows-11-arm,
+            macos-15-intel,
+            macos-latest,
+          ]
 
     steps:
       - name: Check out release commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.prepare.outputs.sha }}
-      - name: Set up pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 11.28.10
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      # The verifier imports esbuild through the bundle helpers.
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Download verified desktop tarballs
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: npm-desktop-packages
           path: release/npm
-      - name: Install and smoke the desktop tarballs
-        run: node scripts/release/verify-npm-tarballs.ts release/npm
+      # The smoke runs `nerve-gpui --help`, which loads its shared libraries.
+      - name: Install GPUI runtime libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2t64 libfontconfig1 libwayland-client0 libx11-xcb1 libxkbcommon-x11-0 libvulkan1
+      - name: Install and smoke the tarballs
+        run: node js/launcher/verify.mjs release/npm
 
   extension-packages:
     name: Extension packages (pack and SDK end-to-end)
@@ -381,8 +321,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release/npm-extensions
-          for pkg in extension-api ui-kit extension-sdk; do
-            (cd "packages/${pkg}" && pnpm pack --pack-destination ../../release/npm-extensions)
+          for pkg in extension-api extension-sdk; do
+            (cd "js/${pkg}" && pnpm pack --pack-destination ../../release/npm-extensions)
           done
           for tgz in release/npm-extensions/*.tgz; do
             if tar -xOzf "${tgz}" package/package.json | grep -q '"workspace:'; then
@@ -405,14 +345,14 @@ jobs:
   # Every step is idempotent, so "Re-run failed jobs" can finish a partly
   # completed finalize.
   finalize:
-    name: Fast-forward main, tag and draft release
+    name: Fast-forward the branch, tag and draft release
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
     needs:
       - prepare
       - ci
       - build-and-package
-      - native-package-smoke
+      - package-smoke
       - extension-packages
     environment: release
     permissions:
@@ -427,10 +367,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.prepare.outputs.sha }}
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable 2026-08-05
         with:
-          node-version: 24
+          toolchain: 1.100.1
       - name: Download tested tarballs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -439,22 +379,23 @@ jobs:
           merge-multiple: true
       - name: Write and verify SHA256SUMS
         run: |
-          node scripts/release/release-artifacts.ts checksums release/assets "${VERSION}"
-          node scripts/release/release-artifacts.ts verify release/assets "${VERSION}"
+          cargo xtask release checksums release/assets "${VERSION}"
+          cargo xtask release verify release/assets "${VERSION}"
 
-      # Fails when main moved during the run: the tag must point at the tested
-      # commit, so rerun the cut from the new main.
-      - name: Fast-forward main to the release commit
+      # Fails when the branch moved during the run: the tag must point at the
+      # tested commit, so rerun the cut from the new head.
+      - name: Fast-forward the branch to the release commit
         env:
           GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          current="$(gh api "repos/${GH_REPO}/git/ref/heads/main" -q .object.sha)"
+          current="$(gh api "repos/${GH_REPO}/git/ref/heads/${BRANCH}" -q .object.sha)"
           if [ "${current}" = "${SHA}" ]; then
-            echo "main already points at ${SHA}"
+            echo "${BRANCH} already points at ${SHA}"
           else
-            gh api -X PATCH "repos/${GH_REPO}/git/refs/heads/main" -f sha="${SHA}" -F force=false >/dev/null
-            echo "main fast-forwarded to ${SHA}"
+            gh api -X PATCH "repos/${GH_REPO}/git/refs/heads/${BRANCH}" -f sha="${SHA}" -F force=false >/dev/null
+            echo "${BRANCH} fast-forwarded to ${SHA}"
           fi
 
       # The v* tag ruleset admits only the nervekit-release app.

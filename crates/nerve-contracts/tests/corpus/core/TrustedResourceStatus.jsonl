@@ -1,0 +1,4 @@
+{"type":"TrustedResourceStatus"}
+{"in":"trusted","ok":true}
+{"in":"rejected","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["trusted","rejected"],"path":[],"message":"Invalid option: expected one of \"trusted\"|\"rejected\""}]}

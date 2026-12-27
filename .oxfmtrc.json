@@ -13,14 +13,17 @@
   "jsdoc": false,
   "ignorePatterns": [
     "pnpm-lock.yaml",
+    "crates/*/assets/**",
+    "js/migrator/dist/**",
+    "js/generated/**",
+    "crates/nerve-tools/compat/vendor/**",
+    "crates/nerve-tools/tests/golden/*.json",
     "data/**",
-    "packages/workbench-server/test/extensions/installed/sdk-fixture/**",
-    "packages/website/.screenshots/**",
-    "packages/workbench-app/src/lib/app/design-lab/wireframes/**"
-  ],
-  "svelte": {
-    "allowShorthand": true,
-    "indentScriptAndStyle": false,
-    "sortOrder": "none"
-  }
+    "about.hbs",
+    "crates/xtask/scenarios/**",
+    "crates/nerve-server/src/http/routes/mobile/**",
+    "assets/skills/**",
+    "crates/*/js/**",
+    "crates/**/tests/fixtures/**"
+  ]
 }

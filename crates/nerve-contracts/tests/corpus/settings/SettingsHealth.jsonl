@@ -1,0 +1,27 @@
+{"type":"SettingsHealth"}
+{"in":{"invalid":[]},"ok":true}
+{"in":{"invalid":[{"id":"daemon","path":"read","reason":"read"}]},"ok":true}
+{"in":{"invalid":[{"id":"ui","path":"read","reason":"read"}]},"ok":true}
+{"in":{"invalid":[{"id":"permissions","path":"read","reason":"read"}]},"ok":true}
+{"in":{"invalid":[{"id":"providers","path":"read","reason":"read"}]},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"invalid":[{"id":"daemon","path":"read","reason":"read"}],"unknownKey":1},"ok":true,"out":{"invalid":[{"id":"daemon","path":"read","reason":"read"}]}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["invalid"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"invalid":null},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["invalid"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"invalid":{}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["invalid"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"invalid":[null]},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["invalid",0],"message":"Invalid input: expected object, received null"}]}
+{"in":{"invalid":[{"id":"daemon","path":"read","reason":"read","unknownKey":1}]},"ok":true,"out":{"invalid":[{"id":"daemon","path":"read","reason":"read"}]}}
+{"in":{"invalid":["x"]},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["invalid",0],"message":"Invalid input: expected object, received string"}]}
+{"in":{"invalid":[{"path":"read","reason":"read"}]},"ok":false,"issues":[{"code":"invalid_value","values":["daemon","ui","permissions","providers"],"path":["invalid",0,"id"],"message":"Invalid option: expected one of \"daemon\"|\"ui\"|\"permissions\"|\"providers\""}]}
+{"in":{"invalid":[{"id":"daemon","reason":"read"}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["invalid",0,"path"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"invalid":[{"id":"daemon","path":null,"reason":"read"}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["invalid",0,"path"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"invalid":[{"id":"daemon","path":7,"reason":"read"}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["invalid",0,"path"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"invalid":[{"id":"daemon","path":"","reason":"read"}]},"ok":true}
+{"in":{"invalid":[{"id":"daemon","path":"  padded  ","reason":"read"}]},"ok":true}
+{"in":{"invalid":[{"id":"daemon","path":"not valid!","reason":"read"}]},"ok":true}
+{"in":{"invalid":[{"id":"daemon","path":"read"}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["invalid",0,"reason"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"invalid":[{"id":"daemon","path":"read","reason":null}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["invalid",0,"reason"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"invalid":[{"id":"daemon","path":"read","reason":7}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["invalid",0,"reason"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"invalid":[{"id":"daemon","path":"read","reason":""}]},"ok":true}
+{"in":{"invalid":[{"id":"daemon","path":"read","reason":"  padded  "}]},"ok":true}

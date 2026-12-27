@@ -1,0 +1,11 @@
+{"type":"GitRemoteOpRequest"}
+{"in":{},"ok":true,"out":{"repo":"."}}
+{"in":{"repo":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"repo":"read","unknownKey":1},"ok":true,"out":{"repo":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"repo":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["repo"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"repo":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["repo"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"repo":""},"ok":true}
+{"in":{"repo":"  padded  "},"ok":true}
+{"in":{"repo":"not valid!"},"ok":true}

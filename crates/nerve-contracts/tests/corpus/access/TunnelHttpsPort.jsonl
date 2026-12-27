@@ -1,0 +1,5 @@
+{"type":"TunnelHttpsPort"}
+{"in":443,"ok":true}
+{"in":8443,"ok":true}
+{"in":10000,"ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_union","errors":[[{"code":"invalid_value","values":[443],"path":[],"message":"Invalid input: expected 443"}],[{"code":"invalid_value","values":[8443],"path":[],"message":"Invalid input: expected 8443"}],[{"code":"invalid_value","values":[10000],"path":[],"message":"Invalid input: expected 10000"}]],"path":[],"message":"Invalid input"}]}

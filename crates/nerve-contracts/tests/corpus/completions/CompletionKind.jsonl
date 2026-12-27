@@ -1,0 +1,12 @@
+{"type":"CompletionKind"}
+{"in":"slash","ok":true}
+{"in":"file","ok":true}
+{"in":"directory","ok":true}
+{"in":"launch","ok":true}
+{"in":"pull_request","ok":true}
+{"in":"issue","ok":true}
+{"in":"skill","ok":true}
+{"in":"tool","ok":true}
+{"in":"agent_profile","ok":true}
+{"in":"launch_definition","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["slash","file","directory","launch","pull_request","issue","skill","tool","agent_profile","launch_definition","subagent"],"path":[],"message":"Invalid option: expected one of \"slash\"|\"file\"|\"directory\"|\"launch\"|\"pull_request\"|\"issue\"|\"skill\"|\"tool\"|\"agent_profile\"|\"launch_definition\"|\"subagent\""}]}

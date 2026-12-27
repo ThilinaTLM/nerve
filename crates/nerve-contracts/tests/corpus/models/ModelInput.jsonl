@@ -1,0 +1,4 @@
+{"type":"ModelInput"}
+{"in":"text","ok":true}
+{"in":"image","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["text","image"],"path":[],"message":"Invalid option: expected one of \"text\"|\"image\""}]}

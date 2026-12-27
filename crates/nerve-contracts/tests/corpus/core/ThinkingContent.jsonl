@@ -1,0 +1,23 @@
+{"type":"ThinkingContent"}
+{"in":{"type":"thinking","thinking":"read"},"ok":true}
+{"in":{"type":"thinking","thinking":"read","thinkingSignature":"read","redacted":true},"ok":true}
+{"in":{"type":"thinking","thinking":"read","redacted":true},"ok":true}
+{"in":{"type":"thinking","thinking":"read","thinkingSignature":"read"},"ok":true}
+{"in":{"type":"thinking","thinking":"read","thinkingSignature":"read","redacted":false},"ok":true}
+{"in":{"type":"thinking","thinking":"read","redacted":false},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"type":"thinking","thinking":"read","thinkingSignature":"read","redacted":true,"unknownKey":1},"ok":true,"out":{"type":"thinking","thinking":"read","thinkingSignature":"read","redacted":true}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"thinking":"read","thinkingSignature":"read","redacted":true},"ok":false,"issues":[{"code":"invalid_value","values":["thinking"],"path":["type"],"message":"Invalid input: expected \"thinking\""}]}
+{"in":{"type":"thinking","thinkingSignature":"read","redacted":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["thinking"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"type":"thinking","thinking":null,"thinkingSignature":"read","redacted":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["thinking"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"type":"thinking","thinking":7,"thinkingSignature":"read","redacted":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["thinking"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"type":"thinking","thinking":"","thinkingSignature":"read","redacted":true},"ok":true}
+{"in":{"type":"thinking","thinking":"  padded  ","thinkingSignature":"read","redacted":true},"ok":true}
+{"in":{"type":"thinking","thinking":"not valid!","thinkingSignature":"read","redacted":true},"ok":true}
+{"in":{"type":"thinking","thinking":"read","thinkingSignature":null,"redacted":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["thinkingSignature"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"type":"thinking","thinking":"read","thinkingSignature":7,"redacted":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["thinkingSignature"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"type":"thinking","thinking":"read","thinkingSignature":"","redacted":true},"ok":true}
+{"in":{"type":"thinking","thinking":"read","thinkingSignature":"  padded  ","redacted":true},"ok":true}
+{"in":{"type":"thinking","thinking":"read","thinkingSignature":"read","redacted":null},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["redacted"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"type":"thinking","thinking":"read","thinkingSignature":"read","redacted":"true"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["redacted"],"message":"Invalid input: expected boolean, received string"}]}

@@ -1,0 +1,30 @@
+{"type":"AssistantContent"}
+{"in":{"type":"text","text":"read"},"ok":true}
+{"in":{"type":"text","text":"read","textSignature":"read"},"ok":true}
+{"in":{"type":"thinking","thinking":"read"},"ok":true}
+{"in":{"type":"thinking","thinking":"read","thinkingSignature":"read","redacted":true},"ok":true}
+{"in":{"type":"toolCall","id":"read","name":"read","arguments":{}},"ok":true}
+{"in":{"type":"toolCall","id":"read","name":"read","arguments":{"key":true},"argumentsError":"read","thoughtSignature":"read","namespace":"read"},"ok":true}
+{"in":{"type":"toolCall","id":"read","name":"read","arguments":{"key":{"key":{"key":{"key":{"key":null}}}}},"argumentsError":"read","thoughtSignature":"read","namespace":"read"},"ok":true}
+{"in":{"type":"thinking","thinking":"read","redacted":true},"ok":true}
+{"in":{"type":"toolCall","id":"read","name":"read","arguments":{"key":1},"argumentsError":"read","thoughtSignature":"read"},"ok":true}
+{"in":{"type":"toolCall","id":"read","name":"read","arguments":{},"argumentsError":"read","thoughtSignature":"read","namespace":"read"},"ok":true}
+{"in":{"type":"toolCall","id":"read","name":"read","arguments":{"key":1},"argumentsError":"read"},"ok":true}
+{"in":{"type":"toolCall","id":"read","name":"read","arguments":{"key":true},"argumentsError":"read","namespace":"read"},"ok":true}
+{"in":{"type":"thinking","thinking":"read","thinkingSignature":"read"},"ok":true}
+{"in":{"type":"toolCall","id":"read","name":"read","arguments":{},"thoughtSignature":"read","namespace":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"text":"read","textSignature":"read"},"ok":false,"issues":[{"code":"invalid_union","errors":[],"note":"No matching discriminator","discriminator":"type","options":["text","thinking","toolCall"],"path":["type"],"message":"Invalid discriminator value. Expected 'text' | 'thinking' | 'toolCall'"}]}
+{"in":{"type":"text","textSignature":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["text"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"type":"text","text":null,"textSignature":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["text"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"type":"text","text":7,"textSignature":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["text"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"type":"text","text":"read","textSignature":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["textSignature"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"type":"text","text":"read","textSignature":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["textSignature"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"type":"thinking","thinkingSignature":"read","redacted":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["thinking"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"type":"thinking","thinking":null,"thinkingSignature":"read","redacted":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["thinking"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"type":"thinking","thinking":7,"thinkingSignature":"read","redacted":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["thinking"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"type":"thinking","thinking":"read","thinkingSignature":null,"redacted":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["thinkingSignature"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"type":"thinking","thinking":"read","thinkingSignature":7,"redacted":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["thinkingSignature"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"type":"thinking","thinking":"read","thinkingSignature":"read","redacted":null},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["redacted"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"type":"thinking","thinking":"read","thinkingSignature":"read","redacted":"true"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["redacted"],"message":"Invalid input: expected boolean, received string"}]}
