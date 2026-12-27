@@ -102,7 +102,11 @@ impl GitPanel {
         if !std::mem::take(&mut self.phone.stale) {
             return;
         }
-        let new = rows::rows(self.loaded, &self.selected_changes());
+        let new = rows::rows(
+            self.loaded,
+            self.load_error.as_deref(),
+            &self.selected_changes(),
+        );
         if self.phone.shown == self.selected {
             let (range, count) = rows::changed_range(&self.phone.rows, &new);
             self.phone.list.splice(range, count);
@@ -123,6 +127,7 @@ impl GitPanel {
                 .child(Spinner::new())
                 .child(Label::new("Loading changes\u{2026}").color(TextColor::Muted))
                 .into_any_element(),
+            Some(Row::Failed(error)) => Self::load_failed(&error, cx).card().into_any_element(),
             Some(Row::Clean) => clean(cx),
             Some(Row::Group {
                 group,

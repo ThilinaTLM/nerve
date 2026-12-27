@@ -33,7 +33,7 @@ fn a_conflict_is_listed_once_and_a_partly_staged_file_twice() {
         change("added.rs", 'A', 'A'),
         change("A.md", '?', '?'),
     ];
-    let rows = rows(true, &changes);
+    let rows = rows(true, None, &changes);
     assert_eq!(
         shown(&rows),
         [
@@ -54,16 +54,22 @@ fn a_conflict_is_listed_once_and_a_partly_staged_file_twice() {
 
 #[test]
 fn a_page_without_files_says_why() {
-    assert_eq!(shown(&rows(false, &[])), ["Head", "Loading"]);
-    assert_eq!(shown(&rows(true, &[])), ["Head", "Clean"]);
-    assert_eq!(shown(&rows(true, &[change("a", ' ', 'M')]))[1], "Changes 1");
+    assert_eq!(shown(&rows(false, None, &[])), ["Head", "Loading"]);
+    let failed = rows(false, Some("timed out"), &[]);
+    assert_eq!(shown(&failed), ["Head", "Failed(\"timed out\")"]);
+    assert_eq!(shown(&rows(true, None, &[])), ["Head", "Clean"]);
+    assert_eq!(
+        shown(&rows(true, None, &[change("a", ' ', 'M')]))[1],
+        "Changes 1"
+    );
 }
 
 #[test]
 fn only_the_rows_that_differ_are_replaced() {
-    let old = rows(true, &[change("a", ' ', 'M'), change("c", ' ', 'M')]);
+    let old = rows(true, None, &[change("a", ' ', 'M'), change("c", ' ', 'M')]);
     let new = rows(
         true,
+        None,
         &[
             change("a", ' ', 'M'),
             change("b", ' ', 'M'),

@@ -143,6 +143,8 @@ pub struct GitPanel {
     changes: Vec<Change>,
     /// The status has been read for `project`.
     loaded: bool,
+    /// Why the first read for `project` failed; `None` once one is running.
+    load_error: Option<String>,
     mode: ViewMode,
     /// Rows the user collapsed, by repository; loaded from storage per
     /// project and repository.
@@ -290,6 +292,7 @@ impl GitPanel {
             project: None,
             changes: Vec::new(),
             loaded: false,
+            load_error: None,
             mode,
             collapsed: HashMap::new(),
             branches: Vec::new(),
@@ -479,6 +482,7 @@ impl GitPanel {
         self.changes.clear();
         self.collapsed.clear();
         self.loaded = false;
+        self.load_error = None;
         self.menu = None;
         self.repo_menu = None;
         self.picker = None;
@@ -513,16 +517,16 @@ impl GitPanel {
         let Some(project) = self.project.clone() else {
             return;
         };
+        if self.load_error.take().is_some() {
+            self.phone.invalidate();
+            cx.notify();
+        }
         self.generation += 1;
         let generation = self.generation;
         let client = self.hub.read(cx).workbench.clone();
         self.fetch = Some(cx.spawn(async move |this, cx| {
             for attempt in 0..2 {
-                let Some(result) =
-                    read_files_status(&client, &project, refresh && attempt == 0).await
-                else {
-                    break;
-                };
+                let result = read_files_status(&client, &project, refresh && attempt == 0).await;
                 let stale = result.as_ref().is_ok_and(|r| r.stale == Some(true));
                 let applied = this.update(cx, |this, cx| {
                     this.apply_status(&project, generation, result, cx)
@@ -571,6 +575,12 @@ impl GitPanel {
                 }
                 self.loaded = true;
                 self.relayout(cx);
+            }
+            // Nothing to show yet: the section says why and offers a retry.
+            Err(e) if !self.loaded => {
+                self.load_error = Some(e.to_string());
+                self.phone.invalidate();
+                cx.notify();
             }
             // Keep what is shown; say why it may be out of date.
             Err(e) => {
@@ -937,7 +947,22 @@ impl GitPanel {
             .into_any_element()
     }
 
+    fn load_failed(error: &str, cx: &mut Context<Self>) -> EmptyState {
+        EmptyState::new("Could not read changes", error.to_string())
+            .icon(IconName::TriangleAlert)
+            .action(
+                Button::new("git-changes-retry", "Retry")
+                    .icon(IconName::RefreshCw)
+                    .style(ButtonStyle::Outlined)
+                    .size(ControlSize::Small)
+                    .on_click(cx.listener(|this, _, _, cx| this.fetch(false, cx))),
+            )
+    }
+
     fn changes_body(&self, cx: &mut Context<Self>) -> AnyElement {
+        if let Some(error) = &self.load_error {
+            return Self::load_failed(error, cx).into_any_element();
+        }
         if !self.loaded {
             return h_flex()
                 .flex_1()

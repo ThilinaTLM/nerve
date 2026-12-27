@@ -44,6 +44,8 @@ pub enum Row {
     /// Repository, branch and pull request.
     Head,
     Loading,
+    /// The first read failed, with the reason.
+    Failed(String),
     Clean,
     Group {
         group: Group,
@@ -60,10 +62,13 @@ pub fn is_conflict(change: &Change) -> bool {
     )
 }
 
-/// The page for the changes of one worktree; `loaded` when they were read.
-pub fn rows(loaded: bool, changes: &[Change]) -> Vec<Row> {
+/// The page for the changes of one worktree; `loaded` when they were read,
+/// `error` when the first read failed.
+pub fn rows(loaded: bool, error: Option<&str>, changes: &[Change]) -> Vec<Row> {
     let mut rows = vec![Row::Head];
-    if !loaded {
+    if let Some(error) = error {
+        rows.push(Row::Failed(error.to_string()));
+    } else if !loaded {
         rows.push(Row::Loading);
     } else if changes.is_empty() {
         rows.push(Row::Clean);
