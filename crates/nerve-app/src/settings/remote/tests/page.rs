@@ -94,3 +94,43 @@ fn a_port_that_conflicts_gives_way_to_the_saved_one(cx: &mut TestAppContext) {
     window.run_until_parked();
     assert_eq!(api.sent(Method::ApplicationConfigurationUpdate).len(), 1);
 }
+
+/// A used code must not stay on screen, and other pages make none.
+#[gpui::test]
+fn a_code_is_made_once_and_again_after_a_device_paired(cx: &mut TestAppContext) {
+    let hub = fake::hub(cx);
+    let api = fake::fake();
+    api.answers
+        .borrow_mut()
+        .push((Method::Status, json!({ "origin": "http://127.0.0.1:1" })));
+    let documents = cx.new(|cx| AgentDocuments::new(hub.clone(), api.clone(), None, cx));
+    let window = cx.add_empty_window();
+    let page = window.update(|window, cx| {
+        cx.new(|cx| RemoteAccessPage::new(PageContext { documents }, window, cx))
+    });
+    let codes = || {
+        let calls = api.sent(Method::Access);
+        let made = calls.iter().filter(|c| c["path"] == "/pairing-codes");
+        made.count()
+    };
+    let show = |item: Option<&'static str>, window: &mut gpui::VisualTestContext| {
+        window.run_until_parked();
+        page.update_in(window, |page, window, cx| {
+            page.blocks(item, PageLayout { narrow: false }, window, cx);
+        });
+        window.run_until_parked();
+    };
+    show(Some("devices"), window);
+    assert_eq!(codes(), 0);
+    show(None, window);
+    show(None, window);
+    assert_eq!(codes(), 1);
+    hub.update(window, |_, cx| {
+        cx.emit(HubEvent::WorkbenchNotice {
+            event_type: "access.device_paired".into(),
+            data: json!({}),
+        })
+    });
+    show(None, window);
+    assert_eq!(codes(), 2);
+}

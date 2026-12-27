@@ -25,6 +25,7 @@ flowchart TB
   ui[nerve-ui] --> app
   app --> desktop[nerve-desktop]
   app --> web[nerve-web]
+  app --> android[nerve-android]
 ```
 
 Arrows mean “is used by”. Backend crates reach each other mostly through traits that `nerve-server` implements in `src/adapters/`, so each can be built and tested alone. The exact allowed edges are in the [crate graph policy](../../crates/xtask/src/policies/crate_graph.rs), which `cargo xtask check policies` enforces.
@@ -46,6 +47,7 @@ Arrows mean “is used by”. Backend crates reach each other mostly through tra
 | `nerve-client`                                                  | Protocol client and daemon discovery                                                                                   |
 | `nerve-ui`, `nerve-app`                                         | Design system; client models, views and shell                                                                          |
 | `nerve-desktop`, `nerve-web`, `nerve-web-serve`                 | Desktop program; browser build; the program that serves it                                                             |
+| `nerve-android`                                                 | Android app: a prototype, in no release                                                                                |
 | `nerve-lab`                                                     | UI mocks during development, never shipped                                                                             |
 | `xtask`                                                         | Every repository command                                                                                               |
 

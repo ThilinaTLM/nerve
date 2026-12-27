@@ -1,9 +1,11 @@
 //! The pages only the phone layout has. The rest of what it shows are the
 //! desktop's panels and tabs; see `shell/workspace/phone.rs`.
 
-#[cfg(target_family = "wasm")]
+#[cfg(any(target_family = "wasm", target_os = "android"))]
 mod device;
 mod inbox;
+#[cfg(target_os = "android")]
+mod notifications;
 mod pages;
 mod projects;
 #[cfg(target_family = "wasm")]

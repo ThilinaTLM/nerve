@@ -930,7 +930,8 @@ impl Tabs {
             (tab.page, tab.item, tab.section) = (page, item, section);
             tab.seq += 1;
         }
-        self.session_mut().activate(key);
+        // Also when it was open: the phone shows a tab once it is opened.
+        self.opening().activate(key);
     }
 
     /// The Settings tabs of every project.

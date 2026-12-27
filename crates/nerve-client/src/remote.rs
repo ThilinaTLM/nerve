@@ -16,7 +16,7 @@ use crate::version::{accepts_version, refusal as refusal_of_version};
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
 const MISSING_CREDENTIAL: &str = "This desktop is not paired with the remote daemon. Create a code \
-in Nerve (Settings \u{2192} Devices \u{2192} Pair a device, or `npx @nervekit/web@latest pair` on the \
+in Nerve (Settings \u{2192} Remote access, or `npx @nervekit/web@latest pair` on the \
 host) and start with --connect <url> --pair-code <CODE>.";
 
 /// Where device credentials are kept between runs.

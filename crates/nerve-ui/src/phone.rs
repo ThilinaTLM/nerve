@@ -21,8 +21,11 @@ use crate::theme::ActiveTheme;
 
 /// Windows narrower than this have the phone layout.
 pub const PHONE_WIDTH: Pixels = px(640.);
-/// Browser windows lower than this have it too: a phone held sideways.
+/// Handheld windows lower than this have it too: a phone held sideways.
 const LANDSCAPE_HEIGHT: Pixels = px(480.);
+/// Whether a low window can be a phone held sideways; on a desktop it is only a
+/// low window.
+const HANDHELD: bool = cfg!(any(target_family = "wasm", target_os = "android"));
 /// The smallest height of something to tap that stands alone, in pixels. Rows
 /// as wide as the screen are lower, see [`dense_row_height`]: this is a tool
 /// for reading long lists, and a finger hits a wide row easily.
@@ -32,10 +35,12 @@ const DRAG_TO_CLOSE: Pixels = px(80.);
 
 type Dismiss = Rc<dyn Fn(&mut Window, &mut App)>;
 type Watcher = Rc<dyn Fn()>;
+type Opener = Rc<dyn Fn()>;
 
 thread_local! {
     static TOUCH_SIZES: Cell<bool> = const { Cell::new(false) };
     static SHEETS: RefCell<Vec<(u64, Dismiss)>> = const { RefCell::new(Vec::new()) };
+    static OPENER: RefCell<Option<Opener>> = const { RefCell::new(None) };
     static WATCHER: RefCell<Option<Watcher>> = const { RefCell::new(None) };
     static SETTLING: Cell<bool> = const { Cell::new(false) };
     static PAGES: Cell<usize> = const { Cell::new(0) };
@@ -44,7 +49,7 @@ thread_local! {
 
 pub fn is_phone(window: &Window) -> bool {
     let size = window.viewport_size();
-    size.width < PHONE_WIDTH || (cfg!(target_family = "wasm") && size.height < LANDSCAPE_HEIGHT)
+    size.width < PHONE_WIDTH || (HANDHELD && size.height < LANDSCAPE_HEIGHT)
 }
 
 /// The part of the window outside the keyboard, the notch and the home
@@ -60,6 +65,25 @@ pub fn keyboard_open(window: &Window) -> bool {
     const LEAST: Pixels = px(120.);
     let covered = window.viewport_size().height - window.visual_viewport_bounds().bottom();
     window.insets().ime.bottom > px(0.) || covered > LEAST
+}
+
+/// Asks for the on-screen keyboard. Call it when an editable field is tapped:
+/// Android's Back closes the keyboard and leaves the field focused, so focus
+/// alone does not bring it back.
+pub fn open_keyboard(window: &Window) {
+    window.request_virtual_keyboard();
+    // Asked while it is open, Android's keyboard would drop the word being typed.
+    if !keyboard_open(window)
+        && let Some(open) = OPENER.with_borrow(Clone::clone)
+    {
+        open();
+    }
+}
+
+/// Makes [`open_keyboard`] call `open` too, for a platform whose GPUI backend
+/// ignores the request (`gpui-mobile`).
+pub fn set_keyboard_opener(open: impl Fn() + 'static) {
+    OPENER.set(Some(Rc::new(open)));
 }
 
 /// Whether controls are drawn large enough for a finger, and what a mouse

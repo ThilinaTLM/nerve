@@ -57,7 +57,7 @@ pub fn describe_tunnel(status: &Value) -> TunnelView {
             detail: Some("This can take up to a minute the first time.".into()),
             ..plain("Getting a certificate…")
         },
-        Some("ready") => plain("Ready"),
+        Some("ready") => plain("Connected"),
         Some("problem") => describe_problem(&status["problem"]),
         _ => plain("Off"),
     }
@@ -115,17 +115,33 @@ fn describe_problem(value: &Value) -> TunnelView {
 }
 
 /// The links a second device can open. The code is in the URL fragment,
-/// which is never sent to servers. Without any network link the only option
-/// is `origin`, the address this client talks to.
+/// which is never sent to servers. Without any network link that is `origin`,
+/// the address this client talks to, if another device could pair there.
 pub fn pairing_links(code: &Value, origin: &str) -> Vec<Value> {
-    match code["links"].as_array() {
-        Some(links) if !links.is_empty() => links.clone(),
-        _ => vec![serde_json::json!({
-            "kind": "other",
-            "label": "This address",
-            "url": format!("{origin}/#pair={}", code["code"].as_str().unwrap_or_default()),
-        })],
+    if let Some(links) = code["links"].as_array().filter(|links| !links.is_empty()) {
+        return links.clone();
     }
+    let reachable = url::Url::parse(origin).is_ok_and(|url| {
+        let host = url.host_str().unwrap_or_default();
+        url.scheme() == "https" && !matches!(host, "localhost" | "127.0.0.1" | "[::1]")
+    });
+    if !reachable {
+        return Vec::new();
+    }
+    vec![serde_json::json!({
+        "kind": "other",
+        "label": "This address",
+        "url": format!("{origin}/#pair={}", code["code"].as_str().unwrap_or_default()),
+    })]
+}
+
+/// The server's address in a pairing link, to type or paste next to the code.
+pub fn link_address(link: &Value) -> &str {
+    let url = link["url"].as_str().unwrap_or_default();
+    url.split('#')
+        .next()
+        .unwrap_or_default()
+        .trim_end_matches('/')
 }
 
 /// The remembered network, else the private tunnel, else the address this

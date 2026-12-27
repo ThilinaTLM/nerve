@@ -67,7 +67,7 @@ impl PhoneSettings {
             let body = serde_json::json!({});
             let result = access_request(&target, "POST", "/logout", &body).await;
             let _ = this.update(cx, |this, cx| match result {
-                Ok(_) => crate::web::forget_server(cx),
+                Ok(_) => crate::servers::forget_current(cx),
                 Err(e) => {
                     log::warn!("signing out: {e:#}");
                     this.device.failed = true;

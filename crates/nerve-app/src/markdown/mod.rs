@@ -13,7 +13,7 @@ pub mod highlight;
 pub mod links;
 pub mod parse;
 mod render;
-#[cfg(not(target_family = "wasm"))]
+#[cfg(not(any(target_family = "wasm", target_os = "android")))]
 pub mod sample;
 mod select;
 mod stream;

@@ -118,7 +118,7 @@ const CREDENTIAL_PREFIX: &str = "nerve.credential ";
 
 /// The servers this browser is paired with, sorted, and the one in use
 /// (`nerve-web/boot.js` keeps both).
-pub fn servers() -> (Vec<String>, Option<String>) {
+pub fn servers(_: &App) -> (Vec<String>, Option<String>) {
     let storage = web_sys::window().and_then(|w| w.local_storage().ok().flatten());
     let Some(storage) = storage else {
         return Default::default();
@@ -135,7 +135,7 @@ pub fn servers() -> (Vec<String>, Option<String>) {
 /// the page again: it asks to pair.
 pub fn forget_server(cx: &mut App) {
     let storage = web_sys::window().and_then(|w| w.local_storage().ok().flatten());
-    if let (Some(storage), (_, Some(origin))) = (storage, servers()) {
+    if let (Some(storage), (_, Some(origin))) = (storage, servers(cx)) {
         let _ = storage.remove_item(&format!("{CREDENTIAL_PREFIX}{origin}"));
         let _ = storage.remove_item(SERVER_KEY);
     }

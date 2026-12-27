@@ -45,7 +45,10 @@ fn old_targets_land_where_their_content_lives_now() {
         at("devices", None, Some("activity")),
         ("remote-access", Some("activity".into()))
     );
-    assert_eq!(at("devices", None, None), ("remote-access", None));
+    assert_eq!(
+        at("devices", None, None),
+        ("remote-access", Some("devices".into()))
+    );
 }
 
 #[test]

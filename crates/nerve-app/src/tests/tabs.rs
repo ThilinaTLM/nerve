@@ -560,3 +560,14 @@ fn history_opens_beside_its_conversation_and_closes_with_it() {
     let b = TabKey::Conversation("b".into());
     assert_eq!((tabs.items().len(), tabs.active()), (1, Some(&b)));
 }
+
+/// A phone shows a tab once it is opened, and may have restored this one.
+#[test]
+fn opening_settings_again_counts_as_opening() {
+    let mut tabs = Tabs::default();
+    tabs.select_project("proj_a");
+    tabs.open_settings(None);
+    let before = tabs.opened();
+    tabs.open_settings(None);
+    assert_ne!(tabs.opened(), before);
+}

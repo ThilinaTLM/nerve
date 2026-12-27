@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_needs_you">Needs you</string>
+    <string name="channel_finished">Finished</string>
+    <string name="scan_title">Scan QR code</string>
+    <string name="scan_hint">In Nerve on your computer, open Settings → Remote access</string>
+    <string name="scan_close">Close</string>
+</resources>

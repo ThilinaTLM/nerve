@@ -2,7 +2,8 @@
 //! `contracts/…/attention.ts` (edges), `attention-policy.ts`,
 //! `conversation-attention.ts` (event text) and `presence-reporter.ts`; see
 //! `docs/architecture/conversation-state-and-attention.md`. The native client
-//! has no toasts: a user elsewhere in the app gets the sound only.
+//! has no toasts: a user elsewhere in the app gets the sound only, or on
+//! Android, as in other phone apps, a system notification.
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -224,10 +225,11 @@ pub struct Decision {
     pub sound: bool,
 }
 
-pub fn decide_delivery(presence: Presence, muted: bool) -> Decision {
+/// `phone`: system notifications also show over the app in use.
+pub fn decide_delivery(presence: Presence, muted: bool, phone: bool) -> Decision {
     let alert = !muted && presence != Presence::Watching;
     Decision {
-        system: alert && presence == Presence::Away,
+        system: alert && (phone || presence == Presence::Away),
         sound: alert,
     }
 }

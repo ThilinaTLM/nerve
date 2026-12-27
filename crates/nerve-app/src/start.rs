@@ -8,7 +8,7 @@ use std::rc::Rc;
 use futures::StreamExt as _;
 use futures::channel::mpsc;
 use gpui::prelude::*;
-use gpui::{App, Entity, WindowOptions};
+use gpui::{App, Context, Entity, Window, WindowOptions};
 use nerve_client::DaemonTarget;
 use nerve_ui::{Theme, ThemeId};
 
@@ -23,6 +23,12 @@ pub const THEME_KEY: &str = "theme";
 
 /// Needs the fonts and [`LocalStorage`]. `theme` becomes the stored theme.
 pub fn init(theme: Option<ThemeId>, cx: &mut App) {
+    load_theme(theme, cx);
+    bind_keys(cx);
+}
+
+/// Shows `theme` and stores it, or shows the stored one.
+pub fn load_theme(theme: Option<ThemeId>, cx: &mut App) {
     let theme = match theme {
         Some(theme) => {
             LocalStorage::set(cx, THEME_KEY, theme.key());
@@ -33,6 +39,9 @@ pub fn init(theme: Option<ThemeId>, cx: &mut App) {
             .unwrap_or(ThemeId::NerveDark),
     };
     cx.set_global(Theme::new(theme));
+}
+
+fn bind_keys(cx: &mut App) {
     nerve_ui::text_area::bind_keys(cx);
     nerve_ui::prelude::bind_modal_keys(cx);
     nerve_ui::components::tree::bind_keys(cx);
@@ -44,6 +53,31 @@ pub fn init(theme: Option<ThemeId>, cx: &mut App) {
     actions::bind_keys(cx);
 }
 
+/// The view of a window that uses `target`.
+pub fn workspace(
+    target: DaemonTarget,
+    daemon: Option<OwnedDaemon>,
+    links: mpsc::UnboundedReceiver<String>,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) -> Workspace {
+    let started = web_time::Instant::now();
+    let hub = cx.new(|cx| Hub::new(target, daemon, cx));
+    // One record of how long the start took, for the desktop log.
+    let mut reported = false;
+    let connection = hub.read(cx).connection.clone();
+    cx.observe(&connection, move |_, connection, cx| {
+        if !reported && connection.read(cx).is_connected() {
+            reported = true;
+            let ms = started.elapsed().as_millis();
+            log::info!(target: "nerve::startup", "Desktop startup ready in {ms} ms");
+        }
+    })
+    .detach();
+    follow_links(hub.clone(), links, cx);
+    Workspace::new(hub, window, cx)
+}
+
 pub fn open(
     target: DaemonTarget,
     daemon: Option<OwnedDaemon>,
@@ -52,22 +86,8 @@ pub fn open(
     window: WindowOptions,
     cx: &mut App,
 ) {
-    let started = web_time::Instant::now();
     let opened = cx.open_window(window, move |window, cx| {
-        let hub = cx.new(|cx| Hub::new(target, daemon, cx));
-        // One record of how long the start took, for the desktop log.
-        let mut reported = false;
-        let connection = hub.read(cx).connection.clone();
-        cx.observe(&connection, move |connection, cx| {
-            if !reported && connection.read(cx).is_connected() {
-                reported = true;
-                let ms = started.elapsed().as_millis();
-                log::info!(target: "nerve::startup", "Desktop startup ready in {ms} ms");
-            }
-        })
-        .detach();
-        follow_links(hub.clone(), links, cx);
-        cx.new(|cx| Workspace::new(hub, window, cx))
+        cx.new(|cx| workspace(target, daemon, links, window, cx))
     });
     let mut requests = requests;
     cx.spawn(async move |cx| {

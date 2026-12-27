@@ -23,18 +23,25 @@ pub struct PhoneSettings {
     pub(super) workspace: WeakEntity<Workspace>,
     /// The daemon's tunnel status; the inner `None` until it is read.
     pub(super) tunnel: Option<Option<serde_json::Value>>,
-    #[cfg(target_family = "wasm")]
+    #[cfg(any(target_family = "wasm", target_os = "android"))]
     pub(super) device: super::device::DeviceRow,
     #[cfg(target_family = "wasm")]
     pub(super) push: super::push::PushRow,
 }
 
 impl PhoneSettings {
-    pub fn new(workspace: WeakEntity<Workspace>) -> Self {
+    pub fn new(
+        workspace: WeakEntity<Workspace>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        // The user may come back from changing a permission.
+        cx.observe_window_activation(window, |_, _, cx| cx.notify())
+            .detach();
         Self {
             workspace,
             tunnel: None,
-            #[cfg(target_family = "wasm")]
+            #[cfg(any(target_family = "wasm", target_os = "android"))]
             device: Default::default(),
             #[cfg(target_family = "wasm")]
             push: Default::default(),
@@ -46,7 +53,7 @@ impl Render for PhoneSettings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         nerve_ui::perf_rendered!();
         let mut rows = Vec::new();
-        let servers = crate::servers::known();
+        let servers = crate::servers::known(cx);
         if !servers.is_empty() {
             rows.push(section("Servers", None));
             for server in servers {
@@ -94,13 +101,18 @@ impl Render for PhoneSettings {
                 );
             }
         }
-        #[cfg(target_family = "wasm")]
+        #[cfg(any(target_family = "wasm", target_os = "android"))]
         {
             self.load_device(cx);
             rows.extend(self.device_rows(cx));
+        }
+        #[cfg(target_family = "wasm")]
+        {
             self.load_push(cx);
             rows.extend(self.push_rows(cx));
         }
+        #[cfg(target_os = "android")]
+        rows.extend(self.notification_rows(cx));
         self.load_access(cx);
         rows.extend(self.access_rows(cx));
         rows.push(section("Theme", None));

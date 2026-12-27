@@ -38,8 +38,22 @@ fn the_pairing_link_prefers_memory_then_the_tunnel() {
         default_link(&links, Some("Local network"), "http://127.0.0.1:1"),
         0
     );
-    let none = pairing_links(&json!({ "code": "AB", "links": [] }), "http://127.0.0.1:1");
-    assert_eq!(none[0]["url"], "http://127.0.0.1:1/#pair=AB");
+}
+
+#[test]
+fn only_addresses_another_device_can_pair_at_are_offered() {
+    let code = json!({ "code": "AB", "links": [] });
+    let links = pairing_links(&code, "https://nerve.example.com");
+    assert_eq!(links[0]["url"], "https://nerve.example.com/#pair=AB");
+    assert_eq!(link_address(&links[0]), "https://nerve.example.com");
+    for origin in [
+        "http://127.0.0.1:1",
+        "https://localhost:1",
+        "http://10.0.0.2:1",
+        "",
+    ] {
+        assert!(pairing_links(&code, origin).is_empty(), "{origin}");
+    }
 }
 
 #[test]

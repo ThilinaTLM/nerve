@@ -538,7 +538,9 @@ impl SettingsView {
 
     fn more_section(&self, page: &'static Page, cx: &mut Context<Self>) -> AnyElement {
         let muted = cx.theme().colors.text.muted;
-        let rows = page.subpages.iter().map(|sub| {
+        let phone = nerve_ui::phone::touch_sizes();
+        let offered = page.subpages.iter().filter(|sub| sub.phone || !phone);
+        let rows = offered.map(|sub| {
             let view = cx.weak_entity();
             PageItem::new(sub.id, sub.label)
                 .icon(sub.icon)

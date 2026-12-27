@@ -1,10 +1,14 @@
 //! Nerve's client on GPUI: app state, models, views and the shell, shared by
-//! the desktop binary (`nerve-desktop`) and the browser build (`nerve-web`).
-//! An entry point calls [`desktop::run`] or `web::run`.
+//! the desktop binary (`nerve-desktop`), the browser build (`nerve-web`) and the
+//! Android app (`nerve-android`). An entry point calls [`desktop::run`],
+//! `web::run` or `android::run`.
 
 // The desktop build reports what is unused. Here, code that only the desktop
 // or its dev previews call would be reported too.
-#![cfg_attr(target_family = "wasm", allow(dead_code, unused_imports))]
+#![cfg_attr(
+    any(target_family = "wasm", target_os = "android"),
+    allow(dead_code, unused_imports)
+)]
 
 mod actions;
 mod activity;
@@ -27,9 +31,9 @@ mod connection;
 mod conversation;
 mod conversation_item;
 mod conversation_list;
-#[cfg(not(target_family = "wasm"))]
+#[cfg(not(any(target_family = "wasm", target_os = "android")))]
 mod desktop_identity;
-#[cfg(not(target_family = "wasm"))]
+#[cfg(not(any(target_family = "wasm", target_os = "android")))]
 mod dev;
 mod diff_view;
 mod files;
@@ -51,6 +55,8 @@ mod model;
 mod notes;
 mod notifications;
 mod open_tabs;
+#[cfg(any(target_os = "android", test))]
+mod pairing_link;
 mod panels;
 #[cfg_attr(target_family = "wasm", path = "unavailable/pdf.rs")]
 mod pdf;
@@ -79,7 +85,9 @@ mod viewer;
 mod views;
 mod voice;
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(target_os = "android")]
+pub mod android;
+#[cfg(not(any(target_family = "wasm", target_os = "android")))]
 pub mod desktop;
 #[cfg(target_family = "wasm")]
 pub mod web;

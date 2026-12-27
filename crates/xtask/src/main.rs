@@ -2,6 +2,7 @@
 
 use std::process::ExitCode;
 
+mod android;
 mod check;
 mod clean_agents;
 mod copy_secrets;
@@ -40,6 +41,7 @@ const USAGE: &str = "usage: xtask <command>
   pack server|gpui|web|launchers [--triple T --bin FILE] [--out DIR]
   verify-packages [DIR]
   web [--slot N] [--release] [web args]
+  android [--release] [--target arm64-v8a|x86_64] [--install]
   web-build [--release] [--serve|--npm [--out DIR]]
   storage copy|rehearse|validate-history|migrator-check [args]
   storage copy-secrets --slot N [--source HOME] [--access-tokens]
@@ -55,6 +57,7 @@ fn main() -> ExitCode {
     match args.next().as_deref() {
         Some("dev") => finish(dev::run_dev(&args.collect::<Vec<_>>())),
         Some("server") => finish(dev::run_server(&args.collect::<Vec<_>>())),
+        Some("android") => finish(android::run_android(&args.collect::<Vec<_>>())),
         Some("lab") => finish(lab::run_lab(&args.collect::<Vec<_>>())),
         Some("check") => finish(check::run_check(&args.collect::<Vec<_>>())),
         Some("clean-agents") => finish(clean_agents::run_clean(&args.collect::<Vec<_>>())),
