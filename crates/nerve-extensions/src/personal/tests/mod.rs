@@ -1,6 +1,8 @@
 use super::*;
 use crate::catalog::{Catalog, ExtensionTrust, InstalledSources, Review};
-use crate::host::{Deltas, ExtensionError, ExtensionModels, ImageRequest, ImageResponse, Selection};
+use crate::host::{
+    Deltas, ExtensionError, ExtensionModels, ImageRequest, ImageResponse, Selection,
+};
 use async_trait::async_trait;
 use nerve_config::ports::{ExtensionCatalog as _, ExtensionRef};
 use nerve_contracts::{ExtensionPanelView, PanelEventKind, TrustState};
@@ -184,7 +186,10 @@ impl Fixture {
     async fn state(&self) -> Value {
         self.catalog.reload_all();
         let composed = self.catalog.compose(Some(&self.ports.project)).await;
-        let entry = composed.entries.iter().map(|e| serde_json::to_value(e).unwrap());
+        let entry = composed
+            .entries
+            .iter()
+            .map(|e| serde_json::to_value(e).unwrap());
         entry.into_iter().find(|e| e["id"] == "rephrase").unwrap()
     }
 
@@ -226,12 +231,19 @@ async fn a_handler_runs_on_after_its_answer() {
     assert_eq!(tree(&first)["children"][2]["disabled"], true);
 
     // Typing alone enables the button.
-    let typed = f.event("0/0", PanelEventKind::Change, json!({ "text": "helo" })).await;
+    let typed = f
+        .event("0/0", PanelEventKind::Change, json!({ "text": "helo" }))
+        .await;
     assert!(typed.revision > first.revision);
     let button = tree(&typed)["children"][2].clone();
-    assert_eq!((&button["key"], &button["disabled"]), (&json!("0/3"), &json!(false)));
+    assert_eq!(
+        (&button["key"], &button["disabled"]),
+        (&json!("0/3"), &json!(false))
+    );
 
-    let click = f.event("0/3", PanelEventKind::Click, json!({ "tone": "formal" })).await;
+    let click = f
+        .event("0/3", PanelEventKind::Click, json!({ "tone": "formal" }))
+        .await;
     assert_eq!(tree(&click)["children"][2]["type"], "spinner");
     f.ports.model.notify_one();
     let done = loop {
@@ -250,13 +262,19 @@ async fn a_failed_handler_is_shown_until_the_next_one() {
     let mut f = Fixture::new(&[("index.ts", REPHRASE), ("labels.ts", LABELS)]).await;
     f.approve().await;
     f.get().await;
-    f.event("0/3", PanelEventKind::Click, json!({ "text": "throw" })).await;
+    f.event("0/3", PanelEventKind::Click, json!({ "text": "throw" }))
+        .await;
     while f.get().await.error.is_none() {
         let next = tokio::time::timeout(Duration::from_secs(5), f.revisions.recv());
         next.await.unwrap().unwrap();
     }
-    assert_eq!(f.get().await.error.as_deref(), Some("no luck (index.ts:19)"));
-    let next = f.event("0/3", PanelEventKind::Click, json!({ "text": "a" })).await;
+    assert_eq!(
+        f.get().await.error.as_deref(),
+        Some("no luck (index.ts:19)")
+    );
+    let next = f
+        .event("0/3", PanelEventKind::Click, json!({ "text": "a" }))
+        .await;
     assert_eq!(next.error, None);
 }
 
@@ -264,7 +282,9 @@ async fn a_failed_handler_is_shown_until_the_next_one() {
 async fn endless_code_is_stopped_and_starts_again() {
     let f = Fixture::new(&[("index.ts", REPHRASE), ("labels.ts", LABELS)]).await;
     f.approve().await;
-    let stuck = f.event("0/3", PanelEventKind::Click, json!({ "text": "loop" })).await;
+    let stuck = f
+        .event("0/3", PanelEventKind::Click, json!({ "text": "loop" }))
+        .await;
     assert!(stuck.error.is_some());
     assert_eq!(tree(&f.get().await)["children"][0]["value"], "");
 }
@@ -307,21 +327,38 @@ async fn mistakes_name_their_place() {
     };
     for (source, expected) in [
         ("const a = 1;\nenum B { C }".to_owned(), "index.ts:2"),
-        ("export default (nerve) => {\n  nerve.nothing();\n};".into(), "index.ts:2"),
-        ("import x from 'zod';\nexport default x;".into(), "packages cannot be imported"),
+        (
+            "export default (nerve) => {\n  nerve.nothing();\n};".into(),
+            "index.ts:2",
+        ),
+        (
+            "import x from 'zod';\nexport default x;".into(),
+            "packages cannot be imported",
+        ),
         ("export const a = 1;".into(), "must export a function"),
-        ("export default (nerve) => {\n  let = ;\n}".into(), "index.ts:2"),
+        (
+            "export default (nerve) => {\n  let = ;\n}".into(),
+            "index.ts:2",
+        ),
     ] {
         let f = Fixture::new(&[("index.ts", &source)]).await;
         f.approve().await;
         let state = f.state().await;
-        let message = state["diagnostics"][0]["message"].as_str().unwrap_or_default();
+        let message = state["diagnostics"][0]["message"]
+            .as_str()
+            .unwrap_or_default();
         assert_eq!(state["state"], "invalid", "{source}");
         assert!(message.contains(expected), "{expected}: {message}");
     }
     for (render, expected) in [
-        ("ui.input({ bind: 'b' })", "bind must name a key of the panel's state (a)."),
-        ("ui.button({ label: 'x', onPress: () => 1 })", "ui.button has no onPress. It takes onClick."),
+        (
+            "ui.input({ bind: 'b' })",
+            "bind must name a key of the panel's state (a).",
+        ),
+        (
+            "ui.button({ label: 'x', onPress: () => 1 })",
+            "ui.button has no onPress. It takes onClick.",
+        ),
         ("ui.button({ label: 'x', colour: 'red' })", "colour"),
         ("s.b.c", "index.ts:3"),
     ] {

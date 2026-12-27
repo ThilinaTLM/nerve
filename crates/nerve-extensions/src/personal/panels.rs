@@ -267,8 +267,9 @@ impl Panels {
             .call("__render", json!({ "panel": panel }), RENDER)
             .await
             .and_then(|tree| {
-                nerve_contracts::decode::<PanelNode>(&tree)
-                    .map_err(|issues| format!("render returned something Nerve cannot show: {issues}"))
+                nerve_contracts::decode::<PanelNode>(&tree).map_err(|issues| {
+                    format!("render returned something Nerve cannot show: {issues}")
+                })
             });
         match drawn {
             Ok(tree) => ExtensionPanelView {
@@ -313,7 +314,6 @@ impl Panels {
 
     /// Writes `values` into the state, runs the handler up to its first wait and answers
     /// with the panel after that. Later changes are announced through `PanelPorts::changed`.
-    #[expect(clippy::too_many_arguments, reason = "one event, all its facts")]
     pub async fn event(
         &self,
         project_id: &str,

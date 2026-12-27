@@ -20,6 +20,14 @@ macro_rules! icons {
         }
 
         impl IconName {
+            /// By Lucide name (`copy-check`), for icons named in data.
+            pub fn named(name: &str) -> Option<Self> {
+                match name {
+                    $($file => Some(IconName::$variant),)*
+                    _ => None,
+                }
+            }
+
             pub fn path(self) -> &'static str {
                 match self {
                     $(IconName::$variant => concat!("icons/", $file, ".svg"),)*

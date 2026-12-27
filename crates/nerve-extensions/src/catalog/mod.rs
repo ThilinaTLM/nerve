@@ -8,8 +8,8 @@ mod errors;
 mod installed;
 mod reserved;
 
-use crate::personal;
 use crate::host::{Extension, ToolData, builtins};
+use crate::personal;
 use async_trait::async_trait;
 pub use installed::Installed;
 use installed::diagnostic;

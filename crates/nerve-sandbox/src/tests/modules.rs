@@ -33,8 +33,14 @@ async fn load(files: &[(&str, &str)]) -> std::result::Result<String, String> {
 #[tokio::test(flavor = "multi_thread")]
 async fn imports_files_of_the_folder() {
     let loaded = load(&[
-        ("index.ts", "import { a } from './lib/a.ts';\nexport default a as string;"),
-        ("lib/a.ts", "import { b } from '../b';\nexport const a: string = b + '!';"),
+        (
+            "index.ts",
+            "import { a } from './lib/a.ts';\nexport default a as string;",
+        ),
+        (
+            "lib/a.ts",
+            "import { b } from '../b';\nexport const a: string = b + '!';",
+        ),
         ("b.ts", "export const b = 'b';"),
     ]);
     assert_eq!(loaded.await.unwrap(), "\"b!\"");
@@ -42,10 +48,17 @@ async fn imports_files_of_the_folder() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn refuses_everything_else() {
-    let missing = load(&[("index.ts", "import './gone.ts';")]).await.unwrap_err();
-    assert!(missing.contains("./gone.ts") && missing.contains("no such file"), "{missing}");
+    let missing = load(&[("index.ts", "import './gone.ts';")])
+        .await
+        .unwrap_err();
+    assert!(
+        missing.contains("./gone.ts") && missing.contains("no such file"),
+        "{missing}"
+    );
     let package = load(&[("index.ts", "import 'zod';")]).await.unwrap_err();
     assert!(package.contains("packages cannot be imported"), "{package}");
-    let outside = load(&[("index.ts", "import '../../etc/x.ts';")]).await.unwrap_err();
+    let outside = load(&[("index.ts", "import '../../etc/x.ts';")])
+        .await
+        .unwrap_err();
     assert!(outside.contains("../../etc/x.ts"), "{outside}");
 }

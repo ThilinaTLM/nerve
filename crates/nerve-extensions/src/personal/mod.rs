@@ -117,7 +117,9 @@ fn description(source: &str) -> Option<String> {
     let source = source.trim_start_matches('\u{feff}').trim_start();
     let line = if let Some(block) = source.strip_prefix("/*") {
         let block = block.split("*/").next()?;
-        let lines = block.lines().map(|l| l.trim().trim_start_matches('*').trim());
+        let lines = block
+            .lines()
+            .map(|l| l.trim().trim_start_matches('*').trim());
         lines.into_iter().find(|line| !line.is_empty())?
     } else {
         source.strip_prefix("//")?.lines().next()?.trim()
@@ -137,7 +139,8 @@ fn name_of(id: &str) -> String {
 
 /// The definition the catalog lists, made without running any code.
 pub fn definition(id: &str, folder: &Path) -> Result<Value, String> {
-    let source = std::fs::read_to_string(folder.join(ENTRY)).map_err(|e| format!("{ENTRY}: {e}"))?;
+    let source =
+        std::fs::read_to_string(folder.join(ENTRY)).map_err(|e| format!("{ENTRY}: {e}"))?;
     Ok(json!({
         "id": id,
         "name": name_of(id),

@@ -24,7 +24,12 @@ fn candidates(base: &str, name: &str) -> Option<Vec<String>> {
         }
     }
     let path = parts.join("/");
-    Some(vec![format!("{path}.ts"), format!("{path}.js"), path].into_iter().rev().collect())
+    Some(
+        vec![format!("{path}.ts"), format!("{path}.js"), path]
+            .into_iter()
+            .rev()
+            .collect(),
+    )
 }
 
 pub(crate) struct Modules(pub ModuleSources);

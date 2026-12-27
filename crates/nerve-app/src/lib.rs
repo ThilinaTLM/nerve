@@ -36,6 +36,7 @@ mod desktop_identity;
 #[cfg(not(any(target_family = "wasm", target_os = "android")))]
 mod dev;
 mod diff_view;
+mod extension_panels;
 mod files;
 mod git;
 mod git_diff;

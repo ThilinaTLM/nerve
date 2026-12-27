@@ -7,7 +7,8 @@ use nerve_config::store::{Expected, MISSING};
 use nerve_config::trust::{bytes_digest, state_of, to_trusted_digest};
 use nerve_contracts::operations::*;
 use nerve_contracts::{
-    ApiError, ExtensionPanel, ExtensionPanelRef, ExtensionTarget, ExtensionsPanelsListResult, ExtensionsReloadParamsTarget, McpTarget, TrustDecision,
+    ApiError, ExtensionPanel, ExtensionPanelRef, ExtensionTarget, ExtensionsPanelsListResult,
+    ExtensionsReloadParamsTarget, McpTarget, TrustDecision,
 };
 use nerve_protocol::ports::{OperationRegistry, Register, RegisterError};
 use serde::Serialize;
@@ -228,12 +229,14 @@ fn register_panels(
         let own = own.clone();
         async move {
             let listed = own.list(&params.project_id).await.map_err(refused)?;
-            let panels = listed.into_iter().map(|(extension_id, panel)| ExtensionPanel {
-                extension_id,
-                id: panel.id,
-                title: panel.title,
-                icon: panel.icon,
-            });
+            let panels = listed
+                .into_iter()
+                .map(|(extension_id, panel)| ExtensionPanel {
+                    extension_id,
+                    id: panel.id,
+                    title: panel.title,
+                    icon: panel.icon,
+                });
             Ok(ExtensionsPanelsListResult {
                 panels: panels.collect(),
             })

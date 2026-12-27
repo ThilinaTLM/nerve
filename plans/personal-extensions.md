@@ -26,20 +26,20 @@ An extension becomes a TypeScript file that the user's own agent writes and Nerv
 
 Measured with rquickjs 0.14 in a release build, on the development machine:
 
-| Check | Result |
-| --- | --- |
-| Load a two-file TypeScript extension: new runtime, strip types, resolve imports, register | 0.3 to 1.2 ms |
-| Render a panel of 200 rows to JSON | 0.4 to 1.1 ms, 13 KB |
-| A loop of 10 million steps | 520 ms (Node: 21 ms) |
+| Check                                                                                     | Result               |
+| ----------------------------------------------------------------------------------------- | -------------------- |
+| Load a two-file TypeScript extension: new runtime, strip types, resolve imports, register | 0.3 to 1.2 ms        |
+| Render a panel of 200 rows to JSON                                                        | 0.4 to 1.1 ms, 13 KB |
+| A loop of 10 million steps                                                                | 520 ms (Node: 21 ms) |
 
-| Missing in the engine | Answer |
-| --- | --- |
-| `fetch`, timers, files, processes | Host functions in Rust: `nerve.fetch`, `nerve.sleep`, `nerve.every`, `nerve.files`, `nerve.exec` |
-| `URL`, `TextEncoder`, `atob`, `crypto`, `structuredClone` | Small polyfills or host functions; some exist for `quick_script` and today's extensions |
-| `Intl` | Not available; the host formats dates and numbers |
-| npm packages | A library in plain JavaScript can be copied into the folder and imported. One that needs Node or native code runs through `nerve.exec("node", …)` |
-| Speed of a JIT | Heavy computing goes to `nerve.exec` |
-| `enum`, `namespace`, constructor parameter properties | Not supported, because types are only stripped; the load error names the line |
+| Missing in the engine                                     | Answer                                                                                                                                            |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fetch`, timers, files, processes                         | Host functions in Rust: `nerve.fetch`, `nerve.sleep`, `nerve.every`, `nerve.files`, `nerve.exec`                                                  |
+| `URL`, `TextEncoder`, `atob`, `crypto`, `structuredClone` | Small polyfills or host functions; some exist for `quick_script` and today's extensions                                                           |
+| `Intl`                                                    | Not available; the host formats dates and numbers                                                                                                 |
+| npm packages                                              | A library in plain JavaScript can be copied into the folder and imported. One that needs Node or native code runs through `nerve.exec("node", …)` |
+| Speed of a JIT                                            | Heavy computing goes to `nerve.exec`                                                                                                              |
+| `enum`, `namespace`, constructor parameter properties     | Not supported, because types are only stripped; the load error names the line                                                                     |
 
 ## Shape
 
@@ -53,9 +53,21 @@ export default (nerve) => {
     state: { text: "", tone: "keep", result: "", busy: false, error: "" },
     render: (ui, s) =>
       ui.column([
-        ui.textarea({ bind: "text", placeholder: "Paste or type your text", lines: 8 }),
-        ui.segmented({ bind: "tone", options: { keep: "Keep tone", formal: "Formal", casual: "Casual" } }),
-        ui.button({ label: "Rephrase", busy: s.busy, disabled: !s.text, onClick: rephrase }),
+        ui.textarea({
+          bind: "text",
+          placeholder: "Paste or type your text",
+          lines: 8,
+        }),
+        ui.segmented({
+          bind: "tone",
+          options: { keep: "Keep tone", formal: "Formal", casual: "Casual" },
+        }),
+        ui.button({
+          label: "Rephrase",
+          busy: s.busy,
+          disabled: !s.text,
+          onClick: rephrase,
+        }),
         s.error && ui.callout({ tone: "destructive", title: s.error }),
         s.result && ui.markdown({ text: s.result, copy: true }),
       ]),
@@ -78,14 +90,14 @@ export default (nerve) => {
 };
 ```
 
-| Call | Purpose |
-| --- | --- |
-| `nerve.panel` | A dock panel |
-| `nerve.tool` | Something the agent can call, directly or from `quick_script` |
-| `nerve.on` | React to agent events, and block or change a tool call |
-| `nerve.command` | A slash command |
-| `nerve.every` | Repeated work while the server runs |
-| `nerve.exec`, `files`, `fetch`, `model`, `store`, `settings`, `notify` | What handlers can use |
+| Call                                                                   | Purpose                                                       |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `nerve.panel`                                                          | A dock panel                                                  |
+| `nerve.tool`                                                           | Something the agent can call, directly or from `quick_script` |
+| `nerve.on`                                                             | React to agent events, and block or change a tool call        |
+| `nerve.command`                                                        | A slash command                                               |
+| `nerve.every`                                                          | Repeated work while the server runs                           |
+| `nerve.exec`, `files`, `fetch`, `model`, `store`, `settings`, `notify` | What handlers can use                                         |
 
 Accounts keep today's rule that extension code never sees a secret stored in Nerve.
 
@@ -93,25 +105,25 @@ Accounts keep today's rule that extension code never sees a secret stored in Ner
 
 Names on the left are what an extension writes. All exist in `crates/nerve-ui/src/components` unless noted.
 
-| Extension API | Component | First version |
-| --- | --- | --- |
-| `column`, `row` | `v_flex`, `h_flex` | Yes |
-| `text`, `heading` | `Label` with a text role and tone | Yes |
-| `markdown` | `MarkdownDoc` in `nerve-app`; also covers tables and code | Yes |
-| `button`, `iconButton` | `Button`, `IconButton` | Yes |
-| `input`, `textarea` | `TextInput` over `TextArea` | Yes |
-| `select`, `segmented`, `switch` | `Select`, `SegmentedControl`, `Switch` | Yes |
-| `callout`, `empty`, `spinner` | `Callout`, `EmptyState`, `Spinner` | Yes |
-| `copy` | `CopyButton` | Yes |
-| `list`, `item` | `DetailRow`, `PageList` and `PageItem` | Second |
-| `section` | `PanelSections` | Second |
-| `badge`, `dot`, `progress` | `Badge`, `StatusDot`, `ProgressRing` | Second |
-| `search`, `menu`, `confirm` | `SearchField`, `ContextMenu`, `ConfirmButton` | Second |
-| `radio`, `choices` | `RadioGroup`, `ChoiceCards` | Second |
-| `code`, `diff` | `CodeBlock`, `DiffStat` | Second |
-| `log` | `log_window` and `views/log_view` in `nerve-app` | Third, for `aws-ecs` |
-| `tree` | `tree::TreeView` | When an extension needs it |
-| `table` with sorting | Does not exist; Markdown tables until then | When an extension needs it |
+| Extension API                   | Component                                                 | First version              |
+| ------------------------------- | --------------------------------------------------------- | -------------------------- |
+| `column`, `row`                 | `v_flex`, `h_flex`                                        | Yes                        |
+| `text`, `heading`               | `Label` with a text role and tone                         | Yes                        |
+| `markdown`                      | `MarkdownDoc` in `nerve-app`; also covers tables and code | Yes                        |
+| `button`, `iconButton`          | `Button`, `IconButton`                                    | Yes                        |
+| `input`, `textarea`             | `TextInput` over `TextArea`                               | Yes                        |
+| `select`, `segmented`, `switch` | `Select`, `SegmentedControl`, `Switch`                    | Yes                        |
+| `callout`, `empty`, `spinner`   | `Callout`, `EmptyState`, `Spinner`                        | Yes                        |
+| `copy`                          | `CopyButton`                                              | Yes                        |
+| `list`, `item`                  | `DetailRow`, `PageList` and `PageItem`                    | Second                     |
+| `section`                       | `PanelSections`                                           | Second                     |
+| `badge`, `dot`, `progress`      | `Badge`, `StatusDot`, `ProgressRing`                      | Second                     |
+| `search`, `menu`, `confirm`     | `SearchField`, `ContextMenu`, `ConfirmButton`             | Second                     |
+| `radio`, `choices`              | `RadioGroup`, `ChoiceCards`                               | Second                     |
+| `code`, `diff`                  | `CodeBlock`, `DiffStat`                                   | Second                     |
+| `log`                           | `log_window` and `views/log_view` in `nerve-app`          | Third, for `aws-ecs`       |
+| `tree`                          | `tree::TreeView`                                          | When an extension needs it |
+| `table` with sorting            | Does not exist; Markdown tables until then                | When an extension needs it |
 
 Icons are the ones bundled in `assets/icons`, not all of Lucide; an unknown name fails at load with a hint. The shell adds `PanelHeader` and the scroll body itself. Not exposed: `Popover`, `Modal`, floating toolbars, `Picker`, `Tab`, `Slider`, scrollbars, `Region`, cached views and width probes. They are parts of other components or belong to the shell. Settings rows are not exposed either, because Nerve draws an extension's settings from their declaration.
 
@@ -138,10 +150,11 @@ No database change: approvals use the existing `trusted_resource` rows, and `ner
 
 ## Tasks
 
-- [ ] Load `index.ts` with its imports from an extension folder, with approval over the folder's content and errors that name file and line. Done when: a changed file is not run before the user approves it.
-- [ ] Runtimes that stay alive, and the panel protocol. Done when: a scenario opens a panel, sends an event and receives the new tree.
-- [ ] Draw the first-version components and register panels at run time. Done when: the rephraser works on desktop and in the browser, and typing keeps focus during an update.
+- [x] Load `index.ts` with its imports from an extension folder, with approval over the folder's content and errors that name file and line. Done when: a changed file is not run before the user approves it.
+- [x] Runtimes that stay alive, and the panel protocol. Done when: a scenario opens a panel, sends an event and receives the new tree.
+- [x] Draw the first-version components and register panels at run time. Done when: the rephraser works on desktop and in the browser, and typing keeps focus during an update.
 - [ ] `nerve.tool`, `exec`, `files`, `fetch`, `store` and `settings`. Done when: a tool that lists ECS tasks through the `aws` CLI works from a conversation.
+- [ ] Show extension panels in the phone layout, whose project page has a fixed set of tiles (`shell/workspace/phone.rs`). Done when: the rephraser opens on a phone.
 - [ ] Second-version components.
 - [ ] A composer action, used by the rephraser to rewrite the draft in place.
 - [ ] `nerve.on`, `nerve.command` and `nerve.every`.

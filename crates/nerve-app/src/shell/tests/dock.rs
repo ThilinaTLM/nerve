@@ -52,6 +52,30 @@ fn hidden_panels_are_not_re_added_and_return_on_move() {
 }
 
 #[test]
+fn an_extension_panel_returns_to_its_place() {
+    let builtin = [("conversations", DockSide::Left), ("git", DockSide::Right)];
+    let mut with = builtin.to_vec();
+    with.push(("ext:rephrase/main", DockSide::Right));
+    let mut l = Layout::default();
+    l.reconcile(&with);
+    l.move_panel("ext:rephrase/main", DockSide::Left, Some(0));
+    // Another project, and a restart before the list of panels arrives.
+    l.reconcile(&builtin);
+    assert_eq!(l.left.panels, ["conversations"]);
+    assert_eq!(l.left.active.as_deref(), Some("conversations"));
+    let mut l: Layout = serde_json::from_value(serde_json::to_value(l).unwrap()).unwrap();
+    l.reconcile(&builtin);
+    l.reconcile(&with);
+    assert_eq!(l.left.panels, ["ext:rephrase/main", "conversations"]);
+    assert_eq!(l.left.active.as_deref(), Some("ext:rephrase/main"));
+    // A hidden one stays hidden.
+    l.hide_panel("ext:rephrase/main");
+    l.reconcile(&builtin);
+    l.reconcile(&with);
+    assert_eq!(l.side_of("ext:rephrase/main"), None);
+}
+
+#[test]
 fn a_stored_layout_without_a_bottom_dock_gets_a_closed_one() {
     let mut value = serde_json::to_value(layout()).unwrap();
     value.as_object_mut().unwrap().remove("bottom");
