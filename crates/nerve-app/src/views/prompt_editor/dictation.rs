@@ -152,6 +152,9 @@ impl PromptEditor {
     /// transcribed.
     fn begin_dictation(&mut self, cx: &mut Context<Self>) {
         match mic_start(self.dictation.read(cx).dictation()) {
+            #[cfg(target_os = "android")]
+            MicStart::Record => self.record_if_allowed(cx),
+            #[cfg(not(target_os = "android"))]
             MicStart::Record => self.start_recording(cx),
             MicStart::OpenSettings => self.hub.update(cx, |hub, cx| {
                 hub.open_settings(SettingsTarget::page("dictation"), cx)
@@ -171,6 +174,29 @@ impl PromptEditor {
                 });
             }
         }
+    }
+
+    /// Records once the user lets Nerve use the microphone.
+    #[cfg(target_os = "android")]
+    fn record_if_allowed(&mut self, cx: &mut Context<Self>) {
+        let allowed = crate::android::ask_for_microphone(cx);
+        cx.spawn(async move |this, cx| {
+            // Without an answer, a later tap has asked again.
+            let Ok(allowed) = allowed.await else {
+                return;
+            };
+            let _ = this.update(cx, |this, cx| {
+                if !allowed {
+                    cx.emit(PromptEditorEvent::Error(
+                        "Allow the microphone for Nerve in Android's settings to dictate.".into(),
+                    ));
+                } else if matches!(this.voice, Voice::Idle) {
+                    this.start_recording(cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn start_recording(&mut self, cx: &mut Context<Self>) {
@@ -219,6 +245,7 @@ impl PromptEditor {
                     input.set_inline_chip(at, chip, cx);
                 });
                 self.sync_dictation_chip(cx);
+                cx.emit(PromptEditorEvent::Recording);
             }
             Err(e) => {
                 lease.release(cx);

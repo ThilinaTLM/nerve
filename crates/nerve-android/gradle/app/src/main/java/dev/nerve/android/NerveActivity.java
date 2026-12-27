@@ -3,6 +3,7 @@ package dev.nerve.android;
 import android.Manifest;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -16,10 +17,14 @@ import dev.gpui.mobile.GpuiActivity;
 public class NerveActivity extends GpuiActivity {
     private static final int SCAN = 0x5ca;
     private static final int NOTIFICATIONS = 0x5cb;
+    private static final int MICROPHONE = 0x5cc;
     private static final String ASKED = "asked-for-notifications";
 
     /** The scanner closed; {@code code} is empty when it read nothing. */
     private static native void nativeScanned(String code, boolean noCamera);
+
+    /** The answer to {@link #askForMicrophone}. */
+    private static native void nativeMicrophone(boolean allowed);
 
     /** The user tapped the notification with this tag. */
     private static native void nativeTapped(String tag);
@@ -121,6 +126,28 @@ public class NerveActivity extends GpuiActivity {
         Intent settings = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
         runOnUiThread(() -> startActivity(settings));
+    }
+
+    /** Asks if needed. After repeated refusals Android answers no without showing a dialog. */
+    void askForMicrophone() {
+        runOnUiThread(() -> {
+            if (microphoneAllowed()) {
+                nativeMicrophone(true);
+            } else {
+                requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, MICROPHONE);
+            }
+        });
+    }
+
+    private boolean microphoneAllowed() {
+        return checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (request == MICROPHONE) nativeMicrophone(microphoneAllowed());
     }
 
     void useDarkSplash() {

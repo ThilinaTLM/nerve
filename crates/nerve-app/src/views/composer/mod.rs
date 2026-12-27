@@ -459,6 +459,10 @@ impl Composer {
                 self.error = Some(text.clone());
                 cx.notify();
             }
+            PromptEditorEvent::Recording => {
+                self.error = None;
+                cx.notify();
+            }
         }
     }
 

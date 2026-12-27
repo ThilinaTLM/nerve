@@ -4,6 +4,7 @@
 
 mod activity;
 mod credentials;
+mod microphone;
 mod notifications;
 mod scanner;
 
@@ -46,6 +47,7 @@ fn android_main(app: AndroidApp) {
         credentials: Arc::new(credentials::Keystore),
         open_keyboard: Box::new(gpui_mobile::show_keyboard),
         scan: Box::new(scanner::scan),
+        ask_for_microphone: Box::new(microphone::ask),
         notifications: Box::new(notifications::System),
         taps: notifications::taps(),
         leave: Box::new(activity::leave),

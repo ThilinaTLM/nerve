@@ -35,6 +35,9 @@ pub enum Scan {
 /// Opens the camera to scan a QR code.
 pub type Scanner = Box<dyn Fn() -> oneshot::Receiver<Scan>>;
 
+/// Answers whether Nerve may use the microphone, asking the user if needed.
+pub type MicrophonePermission = Box<dyn Fn() -> oneshot::Receiver<bool>>;
+
 pub struct Options {
     pub platform: Rc<dyn Platform>,
     /// The app's private folder.
@@ -45,6 +48,7 @@ pub struct Options {
     /// Opens the on-screen keyboard.
     pub open_keyboard: Box<dyn Fn()>,
     pub scan: Scanner,
+    pub ask_for_microphone: MicrophonePermission,
     pub notifications: Box<dyn Notifications>,
     /// The tags of the notifications the user taps.
     pub taps: mpsc::UnboundedReceiver<String>,
@@ -64,6 +68,7 @@ struct Host {
     servers: KnownServers,
     restart: Box<dyn Fn()>,
     scan: Scanner,
+    ask_for_microphone: MicrophonePermission,
     notifications: Box<dyn Notifications>,
     taps: Taps,
 }
@@ -80,6 +85,7 @@ pub fn run(options: Options) {
         credentials,
         open_keyboard,
         scan,
+        ask_for_microphone,
         notifications,
         mut taps,
         leave,
@@ -106,6 +112,7 @@ pub fn run(options: Options) {
                 servers,
                 restart,
                 scan,
+                ask_for_microphone,
                 notifications,
                 taps: Taps::new(),
             });
@@ -187,6 +194,11 @@ pub fn servers(cx: &App) -> (Vec<String>, Option<String>) {
 
 pub fn notifications_allowed(cx: &App) -> bool {
     cx.global::<Host>().notifications.allowed()
+}
+
+/// Whether the user lets Nerve use the microphone; asks them if needed.
+pub fn ask_for_microphone(cx: &App) -> oneshot::Receiver<bool> {
+    (cx.global::<Host>().ask_for_microphone)()
 }
 
 /// Asks for the permission, or opens Android's settings.

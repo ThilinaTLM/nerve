@@ -18,6 +18,7 @@ The GPUI client as an Android app (`crates/nerve-android`), a client of a Nerve 
 - `gpui-mobile` does not start twice in one process ([#121](https://github.com/itsbalamurali/gpui-mobile/issues/121), fix in [#127](https://github.com/itsbalamurali/gpui-mobile/pull/127)). The manifest therefore handles every configuration change itself, and Back on the first page puts the app in the background.
 - The pinned commit is pull request [#128](https://github.com/itsbalamurali/gpui-mobile/pull/128), which reports the keyboard as an inset. Move to `main` when it is merged.
 - `cargo xtask android` can be tested with a camera: an emulator started with `-camera-back virtualscene` shows a picture on a wall (`adb emu virtualscene-image wall FILE`).
+- Gradle needs a JDK it supports: 21 works, 27 fails at `jlink`. Set `JAVA_HOME`.
 - `Platform::open_url` of `gpui-mobile` only logs.
 - `gpui-mobile` ignores `Window::request_virtual_keyboard`, so `nerve_ui::phone::set_keyboard_opener` stands in. Remove it when the backend answers the request.
 
@@ -25,7 +26,7 @@ The GPUI client as an Android app (`crates/nerve-android`), a client of a Nerve 
 
 - [ ] A pass on a real phone over Tailscale. Done when: pairing, typing with suggestions and swipe, scrolling a long conversation, streaming, and an hour in the background were tried, and the problems are listed here.
 - [ ] Links open in the browser. Done when: tapping a link in a reply opens it.
-- [ ] Dictation. Done when: the microphone button asks for the permission and records.
+- [x] Dictation. Done when: the microphone button asks for the permission and records.
 - [ ] Notifications while the app is in the background for long or closed. Today they arrive while Android lets the app run; it froze the app within 95 seconds of leaving it with the screen off (emulator, Android 16), and nothing arrived. The server sends Web Push; [UnifiedPush](https://unifiedpush.org/developers/intro) can receive it on Android. Done when: a question reaches a locked phone, and tapping it opens the conversation.
 - [ ] Attach photos and files from the phone. Done when: a picture from the gallery is sent with a prompt.
 - [ ] Same-network addresses in the app. They use Nerve's own certificate, and it is not known whether the app accepts it once the phone has installed it. Done when: pairing with such an address was tried, and works or the app says why not.
