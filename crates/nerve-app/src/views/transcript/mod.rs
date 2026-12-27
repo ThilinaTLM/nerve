@@ -650,7 +650,7 @@ impl Render for TranscriptView {
                     return;
                 }
                 if let Some(key) = ScrollKey::parse(&keystroke.key, keystroke.modifiers.shift) {
-                    this.scroll.key(key);
+                    this.scroll.key(key, cx.reduce_motion());
                     this.reading.scrolled_away();
                     // No stop_propagation: gpui then skips keystroke
                     // observers, and the scrollbar shows on keys through one.
