@@ -7,7 +7,7 @@
   };
   var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 
-  // js/extension-api/src/index.ts
+  // packages/extension-api/src/index.ts
   var src_exports = {};
   __export(src_exports, {
     ExtensionError: () => ExtensionError,
@@ -18,7 +18,7 @@
     method: () => method
   });
 
-  // js/extension-api/src/credentials.ts
+  // packages/extension-api/src/credentials.ts
   function defineCredentialProvider(definition) {
     return definition;
   }
@@ -28,7 +28,7 @@
     );
   }
 
-  // js/extension-api/src/errors.ts
+  // packages/extension-api/src/errors.ts
   var EXTENSION_ERROR_CODES = [
     "BAD_REQUEST",
     "NOT_FOUND",
@@ -56,7 +56,7 @@
     }
   };
 
-  // js/extension-api/src/define.ts
+  // packages/extension-api/src/define.ts
   function defineExtension(definition) {
     return definition;
   }
@@ -70,7 +70,7 @@
     return definition;
   }
 
-  // js/extension-api/src/artifacts.ts
+  // packages/extension-api/src/artifacts.ts
   var MAX_STREAMED_FILE_BYTES = 100 * 1024 * 1024;
 
   // crates/nerve-extensions/js/runtime/sandbox-runtime/wire.ts

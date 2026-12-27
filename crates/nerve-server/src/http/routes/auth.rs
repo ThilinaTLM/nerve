@@ -1,4 +1,4 @@
-//! `/api/auth/*` and `/api/provider-keys*` over `nerve-pi` (area 06).
+//! `/api/auth/*` and `/api/provider-keys*` over `nerve-pi`.
 
 use std::sync::Arc;
 

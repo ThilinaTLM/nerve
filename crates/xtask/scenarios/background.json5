@@ -1,0 +1,22 @@
+// A background command reports back and wakes the idle conversation.
+{
+  include: ["_autonomous.json5"],
+  provider: [
+    { when: { lastUser: "start one" }, respond: { toolCalls: [{ id: "b_one", name: "bash", args: { command: "echo up; sleep 1", background: true, ready: "up" } }] } },
+    { when: { toolResultFor: "b_one" }, respond: { text: ["Started."] } },
+    { when: { lastUser: "<background_task_update>" }, respond: { text: ["It ended."] } },
+  ],
+  steps: [
+    { subscribe: { stream: "conv/conv_compare" } },
+    {
+      rpc: {
+        method: "input.submit",
+        params: { conversationId: "conv_compare", inputId: "in1", text: "start one", source: "user" },
+      },
+    },
+    { wait: { db: "SELECT * FROM conversation_event WHERE conversation_id = 'conv_compare' AND event_type = 'assistant_message' AND payload LIKE '%Started.%'" } },
+    { wait: { db: "SELECT * FROM async_bash WHERE status = 'completed' AND exit_code = 0" } },
+    { wait: { db: "SELECT * FROM conversation_event WHERE conversation_id = 'conv_compare' AND event_type = 'assistant_message' AND payload LIKE '%It ended.%'" } },
+    { wait: { db: "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'idle'" } },
+  ],
+}

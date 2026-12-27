@@ -1,0 +1,42 @@
+// Stop while an answer streams and while a command runs; the conversation goes on afterwards.
+{
+  include: ["_autonomous.json5"],
+  provider: [
+    { when: { lastUser: "talk" }, respond: { text: ["First part, ", "second part."], gate: "never" } },
+    { when: { lastUser: "sleep" }, respond: { toolCalls: [{ id: "s_sleep", name: "bash", args: { command: "touch begun.txt; sleep 30; touch survived.txt" } }] } },
+    { when: {  }, respond: { text: ["Noted."] } },
+  ],
+  steps: [
+    { subscribe: { stream: "conv/conv_compare" } },
+    {
+      rpc: {
+        method: "input.submit",
+        params: { conversationId: "conv_compare", inputId: "in1", text: "talk", source: "user" },
+      },
+    },
+    { wait: { gate: "never" } },
+    // A stop could overtake the first part of the answer.
+    { wait: { event: "conversation.live" } },
+    { rpc: { method: "conversation.stop", params: { conversationId: "conv_compare" } } },
+    { wait: { db: "SELECT * FROM conversation_event WHERE conversation_id = 'conv_compare' AND payload ->> 'subtype' = 'execution_state' AND payload ->> 'transition' = 'cancelled'" } },
+    { wait: { db: "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'idle'" } },
+    {
+      rpc: {
+        method: "input.submit",
+        params: { conversationId: "conv_compare", inputId: "in2", text: "sleep", source: "user" },
+      },
+    },
+    { wait: { file: "${project}/begun.txt" } },
+    { rpc: { method: "conversation.stop", params: { conversationId: "conv_compare" } } },
+    { wait: { db: "SELECT * FROM conversation_event WHERE event_type = 'tool_call_response' AND payload ->> 'providerCallId' = 's_sleep' AND payload ->> 'outcome' = 'cancelled'" } },
+    { wait: { db: "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'idle'" } },
+    {
+      rpc: {
+        method: "input.submit",
+        params: { conversationId: "conv_compare", inputId: "in3", text: "after all", source: "user" },
+      },
+    },
+    { wait: { db: "SELECT * FROM conversation_event WHERE conversation_id = 'conv_compare' AND event_type = 'assistant_message' AND payload LIKE '%Noted.%'" } },
+    { wait: { db: "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'idle'" } },
+  ],
+}

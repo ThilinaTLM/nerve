@@ -7,6 +7,7 @@ use gpui::{
     ParentElement, SharedString, StatefulInteractiveElement, Styled, Subscription, WeakEntity,
     Window, div, prelude::FluentBuilder, rems,
 };
+use nerve_client::contracts::PermissionDecision;
 use nerve_ui::prelude::*;
 
 use super::{Composer, Panel};
@@ -420,7 +421,13 @@ impl Composer {
                     .rule_sets
                     .iter()
                     .filter(|r| r.id != "baseline" && r.enabled)
-                    .filter(|r| !view.child || r.id == "read_only" || r.id == "autonomous")
+                    // Nobody answers a sub-agent, so it gets no rule set that asks.
+                    .filter(|r| {
+                        !view.child
+                            || !r.rules.iter().any(|rule| {
+                                rule.enabled && rule.decision == PermissionDecision::Prompt
+                            })
+                    })
                     .map(|r| {
                         let group = if r.source.to_string() == "builtin" {
                             "Built-in"
@@ -446,7 +453,7 @@ impl Composer {
                     let source = skill.source.to_string();
                     let kind = skill_kind(&source);
                     let pointer = format!("/skills/{}/{}", escape(kind), escape(&skill.name));
-                    let mut item = PickerItem::new(skill.name.clone(), skill.name.clone())
+                    let item = PickerItem::new(skill.name.clone(), skill.name.clone())
                         .keyword(skill.description.clone())
                         .checked(view.resolution.skill_enabled(kind, &skill.name))
                         .disabled(
@@ -454,9 +461,6 @@ impl Composer {
                                 .locked_by(&pointer)
                                 .map(|p| format!("Required by {p}")),
                         );
-                    if view.child {
-                        item = item.disabled(Some("Change skills in the lead conversation"));
-                    }
                     (source, item)
                 }) {
                     let (_, title, icon) = skill_group(&source);

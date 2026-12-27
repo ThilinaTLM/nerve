@@ -1,16 +1,17 @@
 **Layout**
 
 - `crates/`: Rust, the server, the desktop and browser clients, and `xtask` (every repository command is `cargo xtask <command>`; run `cargo xtask` for the list).
-- `js/`: JavaScript the product ships or publishes. `assets/`: files compiled into or packed with the programs. `website/`: the public site.
+- JavaScript lives beside the crate that uses it: the model sidecar (`crates/nerve-pi/sidecar`), the frozen home migrations (`crates/nerve-storage/migrator`), the built-in extensions (`crates/nerve-extensions/js`), the tools' bundle (`crates/nerve-tools/compat`). `packages/`: only what is published to npm. `tools/`: Python scripts that generate committed assets (`uv run tools/<script>.py`). `assets/`: files compiled into or packed with the programs. `website/`: the public site.
 
 **Development and validation**
 
-- Testing: run only unit tests for touched code: `cargo test -p <crate> <filter>`; in a `js/` package or `website/`, `pnpm exec tsx --test <file>.test.ts`. Add/update tests for important behavior only (not exports, pass-through adapters, cosmetics, or behavior covered at its owning layer).
+- Unit tests: only for touched code: `cargo test -p <crate> <filter>`; in a JavaScript package or `website/`, `pnpm exec tsx --test <file>.test.ts`. Add/update tests for important behavior only (not exports, pass-through adapters, cosmetics, or behavior covered at its owning layer).
 - Build only the crates you changed (`-p <crate>`); a workspace or GPUI build takes many minutes.
 - Rust unit tests go in a `tests/` directory beside the source file, named after it (`foo.rs` → `tests/foo.rs`, `mod.rs` → `tests/mod.rs`), declared as `#[cfg(test)] #[path = "tests/foo.rs"] mod tests;`. This keeps source files short for agents that read them; the module is still a child, so `use super::*;` reaches private items. The `rust-test-modules` policy check rejects inline test modules.
+- Verify by running, without asking: `cargo xtask scenario` (10 s, whole conversations against a real server) after changes to agent runs, tools, storage or the protocol; `cargo xtask qa serve`, `qa ask` and `qa rpc` for a throwaway Nerve with a free scripted model or, with `--live`, a cheap real one. The `nerve-qa` skill says which check fits, also for the clients.
 - Full suites (`cargo xtask test --full`): only when the user asks. CI covers them.
-- Completion: code changes: `cargo xtask fix --base HEAD && cargo xtask check --base HEAD` plus relevant unit tests; fix and rerun until green. Docs-only: review diff, no validation.
-- Before Rust tests that load the JavaScript bundles, after changing `js/`: `cargo xtask js build`.
+- Completion: code changes: `cargo xtask fix --base HEAD && cargo xtask check --base HEAD`, the relevant unit tests, and the changed behaviour seen working; fix and rerun until green. Docs-only: review diff, no validation.
+- After changing the sidecar or `packages/extension-api`, run `cargo xtask js build` before Rust tests that load the bundles. After changing `crates/nerve-extensions/js` or `crates/nerve-tools/compat`, run its `build.mjs`: that output is committed.
 - Pull requests: after opening a PR or pushing to one, watch its checks until they pass (`gh pr checks <number> --watch`); on a failure read the job log, fix, push and watch again.
 - Dev instances: `cargo xtask dev --slot N` (desktop), `server --slot N` (daemon only) and `web --slot N` use `data/storage-N` (default slot 1, HTTP `43967 + 2*(N-1)`, HTTPS the next port), never `~/.nerve`.
 - Never stop the daemon that hosts your session. Daemons run as `nerve-server`, and one installed from 0.44 runs as `node` with a `workbench-server` script, so `pkill -f`/`killall`/port kills can hit the live one. Stop only processes you started, by PID, or let their owner (quick_script `launches.*`, `async_bash`) stop them.
@@ -26,7 +27,7 @@
 **Agent-facing content**
 
 - When editing anything a model reads (prompts, tool descriptions/results/errors, skills, `AGENTS.md`, agent docs, prompt suggestions), follow `assets/skills/prompt-engineering/SKILL.md` (read it from this repository; an installed copy may be older) and Nerve's additions in `docs/architecture/system-prompt.md`.
-- A new or restructured prompt, tool or skill also needs a real run in a dev slot (`gpui-qa` skill) or a review of conversation traces (`nerve-debug` skill); a wording fix needs only the diff review.
+- A new or restructured prompt, tool or skill also needs a real run (`cargo xtask qa serve --live`, `nerve-qa` skill) or a review of conversation traces (`nerve-debug` skill); a wording fix needs only the diff review.
 
 **UI**
 

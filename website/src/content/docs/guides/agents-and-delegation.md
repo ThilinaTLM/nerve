@@ -39,7 +39,7 @@ The activity island at the bottom of the transcript has an **Agents** section li
 
 While the lead waits, the activity row names what it is waiting for.
 
-In a sub-agent's view you see the same transcript and controls as the lead. You can't prompt a sub-agent directly, but you can stop it and change its model, thinking level, permission (read-only or autonomous), tools, skills, and instructions. Changes apply from its next turn.
+In a sub-agent's view you see the same transcript and controls as the lead. You can't prompt a sub-agent directly, but you can stop it and change its model, thinking level, permission, tools, and skills. Changes apply from its next turn. Permission levels that ask for approval, such as Supervise and Draft, aren't available to sub-agents.
 
 Each time a sub-agent finishes, the lead receives its final response or error. If it is very long, the lead gets the first part and a path to the full text. Stopping a sub-agent from its own view tells the lead; stopping it through the lead, or stopping the lead, does not.
 

@@ -30,13 +30,14 @@ A profile can **recommend** or **require** a setting. A conversation choice beat
 
 ## Choose a permission level
 
-| Level          | The agent can                                                                            | Use it for                                     |
-| -------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| **Read-only**  | Look around, read the web and integrations, and prompt or stop sub-agents. Nothing else. | Investigating a codebase and its tickets.      |
-| **Supervised** | Read project files freely. It asks before commands, file changes, and network use.       | Most work, and your first runs.                |
-| **Autonomous** | Act without asking, except where you've blocked something.                               | Bounded tasks in a repository you can recover. |
+| Level         | The agent can                                                                                                          | Use it for                                       |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| **Read-only** | Look around, read the web and integrations, and prompt or stop sub-agents. Nothing else.                               | Investigating a codebase and its tickets.        |
+| **Supervise** | Read project files freely. It asks before commands, file changes, and network use.                                     | Most work, and your first runs.                  |
+| **Auto**      | Act without asking, except where you've blocked something.                                                             | Bounded tasks in a repository you can recover.   |
+| **Draft**     | Look around like Read-only and write plan files. It asks before local analysis commands and can't change your project. | Planning a change. The Planning profile uses it. |
 
-Permissions distinguish **external reads** (web search and fetch, Jira and Confluence reads, diagram rendering) from **external writes** (creating issues, updating pages, generating images). Read-only allows the first and denies the second; Supervised asks for both; Autonomous allows both. [Quick script](/guides/quick-script/) is checked call by call, so a script can't do more than its level allows.
+Permissions distinguish **external reads** (web search and fetch, Jira and Confluence reads, diagram rendering) from **external writes** (creating issues, updating pages, generating images). Read-only allows the first and denies the second; Supervise asks for both; Auto allows both. [Quick script](/guides/quick-script/) is checked call by call, so a script can't do more than its level allows.
 
 Permissions are checked again right before an action runs, including after you approve it. If your permission configuration is invalid, the action waits as **configuration-blocked** with **Retry** and **Cancel**. Fix the cause, then choose Retry.
 
@@ -46,7 +47,7 @@ Pick any model you've connected, then one of the thinking levels it supports. Ch
 
 ## Sub-agents have their own permissions
 
-A sub-agent's profile sets its own permission level, and it doesn't inherit the main agent's. Developer works on its own without asking you, so enabling it gives more authority even when the main agent is read-only. To keep delegation inspection-only, turn off autonomous profiles. See [Sub-agents](/guides/agents-and-delegation/).
+A sub-agent's profile sets its own permission level, and it doesn't inherit the main agent's. Developer works on its own without asking you, so enabling it gives more authority even when the main agent is read-only. To keep delegation inspection-only, turn off profiles that use Auto. See [Sub-agents](/guides/agents-and-delegation/).
 
 ## Good to know
 

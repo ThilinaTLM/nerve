@@ -3,7 +3,7 @@ use super::*;
 fn fixtures() -> Vec<Value> {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../js/pi-sidecar/protocol/fixtures/encoded.json"
+        "/../../crates/nerve-pi/sidecar/protocol/fixtures/encoded.json"
     );
     let text = std::fs::read_to_string(path).unwrap();
     nerve_compat::json::parse(&text)

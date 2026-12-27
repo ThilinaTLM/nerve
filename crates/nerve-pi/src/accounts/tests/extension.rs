@@ -148,7 +148,7 @@ fn a_star_is_one_host_label() {
 }
 
 /// The other cases of `extension-credential-provider.test.ts`. What the code itself does
-/// with `ctx` runs in the sandbox of area 08; here the runtime answers for it.
+/// with `ctx` runs in the sandbox of `nerve-extensions`; here the runtime answers for it.
 fn code(operations: &[&str], sha256: &str) -> Arc<CredentialCode> {
     Arc::new(CredentialCode {
         extension_id: "demo".into(),

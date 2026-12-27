@@ -253,10 +253,6 @@ async fn a_child_has_a_strict_schema_and_snapshots_need_no_catalog() {
     };
     assert_eq!(resolution.settings["model"], model("low"));
     assert_eq!(resolution.provenance["/model"].source, "recommendation");
-    let target = f.service.target("child-invalid").await.unwrap();
-    let change = mutation(0, "missing", json!({"model": model("m")}), &[]);
-    let refused = f.service.save(&target, &change).await.unwrap_err();
-    assert!(refused.to_string().contains("Child preference editing"));
 }
 
 #[tokio::test]
@@ -399,6 +395,20 @@ async fn creation_checks_the_role_the_launch_fence_and_an_existing_document() {
         .await;
     assert!(again.is_err());
     assert_eq!(settings(&f, "child-new").await, first);
+
+    // The user may change the settings of a sub-agent, but not let it delegate.
+    let target = f.service.target("child-new").await.unwrap();
+    let changes = json!({"permissionRuleSetId": "read_only", "reasoningLevel": "high"});
+    let (revision, digest) = layer(&f, &target).await;
+    let change = mutation(revision, &digest, changes, &[]);
+    f.service.save(&target, &change).await.unwrap();
+    let edited = settings(&f, "child-new").await;
+    assert_eq!(edited["permissionRuleSetId"], "read_only");
+    assert_eq!(edited["model"], first["model"]);
+    let delegate = json!({"tools": {"subagents": {"enabled": true}}});
+    let (revision, digest) = layer(&f, &target).await;
+    let change = mutation(revision, &digest, delegate, &[]);
+    assert!(f.service.save(&target, &change).await.is_err());
 
     let generation = Counter::default();
     let mut stale = Fence::new();

@@ -13,7 +13,7 @@ const USAGE: &str = "Usage: nerve-server storage <command>
   copy --from <home> --to <home> [--keep-oauth-sign-ins]
   rehearse --from <home> --slot N [--corrupt PRESET] [--data <dir>] [--keep] [--force-reset]
   validate-history --home <stopped home>
-  copy-secrets --from <home> --to <home> [--access-tokens]
+  copy-secrets --from <home> --to <home> [--access-tokens | --api-key <provider>]
   oauth-status --home <home>";
 
 pub async fn run(args: &[String]) -> anyhow::Result<()> {

@@ -29,13 +29,14 @@ Nerve keeps your conversations, settings, and credentials on your computer, in `
 Pick a permission level for each conversation:
 
 - **Read-only:** the agent can look around, including reading the web and connected services, but not change anything.
-- **Supervised:** the agent can read freely and asks before running commands, changing files, or using the network.
-- **Autonomous:** the agent acts without asking, except where you have blocked something.
+- **Supervise:** the agent can read freely and asks before running commands, changing files, or using the network.
+- **Auto:** the agent acts without asking, except where you have blocked something.
+- **Draft:** the agent can look around and write plan files, and asks before running local analysis commands. The Planning profile uses it.
 
 These controls are guardrails inside Nerve, not an operating-system sandbox. Review commands and integrations according to how much you trust the model and the project.
 
 :::caution[Beta software]
-Nerve can change files, run commands, use credentials, and reach the network. Start with a clean Git working tree and Supervised permission, and don't expose the daemon to an untrusted network.
+Nerve can change files, run commands, use credentials, and reach the network. Start with a clean Git working tree and Supervise permission, and don't expose the daemon to an untrusted network.
 :::
 
 ## Next steps

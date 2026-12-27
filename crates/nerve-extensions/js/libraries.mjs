@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 // The package that depends on them.
-const modules = join(root, "js/libraries/node_modules");
+const modules = join(root, "crates/nerve-extensions/js/node_modules");
 
 const libraries = [
   { name: "xlsx", file: "dist/xlsx.full.min.js" },

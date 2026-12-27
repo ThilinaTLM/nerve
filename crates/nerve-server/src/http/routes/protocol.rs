@@ -1,4 +1,4 @@
-//! `POST /api/protocol/v1`: workbench operations without a session (area 01).
+//! `POST /api/protocol/v1`: workbench operations without a session (`nerve-protocol`).
 
 use std::sync::Arc;
 

@@ -33,6 +33,17 @@ The app records 16 kHz mono WAV, trims silence and stops at 8 minutes. The daemo
 - Long clips are cut at quiet points into chunks of at most 30 seconds ([`chunk.rs`](../../crates/nerve-media/src/transcription/chunk.rs)).
 - Vocabulary correction applies to local models only and is conservative ([`vocabulary.rs`](../../crates/nerve-workspace/src/voice/vocabulary.rs)); ChatGPT models get the vocabulary in the request.
 
+### Why these models
+
+Both Parakeet packs run on the ONNX Runtime that read aloud already loads, so there is no second runtime. Measured on Linux x64 with 4 threads (`crates/nerve-media/src/transcription/tests/mod_e2e.rs` is the opt-in harness):
+
+| Model   | Load  | Processing time ÷ audio length | Peak memory | English word error rate (1 min / 8 min) |
+| ------- | ----- | ------------------------------ | ----------- | --------------------------------------- |
+| v3 0.6B | 1.4 s | 0.04–0.05                      | 1633 MB     | 1.1% / 2.7%                             |
+| 110M    | 0.8 s | 0.02                           | 659 MB      | 1.1% / 2.7%                             |
+
+Other languages on v3 are not tuned (German audiobooks: 25–31%, mostly spelling and compounds). The memory is why the engine unloads when idle and is not warmed at startup.
+
 ## Change risk
 
 | Area                                | Why                                                            |

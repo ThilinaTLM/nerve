@@ -1,4 +1,4 @@
-//! The operations of area 04: settings, agent configuration and profiles, permission
+//! The operations of `nerve-config`: settings, agent configuration and profiles, permission
 //! rules, skills, configuration review and project configuration. Results are built in
 //! their wire shapes by `nerve-config`; this module only reads the params.
 
@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use async_trait::async_trait;
 use futures::FutureExt;
 use futures::future::BoxFuture;
-use nerve_config::agent::creation::Creation;
+use nerve_config::agent::creation::{ChildPermission as _, Creation};
 use nerve_config::agent::documents::{DocumentTarget, Target};
 use nerve_config::agent::repair::RepairApply;
 use nerve_config::agent::service::{AgentService, Domain, ServiceEvent};
@@ -184,6 +184,10 @@ impl ConfigOperations {
             }
             "agentConfiguration.save" => {
                 let scope = self.target(&params["scope"]).await?;
+                let rules = params["changes"]["permissionRuleSetId"].as_str();
+                if let (Target::Conversation { child: true, .. }, Some(rules)) = (&scope, rules) {
+                    self.permissions.validate(rules).await.map_err(failed)?;
+                }
                 let mutation = without(params, &["scope"]);
                 agents.save_scope(&scope, &mutation).await.map_err(failed)
             }

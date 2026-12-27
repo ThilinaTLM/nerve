@@ -8,7 +8,7 @@ Status `running` means an open execution, an unfinished tool row, or in-memory i
 
 1. In `overview`, find which condition holds: the open execution (`latest execution_state … [OPEN]`), open tool rows, or neither. Neither means memory-only processing; re-check after a moment.
 2. If a tool row is `running` with `claimed=1`, run `$D tool <tool_id>` and the `logs <tool_id>` command. Long-running bash is normal unless its time budget passed. A `ready` row that never advances suggests the scheduler never resumed. Look for an earlier recovery failure in the logs.
-3. If the execution is open and there are **no tool rows**, the last event is usually `retrying`, an assistant message mid-turn, or a `started` with nothing after it. A daemon restart should append `interrupted` (see `recoverCore`). If the daemon restarted and the execution is still open, that is a real lead. Confirm the restart time with `logs --since` and by reading `<home>/logs/startup.jsonl` directly (the helper does not parse it).
+3. If the execution is open and there are **no tool rows**, the last event is usually `retrying`, an assistant message mid-turn, or a `started` with nothing after it. A daemon restart should append `interrupted` (`recover_conversation` in `crates/nerve-core/src/recovery.rs`). If the daemon restarted and the execution is still open, that is a real lead. Confirm the restart time with `logs --since` and by reading `<home>/logs/startup.jsonl` directly (the helper does not parse it).
 4. Check children: a parent with `waiting.childConversationId` is waiting for that child, so follow section 3.
 5. Report the last durable transition (event seq/time) and what should have followed it.
 
@@ -22,7 +22,7 @@ Prompts are `tool_call` rows in `awaiting_approval` or `awaiting_input` with an 
    - `resolved` is true but the row still waits: the resolution was recorded but not applied. This is a real lead; check the logs for the request ID.
    - A `configuration_blocked` interaction is resolved by Retry after fixing configuration, not by approving.
    - A `plan_review` acceptance binds to the profile digest and config revision. A changed `agent.json` (`revision`) requires reconfirmation, which is expected.
-3. Children never get approval prompts. A child that seems to need input means a policy or configuration problem, not a hidden prompt.
+3. A child can wait for an approval like any conversation. `ask_user`, `plan_present` and the `subagent_*` tools are different: a child's call settles as `denied` at once and never waits.
 4. After a restart, approvals and configuration waits are re-evaluated under current policy and may disappear or turn into `denied`. Ordinary questions stay pending.
 5. If storage shows a pending interaction but the UI does not, go to section 10.
 
@@ -63,7 +63,7 @@ ORDER BY sequence DESC LIMIT 20;
   1. Run `$D tool <bash tool_id>` (shows the `async_bash` row and assets) or check `overview`'s async_bash list.
   2. If the status is terminal, look for the notice in the queue (undelivered) or the timeline (delivered). The notice wakes only an unpaused conversation.
   3. Output is in `asset` rows with `async_bash_id`; open them through `asset.logical_path` (relative to `<home>/data/`, usually under `conversations/<conv>/tool-calls/<tool_call_id>/`).
-- **Launches** are owned by the workbench, and run records are **memory-only**. After a restart, the initiating conversation is never notified, by design. Definitions are in `<project>/.nerve/launches/definitions.json`; log bundles persist in `<home>/data/launches/<run>/`.
+- **Launches** are owned by the workbench, and run records are **memory-only**. After a restart, the initiating conversation is never notified, by design. Definitions are in `<project>/.nerve/launches/definitions.json`; log bundles in `<home>/data/launches/<run>/` last until the next daemon start.
 
 ## 5. Input delivery
 
@@ -102,7 +102,7 @@ SELECT 'delivered', input_id, created_at FROM conversation_event WHERE input_id 
 
 ## 9. Unreadable conversations and upgrades
 
-- "N conversations couldn't be loaded": a row or event fails the current contracts. Find it with `logs --level warn` and the message `Conversation read failed; skipped` (`context.operation` = `get`, `recovery`, `status.refresh` …). Use `timeline` with `--preview 0` on that conversation, then look for the invalid payload with bounded SQL (`json_valid(payload)` is enforced, so it is a shape problem). Never edit the row; the supported fix is Delete or a code fix.
+- "N conversations couldn't be loaded": a row or event fails the current contracts. Find it with `logs --level warn` and the message `conversation read failed` (`context.operation` = `get`, `recovery`, `status.refresh` …). Use `timeline` with `--preview 0` on that conversation, then look for the invalid payload with bounded SQL (`json_valid(payload)` is enforced, so it is a shape problem). Never edit the row; the supported fix is Delete or a code fix.
 - Daemon does not start after an upgrade: read `<home>/migrations/last-failure.json`, `migrations/reports/*.json`, and `manifest.json` (applied home steps; compare with the step table in data-model.md). Compare core SQL with `SELECT version, name FROM schema_migrations`. To reproduce, copy the closest `data/snapshots/vx-y-z` (or the stopped failing home) to a disposable slot and start it there. Set-aside data is under `<home>/quarantine/` (managed files under `<home>/data/quarantine/files/`). See `docs/architecture/migrations.md`.
 - Accounts missing or `needs_sign_in` after an upgrade: home step 0006 moved `config/accounts.json` into the `account` table and reports dropped or renamed entries as loss notices in `migrations/reports/`. Query `SELECT id, kind, project_id, name, status, expires_at FROM account` (never `credential`).
 - Project resource suddenly asks for trust again: compare its digest with `trusted_resource` (`kind`, `project_id`, `resource_key`, `content_digest`, `status`); step 0007 renamed `project_*` kinds and dropped trusted project suggestion rows by design.
@@ -111,6 +111,6 @@ SELECT 'delivered', input_id, created_at FROM conversation_event WHERE input_id 
 ## 10. UI versus storage
 
 1. Compare the stored and derived status (`overview`). A difference with no in-memory explanation means `refresh` was skipped or failed (look for a `status.refresh` failure log).
-2. Storage correct, UI wrong: the issue is in delivery or rendering. The conversation channel replays durable events by `sequence` and refetches snapshots on reconnect. Live progress is discarded. Look for `web-runtime` and `websocket` errors in `logs --since`, then the client owners in `docs/architecture/conversation-core/channels.md` and `conversation-state-and-attention.md`.
+2. Storage correct, UI wrong: the issue is in delivery or rendering. The conversation channel replays durable events by `sequence` and refetches snapshots on reconnect. Live progress is discarded. Compare with what the server answers (`cargo xtask qa rpc conversation.getSnapshot` on a slot), then read the client owners in `docs/architecture/conversation-core/channels.md` and `conversation-state-and-attention.md`.
 3. Attention, badges and "unseen" markers are session-local client state with nothing in storage. Reload the window before suspecting the server.
 4. SQL cannot show what a client received. Say so explicitly, and reproduce on a dev slot if needed.

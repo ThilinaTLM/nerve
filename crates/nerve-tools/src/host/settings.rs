@@ -1,5 +1,5 @@
 //! What the host needs from its neighbours, as traits the server adapts: the settings of a
-//! call (area 04), the background commands (area 10) and the tools of others (area 08).
+//! call (`nerve-config`), the background commands (the workbench services) and the tools of others (`nerve-extensions`).
 
 use std::path::Path;
 use std::sync::Arc;

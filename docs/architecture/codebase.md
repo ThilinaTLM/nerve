@@ -49,4 +49,4 @@ Arrows mean “is used by”. Backend crates reach each other mostly through tra
 | `nerve-lab`                                                     | UI mocks during development, never shipped                                                                             |
 | `xtask`                                                         | Every repository command                                                                                               |
 
-Outside `crates/`: `js/` holds the sidecar, the migrator, the `npx` launchers and what extension authors use; `assets/` holds files compiled into or packed with the programs.
+JavaScript lives beside the crate that uses it: `nerve-pi/sidecar`, `nerve-storage/migrator`, `nerve-extensions/js` and `nerve-tools/compat`. Outside `crates/`: `packages/` holds only what is published to npm (the `npx` launchers and what extension authors use); `tools/` holds the Python scripts that generate committed icons and fonts; `assets/` holds files compiled into or packed with the programs.

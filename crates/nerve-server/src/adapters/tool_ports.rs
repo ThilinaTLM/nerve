@@ -1,4 +1,4 @@
-//! Builds the permission and tool ports of the engine: area 04's permission source over
+//! Builds the permission and tool ports of the engine: `nerve-config`'s permission source over
 //! the policy of `nerve-tools`, its tool host and the background commands.
 
 use std::path::Path;

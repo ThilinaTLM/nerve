@@ -11,7 +11,7 @@ pub(crate) fn real_sidecar() -> (tempfile::TempDir, SidecarConfig) {
     let out = tempfile::tempdir().unwrap();
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
     let built = std::process::Command::new("node")
-        .arg(format!("{root}/js/pi-sidecar/build.mjs"))
+        .arg(format!("{root}/crates/nerve-pi/sidecar/build.mjs"))
         .arg(out.path())
         .status()
         .unwrap();

@@ -27,7 +27,7 @@ Schemas reject secret-like protocol metadata keys, but a broad error/details sch
 
 ## Migration
 
-Startup applies ordered, resumable home migrations before opening application storage and reports upgrade progress. The released migration steps are JavaScript (`js/migrator`) that the server runs as a Node child while it holds the home lock. The current baseline is release 0.34.1; older homes must first be opened with that release. Fresh homes initialize at the latest layout. Applied home steps are recorded in `manifest.json`; SQL upgrades have their own checksum ledger.
+Startup applies ordered, resumable home migrations before opening application storage and reports upgrade progress. The released migration steps are JavaScript (`crates/nerve-storage/migrator`) that the server runs as a Node child while it holds the home lock. The current baseline is release 0.34.1; older homes must first be opened with that release. Fresh homes initialize at the latest layout. Applied home steps are recorded in `manifest.json`; SQL upgrades have their own checksum ledger.
 
 The conversion to the current conversation storage also converts managed files and configuration, including legacy task definitions and scoped agent profiles. Malformed or conflicting profile conversion requires manual resolution rather than a permanent legacy loader. Rehearse migrations on a copied home, not live data. See the repository's [storage migration architecture](https://github.com/ThilinaTLM/nerve/blob/main/docs/architecture/migrations.md) for exact supported inputs and failure behavior.
 

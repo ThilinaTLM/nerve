@@ -6,9 +6,6 @@ use crate::run::{command, repository_root, run};
 const FORMATTED: [&str; 12] = [
     "css", "html", "js", "json", "json5", "jsonc", "md", "mjs", "toml", "ts", "yaml", "yml",
 ];
-/// What ESLint covers: the JavaScript that ships or is published.
-const LINTED: [&str; 3] = ["js/", "website/", "crates/nerve-web/"];
-
 /// Changed since the merge base with `base`, without the deleted ones.
 pub fn changed_files(base: &str) -> Result<Vec<String>, String> {
     let root = repository_root();
@@ -24,19 +21,21 @@ fn extension(file: &str) -> &str {
 pub fn format_files(files: &[String], write: bool) -> Result<(), String> {
     let lint: Vec<&String> = files
         .iter()
-        .filter(|file| {
-            matches!(extension(file), "js" | "mjs" | "ts" | "svelte")
-                && LINTED.iter().any(|prefix| file.starts_with(prefix))
-        })
+        .filter(|file| matches!(extension(file), "js" | "mjs" | "ts"))
         .collect();
     if !lint.is_empty() {
-        let mut eslint = command("pnpm");
-        eslint.args(["exec", "eslint", "--no-warn-ignored"]);
+        let mut oxlint = command("pnpm");
+        oxlint.args([
+            "exec",
+            "oxlint",
+            "--deny-warnings",
+            "--no-error-on-unmatched-pattern",
+        ]);
         if write {
-            eslint.arg("--fix");
+            oxlint.arg("--fix");
         }
-        eslint.args(lint);
-        run(eslint)?;
+        oxlint.args(lint);
+        run(oxlint)?;
     }
     let format: Vec<&String> = files
         .iter()

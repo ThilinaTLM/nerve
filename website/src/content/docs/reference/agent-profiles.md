@@ -10,7 +10,7 @@ Agent profiles contribute instructions and settings for model, thinking, permiss
 ## Selection and built-ins
 
 - **Coding** (`coding`, lead): general-purpose work; no additional instructions or settings requirements.
-- **Planning** (`planning`, lead): requires planning permissions and Plan Present with Coding as the approval profile; instructions include clarification, research, and implementation planning.
+- **Planning** (`planning`, lead): requires the Draft permission and Plan Present with Coding as the approval profile; instructions include clarification, research, and implementation planning.
 - **Lead** (`lead`, lead): requires delegation; instructions include requirements ownership, coordination, and evidence-based review. Available subagent profiles inherit settings.
 - **Forge** (`forge`, lead): requires the built-in `configure-nerve` skill for configuring and extending Nerve.
 - **Explore** (`explore`, subagent): read-only research.
@@ -66,7 +66,7 @@ Catalog files are complete definitions: a same-name project definition replaces 
 
 ## Children and activation
 
-Child agents resolve their own defaults and profile; they do not copy the lead's effective model, permissions, tools or skills. **Settings → Sub-agents** controls availability and optional launch model/thinking overrides. These beat recommendations, never requirements. A child captures its complete underlying preferences and applied profile once; later default/profile/launch edits do not affect follow-ups. Existing child profile switching/reapplication is unsupported. Children cannot delegate, ask the user or present plans; live authorization still applies.
+Child agents resolve their own defaults and profile; they do not copy the lead's effective model, permissions, tools or skills. **Settings → Sub-agents** controls availability and optional launch model/thinking overrides. These beat recommendations, never requirements. A child captures its complete underlying preferences and applied profile once; later default/profile/launch edits do not affect follow-ups. You can change a child's own settings in its conversation; switching or reapplying its profile is unsupported. Children cannot delegate, ask the user or present plans; live authorization still applies.
 
 UI saves update validated configuration directly. **There are no file watchers:** manual edits need a restart for guaranteed activation, or an explicit Reload/Retry re-read. New requests capture current settings; tool execution checks current permissions even after approval waits.
 

@@ -15,21 +15,23 @@ Accepted calls use the durable core tool lifecycle. File mutations serialize per
 
 ## Policy decisions
 
-The server composes Baseline with one selected permission rule set:
+The server evaluates one selected permission rule set, with internal Baseline rules underneath. Four are built in:
 
-- **Read only** allows interaction, local inspection, external reads (by risk, such as web fetch and Jira reads), and sub-agent delegation, then denies other capabilities;
-- **Supervised** allows interaction and local inspection, then prompts for other capabilities, external reads included;
-- **Autonomous** allows valid requests unless a scoped overlay or guardrail replaces the decision;
-- **Planning** allows research (including external reads), interaction, sub-agent delegation, and plan-file writes, prompts for local analysis commands, and denies other mutations;
+- **Read-only** (`read_only`) allows interaction, local inspection, external reads (by risk, such as web fetch and Jira reads), and sub-agent delegation, then denies other capabilities;
+- **Supervise** (`supervised`) allows interaction and local inspection, then prompts for other capabilities, external reads included;
+- **Auto** (`autonomous`) allows valid requests unless a scoped overlay or guardrail replaces the decision;
+- **Draft** (`planning`) allows research (including external reads), interaction, sub-agent delegation, and plan-file writes, prompts for local analysis commands, and denies other mutations;
 - custom user rule sets (`<NERVE_HOME>/config/rule-sets/<id>.json`) can define another ordered policy; all enabled sets appear in the permission picker.
 
-Sub-agent delegation under Read only and Planning is not tied to the lead's profile: a lead may assign any profile, and each sub-agent runs under its own profile's rule set.
+Sub-agents can't use a rule set that asks for approval, because the lead agent handles them and nobody would answer. They use Read-only, Auto, or your own rule set without such rules.
+
+Sub-agent delegation under Read-only and Draft is not tied to the lead's profile: a lead may assign any profile, and each sub-agent runs under its own profile's rule set.
 
 The permission engine combines manifest metadata, normalized arguments and targets, the selected rule set, and matching overlays to produce `allow`, `prompt`, or `deny`. A prompt becomes a durable Workbench approval interaction. Multi-target calls are automatically allowed only when the winning allow rule covers every relevant target.
 
 ## Rule-set-scoped overlays
 
-User, project, and conversation overlays are each bound to exactly one permission rule set. A Planning grant does not affect Supervised or Autonomous, and a coding grant does not affect Planning. Ownership scopes still determine precedence within that rule set: conversation replaces project, project replaces ordinary user rules, and user guardrails cannot be overridden.
+User, project, and conversation overlays are each bound to exactly one permission rule set. A Draft grant does not affect Supervise or Auto. Sub-agents use the user and project overlays of their own rule set. Ownership scopes still determine precedence within that rule set: conversation replaces project, project replaces ordinary user rules, and user guardrails cannot be overridden.
 
 User overlays are stored under `<NERVE_HOME>/config/permissions.json`; project overlays are stored under `<project>/.nerve/config/permissions.json`; conversation overlays are stored with managed conversation data. Each scope uses one atomic document containing groups shaped as `overlays: [{ ruleSetId, rules }]`, rather than one file per rule set. The complete project document digest must be trusted before any project group is active.
 
@@ -37,7 +39,7 @@ Durable approval choices retain the permission rule set captured when the call w
 
 Rules can match tool names/groups, risks, validated arguments, and canonical path or URL targets. Portable path matchers use rooted POSIX patterns such as `src/**`; external host-specific paths use exact argument matching. Rules apply to Nerve's corresponding tools and are not an operating-system sandbox.
 
-Allow and deny exceptions name a core tool. Extension tools are targeted by operation instead: use tool `quick_script` with the operation as the rule, for example `search.web` or `jira.issues.*`. An exception that names an extension tool such as `web_search` is rejected as not a core tool. The read-outside-the-machine risk is `external_read`; the Read only and Planning rule sets allow it, and external writes (`jira.issues.update`, `imagegen.generate`) match the `external_write` risk, which rule sets treat separately from `unknown` (shell commands). Stored records that say `network` read as `external_read`.
+Allow and deny exceptions name a core tool. Extension tools are targeted by operation instead: use tool `quick_script` with the operation as the rule, for example `search.web` or `jira.issues.*`. An exception that names an extension tool such as `web_search` is rejected as not a core tool. The read-outside-the-machine risk is `external_read`; the Read-only and Draft rule sets allow it, and external writes (`jira.issues.update`, `imagegen.generate`) match the `external_write` risk, which rule sets treat separately from `unknown` (shell commands). Stored records that say `network` read as `external_read`.
 
 `quick_script` is admitted as one call whose risk is the highest risk the script text can reach; anything the scan can't follow counts as destructive. Each SDK call it then makes is authorized again as a nested request. A deny always holds, a script a user approved may spend calls up to the risk they approved, and a script a rule allowed may not make calls that need approval. `web.*` and `files.*` calls keep the direct-tool route (`web_fetch`, `web_search`, `read`, `write`, `edit`). See [code mode](https://github.com/ThilinaTLM/nerve/blob/main/docs/architecture/code-mode.md#permissions).
 

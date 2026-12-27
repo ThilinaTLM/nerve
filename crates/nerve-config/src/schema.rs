@@ -1,6 +1,6 @@
 //! Reading stored JSON against a contract type, with this crate's issue shape.
 //!
-//! Checks that contracts mark as written by hand (`#[contract(custom)]`) are area 01's
+//! Checks that contracts mark as written by hand (`#[contract(custom)]`) are `nerve-protocol`'s
 //! and run once that crate provides them.
 
 use nerve_contracts::Contract;

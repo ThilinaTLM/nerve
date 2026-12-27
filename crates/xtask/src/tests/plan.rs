@@ -39,9 +39,13 @@ fn a_crate_selects_itself_and_its_dependents() {
 
 #[test]
 fn javascript_prose_and_the_website() {
-    let sidecar = of(&["js/pi-sidecar/src/main.ts"]);
+    let sidecar = of(&["crates/nerve-pi/sidecar/src/main.ts"]);
     assert!(sidecar.js && sidecar.rust && !sidecar.packages);
-    assert!(of(&["js/extension-api/src/index.ts"]).packages);
+    let launcher = of(&["packages/launcher/web.js"]);
+    assert!(launcher.js && !launcher.rust && !launcher.packages);
+    let api = of(&["packages/extension-api/src/index.ts"]);
+    assert!(api.packages && api.js);
+    assert!(of(&["crates/nerve-extensions/js/build.mjs"]).js);
     assert_eq!(of(&["docs/a.md"]), Plan::default());
     let website = of(&["website/src/a.ts"]);
     assert!(website.website && !website.rust);
@@ -54,26 +58,14 @@ fn build_inputs_select_everything() {
         ".github/workflows/ci.yml",
         "crates/xtask/src/a.rs",
     ] {
-        let everything = Plan {
-            package: false,
-            ..Plan::everything(&graph())
-        };
-        assert_eq!(of(&[path]), everything, "{path}");
+        assert_eq!(of(&[path]), Plan::everything(&graph()), "{path}");
     }
-}
-
-#[test]
-fn packaging_paths_select_the_tarball_check() {
-    assert!(of(&["js/launcher/src/desktop.js"]).package);
-    assert!(of(&["about.toml"]).package);
-    assert!(of(&["Cargo.lock", "crates/xtask/src/pack.rs"]).package);
-    assert!(!of(&["js/migrator/src/main.ts"]).package);
 }
 
 #[test]
 fn only_selected_rust_jobs_get_a_runner() {
     let jobs = |paths: &[&str]| -> Vec<String> {
-        rust_matrix(&of(paths), &SYSTEMS)["include"]
+        rust_matrix(&of(paths), &SYSTEMS, false)["include"]
             .as_array()
             .unwrap()
             .iter()
@@ -95,7 +87,24 @@ fn only_selected_rust_jobs_get_a_runner() {
 
 #[test]
 fn only_changed_backend_crates_are_tested() {
-    let crates = |paths: &[&str]| backend_crates(&of(paths), &graph());
-    assert_eq!(crates(&["crates/nerve-server/src/main.rs"]), "nerve-server");
-    assert_eq!(crates(&["Cargo.lock"]), "");
+    let crates = |path: &str| backend_job(&of(&[path]), "ubuntu-latest", true)["crates"].clone();
+    assert_eq!(crates("crates/nerve-server/src/main.rs"), "nerve-server");
+    assert_eq!(
+        crates("Cargo.lock"),
+        "nerve-contracts nerve-pi nerve-server"
+    );
+}
+
+#[test]
+fn a_change_tests_only_windows_code_on_windows() {
+    let plan = Plan {
+        crates: ["nerve-files", "nerve-server"].map(str::to_owned).into(),
+        ..Plan::default()
+    };
+    let job = |windows_code_only| backend_job(&plan, "windows-latest", windows_code_only);
+    assert_eq!(job(true)["crates"], "nerve-files");
+    assert_eq!(job(true)["build"], true);
+    assert_ne!(job(true)["part"], job(false)["part"]);
+    assert_eq!(job(false)["crates"], "nerve-files nerve-server");
+    assert_eq!(job(false)["build"], false);
 }

@@ -1,0 +1,140 @@
+// The standard script of `cargo xtask qa serve`: a word at the start of the
+// prompt picks what the model does, so that each state of Nerve can be produced
+// on purpose. Anything else gets a short answer. The rules are described in
+// `crates/xtask/src/fake_provider/script.rs`.
+{
+  provider: [
+    // A sub-agent or a background command reported back.
+    {
+      when: { lastUser: "<background_task_update>" },
+      respond: { text: ["The report arrived."] },
+    },
+    // One tool that needs no approval, then an answer.
+    {
+      when: { lastUser: "qa:read" },
+      respond: {
+        thinking: ["The notes are in notes.txt."],
+        text: ["I will read the notes."],
+        toolCalls: [
+          { id: "qa_read", name: "read", args: { path: "notes.txt" } },
+        ],
+      },
+    },
+    // A change to a file; under `supervised` it waits for approval.
+    {
+      when: { lastUser: "qa:write" },
+      respond: {
+        toolCalls: [
+          {
+            id: "qa_write",
+            name: "write",
+            args: { path: "out.txt", content: "written by qa\n" },
+          },
+        ],
+      },
+    },
+    // A command that runs for ten seconds, to stop or to watch.
+    {
+      when: { lastUser: "qa:slow" },
+      respond: {
+        toolCalls: [
+          {
+            id: "qa_slow",
+            name: "bash",
+            args: { command: "for i in 1 2 3 4 5 6 7 8 9 10; do echo line $i; sleep 1; done" },
+          },
+        ],
+      },
+    },
+    // A background command that ends by itself and reports back.
+    {
+      when: { lastUser: "qa:background" },
+      respond: {
+        toolCalls: [
+          {
+            id: "qa_background",
+            name: "bash",
+            args: { command: "echo ready; sleep 3", background: true, ready: "ready" },
+          },
+        ],
+      },
+    },
+    // A question to the user.
+    {
+      when: { lastUser: "qa:question" },
+      respond: {
+        toolCalls: [
+          {
+            id: "qa_question",
+            name: "ask_user",
+            args: {
+              questions: [
+                {
+                  id: "colour",
+                  question: "Which colour?",
+                  options: [{ label: "Red" }, { label: "Blue" }],
+                },
+              ],
+            },
+          },
+        ],
+      },
+    },
+    // Two sub-agents that take a few seconds.
+    {
+      when: { lastUser: "qa:delegate" },
+      respond: {
+        toolCalls: [
+          {
+            id: "qa_delegate",
+            name: "subagent_prompt",
+            args: {
+              assignments: [
+                { name: "first", profile: "explore", prompt: "child task one" },
+                { name: "second", profile: "explore", prompt: "child task two" },
+              ],
+            },
+          },
+        ],
+      },
+    },
+    {
+      when: { lastUser: "child task" },
+      respond: { text: ["Working. ", "Done with the child task."], delayMs: 700 },
+    },
+    // Markdown of every common kind, streamed for about six seconds.
+    {
+      when: { lastUser: "qa:long" },
+      respond: {
+        delayMs: 300,
+        text: [
+          "# A long answer\n\n",
+          "Some text with **bold**, *italic* and `code`, ",
+          "and a [link](https://example.com).\n\n",
+          "- first item\n- second item\n  - nested item\n\n",
+          "```rust\nfn main() {\n",
+          "    println!(\"hello\");\n",
+          "}\n```\n\n",
+          "| Name | Value |\n| --- | --- |\n",
+          "| one | 1 |\n| two | 2 |\n\n",
+          "> A quotation.\n\n",
+          "1. Step one\n2. Step two\n\n",
+          "## Part two\n\nA paragraph that is long enough to wrap in every window size, ",
+          "because it goes on for a while without saying much, ",
+          "which is what this part is for.\n\n",
+          "```diff\n- old line\n+ new line\n```\n\n",
+          "The end.",
+        ],
+      },
+    },
+    // A failure that a retry does not solve.
+    {
+      when: { lastUser: "qa:error" },
+      respond: {
+        status: 400,
+        body: { error: { message: "Scripted failure", type: "invalid_request_error" } },
+      },
+    },
+    { when: {}, respond: { text: ["Noted."] } },
+  ],
+}

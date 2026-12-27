@@ -1,4 +1,4 @@
-//! Messages of `js/pi-sidecar/protocol/schema.json`. pi's own objects (models, messages,
+//! Messages of `crates/nerve-pi/sidecar/protocol/schema.json`. pi's own objects (models, messages,
 //! tools, credentials) stay ordered JSON: their key order and unknown members matter for
 //! prompt caching and replay.
 

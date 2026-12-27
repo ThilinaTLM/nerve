@@ -118,7 +118,7 @@
   // crates/nerve-extensions/js/extensions/imagegen/imagegen-methods.ts
   var import_extension_api = __toESM(require_extension_api(), 1);
 
-  // js/extension-api/src/errors.ts
+  // packages/extension-api/src/errors.ts
   function isArtifactName(name) {
     return /^[\p{L}\p{N}_][\p{L}\p{N} ._-]{0,127}$/u.test(name) && !name.endsWith(" ");
   }
@@ -139,10 +139,10 @@
     }
   };
 
-  // js/extension-api/src/artifacts.ts
+  // packages/extension-api/src/artifacts.ts
   var MAX_STREAMED_FILE_BYTES = 100 * 1024 * 1024;
 
-  // js/extension-api/src/options.ts
+  // packages/extension-api/src/options.ts
   function parseOptions(method2, args, spec) {
     const bad = (message) => new ExtensionError("BAD_REQUEST", message);
     if (args.length > 1)

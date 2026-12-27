@@ -1,0 +1,60 @@
+// Under the supervised rules a write waits: approved it happens, denied it does not.
+{
+  include: ["_setup.json5"],
+  provider: [
+    { when: { lastUser: "write one" }, respond: { toolCalls: [{ id: "w_yes", name: "write", args: { path: "yes.txt", content: "yes" } }] } },
+    { when: { lastUser: "write two" }, respond: { toolCalls: [{ id: "w_no", name: "write", args: { path: "no.txt", content: "no" } }] } },
+    { when: {  }, respond: { text: ["Noted."] } },
+  ],
+  steps: [
+    { subscribe: { stream: "conv/conv_compare" } },
+    {
+      rpc: {
+        method: "input.submit",
+        params: { conversationId: "conv_compare", inputId: "in1", text: "write one", source: "user" },
+      },
+    },
+    {
+      wait: { db: "SELECT * FROM tool_call WHERE state = 'awaiting_approval' AND provider_call_id = 'w_yes'" },
+      bind: { yes: "$" },
+    },
+    { wait: { db: "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'waiting'" } },
+    {
+      rpc: {
+        method: "interaction.resolve",
+        params: {
+          toolCallId: "${yes.id}",
+          resolutionRequestId: "resolve_yes",
+          resolution: { kind: "approval", decision: "approve" },
+        },
+      },
+    },
+    { wait: { db: "SELECT * FROM conversation_event WHERE event_type = 'tool_call_response' AND payload ->> 'providerCallId' = 'w_yes' AND payload ->> 'outcome' = 'completed'" } },
+    { wait: { file: "${project}/yes.txt" } },
+    { wait: { db: "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'idle'" } },
+    {
+      rpc: {
+        method: "input.submit",
+        params: { conversationId: "conv_compare", inputId: "in2", text: "write two", source: "user" },
+      },
+    },
+    {
+      wait: { db: "SELECT * FROM tool_call WHERE state = 'awaiting_approval' AND provider_call_id = 'w_no'" },
+      bind: { no: "$" },
+    },
+    { wait: { db: "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'waiting'" } },
+    {
+      rpc: {
+        method: "interaction.resolve",
+        params: {
+          toolCallId: "${no.id}",
+          resolutionRequestId: "resolve_no",
+          resolution: { kind: "approval", decision: "deny" },
+        },
+      },
+    },
+    { wait: { db: "SELECT * FROM conversation_event WHERE event_type = 'tool_call_response' AND payload ->> 'providerCallId' = 'w_no' AND payload ->> 'outcome' = 'denied'" } },
+    { wait: { db: "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'idle'" } },
+    { exec: ["test", "!", "-e", "${project}/no.txt"] },
+  ],
+}

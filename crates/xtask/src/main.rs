@@ -1,4 +1,4 @@
-//! Repository commands. See `docs/proposals/rust-migration/areas/12-repository-releases.md`.
+//! Repository commands. See the crate's `README.md`.
 
 use std::process::ExitCode;
 
@@ -17,6 +17,8 @@ mod licenses;
 mod pack;
 mod plan;
 mod policies;
+#[cfg(feature = "scenario")]
+mod qa;
 mod release;
 mod run;
 #[cfg(feature = "scenario")]
@@ -44,7 +46,8 @@ const USAGE: &str = "usage: xtask <command>
   release list|checksums|verify|dist-tag|prepare|commit [args]
   test [--full | --base REV | <package>...]
   gen-ts [--check]
-  scenario [<name>...] --server PATH [--assets DIR] [--keep]
+  qa serve|ask|rpc [args]
+  scenario [<name>...] [--server PATH] [--assets DIR] [--keep]
   fake-provider --script FILE [--port N]";
 
 fn main() -> ExitCode {
@@ -77,9 +80,11 @@ fn main() -> ExitCode {
         #[cfg(feature = "scenario")]
         Some("scenario") => scenario::run(args.collect()),
         #[cfg(feature = "scenario")]
+        Some("qa") => qa::run(args.collect()),
+        #[cfg(feature = "scenario")]
         Some("fake-provider") => fake_provider::run(args.collect()),
         #[cfg(not(feature = "scenario"))]
-        Some("scenario" | "fake-provider") => with_scenario_feature(),
+        Some("scenario" | "fake-provider" | "qa") => with_scenario_feature(),
         _ => {
             eprintln!("{USAGE}");
             ExitCode::FAILURE

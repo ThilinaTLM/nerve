@@ -94,7 +94,7 @@ pub fn run_verify(args: &[String]) -> Result<(), String> {
     };
     let mut verify = command("node");
     verify
-        .arg(repository_root().join("js/launcher/verify.mjs"))
+        .arg(repository_root().join("packages/launcher/verify.mjs"))
         .arg(folder);
     run(verify)
 }
@@ -208,7 +208,7 @@ fn launcher(entry: &str, out: &Path) -> Result<(), String> {
     let folder = staging(out, &manifest)?;
     for file in ["launch.js", "platform.js", &format!("{entry}.js")] {
         copy_file(
-            &repository_root().join("js/launcher").join(file),
+            &repository_root().join("packages/launcher").join(file),
             &folder.join(file),
         )?;
     }

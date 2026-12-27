@@ -107,7 +107,7 @@ await mcp.resources.get({ server: "docs", uri: "docs://readme" });
 
 ### Permissions
 
-Nerve can't know what an MCP tool does, so calling one counts as **destructive** and a script that does so asks for approval under Supervised permission. Each call is checked as the operation `mcp.tools.call` on the target `mcp:tool/<server>/<tool>`. When the script names the server and tool literally, **Allow in this conversation** and **Always approve** cover that one tool; the arguments can still be computed. Listing tools, searching, and reading resources are external reads on `mcp:server/<name>`, and a deny rule on a server applies to them. You can write [permission rules](/guides/agent-controls/) against these targets.
+Nerve can't know what an MCP tool does, so calling one counts as **destructive** and a script that does so asks for approval under Supervise permission. Each call is checked as the operation `mcp.tools.call` on the target `mcp:tool/<server>/<tool>`. When the script names the server and tool literally, **Allow in this conversation** and **Always approve** cover that one tool; the arguments can still be computed. Listing tools, searching, and reading resources are external reads on `mcp:server/<name>`, and a deny rule on a server applies to them. You can write [permission rules](/guides/agent-controls/) against these targets.
 
 Starting a configured stdio server isn't checked as a Bash command: you trust the entry when you review it.
 

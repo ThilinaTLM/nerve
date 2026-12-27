@@ -1,5 +1,8 @@
 packages:
-  - "js/*"
+  - "packages/*"
+  - "crates/nerve-pi/sidecar"
+  - "crates/nerve-tools/compat"
+  - "crates/nerve-extensions/js"
   - "website"
 overrides:
   js-yaml: 4.3.2
@@ -25,7 +28,7 @@ allowBuilds:
 minimumReleaseAgeExclude:
   - brace-expansion@1.1.21 || 2.1.7 || 5.0.12
   - devalue@5.9.3
-  - "@earendil-works/pi-ai@1.1.0 || 1.3.0 || 1.5.1 || 1.5.2 || 1.6.1 || 1.7.0 || 1.8.0 || 1.10.0 || 1.11.0"
+  - "@earendil-works/pi-ai@1.1.0 || 1.3.0 || 1.5.1 || 1.5.2 || 1.6.1 || 1.7.0 || 1.8.0 || 1.10.0 || 1.11.0 || 1.12.0"
   - sharp@0.35.5
   - smol-toml@1.9.0
   - source-map-js@1.2.2
@@ -33,5 +36,5 @@ minimumReleaseAgeExclude:
   - tinypool@2.1.2
   - js-yaml@4.3.2
   - svgo@4.1.0
-  - "@earendil-works/pi-telemetry@1.1.0 || 1.3.0 || 1.5.1 || 1.5.2 || 1.6.1 || 1.7.0 || 1.8.0 || 1.10.0 || 1.11.0"
-  - "@earendil-works/pi-schema@1.5.1 || 1.5.2 || 1.6.1 || 1.7.0 || 1.8.0 || 1.10.0 || 1.11.0"
+  - "@earendil-works/pi-telemetry@1.1.0 || 1.3.0 || 1.5.1 || 1.5.2 || 1.6.1 || 1.7.0 || 1.8.0 || 1.10.0 || 1.11.0 || 1.12.0"
+  - "@earendil-works/pi-schema@1.5.1 || 1.5.2 || 1.6.1 || 1.7.0 || 1.8.0 || 1.10.0 || 1.11.0 || 1.12.0"

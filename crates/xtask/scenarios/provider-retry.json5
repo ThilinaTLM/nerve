@@ -1,0 +1,28 @@
+// The provider refuses once for its rate limit; the request is repeated by itself.
+{
+  include: ["_setup.json5"],
+  provider: [
+    {
+      when: { lastUser: "hello" },
+      times: 1,
+      respond: {
+        status: 429,
+        headers: { "retry-after": "1" },
+        body: { error: { message: "Rate limit reached", type: "rate_limit_error" } },
+      },
+    },
+    { when: { lastUser: "hello" }, respond: { text: ["Hello."] } },
+  ],
+  steps: [
+    { subscribe: { stream: "conv/conv_compare" } },
+    {
+      rpc: {
+        method: "input.submit",
+        params: { conversationId: "conv_compare", inputId: "in1", text: "hello", source: "user" },
+      },
+    },
+    { wait: { db: "SELECT * FROM conversation_event WHERE conversation_id = 'conv_compare' AND payload ->> 'subtype' = 'execution_state' AND payload ->> 'transition' = 'retrying'" } },
+    { wait: { db: "SELECT * FROM conversation_event WHERE conversation_id = 'conv_compare' AND event_type = 'assistant_message' AND payload LIKE '%Hello.%'" } },
+    { wait: { db: "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'idle'" } },
+  ],
+}

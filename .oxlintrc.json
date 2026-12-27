@@ -1,0 +1,26 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc"],
+  "categories": {
+    "correctness": "error"
+  },
+  "rules": {
+    "typescript/no-explicit-any": "error",
+    "max-lines": [
+      "error",
+      {
+        "max": 800
+      }
+    ]
+  },
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/assets/**",
+    "**/vendor/**",
+    "**/tests/**",
+    "crates/nerve-sandbox/js/**",
+    "crates/nerve-extensions/js/sandbox/**",
+    "packages/extension-sdk/templates/**",
+    "packages/extension-sdk/examples/**"
+  ]
+}

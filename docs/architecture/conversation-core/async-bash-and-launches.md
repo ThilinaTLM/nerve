@@ -25,9 +25,9 @@ flowchart TB
     Processes[Process handles and capture]
     Launches[Launch service and supervisor]
   end
-  Calls -->|ToolHostPort| Dispatch
+  Calls -->|ToolHost| Dispatch
   Dispatch -->|async-bash management| Async
-  Async -->|ProcessPort| Processes
+  Async -->|Processes| Processes
   Dispatch -->|launch execution| Launches
   Launches --> Processes
   Launches -->|initiating conversation notice| AsyncInput
@@ -45,7 +45,7 @@ The [launch catalog](../launch-definitions.md) covers saved definitions and orga
 
 ## Background tasks
 
-Each finished background command or sub-agent execution queues one `task_result` input for its parent, deduplicated by a stable input id, and wakes an idle parent ([`background.rs`](../../../crates/nerve-core/src/background.rs), [`delegation/`](../../../crates/nerve-core/src/delegation/mod.rs)). A launch is not a background task; the launch service queues its notice, with the run id, name, command and exit code.
+Each finished background command or sub-agent execution queues one `task_result` input for its parent, in the same transaction that settles its row, so a second settlement adds nothing, and wakes an idle parent ([`background.rs`](../../../crates/nerve-core/src/background.rs), [`delegation/`](../../../crates/nerve-core/src/delegation/mod.rs)). A launch is not a background task; the launch service queues its notice, with the run id, name, command and exit code.
 
 ## Async-bash lifecycle
 

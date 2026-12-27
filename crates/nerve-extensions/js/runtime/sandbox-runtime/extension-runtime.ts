@@ -72,9 +72,7 @@ function decodeError(wire: WireError): Error {
     return new api.ExtensionError(
       wire.code as api.ExtensionErrorCode,
       wire.message,
-      {
-        ...(wire.fix !== undefined ? { fix: wire.fix } : {}),
-      },
+      wire.fix !== undefined ? { fix: wire.fix } : {},
     );
   const error = new Error(wire.message) as Error & Record<string, unknown>;
   error.name = wire.name;
@@ -351,7 +349,7 @@ g.__nerveExtensionInvoke = async (
     ctx = buildContext(decoded, invocation, pending);
     live.push(ctx);
     const value = await perform(decoded, ctx);
-    while (pending.size > 0) await Promise.all([...pending]);
+    while (pending.size > 0) await Promise.all(pending);
     return { ok: true, value: encode(value), stateful };
   } catch (error) {
     return { ok: false, error: encodeError(error), stateful };

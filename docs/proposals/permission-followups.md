@@ -1,10 +1,12 @@
 # Permission changes after the Rust release
 
-Changes for **after** the first stable Rust release. The user approved the first three on 2026-12-25; the fourth was found during the migration and is not approved yet. They wait because the [Rust migration](rust-migration/README.md) must give the same permission decisions as the TypeScript server, so that every difference found by a comparison is a mistake. Each is its own pull request with a release note.
+**Status:** Accepted · **Labels:** change, bug, debt, permissions
+
+> Changes for after the first stable Rust release. The user approved items 1 and 2; item 3 is a proposal. Each is its own pull request with a release note.
 
 ## 1. A hand-written rule covers one command only
 
-**Today:** a rule that allows `git status*` also allows `git status && rm x`, because the pattern is matched against the whole command text.
+**Today:** a rule that allows `git status*` also allows `git status && rm x`, because the pattern is matched against the whole command text (`crates/nerve-tools/src/policy/evaluate.rs`). For the same reason a deny rule for `rm *` misses `git status && rm x`. Rules that Nerve suggests on an approval card match the exact command and are not affected.
 
 **Change:** a command is split into its simple commands, as the approval card already does. An allow rule must match every one of them; a deny rule needs to match only one. A command that cannot be split safely (substitution, `eval`, unknown syntax) is not covered by an allow pattern and is asked about.
 
@@ -14,7 +16,7 @@ Changes for **after** the first stable Rust release. The user approved the first
 
 ## 2. Extensions cannot act without a permission check
 
-**Today:** an extension method that writes but declares no permission check runs unchecked. The script scan also misses some calls: one after `a++ /`, and one through a `host` alias.
+**Today:** an extension method that writes but declares no permission check runs unchecked. The script scan also misses some calls: one after `a++ /`, and one through a `host` alias (`crates/nerve-extensions/src/script/`; check both again first, the first may be fixed).
 
 **Change:**
 
@@ -25,19 +27,9 @@ Changes for **after** the first stable Rust release. The user approved the first
 
 **Done when:** a test extension with an undeclared write is asked about, both missed scripts are rated destructive, and every built-in method has a declared check.
 
-## 3. `web_fetch` through a company proxy
+## 3. `read` checks the path it really opens (proposed)
 
-**Today:** `web_fetch` resolves the address itself and refuses private ones, so it does not use `HTTPS_PROXY` and fails in networks where only the proxy reaches the internet.
-
-**Change:** with a proxy set, the request goes through it. Nerve still refuses names and literal addresses that are clearly private, on every redirect too, and `NO_PROXY` hosts go direct with the full check.
-
-**Less protection:** the proxy resolves the name, so Nerve cannot see that a public name points to a private address. The setting is therefore off by default and says so.
-
-**Done when:** tests with a local proxy cover a public name, a private literal address, a redirect to one and `NO_PROXY`.
-
-## 4. `read` checks the path it really opens (proposed)
-
-**Today, in both servers:** when a path does not exist, `read` tries other spellings of it (curly quotes, other Unicode forms) after the permission check has looked at the path as written. If the other spelling is a symbolic link, it is followed without a check.
+**Today:** when a path does not exist, `read` tries other spellings of it (curly quotes, other Unicode forms) after the permission check has looked at the path as written. If the other spelling is a symbolic link, it is followed without a check.
 
 **Change:** find the spelling first, then check and open that path.
 

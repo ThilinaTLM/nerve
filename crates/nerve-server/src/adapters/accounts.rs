@@ -1,4 +1,4 @@
-//! What `nerve-pi`'s accounts, sign-ins and provider catalog (area 06) ask of
+//! What `nerve-pi`'s accounts, sign-ins and provider catalog ask of
 //! the rest of the server, and the assembly of its operations.
 
 use std::path::Path;

@@ -16,7 +16,7 @@ pub struct StepId {
     pub id: String,
 }
 
-/// One entry of `js/migrator/migrations.lock.json`.
+/// One entry of `crates/nerve-storage/migrator/migrations.lock.json`.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReleasedStep {
@@ -38,8 +38,10 @@ impl ReleasedStep {
 /// The steps the bundle holds, in order.
 pub fn released_steps() -> &'static [ReleasedStep] {
     static STEPS: LazyLock<Vec<ReleasedStep>> = LazyLock::new(|| {
-        serde_json::from_str(include_str!("../../../../js/migrator/migrations.lock.json"))
-            .expect("the committed migrator lock is valid; a test reads it")
+        serde_json::from_str(include_str!(
+            "../../../../crates/nerve-storage/migrator/migrations.lock.json"
+        ))
+        .expect("the committed migrator lock is valid; a test reads it")
     });
     &STEPS
 }

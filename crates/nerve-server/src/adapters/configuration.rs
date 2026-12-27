@@ -1,4 +1,4 @@
-//! The engine's `Configuration` and `Delegation` over area 04's captures,
+//! The engine's `Configuration` and `Delegation` over `nerve-config`'s captures,
 //! creation and profile transitions.
 
 use nerve_compat::json::WholeNumber as _;

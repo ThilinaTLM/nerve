@@ -9,13 +9,14 @@ There are two ledgers:
 
 ## The frozen steps
 
-Home steps `0001` to `0008` were released by the TypeScript server. They are kept as one committed bundle, [`js/migrator`](../../js/migrator/README.md), which the server runs with Node 24 while it holds the home lock (`crates/nerve-storage/src/migrator.rs`). The server plans from `js/migrator/migrations.lock.json`; `cargo xtask storage migrator-check` verifies the bundle. No Rust home step exists yet ([runbook](../runbooks/storage-migration.md)).
+Home steps `0001` to `0008` were released by the TypeScript server. They are kept as one committed bundle, [`crates/nerve-storage/migrator`](../../crates/nerve-storage/migrator/README.md), which the server runs with Node 24 while it holds the home lock (`crates/nerve-storage/src/migrator.rs`). The server plans from `crates/nerve-storage/migrator/migrations.lock.json`; `cargo xtask storage migrator-check` verifies the bundle. No Rust home step exists yet ([runbook](../runbooks/storage-migration.md)).
 
 ## What a step guarantees
 
 - **Admission first.** A home that is too old, has an unreadable manifest, an unexpected ledger or an unknown layout is rejected before anything is touched. A fresh home starts at the current layout with the steps recorded.
 - **Sources are kept until verified.** A step preserves sources and journals replaced files, converts, verifies, and only then deletes legacy files. Rollback is possible up to that point; after it, an interrupted step resumes.
 - **Damage is isolated.** An item that fails to convert (a conversation, a settings file) is moved to quarantine with its reason, and the step runs again without it. Only a failure of the whole home stops the upgrade and asks the user to retry or roll back.
+- **Rollback undoes the failed step only.** What earlier steps converted stays. When the disk is too full to write the failure report, no rollback is offered; freeing space and retrying completes the upgrade.
 - **It is reported.** What was set aside and what was lost is written to a report. The clients show it once from the bell until the user dismisses it.
 - **Released steps never change.** Their checksums are locked; a fix is a new step.
 

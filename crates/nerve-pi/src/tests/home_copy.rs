@@ -214,6 +214,21 @@ async fn refuses_the_real_home_a_locked_home_and_a_missing_key_without_writing()
 }
 
 #[tokio::test]
+async fn copies_one_api_key_and_nothing_else() {
+    let source = signed_in_home().await;
+    let target = tempfile::tempdir().unwrap();
+    let none = Path::new("/nonexistent");
+    copy_key_into(source.path(), target.path(), "openai", none)
+        .await
+        .unwrap();
+    let secrets = SecretStore::new(target.path());
+    assert_eq!(secrets.list().await.unwrap(), ["provider:openai:apiKey"]);
+    assert!(!database(target.path()).exists());
+    let missing = copy_key_into(source.path(), target.path(), "anthropic", none).await;
+    assert!(missing.is_err());
+}
+
+#[tokio::test]
 async fn copies_keys_and_typed_secrets_but_never_a_refresh_token() {
     let source = signed_in_home().await;
     let target = tempfile::tempdir().unwrap();

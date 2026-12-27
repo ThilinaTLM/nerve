@@ -9,11 +9,11 @@ fn pair(key: &str, value: &str) -> Field {
 
 #[test]
 fn yaml_fields_read_plain_quoted_and_folded_values() {
-    let text = "---\nname: gpui-qa\ntitle: \"A: B\"\ndescription: >-\n  Use when you\n  need to see.\n\nother: x\n---\n# Body\n";
+    let text = "---\nname: nerve-qa\ntitle: \"A: B\"\ndescription: >-\n  Use when you\n  need to see.\n\nother: x\n---\n# Body\n";
     assert_eq!(
         fields(text),
         [
-            pair("name", "gpui-qa"),
+            pair("name", "nerve-qa"),
             pair("title", "A: B"),
             pair("description", "Use when you need to see."),
             pair("other", "x"),

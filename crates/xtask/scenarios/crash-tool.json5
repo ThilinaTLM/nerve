@@ -1,0 +1,31 @@
+// The server dies while a command runs: its outcome is unknown and it is not run again.
+{
+  include: ["_autonomous.json5"],
+  provider: [
+    { when: { lastUser: "run" }, respond: { toolCalls: [{ id: "k_run", name: "bash", args: { command: "echo ran >> ran.txt; sleep 30" } }] } },
+    { when: {  }, respond: { text: ["Noted."] } },
+  ],
+  steps: [
+    { subscribe: { stream: "conv/conv_compare" } },
+    {
+      rpc: {
+        method: "input.submit",
+        params: { conversationId: "conv_compare", inputId: "in1", text: "run", source: "user" },
+      },
+    },
+    { wait: { file: "${project}/ran.txt" } },
+    { server: "kill" },
+    { server: "start" },
+    { wait: { db: "SELECT * FROM conversation_event WHERE event_type = 'tool_call_response' AND payload ->> 'providerCallId' = 'k_run' AND payload ->> 'outcome' = 'indeterminate'" } },
+    {
+      rpc: {
+        method: "input.submit",
+        params: { conversationId: "conv_compare", inputId: "in2", text: "what happened", source: "user" },
+      },
+    },
+    { wait: { db: "SELECT * FROM conversation_event WHERE input_id = 'in2'" } },
+    { wait: { db: "SELECT * FROM conversation_event WHERE conversation_id = 'conv_compare' AND event_type = 'assistant_message' AND payload LIKE '%Noted.%'" } },
+    { wait: { db: "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'idle'" } },
+    { exec: ["bash", "-c", "test $(wc -l < ran.txt) = 1"] },
+  ],
+}

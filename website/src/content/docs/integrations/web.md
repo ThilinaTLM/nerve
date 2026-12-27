@@ -18,7 +18,7 @@ Search sends the query to Tavily. A call requests 1–20 results (default 5) and
 
 Fetch retrieves an HTTP(S) URL, follows redirects, waits up to 60 seconds, and accepts at most 10 MiB. HTML is converted to Markdown. Raw mode, binary responses, and content unsuitable for bounded inline display are saved as artifacts.
 
-Fetch has its own switch under **Settings → Tools** (**Web fetch**) and in the conversation's tools control. Both tools use outbound network access and retrieved content can contain untrusted instructions. Both are external reads: Read-only and Planning allow them, and Supervised asks first. Permissions control whether a call is allowed or approved; it does not make remote content trustworthy.
+Fetch has its own switch under **Settings → Tools** (**Web fetch**) and in the conversation's tools control. Both tools use outbound network access and retrieved content can contain untrusted instructions. Both are external reads: Read-only and Draft allow them, and Supervise asks first. Permissions control whether a call is allowed or approved; it does not make remote content trustworthy.
 
 :::danger[Network boundary]
 Do not use web fetch as an internal-network isolation mechanism. The executor accepts arbitrary URLs and redirects; Nerve does not currently document a URL allowlist or SSRF protection boundary.

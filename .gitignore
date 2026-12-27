@@ -4,10 +4,10 @@ dist/
 .vite/
 .DS_Store
 *.tsbuildinfo
-# Copied by `prepack` (js/tools/copy-license.mjs)
-/js/extension-api/LICENSE
-/js/extension-api/NOTICE
-/js/extension-sdk/NOTICE
+# Copied by `prepack` of the published packages
+/packages/extension-api/LICENSE
+/packages/extension-api/NOTICE
+/packages/extension-sdk/NOTICE
 target/
 /release/
 /data/

@@ -6,7 +6,7 @@
 //!
 //! Models and `providers.json` entries stay ordered JSON: pi reads members Rust does not
 //! know, and the order of `headers` and `compat` reaches the provider request. Entries must
-//! have the contract defaults applied (area 04 parses the file).
+//! have the contract defaults applied (`nerve-config` parses the file).
 
 use crate::ports::{HeaderSecrets, SecretError};
 use nerve_compat::json::WholeNumber as _;

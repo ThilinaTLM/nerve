@@ -1,7 +1,7 @@
 //! Conversations and the agent runtime: history, the run loop, model context, compaction,
 //! tool calls, sub-agents, background commands and titles.
 //!
-//! Plan: `docs/proposals/rust-migration/areas/05-conversation-engine.md`.
+//! Design: `docs/architecture/conversation-core/`.
 //!
 //! Every step that was synchronous JavaScript is one database job ([`unit`]): the job reads
 //! and writes SQLite, stages its memory changes and records its client changes, and both are

@@ -11,13 +11,25 @@ use crate::run::{command, repository_root};
 /// Files whose change can affect anything.
 const EVERYTHING: [&str; 4] = [".cargo/", ".github/", "crates/xtask/", "rust-toolchain"];
 const SYSTEMS: [&str; 3] = ["ubuntu-latest", "macos-latest", "windows-latest"];
-/// How the npm tarballs are made. Release: Cut builds and checks the real ones,
-/// so other changes leave that slow check to the nightly run.
-const PACKAGING: [&str; 4] = [
-    "js/launcher/",
-    "about.",
-    "crates/xtask/src/pack.rs",
-    "crates/xtask/src/licenses.rs",
+/// Where the backend's Windows code is. A change tests only these there: the
+/// other crates' tests check the same logic on Linux, and everywhere when
+/// everything runs.
+const WINDOWS_CRATES: [&str; 6] = [
+    "nerve-config",
+    "nerve-files",
+    "nerve-git",
+    "nerve-process",
+    "nerve-storage",
+    "nerve-tools",
+];
+/// What the JavaScript job covers: the sidecar, the launchers and the sources of
+/// the committed bundles.
+const JAVASCRIPT: [&str; 5] = [
+    "crates/nerve-pi/sidecar/",
+    "crates/nerve-extensions/js/",
+    "crates/nerve-tools/compat/",
+    "packages/extension-api/",
+    "packages/launcher/",
 ];
 const WEB_CRATES: [&str; 2] = ["nerve-web", "nerve-web-serve"];
 
@@ -29,13 +41,11 @@ pub struct Plan {
     pub desktop: bool,
     /// The browser build.
     pub web: bool,
-    /// `js/`: sidecar, migrator, launchers.
+    /// The sidecar, the launchers and the committed bundles.
     pub js: bool,
     /// The published extension packages.
     pub packages: bool,
     pub website: bool,
-    /// The npm tarballs: how they are built changed.
-    pub package: bool,
     /// Crates to test: the changed ones and everything that depends on them.
     pub crates: BTreeSet<String>,
 }
@@ -49,7 +59,6 @@ impl Plan {
             js: true,
             packages: true,
             website: true,
-            package: true,
             crates: graph.keys().cloned().collect(),
         }
     }
@@ -61,19 +70,14 @@ pub type Graph = BTreeMap<String, BTreeSet<String>>;
 pub fn plan(paths: &[String], graph: &Graph) -> Plan {
     let mut plan = Plan::default();
     let mut changed = BTreeSet::new();
-    let package = paths
-        .iter()
-        .any(|path| PACKAGING.iter().any(|prefix| path.starts_with(prefix)));
     for path in paths {
         let path = path.as_str();
         if matches!(path, "Cargo.toml" | "Cargo.lock")
             || EVERYTHING.iter().any(|prefix| path.starts_with(prefix))
         {
-            return Plan {
-                package,
-                ..Plan::everything(graph)
-            };
+            return Plan::everything(graph);
         }
+        plan.js |= JAVASCRIPT.iter().any(|folder| path.starts_with(folder));
         if let Some(rest) = path.strip_prefix("crates/") {
             let name = rest.split('/').next().unwrap_or_default();
             if graph.contains_key(name) {
@@ -82,23 +86,21 @@ pub fn plan(paths: &[String], graph: &Graph) -> Plan {
         } else if path.starts_with("assets/") {
             // Shipped files that several crates compile in.
             changed.extend(graph.keys().cloned());
-        } else if path.starts_with("js/") {
-            plan.js = true;
-            plan.packages |= path.starts_with("js/extension-");
-            // The server runs these bundles.
-            changed.extend(["nerve-pi", "nerve-storage"].map(str::to_owned));
+        } else if path.starts_with("packages/extension-") {
+            plan.packages = true;
+            // The built-in extensions are written against the same API.
+            changed.insert("nerve-extensions".to_owned());
         } else if path.starts_with("website/") {
             plan.website = true;
         } else if matches!(
             path,
-            "package.json" | "pnpm-lock.yaml" | "pnpm-workspace.yaml"
+            "package.json" | "pnpm-lock.yaml" | "pnpm-workspace.yaml" | "tsconfig.base.json"
         ) {
             plan.js = true;
             plan.packages = true;
             plan.website = true;
         }
     }
-    plan.package = package;
     plan.crates = with_dependents(changed, graph);
     for name in &plan.crates {
         if CLIENT_PACKAGES.contains(&name.as_str()) {
@@ -207,6 +209,7 @@ pub fn run_ci_plan(args: &[String]) -> Result<(), String> {
             _ => return Err("usage: xtask ci-plan [--base REV] [--no-macos]".to_owned()),
         }
     }
+    let windows_code_only = base.is_some();
     let graph = graph()?;
     let plan = match base.map(|base| changed_paths(base)) {
         Some(Ok(paths)) => plan(&paths, &graph),
@@ -223,39 +226,50 @@ pub fn run_ci_plan(args: &[String]) -> Result<(), String> {
         ("js", plan.js),
         ("packages", plan.packages),
         ("website", plan.website),
-        ("package", plan.package),
     ] {
         println!("{name}={value}");
     }
-    println!("backend_crates={}", backend_crates(&plan, &graph));
     println!("systems={}", json!(systems));
-    println!("rust_matrix={}", rust_matrix(&plan, &systems));
+    println!(
+        "rust_matrix={}",
+        rust_matrix(&plan, &systems, windows_code_only)
+    );
     Ok(())
 }
 
-/// The backend crates to test, for `xtask test`; empty when that is all of them.
-fn backend_crates(plan: &Plan, graph: &Graph) -> String {
-    let backend = |name: &&String| !CLIENT_PACKAGES.contains(&name.as_str());
-    let selected: Vec<&str> = plan
+/// The backend's test job on a system: `crates` to test, and whether to `build`
+/// the server because the tests do not compile all of its code. The Windows part
+/// has a name of its own because the name keys the cache: fewer crates build
+/// their dependencies with other features.
+fn backend_job(plan: &Plan, os: &str, windows_code_only: bool) -> Value {
+    let windows_code_only = windows_code_only && os.starts_with("windows");
+    let crates: Vec<&str> = plan
         .crates
         .iter()
-        .filter(backend)
         .map(String::as_str)
+        .filter(|name| !CLIENT_PACKAGES.contains(name))
+        .filter(|name| !windows_code_only || WINDOWS_CRATES.contains(name))
         .collect();
-    if selected.len() == graph.keys().filter(backend).count() {
-        return String::new();
-    }
-    selected.join(" ")
+    json!({
+        "os": os,
+        "part": if windows_code_only { "backend windows" } else { "backend" },
+        "crates": crates.join(" "),
+        "build": windows_code_only,
+    })
 }
 
 /// The Rust jobs of a plan. Only selected ones: a job that starts to find out
 /// that it has nothing to do still waits for a macOS runner.
-fn rust_matrix(plan: &Plan, systems: &[&str]) -> Value {
+fn rust_matrix(plan: &Plan, systems: &[&str], windows_code_only: bool) -> Value {
     let mut jobs = Vec::new();
     for (part, selected) in [("backend", plan.rust), ("clients", plan.desktop)] {
         if selected {
             for os in systems {
-                jobs.push(json!({ "os": os, "part": part }));
+                jobs.push(if part == "backend" {
+                    backend_job(plan, os, windows_code_only)
+                } else {
+                    json!({ "os": os, "part": part })
+                });
             }
             // Beside the tests, on a runner of its own: both compile everything.
             jobs.push(json!({ "os": "ubuntu-latest", "part": format!("{part} lint") }));

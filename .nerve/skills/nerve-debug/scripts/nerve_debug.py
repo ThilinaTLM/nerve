@@ -152,7 +152,7 @@ def latest_execution(h: Home, conv: str) -> dict | None:
 
 
 def derived_status(h: Home, conv: dict) -> str:
-    """Mirror of StatusService.refreshStatus, minus the in-memory `processing` flag."""
+    """Mirror of refresh_status in crates/nerve-core/src/status.rs, minus the in-memory `processing` flag."""
     rows = h.q("SELECT state FROM tool_call WHERE conversation_id = ?", conv["id"])
     if any(r["state"] in WAITING_STATES for r in rows):
         return "waiting"
@@ -483,7 +483,7 @@ def cmd_logs(h: Home, args) -> None:
                 if shown >= args.limit:
                     print(f"(limit {args.limit} reached; narrow --since/--until or raise --limit)")
                     return
-    print(f"{shown} matching record(s) in {len(files)} file(s). Logs are retention-limited and removed with deleted conversations.")
+    print(f"{shown} matching record(s) in {len(files)} file(s). Logs are retention-limited.")
 
 
 def main() -> None:

@@ -1,4 +1,4 @@
-//! The workbench services (area 10): launches, completions, prompt suggestions, voice,
+//! The workbench services: launches, completions, prompt suggestions, voice,
 //! packs and maintenance. How they are built, what connects them to the rest of the
 //! server and what stops with it.
 
@@ -223,7 +223,7 @@ impl Workbench {
     }
 }
 
-/// The causes that do not arrive as notices of a producer (couplings.md).
+/// The causes that do not arrive as notices of a producer.
 fn couple(dependencies: &Dependencies<'_>, completions: &CompletionService, voice: &voice::Voice) {
     let runtime = Handle::current();
     let reconcile = voice.reconcile_on_sign_in();

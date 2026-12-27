@@ -1,19 +1,25 @@
 //! `xtask scenario`: plays the scenarios in `crates/xtask/scenarios` against a
 //! running server, with a scripted model provider and no way to the outside.
 
-mod client;
+pub(crate) mod client;
 mod database;
 mod file;
 mod proxy;
 mod run;
-mod server;
+pub(crate) mod server;
 mod steps;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use futures::StreamExt;
+
 use self::run::Options;
 use self::server::Implementation;
+use crate::dev::{self, Profile};
+
+/// How many scenarios run at once; each has a server, a slot and a provider of its own.
+const PARALLEL: usize = 4;
 
 pub fn run(args: Vec<String>) -> ExitCode {
     match command(args) {
@@ -54,27 +60,48 @@ fn command(args: Vec<String>) -> Result<ExitCode, String> {
     if paths.is_empty() {
         paths = file::all(&scenarios);
     }
+    let (program, assets) = match program {
+        Some(program) => (program, assets),
+        None => {
+            dev::build_server(Profile::Debug)?;
+            let program = existing(dev::binary(Profile::Debug, "nerve-server"))?;
+            (program, assets.or(Some(crate::js::assets_dir())))
+        }
+    };
     let options = Options {
         checkout,
-        server: Implementation {
-            program: program.ok_or("--server PATH is required")?,
-            assets,
-        },
+        server: Implementation { program, assets },
         keep,
     };
     let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
-    let mut failed = false;
+    let mut loaded = Vec::new();
     for path in &paths {
-        let scenario = file::load(path, &scenarios)?;
-        let started = std::time::Instant::now();
-        match runtime.block_on(run::scenario(&options, &scenario)) {
-            Ok(()) => println!("pass  {} ({:.1?})", scenario.name, started.elapsed()),
-            Err(error) => {
-                failed = true;
-                println!("FAIL  {}: {error}", scenario.name);
+        loaded.push(file::load(path, &scenarios)?);
+    }
+    let options = &options;
+    let failed = runtime.block_on(async {
+        let mut runs = futures::stream::iter(&loaded)
+            .map(|scenario| async move {
+                let started = std::time::Instant::now();
+                (
+                    scenario,
+                    run::scenario(options, scenario).await,
+                    started.elapsed(),
+                )
+            })
+            .buffer_unordered(PARALLEL);
+        let mut failed = false;
+        while let Some((scenario, result, took)) = runs.next().await {
+            match result {
+                Ok(()) => println!("pass  {} ({took:.1?})", scenario.name),
+                Err(error) => {
+                    failed = true;
+                    println!("FAIL  {}: {error}", scenario.name);
+                }
             }
         }
-    }
+        failed
+    });
     Ok(if failed {
         ExitCode::FAILURE
     } else {

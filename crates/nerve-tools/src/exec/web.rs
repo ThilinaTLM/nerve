@@ -119,6 +119,9 @@ fn request_error(
     ToolError::message(message)
 }
 
+/// How long a name that a proxy will resolve may take to resolve here.
+const PROXIED_LOOKUP: Duration = Duration::from_secs(2);
+
 /// One hop. The connection goes only to addresses the guard just approved.
 async fn get(
     context: &WebContext,
@@ -192,11 +195,19 @@ async fn follow(
     deadline: tokio::time::Instant,
 ) -> Result<Download, ToolError> {
     let check = async |raw: &str| {
-        context
-            .guard
-            .check(raw, context.allow_private_network)
-            .await
-            .map_err(guard_error)
+        let checked = context.guard.check(raw, context.allow_private_network);
+        let proxied = Url::parse(raw)
+            .ok()
+            .filter(|url| context.network.proxy_for(url).is_some());
+        let Some(url) = proxied else {
+            return checked.await.map_err(guard_error);
+        };
+        // Where only the proxy reaches the internet, names may not resolve here: the
+        // proxy resolves them. What does resolve here is still checked.
+        match tokio::time::timeout(PROXIED_LOOKUP, checked).await {
+            Err(_) | Ok(Err(GuardError::Resolve { .. })) => Ok(url),
+            Ok(checked) => checked.map_err(guard_error),
+        }
     };
     let mut url = check(raw).await?;
     let mut redirects = 0;

@@ -93,8 +93,8 @@ Every available profile usable as a sub-agent is offered to leads automatically 
 Rules every sub-agent follows regardless of its profile:
 
 - It cannot ask the user, present plans, or delegate further.
-- Its rule set must need no human approval: it must be enabled and contain no enabled `prompt` rule. Use `read_only`, `autonomous` or a user rule set built that way; `supervised` is rejected.
-- Lead overlays and approvals do not apply to it.
+- Its rule set must be enabled and contain no enabled `prompt` rule, or creating it fails. Use `read_only`, `autonomous` or a user rule set built that way; `supervised` and `planning` are refused.
+- User and project overlays of its rule set apply to it, and one that prompts makes it wait for the user. Approvals given in the lead's conversation do not apply to it.
 - It freezes its configuration when created. Profile edits apply to sub-agents created afterwards, not to running ones.
 
 ## Writing good profiles

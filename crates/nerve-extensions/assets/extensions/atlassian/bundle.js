@@ -7171,12 +7171,12 @@ ${indent.repeat(indentationLevel)}`).replace(/(\S+?)[^\S\r\n]+$/gm, "$1  ")
   // crates/nerve-extensions/js/extensions/atlassian/manifest.ts
   var import_extension_api14 = __toESM(require_extension_api(), 1);
 
-  // js/extension-api/src/errors.ts
+  // packages/extension-api/src/errors.ts
   function isArtifactName(name) {
     return /^[\p{L}\p{N}_][\p{L}\p{N} ._-]{0,127}$/u.test(name) && !name.endsWith(" ");
   }
 
-  // js/extension-api/src/artifacts.ts
+  // packages/extension-api/src/artifacts.ts
   var ARTIFACT_PREFIX = "artifact:";
   var MAX_STREAMED_FILE_BYTES = 100 * 1024 * 1024;
   function assertArtifactName(name) {
@@ -7235,7 +7235,7 @@ ${indent.repeat(indentationLevel)}`).replace(/(\S+?)[^\S\r\n]+$/gm, "$1  ")
     return MEDIA_TYPES[extension] ?? "application/octet-stream";
   }
 
-  // js/extension-api/src/text.ts
+  // packages/extension-api/src/text.ts
   function closeMatches(input, candidates, limit = 5) {
     const needle = input.trim().toLowerCase();
     if (!needle) return [];
@@ -7274,7 +7274,7 @@ ${indent.repeat(indentationLevel)}`).replace(/(\S+?)[^\S\r\n]+$/gm, "$1  ")
     return row[b.length];
   }
 
-  // js/extension-api/src/host.ts
+  // packages/extension-api/src/host.ts
   function defineHostExtension(definition) {
     return definition;
   }

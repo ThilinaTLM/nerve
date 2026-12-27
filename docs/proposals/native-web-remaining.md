@@ -1,8 +1,8 @@
 # What is left for the GPUI web client
 
-**Status:** Client built, checks and follow-ups open · **Labels:** web, mobile, native, nerve-gpui
+**Status:** Accepted · **Labels:** feature, web, mobile, native
 
-> The GPUI client runs in the browser, with a phone layout, and is packed as `@nervekit/web`. This lists what was not checked, what a browser build still lacks, and what has to happen before the Svelte app can go. How it works is in the [package README](../../packages/nerve-gpui/README.md).
+> The GPUI client runs in the browser, with a phone layout, and is packed as `@nervekit/web`. This lists what nobody checked and what a browser build still lacks. How it works is in the [client README](../../crates/nerve-app/README.md).
 
 ## Not checked yet
 
@@ -23,19 +23,12 @@ Known risks: an iPhone may hide the keyboard right after a tap opens it ([zed#67
 
 ## Missing in a browser
 
-- PDF previews, audio and video, read aloud, and alert sounds (`nerve-app/src/capabilities.rs` and `nerve-app/src/unavailable/`).
-- System notifications while the page is open: GPUI 0.3.0's web platform has no code for them.
-- Push notifications. They need a service worker and their own proposal, and are most of the value of approving from a phone.
+- PDF previews, and audio and video players (`crates/nerve-app/src/capabilities.rs`, `src/unavailable/`).
 - Draggable selection handles on touch.
+- Screen readers, find in page and browser translation do not work, because GPUI draws to a canvas. A fix probably depends on GPUI.
+
+Push notifications, alerts while the page is open, alert sounds and read aloud are built; try them on the real browsers and phones above.
 
 ## Release
 
-`@nervekit/web` is in the release workflow but not on npm yet (checked 2026-12-24). It is Linux only.
-
-## Replacing the Svelte app
-
-Decided 2026-12-23: the Svelte app and the Electron app stay until the GPUI clients have no rough edges. New features go to GPUI only.
-
-- **Before Svelte is removed:** the desktop client has run on real macOS and Windows machines ([native-platforms.md](native-platforms.md)), and the web client has push notifications.
-- **Later:** [application logs and compaction settings](native-logs-and-conversation-settings.md).
-- **Unsolved:** accessibility. GPUI draws to a canvas, so screen readers, find in page and browser translation do not work. Fixing this probably depends on GPUI.
+`@nervekit/web` is not on npm yet (checked 2026-12-27). It is Linux only.

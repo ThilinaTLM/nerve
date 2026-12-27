@@ -11,7 +11,7 @@ use crate::fake_provider::FakeProvider;
 pub struct Options {
     pub checkout: PathBuf,
     pub server: Implementation,
-    /// Leaves the logs and folders of a passed run.
+    /// Leaves the logs, folders and home of a passed run too.
     pub keep: bool,
 }
 
@@ -57,15 +57,23 @@ pub async fn scenario(options: &Options, scenario: &Scenario) -> Result<(), Stri
     }
     let result = steps(options, scenario, &places, &fake, &proxy).await;
     sweep(&run_id);
+    let kept = result.is_err() || options.keep;
+    if kept && places.slot.home.exists() {
+        // The next run on this slot starts with an empty home.
+        std::fs::rename(&places.slot.home, directory.join("nerve-home"))
+            .map_err(|e| e.to_string())?;
+    }
     remove(&places.slot.home)?;
     if let Err(error) = result {
         return Err(format!(
-            "{error}\nlogs: {}\n{}",
-            places.logs.display(),
+            "{error}\nnerve-home, project and logs in {}\n{}",
+            directory.display(),
             tail(&places.logs.join("stderr.log"), 15)
         ));
     }
-    if !options.keep {
+    if options.keep {
+        println!("kept {}", directory.display());
+    } else {
         remove(&directory)?;
     }
     Ok(())
