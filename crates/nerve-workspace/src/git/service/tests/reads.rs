@@ -142,3 +142,12 @@ async fn containment_rejects_symlink_escapes_including_missing_clone_destination
         f.repo.join("inside").join("new-clone")
     );
 }
+
+#[tokio::test]
+async fn overlapping_refreshes_of_the_file_status_all_answer() {
+    let f = Fixture::new();
+    let reads = (0..12).map(|i| f.service.project_file_status("p", i % 2 == 1));
+    for status in futures::future::join_all(reads).await {
+        assert!(status.expect("the newest read").files.is_empty());
+    }
+}

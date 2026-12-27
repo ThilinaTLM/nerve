@@ -191,37 +191,16 @@ impl GitWorkspace {
     }
 }
 
-/// How often a superseded read is asked for before giving up.
-const SUPERSEDED_ATTEMPTS: usize = 3;
-
-/// Reads the per-file git status of `project_id`. A read that a newer daemon
-/// refresh replaced is asked again; `None` when every attempt was replaced,
-/// so the caller keeps what it shows.
+/// Reads the per-file git status of `project_id`.
 pub async fn read_files_status(
     workbench: &Client,
     project_id: &str,
     refresh: bool,
-) -> Option<Result<GitProjectFilesStatusGetResult, ClientError>> {
-    let params = GitProjectFilesStatusGetParams {
-        project_id: project_id.to_string(),
-        refresh,
-    };
-    for _ in 0..SUPERSEDED_ATTEMPTS {
-        let result = workbench.request::<GitProjectFilesStatusGet>(&params).await;
-        if !result.as_ref().is_err_and(is_superseded) {
-            return Some(result);
-        }
-    }
-    None
+) -> Result<GitProjectFilesStatusGetResult, ClientError> {
+    workbench
+        .request::<GitProjectFilesStatusGet>(&GitProjectFilesStatusGetParams {
+            project_id: project_id.to_string(),
+            refresh,
+        })
+        .await
 }
-
-/// The daemon replaced this read with a newer one (`Git refresh superseded`,
-/// reported as an `InternalError` with no dedicated code). Not a failure.
-fn is_superseded(error: &ClientError) -> bool {
-    matches!(error, ClientError::Protocol { message, .. }
-        if message.contains("Git refresh superseded"))
-}
-
-#[cfg(test)]
-#[path = "tests/git.rs"]
-mod tests;

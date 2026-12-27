@@ -153,12 +153,19 @@ impl GitService {
             .map_err(|_| summary_error(&repository.relative_path))
     }
 
+    /// Follows the newer read when an invalidation supersedes its own: a caller
+    /// would otherwise wait for a change notice that a clean project never sends.
     pub async fn project_file_status(
         &self,
         project_id: &str,
         refresh: bool,
     ) -> Result<GitProjectFilesStatusGetResult, Error> {
-        let read = self.project_read(project_id, refresh).await?;
+        let mut result = self.project_read(project_id, refresh).await;
+        while result.as_ref().is_err_and(Error::is_cancelled) {
+            // Not a refresh again: two of them would supersede each other.
+            result = self.project_read(project_id, false).await;
+        }
+        let read = result?;
         let (mut files, mut errors) = (Vec::new(), Vec::new());
         for result in &read.results {
             let repo = &result.repository.relative_path;

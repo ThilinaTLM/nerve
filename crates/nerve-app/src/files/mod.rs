@@ -614,9 +614,7 @@ impl FilesModel {
         let workbench = self.workbench.clone();
         cx.spawn(async move |this, cx| {
             for attempt in 0..2 {
-                let Some(result) = read_files_status(&workbench, &project_id, false).await else {
-                    break;
-                };
+                let result = read_files_status(&workbench, &project_id, false).await;
                 let stale = result.as_ref().is_ok_and(|r| r.stale == Some(true));
                 let applied = this.update(cx, |this, cx| {
                     this.apply_git_status(&project_id, generation, result, cx)
