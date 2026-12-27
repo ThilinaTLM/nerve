@@ -289,7 +289,20 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libasound2t64 libfontconfig1 libwayland-client0 libx11-xcb1 libxkbcommon-x11-0 libvulkan1
       - name: Install and smoke the tarballs
-        run: node packages/launcher/verify.mjs release/npm
+        shell: bash
+        run: |
+          screenshots=""
+          if [[ "${RUNNER_OS}" != Linux ]]; then screenshots="release/screenshots"; fi
+          node packages/launcher/verify.mjs release/npm ${screenshots}
+      # Look at these before publishing: nobody opens the app on every system.
+      - name: Keep the screenshots
+        if: ${{ !cancelled() && runner.os != 'Linux' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshot-${{ matrix.os }}
+          path: release/screenshots
+          if-no-files-found: ignore
+          retention-days: 7
 
   extension-packages:
     name: Extension packages (pack and SDK end-to-end)

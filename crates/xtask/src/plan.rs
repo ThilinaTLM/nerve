@@ -11,16 +11,15 @@ use crate::run::{command, repository_root};
 /// Files whose change can affect anything.
 const EVERYTHING: [&str; 4] = [".cargo/", ".github/", "crates/xtask/", "rust-toolchain"];
 const SYSTEMS: [&str; 3] = ["ubuntu-latest", "macos-latest", "windows-latest"];
-/// Where the backend's Windows code is. A change tests only these there: the
-/// other crates' tests check the same logic on Linux, and everywhere when
-/// everything runs.
-const WINDOWS_CRATES: [&str; 6] = [
-    "nerve-config",
+/// Crates that are about the system they run on: any change to them is tested on
+/// Windows and macOS too. Other crates only for a file with platform code in it,
+/// see `platform_crates`.
+const PLATFORM_CRATES: [&str; 5] = [
+    "nerve-compat",
+    "nerve-desktop",
     "nerve-files",
-    "nerve-git",
     "nerve-process",
     "nerve-storage",
-    "nerve-tools",
 ];
 /// What the JavaScript job covers: the sidecar, the launchers and the sources of
 /// the committed bundles.
@@ -31,6 +30,7 @@ const JAVASCRIPT: [&str; 5] = [
     "packages/extension-api/",
     "packages/launcher/",
 ];
+const UNTESTED_CLIENTS: [&str; 4] = ["nerve-android", "nerve-lab", "nerve-web", "nerve-web-serve"];
 const WEB_CRATES: [&str; 2] = ["nerve-web", "nerve-web-serve"];
 
 #[derive(Debug, Default, PartialEq)]
@@ -162,6 +162,44 @@ fn graph_of(metadata: &Value) -> Result<Graph, String> {
         .collect())
 }
 
+/// The crates to test on Windows and macOS for a change: `PLATFORM_CRATES` and
+/// those where a changed file has code for one system. Their dependents are left
+/// to Linux, and to the runs of everything before a release.
+/// `read` returns the text of a changed file, or `None` when it is gone.
+fn platform_crates(
+    paths: &[String],
+    graph: &Graph,
+    read: impl Fn(&str) -> Option<String>,
+) -> BTreeSet<String> {
+    let mut crates = BTreeSet::new();
+    for path in paths {
+        if matches!(path.as_str(), "Cargo.toml" | "Cargo.lock")
+            || EVERYTHING.iter().any(|prefix| path.starts_with(prefix))
+        {
+            crates.extend(PLATFORM_CRATES.map(str::to_owned));
+        } else if let Some(name) = path
+            .strip_prefix("crates/")
+            .and_then(|rest| rest.split('/').next())
+            && (PLATFORM_CRATES.contains(&name)
+                || read(path).is_some_and(|text| has_platform_code(&text)))
+        {
+            crates.insert(name.to_owned());
+        }
+    }
+    crates.retain(|name| graph.contains_key(name));
+    crates
+}
+
+/// Whether a source file or manifest has a `cfg` for an operating system.
+fn has_platform_code(text: &str) -> bool {
+    text.lines().any(|line| {
+        line.contains("cfg")
+            && ["windows", "macos", "unix", "target_os"]
+                .iter()
+                .any(|system| line.contains(system))
+    })
+}
+
 /// Files changed since the merge base with `base`, and the uncommitted ones.
 pub fn changed_paths(base: &str) -> Result<Vec<String>, String> {
     let merge_base = git(&["merge-base", base, "HEAD"])?;
@@ -193,31 +231,32 @@ pub fn git(args: &[&str]) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// `xtask ci-plan [--base REV] [--no-macos]`: `name=value` lines for `$GITHUB_OUTPUT`.
-/// Without a base, or when the base is unknown, everything is selected.
-/// `--no-macos` is for pull requests: those runners are scarce.
+/// `xtask ci-plan [--base REV]`: `name=value` lines for `$GITHUB_OUTPUT`.
+///
+/// With a base (pull requests, pushes), Linux tests what the change affects, and
+/// Windows and macOS only its platform code: those runners are slow and scarce.
+/// Without one (Release: Cut, nightly, by hand), or when the base is unknown,
+/// everything runs on every system.
 pub fn run_ci_plan(args: &[String]) -> Result<(), String> {
-    let (mut base, mut systems) = (None, SYSTEMS.to_vec());
-    let mut args = args.iter();
-    while let Some(arg) = args.next() {
-        match (arg.as_str(), args.as_slice()) {
-            ("--base", [rev, ..]) => {
-                base = Some(rev);
-                args.next();
-            }
-            ("--no-macos", _) => systems.retain(|system| !system.starts_with("macos")),
-            _ => return Err("usage: xtask ci-plan [--base REV] [--no-macos]".to_owned()),
-        }
-    }
-    let windows_code_only = base.is_some();
+    let base = match args {
+        [] => None,
+        [flag, rev] if flag == "--base" => Some(rev),
+        _ => return Err("usage: xtask ci-plan [--base REV]".to_owned()),
+    };
     let graph = graph()?;
-    let plan = match base.map(|base| changed_paths(base)) {
-        Some(Ok(paths)) => plan(&paths, &graph),
-        Some(Err(error)) => {
-            eprintln!("xtask: {error}; selecting everything");
-            Plan::everything(&graph)
+    let changed = base.and_then(|base| {
+        changed_paths(base)
+            .inspect_err(|error| eprintln!("xtask: {error}; selecting everything"))
+            .ok()
+    });
+    let (plan, platform) = match &changed {
+        Some(paths) => {
+            let root = repository_root();
+            let read = |path: &str| std::fs::read_to_string(root.join(path)).ok();
+            let platform = platform_crates(paths, &graph, read);
+            (plan(paths, &graph), Some(platform))
         }
-        None => Plan::everything(&graph),
+        None => (Plan::everything(&graph), None),
     };
     for (name, value) in [
         ("rust", plan.rust),
@@ -229,54 +268,66 @@ pub fn run_ci_plan(args: &[String]) -> Result<(), String> {
     ] {
         println!("{name}={value}");
     }
-    println!("systems={}", json!(systems));
-    println!(
-        "rust_matrix={}",
-        rust_matrix(&plan, &systems, windows_code_only)
-    );
+    println!("js_systems={}", json!(js_systems(changed.as_deref())));
+    println!("rust_matrix={}", rust_matrix(&plan, platform.as_ref()));
     Ok(())
 }
 
-/// The backend's test job on a system: `crates` to test, and whether to `build`
-/// the server because the tests do not compile all of its code. The Windows part
-/// has a name of its own because the name keys the cache: fewer crates build
-/// their dependencies with other features.
-fn backend_job(plan: &Plan, os: &str, windows_code_only: bool) -> Value {
-    let windows_code_only = windows_code_only && os.starts_with("windows");
-    let crates: Vec<&str> = plan
-        .crates
-        .iter()
-        .map(String::as_str)
-        .filter(|name| !CLIENT_PACKAGES.contains(name))
-        .filter(|name| !windows_code_only || WINDOWS_CRATES.contains(name))
-        .collect();
-    json!({
-        "os": os,
-        "part": if windows_code_only { "backend windows" } else { "backend" },
-        "crates": crates.join(" "),
-        "build": windows_code_only,
-    })
+/// The launcher finds and starts each system's programs; the other JavaScript is
+/// the same everywhere.
+fn js_systems(changed: Option<&[String]>) -> &'static [&'static str] {
+    let everywhere = changed.is_none_or(|paths| {
+        paths.iter().any(|path| {
+            path.starts_with("packages/launcher/")
+                || EVERYTHING.iter().any(|prefix| path.starts_with(prefix))
+        })
+    });
+    if everywhere { &SYSTEMS } else { &SYSTEMS[..1] }
 }
 
-/// The Rust jobs of a plan. Only selected ones: a job that starts to find out
-/// that it has nothing to do still waits for a macOS runner.
-fn rust_matrix(plan: &Plan, systems: &[&str], windows_code_only: bool) -> Value {
+/// The Rust jobs of a plan: `crates` to test, whether to `build` the program
+/// because the tests do not compile all of it, and whether to run the
+/// `scenarios`. Only selected jobs: one that starts to find out that it has
+/// nothing to do still waits for a runner.
+///
+/// `platform` names the crates to test on Windows and macOS; `None` is
+/// everything. That part has a name of its own because the name keys the cache:
+/// fewer crates build their dependencies with other features.
+fn rust_matrix(plan: &Plan, platform: Option<&BTreeSet<String>>) -> Value {
     let mut jobs = Vec::new();
     for (part, selected) in [("backend", plan.rust), ("clients", plan.desktop)] {
-        if selected {
-            for os in systems {
-                jobs.push(if part == "backend" {
-                    backend_job(plan, os, windows_code_only)
-                } else {
-                    json!({ "os": os, "part": part })
-                });
-            }
-            // Beside the tests, on a runner of its own: both compile everything.
-            jobs.push(json!({ "os": "ubuntu-latest", "part": format!("{part} lint") }));
+        if !selected {
+            continue;
         }
+        let of_part = |crates: &BTreeSet<String>| {
+            crates
+                .iter()
+                .map(String::as_str)
+                .filter(|name| CLIENT_PACKAGES.contains(name) == (part == "clients"))
+                // Browser and Android programs, and a tool: Clippy covers them.
+                .filter(|name| !UNTESTED_CLIENTS.contains(name))
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        for os in SYSTEMS {
+            let platform = platform.filter(|_| os != SYSTEMS[0]);
+            let crates = of_part(platform.unwrap_or(&plan.crates));
+            if platform.is_some() && crates.is_empty() {
+                continue;
+            }
+            jobs.push(json!({
+                "os": os,
+                "part": if platform.is_some() { format!("{part} platform") } else { part.to_owned() },
+                "crates": crates,
+                "build": platform.is_some(),
+                "scenarios": part == "backend" && platform.is_none() && os != SYSTEMS[0],
+            }));
+        }
+        // Beside the tests, on a runner of its own: both compile everything.
+        jobs.push(json!({ "os": SYSTEMS[0], "part": format!("{part} lint") }));
     }
     if plan.web {
-        jobs.push(json!({ "os": "ubuntu-latest", "part": "web" }));
+        jobs.push(json!({ "os": SYSTEMS[0], "part": "web" }));
     }
     json!({ "include": jobs })
 }

@@ -62,49 +62,74 @@ fn build_inputs_select_everything() {
     }
 }
 
+/// `part system: crates` of each job.
+fn jobs(plan: &Plan, platform: Option<&[&str]>) -> Vec<String> {
+    let platform = platform.map(|names| names.iter().map(|n| (*n).to_owned()).collect());
+    rust_matrix(plan, platform.as_ref())["include"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|job| {
+            let text = |key: &str| job[key].as_str().unwrap_or_default().to_owned();
+            format!("{} {}: {}", text("part"), text("os"), text("crates"))
+        })
+        .collect()
+}
+
 #[test]
-fn only_selected_rust_jobs_get_a_runner() {
-    let jobs = |paths: &[&str]| -> Vec<String> {
-        rust_matrix(&of(paths), &SYSTEMS, false)["include"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|job| format!("{} {}", job["part"], job["os"]).replace('"', ""))
-            .collect()
-    };
+fn a_change_tests_everything_affected_on_linux_and_platform_code_elsewhere() {
+    let pi = of(&["crates/nerve-pi/src/lib.rs"]);
     assert_eq!(
-        jobs(&["crates/nerve-pi/src/lib.rs"]),
+        jobs(&pi, Some(&[])),
         [
-            "backend ubuntu-latest",
-            "backend macos-latest",
-            "backend windows-latest",
-            "backend lint ubuntu-latest"
+            "backend ubuntu-latest: nerve-pi nerve-server",
+            "backend lint ubuntu-latest: "
         ]
     );
-    assert_eq!(jobs(&["crates/nerve-contracts/src/lib.rs"]).len(), 9);
-    assert!(jobs(&["docs/a.md"]).is_empty());
-}
-
-#[test]
-fn only_changed_backend_crates_are_tested() {
-    let crates = |path: &str| backend_job(&of(&[path]), "ubuntu-latest", true)["crates"].clone();
-    assert_eq!(crates("crates/nerve-server/src/main.rs"), "nerve-server");
     assert_eq!(
-        crates("Cargo.lock"),
-        "nerve-contracts nerve-pi nerve-server"
+        jobs(&pi, Some(&["nerve-pi"]))[1..3],
+        [
+            "backend platform macos-latest: nerve-pi",
+            "backend platform windows-latest: nerve-pi"
+        ]
     );
+    assert!(jobs(&of(&["docs/a.md"]), Some(&[])).is_empty());
 }
 
 #[test]
-fn a_change_tests_only_windows_code_on_windows() {
-    let plan = Plan {
-        crates: ["nerve-files", "nerve-server"].map(str::to_owned).into(),
-        ..Plan::default()
+fn a_run_of_everything_tests_every_crate_on_every_system() {
+    let all = jobs(&Plan::everything(&graph()), None);
+    for os in SYSTEMS {
+        let backend = format!("backend {os}: nerve-contracts nerve-pi nerve-server");
+        assert!(all.contains(&backend), "{all:?}");
+        assert!(all.contains(&format!("clients {os}: nerve-client")));
+    }
+    assert_eq!(js_systems(None), SYSTEMS);
+}
+
+#[test]
+fn platform_code_is_found_in_the_changed_files() {
+    let graph = ["nerve-files", "nerve-server", "nerve-ui", "nerve-pi"]
+        .map(|name| (name.to_owned(), BTreeSet::new()))
+        .into();
+    let read = |path: &str| match path {
+        "crates/nerve-server/src/env.rs" => Some("    #[cfg(unix)]\n".to_owned()),
+        "crates/nerve-ui/src/a.rs" => Some("cfg!(target_family = \"wasm\")".to_owned()),
+        _ => None,
     };
-    let job = |windows_code_only| backend_job(&plan, "windows-latest", windows_code_only);
-    assert_eq!(job(true)["crates"], "nerve-files");
-    assert_eq!(job(true)["build"], true);
-    assert_ne!(job(true)["part"], job(false)["part"]);
-    assert_eq!(job(false)["crates"], "nerve-files nerve-server");
-    assert_eq!(job(false)["build"], false);
+    let of = |paths: &[&str]| -> Vec<String> {
+        let paths: Vec<String> = paths.iter().map(|p| (*p).to_owned()).collect();
+        platform_crates(&paths, &graph, read).into_iter().collect()
+    };
+    assert_eq!(
+        of(&[
+            "crates/nerve-server/src/env.rs",
+            "crates/nerve-ui/src/a.rs",
+            "crates/nerve-pi/src/gone.rs",
+        ]),
+        ["nerve-server"]
+    );
+    assert_eq!(of(&["crates/nerve-files/src/a.rs"]), ["nerve-files"]);
+    assert_eq!(of(&["Cargo.lock"]), ["nerve-files"]);
+    assert!(of(&["docs/a.md"]).is_empty());
 }

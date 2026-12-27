@@ -78,6 +78,20 @@ pub struct Server {
     pub log: PathBuf,
 }
 
+/// The folders of the system's own programs, and of Git on Windows.
+fn system_folders() -> Vec<PathBuf> {
+    if !cfg!(windows) {
+        return ["/usr/bin", "/bin"].map(PathBuf::from).to_vec();
+    }
+    let folder = |name: &str| PathBuf::from(std::env::var_os(name).unwrap_or_default());
+    let system = folder("SystemRoot").join("System32");
+    vec![
+        folder("ProgramFiles").join("Git").join("cmd"),
+        system.join("WindowsPowerShell").join("v1.0"),
+        system,
+    ]
+}
+
 fn node() -> Result<PathBuf, String> {
     std::env::var_os("PATH")
         .iter()
@@ -106,11 +120,9 @@ impl Server {
             std::os::unix::fs::symlink("/bin/false", around.bin.join("agent-browser"))
                 .map_err(|e| format!("cannot stub agent-browser: {e}"))?;
         }
-        let path = std::env::join_paths(
-            std::iter::once(around.bin.to_path_buf())
-                .chain(["/usr/bin", "/bin"].map(PathBuf::from)),
-        )
-        .map_err(|e| e.to_string())?;
+        let path =
+            std::env::join_paths(std::iter::once(around.bin.to_path_buf()).chain(system_folders()))
+                .map_err(|e| e.to_string())?;
         let home = around.user_home;
         command
             .env_clear()
@@ -135,10 +147,28 @@ impl Server {
             .env("HTTP_PROXY", around.proxy)
             .env("HTTPS_PROXY", around.proxy)
             .env("NO_PROXY", "127.0.0.1,localhost");
-        for name in ["SystemRoot", "ComSpec", "PATHEXT"] {
-            if let Some(value) = std::env::var_os(name) {
-                command.env(name, value);
+        #[cfg(windows)]
+        {
+            // What Windows programs, Git Bash and PowerShell cannot do without.
+            for name in [
+                "SystemRoot",
+                "SystemDrive",
+                "ComSpec",
+                "PATHEXT",
+                "ProgramFiles",
+                "ProgramData",
+                "TEMP",
+                "TMP",
+            ] {
+                if let Some(value) = std::env::var_os(name) {
+                    command.env(name, value);
+                }
             }
+            command
+                .env_remove("SHELL")
+                .env("USERPROFILE", home)
+                .env("APPDATA", home.join("AppData/Roaming"))
+                .env("LOCALAPPDATA", home.join("AppData/Local"));
         }
         if let Some(assets) = &implementation.assets {
             command.env("NERVE_ASSETS_DIR", assets);
