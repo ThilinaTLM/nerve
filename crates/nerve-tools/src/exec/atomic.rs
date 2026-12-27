@@ -45,7 +45,7 @@ fn replace(
 }
 
 /// Windows refuses to replace a file that a scanner or editor has open for a moment.
-fn rename(from: &Path, to: &Path) -> std::io::Result<()> {
+pub fn rename(from: &Path, to: &Path) -> std::io::Result<()> {
     for delay in [10, 25, 50, 100, 200] {
         match std::fs::rename(from, to) {
             Err(error) if cfg!(windows) && error.kind() == std::io::ErrorKind::PermissionDenied => {

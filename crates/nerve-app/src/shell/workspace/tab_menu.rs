@@ -15,6 +15,7 @@ use nerve_ui::{Elevation, IconName, StyledExt as _};
 
 use super::Workspace;
 use crate::conversation_list::plain_title;
+use crate::files::paths::{join_native, native};
 use crate::panels::FilesPanel;
 use crate::panels::conversation_dialogs::{RenameEvent, RenameForm};
 use crate::tabs::{Tab, TabKey};
@@ -354,14 +355,10 @@ pub(super) fn entries(
             Tab::File(file) => {
                 let relative = !Path::new(&file.path).is_absolute();
                 let absolute = if relative {
-                    s.project(&file.project_id, cx).map(|project| {
-                        Path::new(&project.directory)
-                            .join(&file.path)
-                            .to_string_lossy()
-                            .into_owned()
-                    })
+                    s.project(&file.project_id, cx)
+                        .map(|project| join_native(&project.directory, &file.path))
                 } else {
-                    Some(file.path.clone())
+                    Some(native(&file.path))
                 };
                 let wrap = workspace
                     .file_panes

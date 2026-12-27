@@ -16,7 +16,7 @@ use nerve_ui::{Assets, ThemeId};
 use crate::actions::Quit;
 use crate::local_storage::LocalStorage;
 use crate::shell::startup_error::StartupError;
-use crate::{desktop_identity, dev, files, markdown, shell, start};
+use crate::{app_menu, desktop_identity, dev, files, markdown, shell, start};
 
 pub struct Options {
     pub home: PathBuf,
@@ -130,6 +130,7 @@ pub fn run(options: Options, daemon: Option<crate::OwnedDaemon>) {
         }
         start::init(options.theme, cx);
         cx.on_action(|_: &Quit, cx| shell::workspace::request_quit(cx));
+        app_menu::install(cx);
         cx.on_app_quit(|_| {
             files::local::remove_copies();
             async {}
@@ -152,6 +153,7 @@ pub fn run_startup_failure(options: Options, message: String) {
         LocalStorage::init(&options.home, cx);
         start::init(options.theme, cx);
         cx.on_action(|_: &Quit, cx| cx.quit());
+        app_menu::install(cx);
         let window = window_options(&options, cx);
         let home = options.home.clone();
         let opened = cx.open_window(window, move |_, cx| {

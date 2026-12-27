@@ -55,7 +55,7 @@ fn write(home: &Path, number: usize) -> std::io::Result<PathBuf> {
     );
     let pid = std::process::id();
     let path = crash::directory(home).join(format!("report.{date}.{time}.{pid}.{number}.json"));
-    let report = json!({
+    let mut report = json!({
         "header": {
             "event": "SIGUSR2",
             "nerveVersion": crate::lifecycle::VERSION,
@@ -64,7 +64,6 @@ fn write(home: &Path, number: usize) -> std::io::Result<PathBuf> {
             "uptimeSeconds": crash::PROCESS_START.elapsed().as_secs(),
         },
         "memory": process_status(),
-        "threads": threads(),
         "runtime": RUNTIME.get().map(|handle| {
             let metrics = handle.metrics();
             json!({
@@ -74,6 +73,10 @@ fn write(home: &Path, number: usize) -> std::io::Result<PathBuf> {
             })
         }),
     });
+    let threads = threads();
+    if !threads.is_empty() {
+        report["threads"] = threads.into();
+    }
     let bytes = nerve_compat::json::stringify_pretty(&report).map(String::into_bytes)?;
     // By rename, so the supervisor never reads half a report.
     let options = nerve_storage::files::WriteOptions::private();
@@ -81,8 +84,20 @@ fn write(home: &Path, number: usize) -> std::io::Result<PathBuf> {
     Ok(path)
 }
 
+/// The `Vm*` figures `/proc/self/status` has on Linux, from the system on macOS.
+#[cfg(target_os = "macos")]
+fn process_status() -> Value {
+    match super::usage::task_memory() {
+        Some((resident, size)) => json!({
+            "VmRSS": format!("{} kB", resident / 1024),
+            "VmSize": format!("{} kB", size / 1024),
+        }),
+        None => json!({}),
+    }
+}
+
 /// The `Vm*` lines of `/proc/self/status`; empty elsewhere.
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn process_status() -> Value {
     let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
     status

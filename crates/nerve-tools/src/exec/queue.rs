@@ -15,11 +15,13 @@ pub struct FileQueue {
     locks: Locks,
 }
 
-/// Paths that may name the same file share a queue: Windows ignores case.
+/// Paths that may name the same file share a queue: Windows and macOS ignore case.
 fn key(path: &Path) -> String {
     let text = path.to_string_lossy();
     if cfg!(windows) {
         text.replace('\\', "/").to_lowercase()
+    } else if cfg!(target_os = "macos") {
+        text.to_lowercase()
     } else {
         text.into_owned()
     }

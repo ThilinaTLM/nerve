@@ -41,15 +41,17 @@ pub fn folder_name(directory: &str) -> &str {
         .unwrap_or(key)
 }
 
-/// `/home/me/a/b` with home `/home/me` becomes `~/a/b`.
+/// `/home/me/a/b` with home `/home/me` becomes `~/a/b`, and Windows paths
+/// likewise: `~\a\b`.
 pub fn tilde_path(directory: &str, home: Option<&str>) -> String {
     let path = project_key(directory);
     match home.map(project_key) {
         Some(home) if path == home => "~".into(),
-        Some(home) if path.starts_with(&format!("{home}/")) => {
-            format!("~{}", &path[home.len()..])
-        }
-        _ => path,
+        Some(home) => match path.strip_prefix(&home) {
+            Some(rest) if rest.starts_with(['/', '\\']) => format!("~{rest}"),
+            _ => path,
+        },
+        None => path,
     }
 }
 
@@ -57,20 +59,23 @@ pub fn tilde_path(directory: &str, home: Option<&str>) -> String {
 /// shortened to its first letter.
 pub fn short_label(directory: &str, home: Option<&str>) -> String {
     let path = tilde_path(directory, home);
-    let segments: Vec<&str> = path.split('/').collect();
+    // A path of a Windows server has backslashes only.
+    let separator = if path.contains('/') { '/' } else { '\\' };
+    let segments: Vec<&str> = path.split(separator).collect();
     let last = segments.len() - 1;
     segments
         .iter()
         .enumerate()
         .map(|(ix, s)| {
-            if ix == last || s.is_empty() || *s == "~" {
+            // `C:` names the drive.
+            if ix == last || s.is_empty() || *s == "~" || s.ends_with(':') {
                 s.to_string()
             } else {
                 s.chars().next().map(String::from).unwrap_or_default()
             }
         })
         .collect::<Vec<_>>()
-        .join("/")
+        .join(&separator.to_string())
 }
 
 /// Every project (merged by directory), most recently visited first; never

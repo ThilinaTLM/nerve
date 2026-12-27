@@ -86,7 +86,7 @@ pub fn skills_section(skills: &[Skill]) -> String {
                     "{}: {} (path: {})",
                     escape_xml(&skill.name),
                     escape_xml(&skill.description),
-                    escape_xml(&skill.file_path.to_string_lossy())
+                    escape_xml(&shown_path(&skill.file_path))
                 )
             }),
     )
@@ -104,6 +104,29 @@ fn default_prompt() -> String {
         "You are Nerve's coding agent, working in the user's project. Keep responses concise.\n\n{}",
         bullet_section("guidelines", guidelines.map(str::to_owned))
     )
+}
+
+/// The system the tools run on, as `std::env::consts::OS` names it, and its shell.
+fn system_line(os: &str) -> &'static str {
+    match os {
+        "windows" => {
+            "Operating system: Windows. The bash tool runs Git Bash; write paths with forward slashes."
+        }
+        "macos" => {
+            "Operating system: macOS. The bash tool runs bash; the system's command-line tools are the BSD versions."
+        }
+        _ => "Operating system: Linux. The bash tool runs bash.",
+    }
+}
+
+/// A path as the model should write it: on Windows with `/`, which Git Bash keeps.
+fn shown_path(path: &Path) -> String {
+    let path = path.to_string_lossy();
+    if cfg!(windows) {
+        path.replace('\\', "/")
+    } else {
+        path.into_owned()
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -148,7 +171,7 @@ pub fn build_system_prompt(options: &SystemPrompt<'_>) -> String {
         .map(|file| {
             format!(
                 "<project_instructions path=\"{}\">\n{}\n</project_instructions>",
-                escape_xml(&file.path.to_string_lossy()),
+                escape_xml(&shown_path(&file.path)),
                 nerve_compat::text::trim_end(&file.content)
             )
         })
@@ -176,7 +199,8 @@ pub fn build_system_prompt(options: &SystemPrompt<'_>) -> String {
         String::new()
     };
     let environment = format!(
-        "<environment>\nCurrent date: {}\nCurrent working directory: {}\n</environment>",
+        "<environment>\n{}\nCurrent date: {}\nCurrent working directory: {}\n</environment>",
+        system_line(std::env::consts::OS),
         options.date,
         options.cwd.replace('\\', "/")
     );

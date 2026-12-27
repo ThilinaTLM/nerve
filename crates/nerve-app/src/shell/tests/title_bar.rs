@@ -13,4 +13,9 @@ fn recognises_dev_slots_and_typed_paths() {
     );
     assert_eq!(typed_path("/tmp/x ", None).as_deref(), Some("/tmp/x"));
     assert_eq!(typed_path("nerve", Some("/home/me")), None);
+    assert_eq!(
+        typed_path(r"C:\src", None).as_deref(),
+        Some(r"C:\src"),
+        "a Windows server's paths"
+    );
 }

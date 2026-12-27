@@ -31,6 +31,10 @@ pub struct SpawnRequest {
 pub trait LaunchProcess: Send + Sync {
     /// Signals the whole process tree.
     fn terminate(&self, signal: &str) -> Result<(), String>;
+    /// The processes of the launch, asked where no process group names them (Windows).
+    fn process_ids(&self) -> Result<Vec<u32>, String> {
+        Ok(Vec::new())
+    }
 }
 
 pub struct SpawnedLaunch {
@@ -163,6 +167,15 @@ impl LaunchProcess for Handle {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         process.terminate(signal).error.map_or(Ok(()), Err)
+    }
+
+    #[cfg(windows)]
+    fn process_ids(&self) -> Result<Vec<u32>, String> {
+        let process = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        process.process_ids().map_err(|error| error.to_string())
     }
 }
 

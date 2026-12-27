@@ -442,6 +442,21 @@ pub struct Expansion {
     pub secrets: BTreeMap<String, String>,
 }
 
+/// An environment variable; with `ignore_case` (Windows, which writes `Path`) in any case.
+fn variable<'a>(
+    env: &'a BTreeMap<String, String>,
+    name: &str,
+    ignore_case: bool,
+) -> Option<&'a String> {
+    env.get(name).or_else(|| {
+        let mut entries = env.iter();
+        ignore_case
+            .then(|| entries.find(|(key, _)| key.eq_ignore_ascii_case(name)))
+            .flatten()
+            .map(|(_, value)| value)
+    })
+}
+
 /// Shortest value worth hiding: shorter ones would mangle ordinary text.
 const MIN_REDACTED_UNITS: usize = 4;
 
@@ -458,9 +473,11 @@ impl Redactor {
                 Kind::Secret => (&expansion.secrets, "secret"),
                 Kind::Env => (&expansion.env, "env"),
             };
-            let Some(value) = values
-                .get(&reference.name)
-                .filter(|v| nerve_compat::utf16::len(v) >= MIN_REDACTED_UNITS)
+            let found = match reference.kind {
+                Kind::Secret => values.get(&reference.name),
+                Kind::Env => variable(values, &reference.name, cfg!(windows)),
+            };
+            let Some(value) = found.filter(|v| nerve_compat::utf16::len(v) >= MIN_REDACTED_UNITS)
             else {
                 continue;
             };
@@ -616,7 +633,7 @@ pub fn resolve(
                 return value.unwrap_or_else(|| missing(&mut unset.secrets, secret.as_str()));
             }
             let name = &found[2];
-            match expansion.env.get(name).filter(|v| !v.is_empty()) {
+            match variable(&expansion.env, name, cfg!(windows)).filter(|v| !v.is_empty()) {
                 Some(value) => value.clone(),
                 None => match found.get(3) {
                     Some(fallback) => fallback.as_str().to_string(),

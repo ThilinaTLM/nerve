@@ -363,8 +363,7 @@ impl PromptEditor {
             TextAreaEvent::RevealCaret => self.reveal_caret(cx),
             TextAreaEvent::Navigate(key) => self.completion_navigate(*key, cx),
             TextAreaEvent::PasteImage { bytes, format } => {
-                let mime = format!("image/{}", format!("{format:?}").to_lowercase());
-                self.upload(None, mime, bytes.clone(), cx);
+                self.upload(None, *format, bytes.clone(), cx);
             }
             TextAreaEvent::DropPaths(paths) => self.insert_paths(paths, cx),
         }

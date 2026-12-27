@@ -229,7 +229,7 @@ impl ProjectEditors {
             program: launcher.program,
             args,
             directory: None,
-            hidden: true,
+            console: false,
         };
         (self.system.start)(launch)
             .map_err(|message| ServiceError::new(500, "EDITOR_OPEN_FAILED", message))?;

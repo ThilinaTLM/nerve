@@ -70,3 +70,75 @@ fn translates_supported_posix_signals() {
     assert_eq!(super::posix_signal("SIGTERM"), Ok(libc::SIGTERM));
     assert!(super::posix_signal("SIGUSR1").is_err());
 }
+
+/// `Start-Process` hands none of the pipes on, like a redirected background server.
+#[cfg(windows)]
+#[tokio::test]
+async fn a_background_process_outlives_the_command_that_started_it() {
+    use crate::process::{Containment, InspectionEvidence, ManagedTarget, SpawnSpec, spawn};
+
+    let script = "(Start-Process ping -ArgumentList '-n','60','127.0.0.1' \
+                  -WindowStyle Hidden -PassThru).Id";
+    let mut command = spawn(SpawnSpec {
+        command: "powershell.exe".to_string(),
+        args: ["-NoProfile", "-NonInteractive", "-Command", script]
+            .map(String::from)
+            .to_vec(),
+        ..SpawnSpec::default()
+    })
+    .expect("spawn");
+    let mut stdout = Vec::new();
+    while let Some(chunk) = command.output.recv().await {
+        stdout.extend(chunk.data);
+    }
+    assert!(!command.closed().await.output_detached);
+    drop(command);
+    let pid: u32 = String::from_utf8_lossy(&stdout)
+        .trim()
+        .parse()
+        .expect("a PID");
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    let target = ManagedTarget {
+        pid,
+        process_group_id: None,
+        containment: Containment::JobObject,
+        identity: super::identity(pid).expect("an identity"),
+    };
+    let evidence = super::inspect(&target).evidence;
+    super::terminate(&target, "SIGKILL");
+    assert_eq!(evidence, InspectionEvidence::AliveVerified);
+}
+
+/// powershell → cmd → powershell, and the innermost one says who it is.
+#[cfg(windows)]
+#[tokio::test]
+async fn a_grandchild_is_listed_in_the_job() {
+    use crate::process::{OutputStream, SpawnSpec, spawn};
+
+    let script = "cmd /d /c powershell -NoProfile -NonInteractive -Command \
+                  '$PID; Start-Sleep 60'";
+    let mut command = spawn(SpawnSpec {
+        command: "powershell.exe".to_string(),
+        args: ["-NoProfile", "-NonInteractive", "-Command", script]
+            .map(String::from)
+            .to_vec(),
+        ..SpawnSpec::default()
+    })
+    .expect("spawn");
+    let mut stdout = Vec::new();
+    while !stdout.contains(&b'\n') {
+        let chunk = command.output.recv().await.expect("a PID");
+        // PowerShell reports its progress on stderr.
+        if chunk.stream == OutputStream::Stdout {
+            stdout.extend(chunk.data);
+        }
+    }
+    let grandchild: u32 = String::from_utf8_lossy(&stdout)
+        .trim()
+        .parse()
+        .expect("a PID");
+    let listed = command.process_ids().expect("the job's processes");
+    command.terminate("SIGKILL");
+    assert!(listed.contains(&command.pid()), "{listed:?}");
+    assert!(listed.contains(&grandchild), "{grandchild} in {listed:?}");
+}

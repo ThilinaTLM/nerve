@@ -176,3 +176,16 @@ async fn uploads_write_everything_or_nothing() {
         assert_eq!(error.code, "FILE_PATH_OUTSIDE_PROJECT");
     }
 }
+
+#[cfg(windows)]
+#[tokio::test]
+async fn drive_prefixes_never_leave_the_project() {
+    let (_base, root, _) = project();
+    for name in ["C:x", "C:/x", "src/C:x"] {
+        let error = upload(&root, "", false, &[(name, "x")]).await.unwrap_err();
+        assert_eq!(error.code, "INVALID_UPLOAD_NAME", "{name}");
+    }
+    let request = json!({ "projectId": "p", "name": "C:x", "kind": "file" });
+    let error = create(&root, request).await.unwrap_err();
+    assert_eq!(error.code, "INVALID_PROJECT_PATH");
+}

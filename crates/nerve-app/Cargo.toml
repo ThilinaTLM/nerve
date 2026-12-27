@@ -51,7 +51,11 @@ merman = { version = "=0.13.1", features = [
 ] }
 similar = "2.7.0"
 # The window icon (decoded once; gpui already builds `image`).
-image = { version = "0.25", default-features = false, features = ["png"] }
+image = { version = "0.25", default-features = false, features = [
+  "bmp",
+  "png",
+  "tiff",
+] }
 qrcode = { version = "0.14", default-features = false }
 # Syntax highlighting (one `tree-sitter` for all grammars; they only share
 # `tree-sitter-language`). C, which a browser build compiles with clang through

@@ -1,8 +1,9 @@
 use std::path::PathBuf;
 
-use serde_json::Value;
-#[cfg(unix)]
-use serde_json::json;
+use serde_json::{Value, json};
+
+use nerve_contracts::PermissionDecision;
+use nerve_process::shell::Platform;
 
 use super::*;
 use crate::catalog::Catalog;
@@ -259,4 +260,109 @@ fn a_changed_policy_or_request_needs_new_preparation() {
     assert_eq!(evaluate(&policy, bash, &other).unwrap(), Err(Stale));
     let empty = prepare(&host, &policy, &[]).unwrap();
     assert_eq!(evaluate(&policy, bash, &empty).unwrap(), Err(Stale));
+}
+
+#[test]
+fn path_patterns_are_read_as_the_platform_names_files() {
+    let target = json!({ "kind": "path" });
+    let ask = |value, pattern, platform| {
+        let (value, pattern) = evaluate::target_question(&target, value, pattern, platform);
+        (value.into_owned(), pattern.into_owned())
+    };
+    assert_eq!(
+        ask("secrets/a", r"secrets\**", Platform::Windows).1,
+        "secrets/**"
+    );
+    assert_eq!(ask("a", r"\[x]", Platform::Linux).1, r"\[x]");
+    // A decomposed name on disk, a composed one in the rule.
+    let (value, pattern) = ask("cafe\u{301}/a", "caf\u{e9}/**", Platform::MacOs);
+    assert_eq!(value, "caf\u{e9}/a");
+    assert_eq!(pattern, "caf\u{e9}/**");
+    let command = json!({ "kind": "resource" });
+    let (_, pattern) = evaluate::target_question(&command, "x", r"a\b", Platform::Windows);
+    assert_eq!(pattern, r"a\b");
+}
+
+#[test]
+fn another_spelling_of_a_file_is_ambiguous() {
+    let windows = |path, rooted| request::ambiguous_spelling(path, rooted, Platform::Windows);
+    for path in [
+        r"C:\p\secret.env::$DATA",
+        r"C:\p\secret.env.",
+        r"C:\p\dir \a",
+        r"\\.\C:\p\a",
+        r"\\?\Volume{1}\a",
+    ] {
+        assert!(windows(path, true), "{path}");
+    }
+    assert!(windows(r"\\localhost\C$\p\a", false));
+    assert!(windows(r"\\?\UNC\localhost\C$\p\a", false));
+    for path in [r"C:\p\.env", r"\\?\C:\p\a", "C:/p/a"] {
+        assert!(!windows(path, false), "{path}");
+    }
+    // A project that is on a share is inside its root.
+    assert!(!windows(r"\\server\share\a", true));
+    let mac = |path, rooted| request::ambiguous_spelling(path, rooted, Platform::MacOs);
+    assert!(mac("/System/Volumes/Data/Users/me/p/a", false));
+    assert!(!mac("/Users/me/p/a.", false));
+    assert!(!request::ambiguous_spelling(
+        "/a:b.",
+        false,
+        Platform::Linux
+    ));
+}
+
+#[test]
+fn an_ambiguous_path_asks_when_path_rules_restrict() {
+    let catalog = Catalog::new().unwrap();
+    let host = host();
+    let root = std::env::temp_dir().join(format!("nerve-policy-spelling-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let roots = PermissionRoots {
+        project: root.clone(),
+        nerve_home: root.join("home"),
+        nerve_data: root.join("data"),
+        plans: root.join("plans"),
+    };
+    let mut request = normalize_request(
+        &catalog,
+        &host,
+        NormalizeInput {
+            tool_name: "write",
+            args: json!({ "path": "notes.txt", "content": "x" }),
+            roots: &roots,
+            cwd: None,
+            project_id: None,
+            conversation_id: "c".to_owned(),
+            tool_scope: None,
+            argument_risk: None,
+        },
+    )
+    .unwrap();
+    let decide = |request: &PermissionRequest, deny: bool| {
+        let deny_rule = rules(&json!([{
+            "id": "no-env", "enabled": true, "priority": 500, "enforcement": "overridable",
+            "when": { "targets": { "quantifier": "any",
+                "matcher": { "kind": "path", "root": "project", "pattern": "*.env" } } },
+            "decision": "deny"
+        }]));
+        let selected = built_in_rule_set("autonomous").unwrap();
+        let overlay = nerve_contracts::PermissionOverlay {
+            rule_set_id: selected.id.clone(),
+            rules: deny_rule,
+        };
+        let mut input = ComposeInput::new(selected);
+        input.project_overlay = deny.then_some(&overlay);
+        let policy = compose(input).unwrap();
+        let prepared = prepare(&host, &policy, &[request]).unwrap();
+        evaluate(&policy, request, &prepared)
+            .unwrap()
+            .unwrap()
+            .decision
+    };
+    assert_eq!(decide(&request, true), PermissionDecision::Allow);
+    request.ambiguous_path = true;
+    assert_eq!(decide(&request, false), PermissionDecision::Allow);
+    assert_eq!(decide(&request, true), PermissionDecision::Prompt);
+    std::fs::remove_dir_all(&root).unwrap();
 }

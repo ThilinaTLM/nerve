@@ -88,6 +88,13 @@ impl ManagedProcess {
         self.child.terminate(signal)
     }
 
+    /// The processes of the command's Job: the root and all it started that still
+    /// run. Empty once the command has ended and its output is complete.
+    #[cfg(windows)]
+    pub fn process_ids(&self) -> std::io::Result<Vec<u32>> {
+        self.child.process_ids()
+    }
+
     /// The root process's exit. Output may still follow.
     pub fn exited(&self) -> impl Future<Output = ProcessExit> + Send + 'static {
         let mut exited = self.exited.clone();

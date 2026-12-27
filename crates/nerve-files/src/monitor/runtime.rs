@@ -7,6 +7,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use super::git::{self, GitReadPort};
+use super::git_filter::GitFilter;
 use super::model::{
     ChangeNotice, MonitorDiagnostics, MonitorLimits, PendingChange, ScopeKind, ScopeSpec,
     ScopeState,
@@ -142,6 +143,9 @@ struct TreeState {
 struct Scope {
     kind: ScopeKind,
     tree: Option<TreeState>,
+    /// For a Git scope on recursive watchers only: an inotify watch of an ignored folder
+    /// does not exist, so its events never arrive.
+    git_filter: Option<GitFilter>,
     paths: HashSet<PathBuf>,
     poll_interval: Duration,
     next_poll: Instant,
@@ -355,9 +359,17 @@ impl Worker {
             ScopeKind::Directories | ScopeKind::Tree { .. } => None,
         };
         let watched_paths = selected.len();
+        let git_filter = match &spec.kind {
+            ScopeKind::Git { repository } if RECURSIVE_NATIVE => Some(GitFilter::new(
+                canonical_directory(repository.clone())?,
+                self.git_reads,
+            )),
+            _ => None,
+        };
         self.scopes.insert(
             spec.id,
             Scope {
+                git_filter,
                 kind: spec.kind,
                 tree,
                 paths: selected,
@@ -408,6 +420,11 @@ impl Worker {
                 let Some(scope) = self.scopes.get_mut(&id) else {
                     continue;
                 };
+                if let Some(filter) = scope.git_filter.as_mut()
+                    && !filter.relevant(&changed)
+                {
+                    continue;
+                }
                 if let Some(tree) = scope.tree.as_mut() {
                     let name = changed.file_name().and_then(|name| name.to_str());
                     if matches!(name, Some(".gitignore" | ".ignore")) {

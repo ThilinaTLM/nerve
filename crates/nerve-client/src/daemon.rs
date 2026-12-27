@@ -266,6 +266,13 @@ pub(crate) fn spawn(
     if contained.systemd_unit.is_some() {
         command.env("NERVE_LINUX_DELEGATED_CGROUP", "1");
     }
+    // The app has no console (nor has its terminal to signal the daemon), and the
+    // daemon's children share the hidden one instead of each opening a window.
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
     let child = command
         .spawn()
         .with_context(|| format!("starting the daemon with {:?}", contained.program))?;

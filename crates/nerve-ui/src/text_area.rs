@@ -45,6 +45,10 @@ actions!(
         Delete,
         DeleteWordLeft,
         DeleteWordRight,
+        /// Cmd+Backspace on macOS.
+        DeleteToLineStart,
+        /// Cmd+Delete and Ctrl+K on macOS.
+        DeleteToLineEnd,
         Left,
         Right,
         Up,
@@ -64,6 +68,8 @@ actions!(
         SelectEnd,
         DocumentStart,
         DocumentEnd,
+        SelectDocumentStart,
+        SelectDocumentEnd,
         Newline,
         Submit,
         /// Mod+Enter: submits regardless of `submit_on_enter`.
@@ -167,6 +173,22 @@ pub fn bind_keys(cx: &mut App) {
             KeyBinding::new("cmd-right", End, ctx),
             KeyBinding::new("cmd-up", DocumentStart, ctx),
             KeyBinding::new("cmd-down", DocumentEnd, ctx),
+            KeyBinding::new("cmd-shift-left", SelectHome, ctx),
+            KeyBinding::new("cmd-shift-right", SelectEnd, ctx),
+            KeyBinding::new("cmd-shift-up", SelectDocumentStart, ctx),
+            KeyBinding::new("cmd-shift-down", SelectDocumentEnd, ctx),
+            KeyBinding::new("cmd-backspace", DeleteToLineStart, ctx),
+            KeyBinding::new("cmd-delete", DeleteToLineEnd, ctx),
+            // The Emacs keys of every Mac text field.
+            KeyBinding::new("ctrl-a", Home, ctx),
+            KeyBinding::new("ctrl-e", End, ctx),
+            KeyBinding::new("ctrl-f", Right, ctx),
+            KeyBinding::new("ctrl-b", Left, ctx),
+            KeyBinding::new("ctrl-n", Down, ctx),
+            KeyBinding::new("ctrl-p", Up, ctx),
+            KeyBinding::new("ctrl-d", Delete, ctx),
+            KeyBinding::new("ctrl-h", Backspace, ctx),
+            KeyBinding::new("ctrl-k", DeleteToLineEnd, ctx),
         ]);
     }
 }
@@ -791,6 +813,35 @@ impl TextArea {
         self.delete_to(self.word_right_stop(), cx);
     }
 
+    /// To the start of the line; at the start, the line break before it.
+    fn delete_to_line_start(
+        &mut self,
+        _: &DeleteToLineStart,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let cursor = self.cursor_offset();
+        let start = line_start(&self.content, cursor);
+        let target = if start == cursor {
+            self.previous_stop(cursor)
+        } else {
+            start
+        };
+        self.delete_to(target, cx);
+    }
+
+    /// To the end of the line; at the end, the line break after it.
+    fn delete_to_line_end(&mut self, _: &DeleteToLineEnd, _: &mut Window, cx: &mut Context<Self>) {
+        let cursor = self.cursor_offset();
+        let end = line_end(&self.content, cursor);
+        let target = if end == cursor {
+            self.next_stop(cursor)
+        } else {
+            end
+        };
+        self.delete_to(target, cx);
+    }
+
     fn newline(&mut self, _: &Newline, _: &mut Window, cx: &mut Context<Self>) {
         if self.single_line {
             cx.emit(TextAreaEvent::SubmitBackward);
@@ -1021,6 +1072,26 @@ impl TextArea {
 
     fn document_end(&mut self, _: &DocumentEnd, _: &mut Window, cx: &mut Context<Self>) {
         self.move_to(self.content.len(), cx);
+    }
+
+    fn select_document_start(
+        &mut self,
+        _: &SelectDocumentStart,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.goal_x = None;
+        self.select_to(0, cx);
+    }
+
+    fn select_document_end(
+        &mut self,
+        _: &SelectDocumentEnd,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.goal_x = None;
+        self.select_to(self.content.len(), cx);
     }
 
     /// The offset one visual row above (`rows = -1`) or below (`rows = 1`) the cursor.
@@ -1445,6 +1516,10 @@ impl Render for TextArea {
             .on_action(cx.listener(Self::select_end))
             .on_action(cx.listener(Self::document_start))
             .on_action(cx.listener(Self::document_end))
+            .on_action(cx.listener(Self::select_document_start))
+            .on_action(cx.listener(Self::select_document_end))
+            .on_action(cx.listener(Self::delete_to_line_start))
+            .on_action(cx.listener(Self::delete_to_line_end))
             .on_action(cx.listener(Self::newline))
             .on_action(cx.listener(Self::submit))
             .on_action(cx.listener(Self::force_submit))

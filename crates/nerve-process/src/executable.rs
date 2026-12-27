@@ -42,6 +42,15 @@ pub fn environment_value<'a>(env: &'a Environment, name: &str) -> Option<&'a str
         .map(String::as_str)
 }
 
+/// Sets `name`. With `ignore_case` (Windows), other spellings of the name go first: a
+/// program would otherwise get either value.
+pub fn set_environment_value(env: &mut Environment, name: &str, value: &str, ignore_case: bool) {
+    if ignore_case {
+        env.retain(|key, _| !key.eq_ignore_ascii_case(name));
+    }
+    env.insert(name.to_owned(), value.to_owned());
+}
+
 fn names(command: &str, env: &Environment) -> Vec<String> {
     if !cfg!(windows) {
         return vec![command.to_owned()];

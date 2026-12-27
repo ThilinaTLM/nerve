@@ -136,6 +136,35 @@ pub fn describe_operation_error(error: &str) -> String {
         })
 }
 
+/// `path` with one kind of separator. Project paths are joined with `/`,
+/// which the Windows shell does not take when it shows a file in its folder.
+/// The path's own shape decides, as it may be another machine's: only a drive
+/// (`C:`) or a share (`\\\\server`) is a Windows path.
+pub fn native(path: &str) -> String {
+    let drive = path.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
+        && path.as_bytes().get(1) == Some(&b':');
+    if drive || path.starts_with(r"\\") {
+        path.replace('/', "\\")
+    } else {
+        path.to_string()
+    }
+}
+
+/// The absolute path of the project path `relative` (empty: the folder
+/// itself) under `directory`.
+pub fn join_native(directory: &str, relative: &str) -> String {
+    if relative.is_empty() {
+        return native(directory);
+    }
+    let windows_root = directory.ends_with('\\');
+    let directory = match directory.strip_suffix('/') {
+        Some(trimmed) => trimmed,
+        None if windows_root => directory.trim_end_matches('\\'),
+        None => directory,
+    };
+    native(&format!("{directory}/{relative}"))
+}
+
 #[cfg(test)]
 #[path = "tests/paths.rs"]
 mod tests;

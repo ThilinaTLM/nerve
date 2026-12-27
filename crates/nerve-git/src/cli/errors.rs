@@ -10,6 +10,7 @@ pub enum FailureCategory {
     NonFastForward,
     BranchNotMerged,
     Timeout,
+    SshRefused,
 }
 
 impl FailureCategory {
@@ -21,6 +22,7 @@ impl FailureCategory {
             Self::NonFastForward => "non-fast-forward",
             Self::BranchNotMerged => "branch-not-merged",
             Self::Timeout => "timeout",
+            Self::SshRefused => "ssh-refused",
         }
     }
 
@@ -41,6 +43,9 @@ impl FailureCategory {
                 "This branch has unmerged changes. Merge or preserve them before deleting it."
             }
             Self::Timeout => "Git operation timed out. Check connectivity and retry.",
+            Self::SshRefused => {
+                "SSH could not sign in. Add your key to ssh-agent, or connect once with ssh in a terminal to accept the host, then retry."
+            }
         }
     }
 
@@ -67,6 +72,10 @@ impl FailureCategory {
                 (
                     FailureCategory::BranchNotMerged,
                     r"(?m)^error: [Bb]ranch '.+' is not fully merged\.\r?$",
+                ),
+                (
+                    FailureCategory::SshRefused,
+                    r"(?m)(?:^Host key verification failed\.|: Permission denied \((?:publickey|password|keyboard-interactive)[a-z,-]*\)\.)\r?$",
                 ),
             ]
             .into_iter()

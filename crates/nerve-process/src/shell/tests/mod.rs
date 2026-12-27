@@ -504,3 +504,120 @@ fn spawn_failure_names_no_arguments() {
         "Shell process spawn failed (not a normal command exit).\ncwd: \"/workspace/app\"\nexecutable: \"/tools/fnm\"\nshell: \"/bin/bash\"\ncode: \"ENOENT\"\nretryable: false\nCheck that the executable and cwd exist and are accessible."
     );
 }
+
+#[test]
+fn a_macos_login_shell_gets_the_leading_path_back() {
+    let shell = ShellConfig {
+        shell: p(&["bin", "bash"]),
+        args: vec!["-lc".to_string()],
+    };
+    let resolve = |platform| {
+        resolve_project_shell_invocation(
+            "node -v",
+            &app(),
+            Environment::new(),
+            &shell,
+            false,
+            &Probes {
+                platform,
+                path_exists: Box::new(|_| false),
+                path_is_executable: Box::new(|_| false),
+            },
+        )
+        .args
+    };
+    assert_eq!(resolve(Platform::Linux), strings(&["-lc", "node -v"]));
+    let args = resolve(Platform::MacOs);
+    assert_eq!(args[0], "-c");
+    assert_eq!(args[2], shell.shell);
+    assert!(args[3].ends_with("\nnode -v"), "{}", args[3]);
+}
+
+/// The script itself, with a login profile that moves the system folders to the front as
+/// `path_helper` does.
+#[cfg(unix)]
+#[test]
+fn the_leading_path_survives_a_reordering_profile() {
+    let home = std::env::temp_dir().join(format!("nerve-login-{}", std::process::id()));
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::write(
+        home.join(".bash_profile"),
+        "PATH=/usr/bin:/bin:$PATH:/from-profile\n",
+    )
+    .unwrap();
+    let shell = ShellConfig {
+        shell: "/bin/bash".to_string(),
+        args: vec!["-lc".to_string()],
+    };
+    let invocation = resolve_project_shell_invocation(
+        "printf '%s|%s' \"$PATH\" \"$0\"",
+        "/",
+        Environment::new(),
+        &shell,
+        false,
+        &Probes {
+            platform: Platform::MacOs,
+            path_exists: Box::new(|_| false),
+            path_is_executable: Box::new(|_| false),
+        },
+    );
+    let output = std::process::Command::new(&invocation.shell)
+        .args(&invocation.args)
+        .env_clear()
+        .env("HOME", &home)
+        .env("PATH", "/venv/bin:/a b:/usr/bin:/later")
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(&home).unwrap();
+    let text = String::from_utf8_lossy(&output.stdout).into_owned();
+    let (path, name) = text.split_once('|').unwrap();
+    assert!(path.starts_with("/venv/bin:/a b:"), "{path}");
+    assert!(path.ends_with(":/from-profile"), "{path}");
+    assert_eq!(name, "/bin/bash");
+}
+
+#[test]
+fn windows_shells_keep_their_directory_and_take_overrides_in_any_case() {
+    let request = PrepareShell {
+        command: "echo".to_string(),
+        cwd: app(),
+        env: env(&[("PATH", "mine".to_string())]),
+        ..PrepareShell::default()
+    };
+    let lookup = ShellLookup {
+        platform: Platform::Windows,
+        path_exists: Box::new(|_| true),
+        run_command: Box::new(nothing),
+    };
+    let prepared = prepare_shell_with(
+        request,
+        env(&[
+            ("Path", "theirs".to_string()),
+            ("ProgramFiles", "C:\\Program Files".to_string()),
+        ]),
+        &lookup,
+        &Probes {
+            platform: Platform::Windows,
+            path_exists: Box::new(|_| false),
+            path_is_executable: Box::new(|_| false),
+        },
+    )
+    .unwrap();
+    assert_eq!(prepared.env().get("PATH").unwrap(), "mine");
+    assert!(!prepared.env().contains_key("Path"));
+    assert_eq!(prepared.env().get("CHERE_INVOKING").unwrap(), "1");
+    assert_eq!(prepared.env().get("PYTHONUTF8").unwrap(), "1");
+}
+
+#[test]
+fn windows_skips_the_store_wsl_alias() {
+    let alias = "C:\\Users\\me\\AppData\\Local\\Microsoft\\WindowsApps\\bash.exe";
+    let real = "D:\\tools\\bash.exe";
+    let lookup = ShellLookup {
+        platform: Platform::Windows,
+        path_exists: Box::new(move |path| path == alias || path == real),
+        run_command: Box::new(move |_, _| Some((0, format!("{alias}\r\n{real}\r\n")))),
+    };
+    let config = resolve_shell_config(None, &Environment::new(), &lookup).unwrap();
+    assert_eq!(config.shell, real);
+}

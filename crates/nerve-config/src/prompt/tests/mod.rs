@@ -48,10 +48,9 @@ fn sections_are_ordered_and_an_override_replaces_the_base() {
     };
     let prompt = build_system_prompt(&options);
     let tail = prompt.split_once("</guidelines>\n\n").unwrap().1;
-    assert_eq!(
-        tail,
-        "<instructions>\nbe brief\n</instructions>\n\n<project_instructions path=\"/p/a&amp;b\">\nrules\n</project_instructions>\n\n<available_skills>\n- s: &lt;d&gt; (path: /s/SKILL.md)\n</available_skills>\n\n<available_agent_profiles>\n- explore: look (permission: Independent child policy)\n</available_agent_profiles>\n\n<environment>\nCurrent date: 2026-01-02\nCurrent working directory: C:/x\n</environment>"
-    );
+    let system = system_line(std::env::consts::OS);
+    let expected = "<instructions>\nbe brief\n</instructions>\n\n<project_instructions path=\"/p/a&amp;b\">\nrules\n</project_instructions>\n\n<available_skills>\n- s: &lt;d&gt; (path: /s/SKILL.md)\n</available_skills>\n\n<available_agent_profiles>\n- explore: look (permission: Independent child policy)\n</available_agent_profiles>\n\n<environment>\n{system}\nCurrent date: 2026-01-02\nCurrent working directory: C:/x\n</environment>";
+    assert_eq!(tail, expected.replace("{system}", system));
     options.system_prompt = Some("");
     assert_eq!(build_system_prompt(&options), " be brief ");
 }
@@ -187,4 +186,11 @@ async fn only_instruction_and_append_files_of_the_project_are_read() {
     );
     let append = append_system_prompt(&project).await.unwrap();
     assert_eq!(append.as_deref(), Some("Project append"));
+}
+
+#[test]
+fn the_environment_names_the_system_and_its_shell() {
+    assert!(system_line("windows").contains("Git Bash"));
+    assert!(system_line("macos").contains("BSD"));
+    assert!(system_line("linux").starts_with("Operating system: Linux."));
 }

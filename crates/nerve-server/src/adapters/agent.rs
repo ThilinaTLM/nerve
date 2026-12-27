@@ -17,6 +17,7 @@ use super::facts::CatalogTools;
 use super::tool_ports::ToolPorts;
 
 /// Today in the machine's time zone, as the system prompt states it.
+#[cfg(not(windows))]
 fn today() -> String {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -34,6 +35,15 @@ fn today() -> String {
     };
     let date = nerve_compat::date::to_iso_string(now * 1000).unwrap_or_default();
     date.chars().take(10).collect()
+}
+
+/// Today in the machine's time zone, as the system prompt states it.
+#[cfg(windows)]
+fn today() -> String {
+    let mut time = windows_sys::Win32::Foundation::SYSTEMTIME::default();
+    // SAFETY: `GetLocalTime` only fills the struct given to it.
+    unsafe { windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut time) };
+    format!("{:04}-{:02}-{:02}", time.wYear, time.wMonth, time.wDay)
 }
 
 /// `resources` is raised when accounts or credentials change.

@@ -64,12 +64,12 @@ pub fn resolve_tool_path(cwd: &Path, input: &str) -> PathBuf {
         path = native;
     }
     if cfg!(windows) {
-        path = windows_drive(&path).unwrap_or(path);
+        path = git_bash_path(&path, &std::env::temp_dir()).unwrap_or(path);
     }
     resolve(cwd, &path)
 }
 
-/// External path syntax (a `file://` URL, a Git Bash or WSL drive) as a native path, without
+/// External path syntax (a `file://` URL, a Git Bash or WSL path) as a native path, without
 /// the clean-up and `~` of tool path arguments.
 pub fn resolve_native_path(base: &Path, input: &str) -> PathBuf {
     let mut path = nerve_compat::text::trim(input).to_owned();
@@ -77,9 +77,21 @@ pub fn resolve_native_path(base: &Path, input: &str) -> PathBuf {
         path = native;
     }
     if cfg!(windows) {
-        path = windows_drive(&path).unwrap_or(path);
+        path = git_bash_path(&path, &std::env::temp_dir()).unwrap_or(path);
     }
     resolve(base, &path)
+}
+
+/// A path of Git Bash or WSL as Windows names it: a drive, or `/tmp`, which Git Bash
+/// mounts on the user's temporary folder `temp`.
+pub(super) fn git_bash_path(path: &str, temp: &Path) -> Option<String> {
+    if let Some(rest) = path.strip_prefix("/tmp")
+        && (rest.is_empty() || rest.starts_with('/'))
+    {
+        let temp = temp.to_string_lossy();
+        return Some(format!("{}{rest}", temp.trim_end_matches(['\\', '/'])));
+    }
+    windows_drive(path)
 }
 
 /// `/c/x` and `/mnt/c/x` of Git Bash and WSL name the drive `C:`.

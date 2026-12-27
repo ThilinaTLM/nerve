@@ -4,6 +4,7 @@
 //! shared [`FilesModel`](crate::files::FilesModel) and reports failures.
 
 use crate::files::ImportError;
+use crate::files::paths::join_native;
 use nerve_client::contracts::operations::{ProjectOpenEditor, ProjectOpenTerminal};
 use nerve_client::contracts::{ProjectEditor, ProjectOpenEditorParams, ProjectOpenTerminalParams};
 use std::collections::HashSet;
@@ -78,12 +79,7 @@ impl FilesPanel {
     fn absolute(&self, path: &str, cx: &App) -> Option<PathBuf> {
         let hub = self.hub.read(cx);
         let project = hub.project(self.files.read(cx).active_project()?, cx)?;
-        let root = PathBuf::from(&project.directory);
-        Some(if path.is_empty() {
-            root
-        } else {
-            root.join(path)
-        })
+        Some(PathBuf::from(join_native(&project.directory, path)))
     }
 
     // ---------- menu and keys ----------

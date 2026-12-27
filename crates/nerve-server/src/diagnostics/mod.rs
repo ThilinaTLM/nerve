@@ -8,3 +8,4 @@ pub mod logging;
 pub mod performance;
 pub mod report;
 pub mod startup;
+mod usage;

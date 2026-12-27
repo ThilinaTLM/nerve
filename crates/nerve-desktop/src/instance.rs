@@ -155,7 +155,26 @@ fn hand_over(dir: &Path, key: &str, folders: &[PathBuf]) -> Result<()> {
 
 #[cfg(unix)]
 fn socket_path(dir: &Path, key: &str) -> PathBuf {
-    dir.join(format!("{key}.sock"))
+    dir.join(socket_file(key, cfg!(target_os = "macos")))
+}
+
+/// A socket's path holds 103 bytes on macOS, and its temporary folder already takes 49.
+#[cfg(unix)]
+fn socket_file(key: &str, macos: bool) -> String {
+    let key = match key.strip_prefix("nerve-gpui-") {
+        Some(short) if macos => short,
+        _ => key,
+    };
+    format!("{key}.sock")
+}
+
+/// The folder in the temporary directory; on macOS as short for any user name.
+fn temp_folder(user: &str, macos: bool) -> String {
+    if macos {
+        format!("nerve-{:08x}", fnv1a(user.as_bytes()) as u32)
+    } else {
+        format!("nerve-gpui-{user}")
+    }
 }
 
 #[cfg(unix)]
@@ -181,7 +200,7 @@ fn runtime_dir() -> Result<PathBuf> {
     let user = std::env::var("USER")
         .or_else(|_| std::env::var("USERNAME"))
         .unwrap_or_default();
-    let dir = std::env::temp_dir().join(format!("nerve-gpui-{user}"));
+    let dir = std::env::temp_dir().join(temp_folder(&user, cfg!(target_os = "macos")));
     std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
     #[cfg(unix)]
     {

@@ -3,9 +3,11 @@
 //! when it is submitted.
 
 use gpui::{
-    App, ClipboardItem, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder as _, px,
+    App, ClipboardItem, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, Modifiers,
+    ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder as _, px,
 };
+use nerve_ui::platform::Platform;
 use nerve_ui::prelude::*;
 use nerve_ui::style::radius;
 
@@ -21,6 +23,17 @@ pub enum KeyOutcome {
     Edited,
     Submit,
     Ignored,
+}
+
+/// Whether a key held with `modifiers` types its character: Option does on
+/// macOS, and AltGr, which Windows reports as Ctrl+Alt.
+fn types_text(modifiers: Modifiers, platform: Platform) -> bool {
+    !modifiers.platform
+        && match platform {
+            Platform::Mac => !modifiers.control,
+            Platform::Windows => modifiers.control == modifiers.alt,
+            Platform::Linux => !modifiers.control && !modifiers.alt,
+        }
 }
 
 impl PasswordField {
@@ -49,7 +62,7 @@ impl PasswordField {
                 self.text.pop();
                 return KeyOutcome::Edited;
             }
-            "v" if modifiers.secondary(cx) => {
+            "v" if modifiers.secondary(cx) && !modifiers.alt => {
                 if let Some(text) = cx
                     .read_from_clipboard()
                     .and_then(|item: ClipboardItem| item.text())
@@ -61,7 +74,7 @@ impl PasswordField {
             }
             _ => {}
         }
-        if modifiers.control || modifiers.platform || modifiers.alt {
+        if !types_text(modifiers, Platform::current()) {
             return KeyOutcome::Ignored;
         }
         match &key.key_char {
@@ -111,3 +124,7 @@ impl PasswordField {
             })
     }
 }
+
+#[cfg(test)]
+#[path = "tests/password.rs"]
+mod tests;

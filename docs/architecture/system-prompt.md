@@ -10,7 +10,7 @@
 4. The project's `AGENTS.md` files, from the project directory down to the working directory.
 5. Available skills, when the agent has the `read` tool.
 6. Available sub-agent profiles, when it has `subagent_prompt`.
-7. Environment: date and working directory.
+7. Environment: operating system and the shell of `bash`, date and working directory.
 
 A conversation's own system prompt replaces all of this; only the profile and conversation instructions are still appended.
 

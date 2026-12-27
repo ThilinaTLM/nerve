@@ -288,3 +288,27 @@ fn more_clicks_select_a_word_a_sentence_then_the_paragraph(cx: &mut gpui::TestAp
     cx.simulate_mouse_move(at, None, gpui::Modifiers::default());
     area.read_with(cx, |a, _| assert_eq!(a.selected_range(), 0..25));
 }
+
+#[gpui::test]
+fn macos_line_keys_move_select_and_delete(cx: &mut gpui::TestAppContext) {
+    Platform::Mac.simulate(|| {
+        let (area, cx) = field(cx, "one two\nthree");
+        let state = |cx: &mut gpui::VisualTestContext| {
+            area.read_with(cx, |a, _| (a.text().to_string(), a.selected_range()))
+        };
+        cx.simulate_keystrokes("cmd-up ctrl-e");
+        assert_eq!(state(cx).1, 7..7);
+        cx.simulate_keystrokes("cmd-shift-left");
+        assert_eq!(state(cx).1, 0..7);
+        cx.simulate_keystrokes("cmd-shift-down");
+        // The other end of the selection stays.
+        assert_eq!(state(cx).1, 7..13);
+        cx.simulate_keystrokes("cmd-down cmd-backspace");
+        assert_eq!(state(cx).0, "one two\n");
+        // At the start of a line, the break before it goes.
+        cx.simulate_keystrokes("cmd-backspace");
+        assert_eq!(state(cx).0, "one two");
+        cx.simulate_keystrokes("ctrl-a ctrl-f ctrl-k");
+        assert_eq!(state(cx).0, "o");
+    });
+}

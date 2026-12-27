@@ -126,3 +126,14 @@ fn a_tilde_path_is_under_the_home_directory() {
         home.join("a")
     );
 }
+
+#[test]
+fn git_bash_paths_name_windows_paths() {
+    let temp = std::path::Path::new(r"C:\Temp\");
+    let native = |input| path::git_bash_path(input, temp);
+    assert_eq!(native("/tmp").as_deref(), Some(r"C:\Temp"));
+    assert_eq!(native("/tmp/a/b").as_deref(), Some(r"C:\Temp/a/b"));
+    assert_eq!(native("/c/x").as_deref(), Some("C:/x"));
+    assert_eq!(native("/tmpfile"), None);
+    assert_eq!(native("/etc/hosts"), None);
+}

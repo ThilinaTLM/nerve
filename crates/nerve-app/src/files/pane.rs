@@ -44,6 +44,7 @@ use super::drafts::{self, Draft};
 use super::editor_prefs::EditorPrefs;
 use super::kind::{DisplayMode, FileKind, has_rendered_view as path_has_rendered_view};
 use super::local;
+use super::paths::native;
 use crate::code_syntax;
 use crate::hub::{Hub, HubEvent};
 use crate::markdown::highlight::language_for_path;
@@ -898,9 +899,11 @@ impl FilePane {
 
     /// The daemon-side absolute path (what Copy path copies).
     fn absolute_path(&self) -> String {
-        self.doc
-            .as_ref()
-            .map_or_else(|| self.tab.path.clone(), |d| d.response.path.clone())
+        native(
+            self.doc
+                .as_ref()
+                .map_or(&self.tab.path, |d| &d.response.path),
+        )
     }
 
     /// "Open in default app" on a local daemon, "Open a copy" on a remote one: the copy is

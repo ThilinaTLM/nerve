@@ -7082,7 +7082,6 @@ dependencies = [
 name = "nerve-compat"
 version = "0.44.2"
 dependencies = [
- "dunce",
  "icu_collator",
  "icu_normalizer",
  "libc",
@@ -7171,6 +7170,7 @@ dependencies = [
  "anyhow",
  "chrono",
  "dirs 7.0.0",
+ "embed-resource",
  "env_logger",
  "futures",
  "interprocess",
@@ -7178,9 +7178,11 @@ dependencies = [
  "log",
  "nerve-app",
  "nerve-client",
+ "nerve-compat",
  "nerve-ui",
  "serde_json",
  "tempfile",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7226,6 +7228,7 @@ dependencies = [
 name = "nerve-files"
 version = "0.44.2"
 dependencies = [
+ "gix-index",
  "globset",
  "grep-matcher",
  "grep-regex",
@@ -7421,6 +7424,7 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "web-push-native",
+ "windows-sys 0.61.2",
  "x509-parser",
 ]
 
@@ -7531,6 +7535,8 @@ dependencies = [
  "nerve-protocol",
  "nerve-sandbox",
  "nerve-storage",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
  "regex",
  "reqwest",
  "rusqlite",
@@ -7546,6 +7552,7 @@ dependencies = [
  "tracing",
  "url",
  "uuid",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

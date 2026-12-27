@@ -35,9 +35,15 @@ pub fn interfaces() -> Vec<Interface> {
 /// Container and VM bridges: no other device sits behind them.
 fn is_virtual(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
-    ["br-", "docker", "veth", "virbr", "vmnet", "vboxnet", "lo"]
-        .iter()
-        .any(|prefix| name.starts_with(prefix))
+    // Loopback by its whole name: Windows calls a real adapter
+    // "Local Area Connection".
+    let loopback = name
+        .strip_prefix("lo")
+        .is_some_and(|unit| unit.bytes().all(|byte| byte.is_ascii_digit()));
+    loopback
+        || ["br-", "docker", "veth", "virbr", "vmnet", "vboxnet"]
+            .iter()
+            .any(|prefix| name.starts_with(prefix))
 }
 
 /// What the certificate should name: every address for a wildcard bind, private

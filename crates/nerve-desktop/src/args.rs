@@ -112,7 +112,10 @@ pub fn parse(args: impl IntoIterator<Item = String>, cwd: &Path) -> Result<Comma
                 // Anything else is a folder to open; what is not one is ignored.
                 let path = cwd.join(&arg);
                 if path.is_dir() {
-                    parsed.folders.push(path.canonicalize().unwrap_or(path));
+                    // Not the `\\?\` form on Windows: the server stores the path as given.
+                    parsed
+                        .folders
+                        .push(nerve_compat::path::realpath(&path).unwrap_or(path));
                 }
             }
         }

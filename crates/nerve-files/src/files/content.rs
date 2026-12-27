@@ -1,5 +1,6 @@
 use super::relative_slash;
 use crate::ignore_rules::{GIT_DIRECTORY, walk_builder};
+use grep_matcher::LineTerminator;
 use grep_matcher::Matcher;
 use grep_regex::{RegexMatcher, RegexMatcherBuilder};
 use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder, Sink, SinkMatch};
@@ -94,7 +95,9 @@ pub fn search_content(
         .case_insensitive(!options.case_sensitive)
         .word(options.whole_word)
         .fixed_strings(!options.regex)
-        .line_terminator(Some(b'\n'));
+        // `$` also matches before `\r\n`; a match never holds either byte.
+        .multi_line(true)
+        .crlf(true);
     let matcher = builder
         .build(&options.query)
         .map_err(|error| invalid_pattern_error(&error.to_string(), &options.query))?;
@@ -154,6 +157,7 @@ pub fn search_content(
         let root = &root;
         let include = &include;
         let mut searcher = SearcherBuilder::new()
+            .line_terminator(LineTerminator::crlf())
             .line_number(true)
             .binary_detection(BinaryDetection::quit(0))
             .build();

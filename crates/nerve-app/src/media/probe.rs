@@ -1,10 +1,10 @@
 //! `ffprobe` on a relay URL: duration, size, rotation, frame rate, codecs.
 
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use serde::Deserialize;
 
-use super::ffmpeg::FfmpegTools;
+use super::ffmpeg::{FfmpegTools, command};
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct MediaInfo {
@@ -136,7 +136,7 @@ pub fn parse(json: &str) -> Result<MediaInfo, String> {
 
 /// Runs ffprobe on `url`. Blocks: call from a background thread.
 pub fn probe(tools: &FfmpegTools, url: &str) -> Result<MediaInfo, String> {
-    let out = Command::new(&tools.ffprobe)
+    let out = command(&tools.ffprobe)
         .args([
             "-v",
             "error",

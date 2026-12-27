@@ -66,3 +66,9 @@ async fn marks_every_tunnel_connection_and_cuts_it_off_when_closed() {
         }
     }
 }
+
+#[tokio::test]
+async fn localhost_listens_where_local_clients_connect() {
+    let listener = bind("LocalHost", 0).await.unwrap();
+    assert_eq!(listener.local_addr().unwrap().ip().to_string(), "127.0.0.1");
+}

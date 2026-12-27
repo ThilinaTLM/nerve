@@ -71,3 +71,13 @@ fn orders_by_visit_then_activity_and_quick_tabs_are_alphabetical() {
     let quick = quick_items(&items, Some("/p/gamma"), 2);
     assert_eq!(labels(&quick), ["beta", "delta", "gamma"]);
 }
+
+#[test]
+fn windows_paths_shorten_like_unix_ones() {
+    let home = Some(r"C:\Users\me");
+    let directory = r"C:\Users\me\Projects\api";
+    assert_eq!(tilde_path(directory, home), r"~\Projects\api");
+    assert_eq!(short_label(directory, home), r"~\P\api");
+    assert_eq!(short_label(r"D:\work\api", home), r"D:\w\api");
+    assert_eq!(tilde_path(r"C:\Users\meg", home), r"C:\Users\meg");
+}

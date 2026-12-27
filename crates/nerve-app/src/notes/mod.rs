@@ -72,6 +72,8 @@ impl NotesModel {
         workbench: Client,
         cx: &mut Context<Self>,
     ) -> Self {
+        // Cmd+Q asks first; the Dock's Quit and logging out on macOS do not.
+        cx.on_app_quit(Self::save_before_exit).detach();
         cx.observe(index, |this, index, cx| {
             let selected = index.read(cx).selected().map(str::to_string);
             if this.project != selected {
@@ -355,6 +357,30 @@ impl NotesModel {
             // Dropping the sender is the signal.
             let _ = waiting.await;
         })
+    }
+
+    /// Sends every draft without a conflict as the app exits. The future
+    /// carries the requests themselves: nothing else of the app runs then.
+    fn save_before_exit(&mut self, _: &mut Context<Self>) -> impl Future<Output = ()> + use<> {
+        let mut drafts = Vec::new();
+        for (project, state) in &mut self.projects {
+            let unsaved: Vec<String> = (state.notes.entries().iter())
+                .filter(|e| e.is_unsaved())
+                .map(|e| e.id().to_string())
+                .collect();
+            for id in unsaved {
+                if let Some(text) = state.notes.get_mut(&id).and_then(Entry::begin_save) {
+                    drafts.push(json!({ "projectId": project, "noteId": id, "content": text }));
+                }
+            }
+        }
+        let client = self.workbench.clone();
+        async move {
+            let requests = drafts
+                .into_iter()
+                .map(|draft| client.request_json::<ScratchNoteUpdate>(draft));
+            futures::future::join_all(requests).await;
+        }
     }
 
     /// Drops every draft: the user quits without them.

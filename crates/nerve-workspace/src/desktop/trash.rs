@@ -12,14 +12,6 @@ use crate::ServiceError;
 
 const TIMEOUT: Duration = Duration::from_secs(120);
 
-const MAC_SCRIPT: [&str; 5] = [
-    "on run argv",
-    "repeat with p in argv",
-    r#"tell application "Finder" to delete (POSIX file (contents of p) as alias)"#,
-    "end repeat",
-    "end run",
-];
-
 /// Paths travel in an environment variable so no quoting rule applies to them.
 const WINDOWS_SCRIPT: &str = "$ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName Microsoft.VisualBasic
@@ -37,17 +29,9 @@ struct TrashCommand {
     env: Option<(&'static str, String)>,
 }
 
-/// `os` is a [`std::env::consts::OS`] value.
+/// The program that does it, where one does. `os` is a [`std::env::consts::OS`] value.
 fn trash_command(os: &str, paths: &[String]) -> Option<TrashCommand> {
     let (command, mut args, env) = match os {
-        "macos" => (
-            "osascript",
-            MAC_SCRIPT
-                .iter()
-                .flat_map(|line| ["-e".to_string(), (*line).to_string()])
-                .collect(),
-            None,
-        ),
         "windows" => (
             "powershell.exe",
             ["-NoProfile", "-NonInteractive", "-Command", WINDOWS_SCRIPT]
@@ -80,11 +64,7 @@ fn failed(detail: &str) -> ServiceError {
 pub async fn move_to_trash(paths: &[String]) -> Result<(), ServiceError> {
     let os = std::env::consts::OS;
     let Some(trash) = trash_command(os, paths) else {
-        return Err(ServiceError::new(
-            501,
-            "TRASH_UNSUPPORTED",
-            format!("Moving to trash is not supported on {os}."),
-        ));
+        return native_trash(os, paths).await;
     };
     let mut command = tokio::process::Command::new(trash.command);
     command
@@ -119,6 +99,26 @@ pub async fn move_to_trash(paths: &[String]) -> Result<(), ServiceError> {
             &output.stderr,
         )))),
     }
+}
+
+/// macOS has a system call for it, which moves a link itself and needs no
+/// permission to control Finder.
+#[cfg(target_os = "macos")]
+async fn native_trash(_os: &str, paths: &[String]) -> Result<(), ServiceError> {
+    let paths = paths.to_vec();
+    tokio::task::spawn_blocking(move || macos::trash(&paths))
+        .await
+        .map_err(|error| failed(&error.to_string()))?
+        .map_err(|error| failed(&error.to_string()))
+}
+
+#[cfg(not(target_os = "macos"))]
+async fn native_trash(os: &str, _paths: &[String]) -> Result<(), ServiceError> {
+    Err(ServiceError::new(
+        501,
+        "TRASH_UNSUPPORTED",
+        format!("Moving to trash is not supported on {os}."),
+    ))
 }
 
 fn xdg_trash_directory() -> PathBuf {
@@ -268,6 +268,10 @@ fn move_into_xdg(paths: &[String], trash: &Path, now: SystemTime) -> io::Result<
     }
     Ok(())
 }
+
+#[cfg(target_os = "macos")]
+#[path = "trash_macos.rs"]
+mod macos;
 
 #[cfg(test)]
 #[path = "tests/trash.rs"]

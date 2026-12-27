@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 
 use gpui::{App, ClipboardEntry, ClipboardItem, ClipboardString, ExternalPaths};
 
+use crate::files::paths::join_native;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClipMode {
     Cut,
@@ -26,12 +28,10 @@ pub struct AppClip {
 
 impl AppClip {
     pub fn new(mode: ClipMode, entries: Vec<(String, bool)>, root: &Path) -> Self {
-        let absolute: Vec<PathBuf> = entries.iter().map(|(p, _)| root.join(p)).collect();
-        let text = absolute
-            .iter()
-            .map(|p| p.to_string_lossy())
-            .collect::<Vec<_>>()
-            .join("\n");
+        let root = root.to_string_lossy();
+        let paths: Vec<String> = entries.iter().map(|(p, _)| join_native(&root, p)).collect();
+        let text = paths.join("\n");
+        let absolute = paths.into_iter().map(PathBuf::from).collect();
         Self {
             mode,
             entries,

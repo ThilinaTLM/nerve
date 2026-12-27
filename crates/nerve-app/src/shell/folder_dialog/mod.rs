@@ -26,7 +26,8 @@ use nerve_client::contracts::{
 use nerve_ui::prelude::*;
 use nerve_ui::text_area::{Backspace, Down, Escape, ForceSubmit, Up};
 
-use self::path::{Crumb, child_towards, crumbs, is_name, parent, typed_path};
+pub(super) use self::path::typed_path;
+use self::path::{Crumb, child_towards, crumbs, is_name, parent};
 use self::rows::{FolderRow, Item, Place, folder_rows, items, places};
 use crate::hub::Hub;
 

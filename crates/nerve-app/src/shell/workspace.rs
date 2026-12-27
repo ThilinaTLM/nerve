@@ -27,6 +27,7 @@ use nerve_ui::window_frame::{CornersExt, FrameGeometry, window_frame};
 use crate::actions::hint;
 use crate::actions::*;
 use crate::activity::Indicator;
+use crate::app_window;
 use crate::capabilities::capabilities;
 use crate::command_output::{self, CommandOutputPane};
 use crate::files::guard::{GuardChoice, GuardDialog};
@@ -45,6 +46,7 @@ use crate::panels::{
 use crate::project_index::ConversationsChanged;
 use crate::read_aloud::{self, Source};
 use crate::settings::view::{SettingsView, SettingsViewEvent};
+use crate::settings_target::SettingsTarget;
 use crate::shell::backend_status::{Placement, backend_status};
 use crate::shell::dock::{DockSide, Layout};
 use crate::shell::panel::{Panel, PanelHandle};
@@ -275,6 +277,12 @@ impl Workspace {
             let this = cx.weak_entity();
             cx.set_global(QuitHook(this.clone()));
             window.on_window_should_close(cx, move |window, cx| {
+                // Nothing stops, so there is nothing to ask. Unsaved notes
+                // and files are saved as when the window loses the focus.
+                if app_window::stays_running() {
+                    app_window::hide();
+                    return false;
+                }
                 this.update(cx, |w, cx| w.allow_close(window, cx))
                     .unwrap_or(true)
             });
@@ -2337,6 +2345,11 @@ pub struct QuitHook(gpui::WeakEntity<Workspace>);
 
 impl gpui::Global for QuitHook {}
 
+/// Whether the window shows a workspace, rather than why the start failed.
+pub fn has_workspace(cx: &App) -> bool {
+    cx.try_global::<QuitHook>().is_some()
+}
+
 /// Quits, asking about unsaved files and running work first. Deferred: the
 /// action runs while the window is being updated, so the window cannot be
 /// borrowed again yet.
@@ -2476,7 +2489,19 @@ impl Render for Workspace {
                 window.focus(&this.composer.focus_handle(cx), cx);
             }))
             .on_action(cx.listener(|this, _: &CloseTab, _, cx| {
+                // Cmd+W with no tab left closes the window.
+                if app_window::stays_running() && this.hub.read(cx).tabs(cx).active().is_none() {
+                    app_window::hide();
+                }
                 this.hub.update(cx, |s, cx| s.close_active_tab(cx));
+            }))
+            .on_action(cx.listener(|this, _: &OpenSettings, _, cx| {
+                let target = SettingsTarget::page("");
+                this.hub.update(cx, |s, cx| s.open_settings(target, cx));
+            }))
+            .on_action(cx.listener(|this, _: &OpenAbout, _, cx| {
+                let target = SettingsTarget::page("about");
+                this.hub.update(cx, |s, cx| s.open_settings(target, cx));
             }))
             .on_action(
                 cx.listener(|this, _: &CloseOtherTabs, _, cx| this.close_other_active_tabs(cx)),
