@@ -440,7 +440,10 @@ fn prepare_layers_the_environment_and_marks_login() {
         },
         env(&[("PAGER", "less".into()), ("KEEP", "1".into())]),
         &lookup(Platform::Linux, &["/bin/bash"], nothing),
-        &Probes::system(),
+        &Probes {
+            platform: Platform::Linux,
+            ..Probes::system()
+        },
     )
     .unwrap();
     assert_eq!(prepared.program(), "/bin/bash");
