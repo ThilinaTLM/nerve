@@ -15,13 +15,13 @@ The lab only has a rough stand-in for the title bar, docks, transcript and compo
 
 ## Procedure
 
-1. **Agree on the question.** Read the feature's proposal in `docs/proposals/` and the existing screen, on the web too if it has one. Name what is undecided and which states could change the choice. Ask only what those sources leave open.
+1. **Agree on the question.** Read the feature's plan in `plans/` and the existing screen, on the web too if it has one. Name what is undecided and which states could change the choice. Ask only what those sources leave open.
 2. **Sketch when the structure is open.** Draw the directions as text in the conversation first. The user can drop weak ones before you build anything. Skip this when they already asked for a mock of known options.
 3. **Write the mock** in `crates/nerve-lab/mocks/<name>.rs`, in kebab-case. `mocks/sample.rs` is a complete example; `src/mock.rs` documents the API. Search `crates/nerve-ui/src` for component signatures; its common ones are in the lab's prelude.
 4. **Check every option yourself** (next section) and fix what you find.
 5. **Present** and ask for feedback (below).
 6. **Revise** in the same file until the user approves. They will often combine options: add the combination as a new option, so it can be compared with its sources.
-7. **Record the decision** in the feature's proposal: the choice, why, what was rejected and why, and the behaviour of each state. The mock is gitignored and exists only on this machine, so the text must be enough to build from. Keep the mock until the feature ships.
+7. **Record the decision** in the feature's plan (`plans/README.md` has the format): the choice, why, what was rejected and why, and the behaviour of each state. The mock is gitignored and exists only on this machine, so the text must be enough to build from. Keep the mock until the feature ships.
 
 ## What makes a mock useful
 
@@ -42,7 +42,7 @@ The `nerve-qa` driver builds the mock and runs it in a private display:
 D="python3 .nerve/skills/nerve-qa/scripts/uidriver.py"
 for state in <every state id>; do   # all options side by side
   $D start --lab <name> --lab-size panel --option all --state $state
-  $D shot .nerve/tmp/<name>-$state.png
+  $D shot local/scratch/<name>-$state.png
 done
 $D start --lab <name> --option <id> --theme nerve-light            # in the stand-in app
 $D stop
@@ -64,5 +64,5 @@ Stop the background run when the user has approved a design or ends the review.
 
 - Every option was seen in every state, in a dark and a light theme and at its narrowest size.
 - The user approved one design, or you are waiting for their feedback.
-- After approval, the proposal holds the decision, and no feature code was written.
+- After approval, the plan holds the decision, and no feature code was written.
 - Your driver sessions are stopped, and so is the lab window once the review is over.

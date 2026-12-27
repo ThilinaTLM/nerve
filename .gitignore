@@ -10,6 +10,8 @@ dist/
 /packages/extension-sdk/NOTICE
 target/
 /release/
+/local/
+# Dev homes from before `local/`. They hold secrets, so stay ignored until all are moved.
 /data/
 .env
 .env.*

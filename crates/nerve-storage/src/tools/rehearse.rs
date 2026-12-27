@@ -56,8 +56,8 @@ impl Corruption {
 #[derive(Debug, Clone)]
 pub struct RehearseOptions {
     pub source: PathBuf,
-    /// The checkout's `data` directory; slots live in it.
-    pub data: PathBuf,
+    /// The checkout's `local/slots` directory. Everything goes to its folder `<slot>`.
+    pub slots: PathBuf,
     /// 2 to 100. Slot 1 is the everyday development home.
     pub slot: u32,
     pub corrupt: Option<Corruption>,
@@ -92,13 +92,18 @@ pub fn rehearse(
         return refuse("Expected a slot from 2 to 100.");
     }
     let source = nerve_compat::path::realpath(&options.source)?;
-    let data = paths::normalize(&std::path::absolute(&options.data)?);
-    let home = data.join(format!("storage-{slot}"));
-    let projects = data.join(format!("storage-{slot}-projects"));
-    require_real_directory(&data)?;
-    require_real_directory(&home)?;
-    crate::files::create_directories(&data, Some(0o700))?;
-    require_real_directory(&data)?;
+    let slots = paths::normalize(&std::path::absolute(&options.slots)?);
+    let folder = slots.join(slot.to_string());
+    let home = folder.join("home");
+    let projects = folder.join("projects");
+    let real_directories = || {
+        [&slots, &folder, &home]
+            .into_iter()
+            .try_for_each(|path| require_real_directory(path))
+    };
+    real_directories()?;
+    crate::files::create_directories(&folder, Some(0o700))?;
+    real_directories()?;
 
     let exists = occupied(&home)?;
     if exists && !options.force_reset {
@@ -138,7 +143,7 @@ pub fn rehearse(
     {
         corrupted = Some(damage_file(&home, preset)?);
     }
-    let checksums = data.join(format!("storage-{slot}-baseline.sha"));
+    let checksums = folder.join("baseline.sha");
     write_baseline(&home, &projects, &checksums)?;
     Ok(Rehearsal {
         home,

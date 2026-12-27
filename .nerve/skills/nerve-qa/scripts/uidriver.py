@@ -13,7 +13,7 @@ input through xdotool, and screenshots come from ImageMagick `import`.
 Library use:
 
     from uidriver import Session
-    s = Session.start(home="data/storage-3", size=(1280, 800))
+    s = Session.start(home="local/slots/3/home", size=(1280, 800))
     s.resize(1024, 640); s.settle()
     print(audit(s.snapshot(), profile="small"))
     s.click("button:Send"); s.screenshot("out.png"); s.stop()
@@ -436,7 +436,7 @@ class Session:
     def start(cls, home: str | Path, size=(1280, 800), theme: str = "nerve-dark", scale: float = 1.0,
               name: str = "default", binary: Path = DEFAULT_BINARY, extra_args=(),
               perf: bool = False, a11y: bool = True, lab: str | None = None) -> "Session":
-        """`home` is the Nerve home of a running daemon (`data/storage-N` for
+        """`home` is the Nerve home of a running daemon (`local/slots/N/home` for
         `cargo xtask server --slot N`); the app connects to it over loopback. With `lab`
         (a mock's name) the mock lab runs instead: it needs no daemon, `home`
         is unused, and `extra_args` choose its size and theme."""
@@ -1247,7 +1247,7 @@ def main(argv=None) -> int:
 
     p = sub.add_parser("start", help="start an isolated session of the app")
     target = p.add_mutually_exclusive_group(required=True)
-    target.add_argument("--slot", type=int, help="connect to the `cargo xtask server --slot N` daemon (data/storage-N)")
+    target.add_argument("--slot", type=int, help="connect to the `cargo xtask server --slot N` daemon (local/slots/N/home)")
     target.add_argument("--home", type=Path, help="connect to the daemon of this Nerve home")
     target.add_argument("--lab", metavar="MOCK", help="build and run the mock lab with this mock; no daemon")
     p.add_argument("--lab-size", choices=("panel", "narrow", "phone", "laptop", "desktop"), default="laptop",
@@ -1349,7 +1349,7 @@ def main(argv=None) -> int:
     try:
         if args.cmd == "start":
             size = PROFILES[args.profile]["size"] if args.profile else args.size or (1280, 800)
-            home = args.home if args.home else ROOT / "data" / f"storage-{args.slot}"
+            home = args.home if args.home else ROOT / "local/slots" / str(args.slot) / "home"
             theme = "nerve-light" if args.light else args.theme
             binary = args.binary or (PERF_BINARY if args.perf else DEFAULT_BINARY)
             s = Session.start(home, size, theme, args.scale, args.session, binary, perf=args.perf,

@@ -40,7 +40,7 @@ impl Slot {
             {
                 continue;
             }
-            let home = checkout.join(format!("data/storage-{number}"));
+            let home = crate::slot::slots(checkout).join(format!("{number}/home"));
             if std::fs::symlink_metadata(&home).is_ok_and(|meta| !meta.is_dir()) {
                 return Err(format!("{} is not a directory", home.display()));
             }

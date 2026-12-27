@@ -11,7 +11,7 @@ use super::{history, secrets};
 
 const USAGE: &str = "Usage: nerve-server storage <command>
   copy --from <home> --to <home> [--keep-oauth-sign-ins]
-  rehearse --from <home> --slot N [--corrupt PRESET] [--data <dir>] [--keep] [--force-reset]
+  rehearse --from <home> --slot N [--corrupt PRESET] [--slots <dir>] [--keep] [--force-reset]
   validate-history --home <stopped home>
   copy-secrets --from <home> --to <home> [--access-tokens | --api-key <provider>]
   oauth-status --home <home>";
@@ -104,7 +104,7 @@ impl<'a> Options<'a> {
 fn rehearse_options(args: &[String]) -> anyhow::Result<(RehearseOptions, bool)> {
     let options = Options::parse(
         args,
-        &["--from", "--slot", "--corrupt", "--data"],
+        &["--from", "--slot", "--corrupt", "--slots"],
         &["--keep", "--force-reset"],
     )?;
     let (Some(from), Some(slot)) = (options.value("--from"), options.value("--slot")) else {
@@ -122,7 +122,7 @@ fn rehearse_options(args: &[String]) -> anyhow::Result<(RehearseOptions, bool)> 
         .transpose()?;
     let rehearsal = RehearseOptions {
         source: from.into(),
-        data: options.value("--data").unwrap_or("data").into(),
+        slots: options.value("--slots").unwrap_or("local/slots").into(),
         slot,
         corrupt,
         force_reset: options.flag("--force-reset"),

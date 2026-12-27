@@ -44,7 +44,7 @@ These protect the user's work, so ask before you cross one.
 
 ## When it fails
 
-Get the evidence before you change code: the output of `qa serve`, then the stored state with the `nerve-debug` skill on your slot's home (`--home data/storage-N`). A client that disagrees with `qa rpc conversation.getSnapshot` (state) or `conversation.getHistory` (messages) has a client bug; if both are wrong, the server has it.
+Get the evidence before you change code: the output of `qa serve`, then the stored state with the `nerve-debug` skill on your slot's home (`--home local/slots/N/home`). A client that disagrees with `qa rpc conversation.getSnapshot` (state) or `conversation.getHistory` (messages) has a client bug; if both are wrong, the server has it.
 
 ## Done
 
@@ -52,7 +52,7 @@ Get the evidence before you change code: the output of `qa serve`, then the stor
 - For a visible change: you looked at screenshots or a filmstrip at the sizes it affects, and `audit` shows no new findings.
 - For a change to agent runs, storage or the protocol: `cargo xtask scenario` passes.
 - Everything you started is stopped: `qa serve`, driver sessions (`$D stop`, also named ones), the web client.
-- The report says what you ran, what you saw, the paths of the evidence, and what you did not check. Xvfb captures show that a layout works, not that a platform does.
+- The report says what you ran, what you saw, the paths of the evidence (kept in `local/qa/<date>-<topic>/`), and what you did not check. Xvfb captures show that a layout works, not that a platform does.
 
 ## Improve this skill
 

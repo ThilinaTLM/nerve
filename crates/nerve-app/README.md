@@ -5,13 +5,13 @@ Nerve's native client, built with Rust and [GPUI](https://gpui.rs), the UI frame
 Scope: a workspace with (left and right docks of movable, resizable panels around conversation tabs; below 1024px the docks open as drawers), the native transcript (a virtual list with scroll control and an auto-hiding scrollbar, streamed Markdown with highlighted code and Mermaid diagrams (rendered in Rust by [merman](https://github.com/Latias94/merman), shown in the shared pan/zoom view `nerve_ui::media::ZoomableMedia` with full screen and an "Open diagram in tab" centre tab), every tool view with details dialogs, tool folds, thoughts, notices, run activity, inline approvals, questions and plan reviews, and a context menu with Copy, Quote, Fork, Edit and Rewind; keyboard and screen-reader accessible), and a prompt composer: agent profile, model and reasoning level, permissions, skills and sub-agent pickers; `/` commands and `@` mention completion; attachments (paths, pasted images); dictation; queued prompts; prompt suggestions; the Agents / Commands activity chips; and context usage with compaction. The layout and design system are described in [docs/ui/design-system.md](../../docs/ui/design-system.md); [the demo page](../../docs/ui/design-system-demo.html) is the HTML mock it was approved from.
 
 ```sh
-cargo xtask dev --slot 3                      # build, prepare data/storage-3, run
+cargo xtask dev --slot 3                      # build, prepare local/slots/3/home, run
 cargo xtask dev --slot 3 --theme graphite     # other arguments go to nerve-gpui
 cargo xtask dev --slot 3 --release            # release build instead of the debug one
 cargo xtask dev --slot 3 --perf               # performance build + trace (.nerve/skills/nerve-qa/performance.md)
 cargo xtask lab [mock]                        # a UI mock (crates/nerve-lab/mocks), rebuilt on save; no daemon
 
-cargo run -p nerve-desktop -- --slot 3          # data/storage-3 on the slot's ports
+cargo run -p nerve-desktop -- --slot 3          # local/slots/3/home on the slot's ports
 cargo run -p nerve-desktop -- --home ~/.nerve   # any Nerve home ($NERVE_HOME by default)
 cargo run -p nerve-desktop -- --attach          # only connect; never start a daemon
 cargo run -p nerve-desktop -- --theme graphite  # nerve-light, nerve-dark, melange-*, graphite, indigo
@@ -44,7 +44,7 @@ The client also runs in a browser. `cargo xtask web --slot 3` builds it, serves 
 
 On a phone (a window narrower than 640px, or a browser window lower than 480px) the client has a layout of its own: Inbox and Projects, one page at a time, menus and dialogs as bottom sheets, and requests answered in the composer's place. It can be installed from the browser's menu, which needs HTTPS (`--tailscale`). The design it was built from is `docs/ui/mobile-wireframe.html`.
 
-What a browser build lacks is listed in `nerve-app/src/capabilities.rs`, with stand-ins in `nerve-app/src/unavailable/`. It ships in `@nervekit/web`, Linux only for now; see [what is left for the web client](../../docs/proposals/native-web-remaining.md). `cargo xtask check web` checks the browser build (once: `rustup target add wasm32-unknown-unknown` in this directory), and CI runs it. It also needs `clang`: the tree-sitter grammars are C, compiled through `crates/nerve-web/wasm-cc/`.
+What a browser build lacks is listed in `nerve-app/src/capabilities.rs`, with stand-ins in `nerve-app/src/unavailable/`. It ships in `@nervekit/web`, Linux only for now; see [what is left for the web client](../../plans/native-web-remaining.md). `cargo xtask check web` checks the browser build (once: `rustup target add wasm32-unknown-unknown` in this directory), and CI runs it. It also needs `clang`: the tree-sitter grammars are C, compiled through `crates/nerve-web/wasm-cc/`.
 
 ## Contracts
 
@@ -105,7 +105,7 @@ PDF rendering (`hayro`, in `crates/nerve-app/src/pdf/`) bundles third-party data
 
 ## Known gaps
 
-Some have a design in a `native-*.md` file in [`docs/proposals/`](../../docs/proposals/).
+Some have a plan, a `native-*.md` file in [`plans/`](../../plans/).
 
 - Transcript text selects across messages, tool cards and notices, also inside folds. Card headers, one-line rows (SDK calls, sub-agent names) and buttons do not select, nor do the details dialogs. Read aloud speaks assistant messages and Markdown previews ([Voice](../../docs/architecture/voice.md#read-aloud-text-to-speech)); it does not highlight a read selection. PDF previews select and copy text and find across the document; scanned pages without a text layer have nothing to select (no OCR), and vertical CJK text set with horizontal fonts reads one character per line.
 - Tab reaches only the transcript rows on screen (the list is virtual) and does not scroll a partly hidden control into view; Page Up/Down from the transcript move to the rest. A file path in a tool header is a mouse target only (gpui text has no inline focusable ranges); the card's details dialog shows it. Approvals and questions are not announced to screen readers as they arrive.
@@ -120,6 +120,6 @@ Some have a design in a `native-*.md` file in [`docs/proposals/`](../../docs/pro
 - Composer: quoted lines are tinted but keep their `>` marker. Dictation needs the ALSA dev headers to build (`libasound2-dev`).
 - The open conversation is the only subscribed stream. Other conversations update through `conversation.changed` notices.
 - Alerts stop when the window closes, which quits the app and stops the daemon it started; it asks first when that would stop a running agent, background command or launch (on macOS not when quitting from the Dock or at shutdown, by reading the code). A tray icon and background mode are left out on purpose; left to a later release. On Wayland, clicking a system notification may only mark the window as wanting attention instead of raising it (not verified): GPUI cannot activate a window with the activation token the notification service sends. Two desktop clients open at once can both alert. The count of waiting conversations on the app icon uses `Unity.LauncherEntry` on Linux, which plain GNOME shows only with a dock extension; macOS shows it on the Dock icon, not seen on a real Mac; Windows has none. A dock that restarts gets the count again at its next change.
-- macOS and Windows are built only by the release workflow (CI runs Clippy there, not the client's tests) and the client has not been run on them. By reading GPUI's code, system notifications do not post on macOS, because the binary is not an app bundle. See [macOS and Windows](../../docs/proposals/native-platforms.md).
+- macOS and Windows are built only by the release workflow (CI runs Clippy there, not the client's tests) and the client has not been run on them. By reading GPUI's code, system notifications do not post on macOS, because the binary is not an app bundle. See [macOS and Windows](../../plans/native-platforms.md).
 
 Accepted differences from the web (GPUI-native on purpose): controls are 22px (Small) and chips 18px, below the 24px target size, as the design system's density (the audit's `small-target`); the activity island marks a failed agent or command with a dot; the Read aloud controls also show before read aloud is set up and then open its settings page; the model trigger shows a generic icon when no model is selected; the context menu also opens from the keyboard (Shift+F10, Menu key); docks become drawers below 1024px rather than the web's slide-over panels with their own header; zoom steps by 1px of UI size (the status bar's layout popover shows it as a percentage and a level from 16px) rather than the web's 10% zoom levels.

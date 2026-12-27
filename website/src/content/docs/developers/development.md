@@ -28,7 +28,7 @@ cargo xtask check --base HEAD  # format, Clippy, policies and type checks
 cargo xtask test --base HEAD   # tests of the changed crates and their dependents
 ```
 
-Slot `N` uses `data/storage-N` (default slot 1), HTTP `43967 + 2*(N-1)` and HTTPS the next port. It never uses `~/.nerve`.
+Slot `N` uses `local/slots/N/home` (default slot 1), HTTP `43967 + 2*(N-1)` and HTTPS the next port. It never uses `~/.nerve`.
 
 For real-data testing, stop the production daemon, run `cargo xtask storage copy --slot 2`, then `cargo xtask dev --slot 2`. `--from <home>` copies another home. Copies require an unused destination. Copied credentials and project paths can still reach real services and files; storage isolation is not a sandbox.
 

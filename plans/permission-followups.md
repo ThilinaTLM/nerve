@@ -1,8 +1,11 @@
+---
+status: blocked
+area: permissions, extensions
+---
+
 # Permission changes after the Rust release
 
-**Status:** Accepted · **Labels:** change, bug, debt, permissions
-
-> Changes for after the first stable Rust release. The user approved items 1 and 2; item 3 is a proposal. Each is its own pull request with a release note.
+Three gaps in the permission checks. Blocked until the first stable Rust release is out. The user approved items 1 and 2; item 3 is not agreed yet. Each is its own pull request with a release note.
 
 ## 1. A hand-written rule covers one command only
 
@@ -27,10 +30,18 @@
 
 **Done when:** a test extension with an undeclared write is asked about, both missed scripts are rated destructive, and every built-in method has a declared check.
 
-## 3. `read` checks the path it really opens (proposed)
+## 3. `read` checks the path it really opens (not agreed yet)
 
 **Today:** when a path does not exist, `read` tries other spellings of it (curly quotes, other Unicode forms) after the permission check has looked at the path as written. If the other spelling is a symbolic link, it is followed without a check.
 
 **Change:** find the spelling first, then check and open that path.
 
 **Done when:** a link that only the other spelling reaches is checked like any other path outside the project.
+
+## Tasks
+
+Each is done when its section's "Done when" holds.
+
+- [ ] Item 1: rules for commands
+- [ ] Item 2: extensions and scripts
+- [ ] Item 3: `read`, once the user agrees

@@ -8,7 +8,7 @@ use std::process::Stdio;
 use serde_json::Value;
 
 use crate::run::{cargo, command, repository_root, run};
-use crate::slot::Slot;
+use crate::slot::{Slot, slots};
 
 const USAGE: &str =
     "usage: xtask storage copy [--from <home>] [--slot N | --to <home>] [--keep-oauth-sign-ins]
@@ -21,7 +21,7 @@ pub fn run_storage(args: &[String]) -> Result<(), String> {
     match args.first().map(|arg| arg.as_str()) {
         Some("copy") => copy(&args[1..]),
         Some("validate-history") => server(&args, None),
-        Some("rehearse") => server(&args, Some(&repository_root().join("data"))),
+        Some("rehearse") => server(&args, Some(&slots(&repository_root()))),
         Some("migrator-check") => {
             check_migrator(&repository_root().join("crates/nerve-storage/migrator"))
         }
@@ -120,7 +120,7 @@ fn copy(args: &[&String]) -> Result<(), String> {
     run(server)
 }
 
-fn server(args: &[&String], data: Option<&Path>) -> Result<(), String> {
+fn server(args: &[&String], slots: Option<&Path>) -> Result<(), String> {
     let mut server = cargo([
         "run",
         "--quiet",
@@ -130,8 +130,8 @@ fn server(args: &[&String], data: Option<&Path>) -> Result<(), String> {
         "storage",
     ]);
     server.args(args);
-    if let Some(data) = data {
-        server.arg("--data").arg(data);
+    if let Some(slots) = slots {
+        server.arg("--slots").arg(slots);
     }
     run(server)
 }

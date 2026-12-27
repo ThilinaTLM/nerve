@@ -10,6 +10,7 @@
     "crates/nerve-tools/compat/vendor/**",
     "crates/nerve-tools/tests/golden/*.json",
     "data/**",
+    "local/**",
     "about.hbs",
     "crates/xtask/scenarios/**",
     "crates/nerve-server/src/http/routes/mobile/**",

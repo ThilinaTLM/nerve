@@ -13,7 +13,7 @@ fn a_slot_has_its_own_home_and_ports() {
     let mut args = vec!["--theme".to_owned(), "--slot".to_owned(), "3".to_owned()];
     let slot = Slot::from_args(Path::new("/repo"), &mut args).expect("slot");
     assert_eq!((slot.http, slot.https), (43971, 43972));
-    assert_eq!(slot.home, Path::new("/repo/data/storage-3"));
+    assert_eq!(slot.home, Path::new("/repo/local/slots/3/home"));
     assert_eq!(args, ["--theme"]);
     assert!(Slot::new(Path::new("/repo"), 0).is_err());
     assert!(Slot::new(Path::new("/repo"), 101).is_err());
@@ -23,9 +23,14 @@ fn a_slot_has_its_own_home_and_ports() {
 #[test]
 fn a_linked_home_is_refused() {
     let root = checkout("link");
-    fs::create_dir_all(root.join("data")).expect("folder");
-    std::os::unix::fs::symlink(std::env::temp_dir(), root.join("data/storage-2")).expect("link");
+    fs::create_dir_all(root.join("local/slots/2")).expect("folder");
+    let link = |path: &str| {
+        std::os::unix::fs::symlink(std::env::temp_dir(), root.join(path)).expect("link");
+    };
+    link("local/slots/2/home");
+    link("local/slots/4");
     assert!(Slot::new(&root, 2).expect("slot").check_paths().is_err());
+    assert!(Slot::new(&root, 4).expect("slot").check_paths().is_err());
     assert!(Slot::new(&root, 3).expect("slot").check_paths().is_ok());
     fs::remove_dir_all(root).expect("cleanup");
 }

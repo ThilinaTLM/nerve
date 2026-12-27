@@ -49,7 +49,7 @@ fn old_home(root: &Path) -> PathBuf {
 fn options(root: &Path, corrupt: Option<Corruption>) -> RehearseOptions {
     RehearseOptions {
         source: root.join("source"),
-        data: root.join("data"),
+        slots: root.join("slots"),
         slot: 7,
         corrupt,
         force_reset: false,
@@ -96,7 +96,7 @@ fn redirects_projects_damages_and_records_checksums() {
 fn an_existing_slot_and_slot_one_are_refused() {
     let root = tempdir().unwrap();
     old_home(root.path());
-    fs::create_dir_all(root.path().join("data/storage-7")).unwrap();
+    fs::create_dir_all(root.path().join("slots/7/home")).unwrap();
     let existing = rehearse(&options(root.path(), None), |_| Ok(())).unwrap_err();
     assert!(
         existing.to_string().starts_with("Slot exists"),
@@ -117,7 +117,7 @@ fn a_failed_sign_in_removal_deletes_the_copy() {
         Err(StorageError::Refused("no".into()))
     });
     assert!(failed.is_err());
-    assert!(!root.path().join("data/storage-7").exists());
+    assert!(!root.path().join("slots/7/home").exists());
 }
 
 #[cfg(unix)]

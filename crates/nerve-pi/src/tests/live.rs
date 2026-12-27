@@ -1,7 +1,7 @@
 //! One real request through the sidecar and the client, next to the reference's. Ignored:
 //! run it with `NERVE_LIVE_HOME` set to a disposable copy of a home.
 //!
-//! `NERVE_LIVE_HOME=data/storage-66 cargo test -p nerve-pi -- --ignored live --nocapture`
+//! `NERVE_LIVE_HOME=local/slots/66/home cargo test -p nerve-pi -- --ignored live --nocapture`
 
 use crate::credentials::{BridgeHost, CredentialStore};
 use crate::models::Models;
@@ -90,7 +90,7 @@ async fn a_live_stream_calls_a_tool() {
     let home = std::env::var("NERVE_LIVE_HOME").expect("NERVE_LIVE_HOME");
     let home = nerve_compat::path::realpath(std::path::Path::new(root).join(home)).unwrap();
     assert!(
-        !home.ends_with(".nerve") && !home.ends_with("storage-1"),
+        !home.ends_with(".nerve") && !home.ends_with("slots/1/home"),
         "use a copy"
     );
 
