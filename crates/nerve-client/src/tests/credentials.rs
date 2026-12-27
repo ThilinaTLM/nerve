@@ -1,14 +1,12 @@
-use aes_gcm::{Aes256Gcm, Nonce};
-use base64::engine::general_purpose::STANDARD;
+use rsa::PrivateKey;
 use rsa::pkcs8::EncodePublicKey as _;
-use rsa::{Oaep, RsaPrivateKey};
 
 use super::*;
 
 /// The daemon's side of the envelope (`CredentialKeyService.decryptEnvelope`).
 #[test]
 fn the_daemon_can_open_an_envelope_and_the_secret_is_not_in_it() {
-    let private = RsaPrivateKey::new(&mut OsRng, 2048).expect("a key");
+    let private = PrivateKey::generate();
     let public = private
         .to_public_key()
         .to_public_key_der()
@@ -31,13 +29,16 @@ fn the_daemon_can_open_an_envelope_and_the_secret_is_not_in_it() {
     };
     assert_eq!(value["keyId"], "credkey_1");
     let content_key = private
-        .decrypt(Oaep::new::<sha2::Sha256>(), &field("encryptedKey"))
+        .oaep_decrypt::<Sha256>(&field("encryptedKey"))
         .expect("the content key");
     let iv = field("iv");
     assert_eq!(iv.len(), 12);
     let plain = Aes256Gcm::new_from_slice(&content_key)
         .expect("a 256-bit key")
-        .decrypt(Nonce::from_slice(&iv), field("ciphertext").as_slice())
+        .decrypt(
+            &Nonce::<Aes256Gcm>::try_from(iv.as_slice()).expect("a nonce"),
+            field("ciphertext").as_slice(),
+        )
         .expect("opened");
     assert_eq!(plain, b"s3cret-value");
 }

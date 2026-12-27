@@ -23,9 +23,8 @@ uuid = { version = "1", features = ["v4"] }
 base64 = "0.22"
 # Account secrets are sent only as RSA-OAEP + AES-256-GCM envelopes
 # (`/api/auth/credential-key`). Public-key operations only.
-rsa = "0.9"
-sha2 = "0.10"
-aes-gcm = "0.10"
+rsa = "0.10"
+aes-gcm.workspace = true
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 chrono = { version = "0.4", default-features = false, features = [
@@ -71,7 +70,7 @@ web-sys = { version = "0.3", features = [
 ] }
 # Features only: randomness comes from the browser.
 uuid = { version = "1", features = ["js"] }
-getrandom = { version = "0.2", features = ["js"] }
+getrandom = { workspace = true, features = ["wasm_js"] }
 
 [lints]
 workspace = true

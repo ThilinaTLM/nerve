@@ -5,6 +5,7 @@ use futures::StreamExt;
 use nerve_contracts::{PackDefinition, SpeechSettings};
 use nerve_workspace::ports::Notices;
 use nerve_workspace::voice::{PackFiles, SpeechFiles, SpeechModel, SpeechModels};
+use tower::ServiceExt as _;
 
 use super::*;
 
@@ -160,6 +161,25 @@ async fn errors_before_streaming_are_json_answers() {
     let (status, body) = answer(speak(&off, br#"{"text":"Hello."}"#).await).await;
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(body["error"]["code"], "SPEECH_DISABLED");
+}
+
+#[tokio::test]
+async fn an_oversized_request_is_refused_and_the_longest_text_is_not() {
+    let post = |body: String| {
+        let request = axum::http::Request::post("/api/speech/synthesize")
+            .body(Body::from(body))
+            .expect("request");
+        speech_router(Arc::new(speech(Arc::default()))).oneshot(request)
+    };
+    let longest = format!(r#"{{"text":"{}"}}"#, r"\u0061".repeat(20_000));
+    assert_eq!(
+        post(longest).await.expect("response").status(),
+        StatusCode::OK
+    );
+    let oversized = " ".repeat(MAX_SPEECH_REQUEST_BYTES + 1);
+    let (status, body) = answer(post(oversized).await.expect("response")).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(body["error"]["code"], "TOO_LARGE");
 }
 
 #[tokio::test]

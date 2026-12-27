@@ -673,10 +673,7 @@ async fn an_account_of_a_removed_definition_is_unavailable_and_names_the_extensi
     let view = view.unwrap();
     assert_eq!(view.state, "unavailable");
     let error = view.error.unwrap();
-    assert!(
-        error.contains("the GitHub extension that is off or gone"),
-        "{error}"
-    );
+    assert!(error.contains("the GitHub extension that is off or gone"));
     let reader = scene.accounts.reader(None);
     assert_eq!(
         reader.apply("github-device", "a", &hop()).await.unwrap(),
@@ -700,7 +697,7 @@ async fn an_enabled_extension_that_adds_scopes_needs_a_new_sign_in() {
     let view = view.unwrap();
     assert_eq!(view.state, "needs_sign_in");
     let error = view.error.unwrap();
-    assert!(error.contains("more permissions: repo"), "{error}");
+    assert!(error.contains("more permissions: repo"));
     enable("", vec!["other"]);
     assert_eq!(scene.state("github-device", "a").await, "ready");
     enable("", Vec::new());
