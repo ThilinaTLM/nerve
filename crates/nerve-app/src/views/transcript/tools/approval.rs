@@ -196,64 +196,34 @@ fn actions(row: &ToolRow, id: &str, view: EntityId, cx: &mut App) -> Option<AnyE
         let tool_call_id = tool_call_id.clone();
         move |_: &mut Window, cx: &mut App| decide(&state, tool_call_id.clone(), decision, view, cx)
     };
-    let approve_face = |cx: &App| {
-        let fg = if disabled {
-            cx.theme().colors.text.disabled
-        } else {
-            cx.theme().colors.solid.on_accent
-        };
-        [
-            if approving {
-                Spinner::new()
-                    .size(IconSize::Small)
-                    .color(fg)
-                    .into_any_element()
-            } else {
-                Icon::new(IconName::Check)
-                    .size(IconSize::Small)
-                    .color(fg)
-                    .into_any_element()
-            },
-            div()
-                .child(if approving { "Approving…" } else { "Approve" })
-                .into_any_element(),
-        ]
-    };
     let scopes = prompt.persist_scopes();
-    let approve: AnyElement = if scopes.is_empty() {
-        let click = on_decide(Decision::Approve(None));
-        ButtonLike::new(ElementId::Name(format!("approve:{id}").into()), "Approve")
-            .style(ButtonStyle::Solid)
-            .disabled(disabled)
-            .on_click(move |_, window, cx| click(window, cx))
-            .children(approve_face(cx))
-            .into_any_element()
-    } else {
+    let mut menu = Vec::new();
+    if !scopes.is_empty() {
         // The web names the remembered target in each item's tooltip; menu
         // items have no tooltips here, so a header above them names it once.
-        let mut menu = vec![
-            MenuEntry::item("Approve once", on_decide(Decision::Approve(None))).disabled(disabled),
+        menu.extend([
+            MenuEntry::item("Approve once", on_decide(Decision::Approve(None))),
             MenuEntry::Separator,
             MenuEntry::Header(format!("Remember {}", prompt.reviewed_target()).into()),
-        ];
-        for scope in scopes {
-            menu.push(
-                MenuEntry::item(scope.label(), on_decide(Decision::Approve(Some(*scope))))
-                    .disabled(disabled),
-            );
-        }
-        let click = on_decide(Decision::Approve(None));
-        SplitButton::new(
-            ElementId::Name(format!("approve:{id}").into()),
-            "Approve",
-            "Approval options",
-        )
-        .disabled(disabled)
-        .on_click(move |_, window, cx| click(window, cx))
-        .menu(menu)
-        .children(approve_face(cx))
-        .into_any_element()
-    };
+        ]);
+    }
+    for scope in scopes {
+        menu.push(MenuEntry::item(
+            scope.label(),
+            on_decide(Decision::Approve(Some(*scope))),
+        ));
+    }
+    let click = on_decide(Decision::Approve(None));
+    let approve = SplitButton::new(
+        ElementId::Name(format!("approve:{id}").into()),
+        if approving { "Approving…" } else { "Approve" },
+        "Approval options",
+    )
+    .icon(IconName::Check)
+    .busy(approving)
+    .disabled(disabled)
+    .on_click(move |_, window, cx| click(window, cx))
+    .menu(menu);
     let deny_click = on_decide(Decision::Deny);
     let deny = decision_button(
         format!("deny:{id}"),

@@ -220,13 +220,6 @@ fn review_buttons(
     } else {
         ButtonStyle::Solid
     };
-    let accept_fg = if accepted {
-        c.success.fg
-    } else if disabled {
-        c.text.disabled
-    } else {
-        c.solid.on_accent
-    };
     let accept_label = if busy == Some(Busy::Accepting) {
         "Accepting…"
     } else {
@@ -285,9 +278,9 @@ fn review_buttons(
         }
     };
     let menu = vec![
-        MenuEntry::item("Accept & implement", accept).disabled(disabled),
+        MenuEntry::item("Accept & implement", accept),
         MenuEntry::Separator,
-        MenuEntry::item("Choose model & implement", choose).disabled(disabled),
+        MenuEntry::item("Choose model & implement", choose),
     ];
     let reject_fg = if disabled && !rejected {
         c.text.disabled
@@ -297,28 +290,22 @@ fn review_buttons(
     ReviewButtons {
         accept: SplitButton::new(
             ElementId::Name(format!("{prefix}:accept").into()),
-            "Accept & Implement",
+            accept_label,
             "Accept options",
         )
         .style(accept_style)
+        .busy(busy == Some(Busy::Accepting))
         // The chosen action keeps its tint (the web's aria-disabled
         // look); a disabled button would fade it to grey.
         .disabled(disabled && !accepted)
-        .when(!accepted, |el| {
-            el.on_click(move |_, window, cx| accept_click(window, cx))
-                .menu(menu)
+        .map(|el| {
+            if accepted {
+                el.icon(IconName::Check)
+            } else {
+                el.on_click(move |_, window, cx| accept_click(window, cx))
+                    .menu(menu)
+            }
         })
-        .when(accepted, |el| {
-            el.child(
-                Icon::new(IconName::Check)
-                    .size(IconSize::Small)
-                    .color(accept_fg),
-            )
-        })
-        .when(busy == Some(Busy::Accepting), |el| {
-            el.child(Spinner::new().size(IconSize::Small).color(accept_fg))
-        })
-        .child(div().child(accept_label))
         .into_any_element(),
         reject: ButtonLike::new(
             ElementId::Name(format!("{prefix}:reject").into()),

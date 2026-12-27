@@ -1,19 +1,20 @@
-//! A primary action joined to a menu of its variants (the ui-kit's
-//! `SplitButton`): Approve with "Allow in this conversation", Accept with
-//! "Choose model & implement". The chevron opens a [`ContextMenu`] below.
+//! An action joined to a menu of its variants: Approve with "Allow in this
+//! conversation", a merge with its methods. One outline and fill hold both
+//! halves; each half is its own button with its own hover and focus.
 
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ClickEvent, ElementId, IntoElement, ParentElement, RenderOnce, SharedString,
-    Styled, Window, div, prelude::FluentBuilder, px,
+    App, ClickEvent, ElementId, FontWeight, IntoElement, ParentElement, RenderOnce, SharedString,
+    Styled, Window, div, prelude::FluentBuilder, px, transparent_black,
 };
 
+use crate::components::button::SplitPart;
 use crate::components::{
     ButtonLike, ButtonStyle, ContextMenu, MenuEntry, Popover, PopoverPlacement,
 };
-use crate::icon::{Icon, IconName};
-use crate::style::{ControlSize, IconSize};
+use crate::icon::{Icon, IconName, Spinner};
+use crate::style::{ControlSize, IconSize, radius};
 use crate::theme::ActiveTheme;
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
@@ -21,35 +22,51 @@ type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 #[derive(IntoElement)]
 pub struct SplitButton {
     id: ElementId,
-    name: SharedString,
-    trigger_label: SharedString,
+    label: SharedString,
+    menu_label: SharedString,
+    icon: Option<IconName>,
+    busy: bool,
     style: ButtonStyle,
     size: ControlSize,
     disabled: bool,
-    children: Vec<AnyElement>,
+    action_disabled: bool,
+    tooltip: Option<SharedString>,
     on_click: Option<ClickHandler>,
     menu: Vec<MenuEntry>,
 }
 
 impl SplitButton {
-    /// `name` is the main action's accessible name, `trigger_label` the
-    /// chevron's ("Approval options").
+    /// `menu_label` is the chevron's accessible name ("Approval options").
     pub fn new(
         id: impl Into<ElementId>,
-        name: impl Into<SharedString>,
-        trigger_label: impl Into<SharedString>,
+        label: impl Into<SharedString>,
+        menu_label: impl Into<SharedString>,
     ) -> Self {
         Self {
             id: id.into(),
-            name: name.into(),
-            trigger_label: trigger_label.into(),
+            label: label.into(),
+            menu_label: menu_label.into(),
+            icon: None,
+            busy: false,
             style: ButtonStyle::Solid,
             size: ControlSize::default(),
             disabled: false,
-            children: Vec::new(),
+            action_disabled: false,
+            tooltip: None,
             on_click: None,
             menu: Vec::new(),
         }
+    }
+
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// Shows a spinner in place of the icon. It does not disable the button.
+    pub fn busy(mut self, busy: bool) -> Self {
+        self.busy = busy;
+        self
     }
 
     pub fn style(mut self, style: ButtonStyle) -> Self {
@@ -62,8 +79,23 @@ impl SplitButton {
         self
     }
 
+    /// Disables the action and the menu.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Disables only the action, when the menu still has something to offer
+    /// (a blocked merge that can be bypassed).
+    pub fn action_disabled(mut self, disabled: bool) -> Self {
+        self.action_disabled = disabled;
+        self
+    }
+
+    /// A tooltip on the action, also while it is disabled, to say why. The
+    /// chevron has none, because it would cover the menu.
+    pub fn tooltip(mut self, text: impl Into<SharedString>) -> Self {
+        self.tooltip = Some(text.into());
         self
     }
 
@@ -82,12 +114,6 @@ impl SplitButton {
     }
 }
 
-impl ParentElement for SplitButton {
-    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
-        self.children.extend(elements)
-    }
-}
-
 impl RenderOnce for SplitButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let open = window.use_keyed_state(
@@ -95,41 +121,100 @@ impl RenderOnce for SplitButton {
             cx,
             |_, _| false,
         );
-        let is_open = *open.read(cx) && !self.disabled;
+        let has_menu = !self.menu.is_empty();
+        let is_open = *open.read(cx) && has_menu && !self.disabled;
         let view = window.current_view();
-        let set_open = {
-            let open = open.clone();
-            move |value: bool, cx: &mut App| {
-                open.update(cx, |open, _| *open = value);
-                cx.notify(view);
-            }
+        let set_open = move |value: bool, cx: &mut App| {
+            open.update(cx, |open, _| *open = value);
+            cx.notify(view);
         };
-        let main = ButtonLike::new(
+
+        let action_disabled = self.disabled || self.action_disabled;
+        let all_disabled = self.disabled || (self.action_disabled && !has_menu);
+        let c = &cx.theme().colors;
+        let colors = self.style.colors(cx);
+        let bordered = match self.style {
+            // Without an outline its faint fill does not hold two halves together.
+            ButtonStyle::Destructive => Some(c.destructive.border),
+            _ => colors.border,
+        };
+        let (bg, border) = match (all_disabled, self.style) {
+            (false, _) | (true, ButtonStyle::Outlined) => (colors.bg, bordered),
+            (true, _) => (c.element.disabled, None),
+        };
+        let divider = if all_disabled {
+            c.border.default
+        } else if self.style.is_solid() {
+            colors.fg.opacity(0.3)
+        } else {
+            border.unwrap_or(c.border.default)
+        };
+        let color = |disabled: bool| {
+            if disabled { c.text.disabled } else { colors.fg }
+        };
+        let action_fg = color(action_disabled);
+        let menu_fg = color(self.disabled);
+
+        let close = set_open.clone();
+        let action = ButtonLike::new(
             ElementId::Name(format!("{}:main", self.id).into()),
-            self.name,
+            self.label.clone(),
         )
+        .split_part(if has_menu {
+            SplitPart::Action
+        } else {
+            SplitPart::Whole
+        })
         .style(self.style)
         .size(self.size)
-        .disabled(self.disabled)
-        .when_some(self.on_click, |el, handler| {
-            el.on_click(move |event, window, cx| handler(event, window, cx))
+        .disabled(action_disabled)
+        .when_some(self.tooltip.filter(|_| !is_open), |el, text| {
+            el.tooltip(text, None)
         })
-        .children(self.children);
-        if self.menu.is_empty() {
-            return div().child(main).into_any_element();
+        .when_some(self.on_click, |el, handler| {
+            el.on_click(move |event, window, cx| {
+                // The popover counts this half as its trigger, so a click
+                // here does not dismiss it.
+                close(false, cx);
+                handler(event, window, cx)
+            })
+        })
+        .map(|el| {
+            if self.busy {
+                el.child(Spinner::new().size(IconSize::Small).color(action_fg))
+            } else {
+                el.children(
+                    self.icon
+                        .map(|icon| Icon::new(icon).size(IconSize::Small).color(action_fg)),
+                )
+            }
+        })
+        .child(
+            div()
+                .when(self.style.is_solid(), |el| {
+                    el.font_weight(FontWeight::MEDIUM)
+                })
+                .child(self.label),
+        );
+        let frame = div()
+            .flex()
+            .flex_none()
+            .h(self.size.height())
+            .rounded(radius::MD)
+            .border_1()
+            .border_color(border.unwrap_or(transparent_black()))
+            .bg(bg)
+            .child(action);
+        if !has_menu {
+            return frame.into_any_element();
         }
-        let fg = if self.disabled {
-            cx.theme().colors.text.disabled
-        } else if self.style == ButtonStyle::Solid {
-            cx.theme().colors.solid.on_accent
-        } else {
-            cx.theme().colors.text.default
-        };
+
         let toggle = set_open.clone();
-        let trigger = ButtonLike::new(
+        let chevron = ButtonLike::new(
             ElementId::Name(format!("{}:menu", self.id).into()),
-            self.trigger_label.clone(),
+            self.menu_label.clone(),
         )
+        .split_part(SplitPart::Menu)
         .style(self.style)
         .size(self.size)
         .square()
@@ -139,33 +224,28 @@ impl RenderOnce for SplitButton {
         .child(
             Icon::new(IconName::ChevronDown)
                 .size(IconSize::Small)
-                .color(fg),
+                .color(menu_fg),
         );
         let dismiss = set_open.clone();
-        let close = set_open;
-        let menu_name = self.trigger_label;
-        let menu = ContextMenu::new(format!("{}-menu", self.id), self.menu)
-            .aria_label(menu_name)
-            .focus_first()
-            .on_dismiss(move |_, cx| close(false, cx));
-        // Two buttons with a hairline seam: gpui clips to rectangles, so a
-        // shared rounded outline would need its own drawing.
-        div()
-            .flex()
-            .flex_none()
-            .gap(px(1.))
-            .child(main)
-            .child(
-                Popover::new(
-                    ElementId::Name(format!("{}:popover", self.id).into()),
-                    trigger,
-                )
-                .placement(PopoverPlacement::BelowEnd)
-                .when(is_open, |p| {
-                    p.content(div().min_w(gpui::rems(14.)).child(menu))
-                })
-                .on_dismiss(move |_, cx| dismiss(false, cx)),
-            )
-            .into_any_element()
+        Popover::new(
+            ElementId::Name(format!("{}:popover", self.id).into()),
+            frame
+                .child(div().flex_none().w(px(1.)).h_full().bg(divider))
+                .child(chevron),
+        )
+        .placement(PopoverPlacement::BelowEnd)
+        .when(is_open, |p| {
+            let menu = ContextMenu::new(format!("{}-menu", self.id), self.menu)
+                .aria_label(self.menu_label)
+                .focus_first()
+                .on_dismiss(move |_, cx| set_open(false, cx));
+            p.content(div().min_w(gpui::rems(14.)).child(menu))
+        })
+        .on_dismiss(move |_, cx| dismiss(false, cx))
+        .into_any_element()
     }
 }
+
+#[cfg(test)]
+#[path = "tests/split_button.rs"]
+mod tests;
