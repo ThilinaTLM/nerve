@@ -39,7 +39,8 @@
 //!   panels' items become mention chips) to any element.
 //! * Events: [`PromptEditorEvent::Changed`], `Submit` (Enter with the popup
 //!   closed, or after "transcribe, then send"), `Slash` (only with
-//!   [`PromptEditor::with_slash_commands`]) and `Error(String)` to show.
+//!   [`PromptEditor::with_slash_commands`]), `Error(String)` to show and
+//!   `Recording`, which clears it.
 //! * Send buttons call [`PromptEditor::request_submit`]: while recording it
 //!   stops, transcribes, inserts the text and only then emits `Submit`;
 //!   otherwise it emits `Submit` at once.
@@ -138,6 +139,8 @@ pub enum PromptEditorEvent {
     Slash(SlashCommand),
     /// Something to tell the user (microphone, upload, skills).
     Error(String),
+    /// Recording started: an earlier error no longer holds.
+    Recording,
 }
 
 pub struct PromptEditor {

@@ -396,6 +396,13 @@ fn answer_editor(
                     });
                     cx.notify(view);
                 }
+                PromptEditorEvent::Recording => {
+                    let view = form.update(cx, |f, _| {
+                        f.error = None;
+                        f.view
+                    });
+                    cx.notify(view);
+                }
                 PromptEditorEvent::Slash(_) => {}
             }
         })
