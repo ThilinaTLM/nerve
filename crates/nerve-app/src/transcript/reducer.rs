@@ -77,6 +77,14 @@ pub(super) fn meta(event: &ConversationEvent) -> (String, Option<String>, Option
     }
 }
 
+/// The cursor of the page after `page` (newest first), or `None` when it
+/// reaches the start. Its length does not tell: the server also cuts pages by
+/// size.
+pub fn older_than(page: &[ConversationEvent]) -> Option<String> {
+    let (id, previous) = position(page.last()?);
+    previous.map(|_| id)
+}
+
 impl Transcript {
     /// Applies a stored event. `live` is false while loading history, when
     /// there are no drafts to replace.

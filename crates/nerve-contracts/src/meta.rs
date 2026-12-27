@@ -11,7 +11,7 @@ pub trait Operation {
     /// Results come from trusted code on both ends and are not validated.
     const TRUSTED_RESULT: bool;
     type Params: crate::Contract + Serialize + DeserializeOwned;
-    type Result: Serialize + DeserializeOwned;
+    type Result: Serialize + DeserializeOwned + Send + 'static;
 }
 
 /// A notification payload carried in `event.notify`.

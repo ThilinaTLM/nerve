@@ -119,7 +119,7 @@ enum Command {
     Request {
         method: &'static str,
         params: Value,
-        reply: oneshot::Sender<Result<Value, ClientError>>,
+        reply: Reply,
     },
     Subscribe(Vec<StreamCursor>),
 }
@@ -161,29 +161,35 @@ impl Client {
     ) -> Result<O::Result, ClientError> {
         let params =
             serde_json::to_value(params).map_err(|e| ClientError::Decode(e.to_string()))?;
-        let (reply, rx) = oneshot::channel();
-        self.commands
-            .send(Command::Request {
-                method: O::METHOD,
-                params,
-                reply,
+        self.send::<O, _>(params, |value| {
+            serde_path_to_error::deserialize(value).map_err(|e| {
+                ClientError::Decode(format!("{} at {}: {}", O::METHOD, e.path(), e.inner()))
             })
-            .map_err(|_| ClientError::NotConnected)?;
-        let value = rx.await.map_err(|_| ClientError::Disconnected)??;
-        serde_path_to_error::deserialize(value).map_err(|e| {
-            ClientError::Decode(format!("{} at {}: {}", O::METHOD, e.path(), e.inner()))
         })
+        .await
     }
 
     /// Calls an operation with JSON params and result. For sparse documents
     /// edited by JSON pointer (agent settings), where the typed form adds nothing.
     pub async fn request_json<O: Operation>(&self, params: Value) -> Result<Value, ClientError> {
+        self.send::<O, _>(params, Ok).await
+    }
+
+    /// `decode` runs on the connection's thread: a page of history takes
+    /// milliseconds, which the caller's thread (the UI) cannot spare.
+    async fn send<O: Operation, T: Send + 'static>(
+        &self,
+        params: Value,
+        decode: impl FnOnce(Value) -> Result<T, ClientError> + Send + 'static,
+    ) -> Result<T, ClientError> {
         let (reply, rx) = oneshot::channel();
         self.commands
             .send(Command::Request {
                 method: O::METHOD,
                 params,
-                reply,
+                reply: Box::new(move |result| {
+                    let _ = reply.send(result.and_then(decode));
+                }),
             })
             .map_err(|_| ClientError::NotConnected)?;
         rx.await.map_err(|_| ClientError::Disconnected)?
@@ -195,7 +201,9 @@ impl Client {
     }
 }
 
-type Reply = oneshot::Sender<Result<Value, ClientError>>;
+/// Takes the answer of a request. Dropped without one, the request fails as
+/// disconnected.
+type Reply = Box<dyn FnOnce(Result<Value, ClientError>) + Send>;
 /// A session whose requests carry where their answer goes.
 type Session = ClientSession<Reply>;
 
@@ -283,7 +291,7 @@ async fn run(
                         _ = &mut deadline => break,
                         command = commands.recv() => match command {
                             None => return,
-                            Some(Command::Request { reply, .. }) => { let _ = reply.send(Err(ClientError::NotConnected)); }
+                            Some(Command::Request { reply, .. }) => { reply(Err(ClientError::NotConnected)); }
                             Some(Command::Subscribe(_)) => {}
                         },
                     }
@@ -367,7 +375,7 @@ async fn session(
     let mut check = pin!(platform::sleep(check_interval));
     let fail_pending = |session: &mut Session| {
         for reply in session.drain() {
-            let _ = reply.send(Err(ClientError::Disconnected));
+            reply(Err(ClientError::Disconnected));
         }
     };
 
@@ -426,7 +434,7 @@ async fn session(
                     return lost(e, true);
                 }
                 for reply in tick.expired {
-                    let _ = reply.send(Err(ClientError::Timeout));
+                    reply(Err(ClientError::Timeout));
                 }
             }
         }
@@ -444,7 +452,7 @@ fn deliver(
     };
     match incoming {
         Incoming::Response { tag, result } => {
-            let _ = tag.send(result.map_err(ClientError::Decode));
+            tag(result.map_err(ClientError::Decode));
         }
         Incoming::Refused { tag, error, lost } => {
             let (code, message) = match &error {
@@ -453,7 +461,7 @@ fn deliver(
             };
             match tag {
                 Some(reply) => {
-                    let _ = reply.send(Err(ClientError::Protocol {
+                    reply(Err(ClientError::Protocol {
                         code,
                         message,
                         details: error

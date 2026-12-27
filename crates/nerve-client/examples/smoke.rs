@@ -94,7 +94,7 @@ fn main() -> anyhow::Result<()> {
                         Ok(page) if !page.is_empty() => {
                             events_seen += page.len();
                             before = page.last().map(event_id);
-                            if page.len() < 1000 || !all {
+                            if !all {
                                 break;
                             }
                         }

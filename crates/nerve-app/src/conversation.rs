@@ -104,6 +104,44 @@ impl Conversation {
         self.generation
     }
 
+    /// Shows the newest events while the older ones of a first load are
+    /// fetched. A reload keeps showing what it replaces.
+    pub fn preview(
+        &mut self,
+        generation: u64,
+        snapshot: &ConversationSnapshot,
+        newest: &[ConversationEvent],
+        status: Option<ConversationSummaryStatus>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.generation != generation || self.loaded {
+            return;
+        }
+        let transcript = Transcript::loaded(
+            newest.to_vec(),
+            snapshot.conversation.head_event_id.clone(),
+            snapshot.tool_calls.clone(),
+        );
+        self.transcript.update(cx, |t, cx| {
+            t.partial = true;
+            t.change(cx, |t| *t = transcript);
+        });
+        self.take_snapshot(snapshot.clone());
+        self.error = None;
+        self.sync_run(status, cx);
+        cx.notify();
+    }
+
+    /// Takes what a snapshot says beside the history.
+    fn take_snapshot(&mut self, snapshot: ConversationSnapshot) {
+        self.queue = snapshot.queue;
+        self.async_bash = snapshot.async_bash;
+        self.children = snapshot.children;
+        self.working_directory = snapshot.config.working_directory;
+        self.instructions = snapshot.config.instructions.flatten();
+        self.compaction = snapshot.compaction.flatten();
+    }
+
     /// Replaces everything with a loaded snapshot and history (newest first).
     /// False when a later load has started.
     pub fn load(
@@ -120,20 +158,16 @@ impl Conversation {
         let transcript = Transcript::loaded(
             history,
             snapshot.conversation.head_event_id.clone(),
-            snapshot.tool_calls,
+            snapshot.tool_calls.clone(),
         );
         timing.reduced(transcript.len());
         self.transcript.update(cx, |t, cx| {
+            t.partial = false;
             t.processed_seq = snapshot.last_sequence;
             t.load_timing = Some(timing);
             t.change(cx, |t| *t = transcript);
         });
-        self.queue = snapshot.queue;
-        self.async_bash = snapshot.async_bash;
-        self.children = snapshot.children;
-        self.working_directory = snapshot.config.working_directory;
-        self.instructions = snapshot.config.instructions.flatten();
-        self.compaction = snapshot.compaction.flatten();
+        self.take_snapshot(snapshot);
         self.loaded = true;
         self.error = None;
         self.sync_context(cx);
@@ -285,6 +319,8 @@ pub fn has_stoppable_work(async_bash: &[AsyncBash], children: &[ConversationSumm
 #[derive(Default)]
 pub struct TranscriptModel {
     transcript: Transcript,
+    /// Only the newest events are there yet ([`Conversation::preview`]).
+    pub partial: bool,
     pub processed_seq: u64,
     /// Load measurements until the first paint reports them (`NERVE_GPUI_FRAME_STATS`).
     pub load_timing: Option<LoadTiming>,
