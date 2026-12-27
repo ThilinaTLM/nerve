@@ -90,16 +90,37 @@ fn only_selected_rust_jobs_get_a_runner() {
             "backend ubuntu-latest",
             "backend macos-latest",
             "backend windows-latest",
+            "backend server windows-latest",
             "backend lint ubuntu-latest"
         ]
     );
-    assert_eq!(jobs(&["crates/nerve-contracts/src/lib.rs"]).len(), 9);
+    // The backend's Windows tests are split once both halves have a crate.
+    assert_eq!(jobs(&["crates/nerve-contracts/src/lib.rs"]).len(), 10);
     assert!(jobs(&["docs/a.md"]).is_empty());
 }
 
 #[test]
 fn only_changed_backend_crates_are_tested() {
-    let crates = |paths: &[&str]| backend_crates(&of(paths), &graph());
-    assert_eq!(crates(&["crates/nerve-server/src/main.rs"]), "nerve-server");
-    assert_eq!(crates(&["Cargo.lock"]), "");
+    let jobs = |path: &str, os: &str| backend_jobs(&of(&[path]), os);
+    let job = |part, crates: &str| (part, crates.to_owned());
+    let server = "crates/nerve-server/src/main.rs";
+    assert_eq!(
+        jobs(server, "ubuntu-latest"),
+        [job("backend", "nerve-server")]
+    );
+    assert_eq!(
+        jobs(server, "windows-latest"),
+        [job("backend server", "nerve-server")]
+    );
+    assert_eq!(
+        jobs("Cargo.lock", "ubuntu-latest"),
+        [job("backend", "nerve-contracts nerve-pi nerve-server")]
+    );
+    assert_eq!(
+        jobs("Cargo.lock", "windows-latest"),
+        [
+            job("backend", "nerve-contracts nerve-pi"),
+            job("backend server", "nerve-server")
+        ]
+    );
 }

@@ -16,7 +16,8 @@ use crate::licenses::write_licenses;
 use crate::run::{command, repository_root, run};
 
 const USAGE: &str = "usage: xtask pack server|gpui|web --triple TRIPLE --bin FILE \
-    [--assets DIR] [--web-dist DIR] [--out DIR] [--without-licenses]
+    [--assets DIR] [--web-dist DIR] [--out DIR]
+    [--local-licenses|--without-licenses]
        xtask pack launchers [--out DIR]";
 
 /// The released platforms, as the packages name them.
@@ -44,6 +45,7 @@ struct Inputs {
     assets: Option<PathBuf>,
     web_dist: Option<PathBuf>,
     out: Option<PathBuf>,
+    local_licenses: bool,
     without_licenses: bool,
 }
 
@@ -59,6 +61,7 @@ pub fn run_pack(args: &[String]) -> Result<(), String> {
             "--assets" => inputs.assets = Some(value()?.into()),
             "--web-dist" => inputs.web_dist = Some(value()?.into()),
             "--out" => inputs.out = Some(value()?.into()),
+            "--local-licenses" => inputs.local_licenses = true,
             "--without-licenses" => inputs.without_licenses = true,
             _ => return Err(USAGE.to_owned()),
         }
@@ -176,7 +179,12 @@ fn platform(kind: Kind, inputs: &Inputs, out: &Path) -> Result<(), String> {
             Kind::Gpui => "nerve-desktop",
             Kind::Web => "nerve-web-serve",
         };
-        write_licenses(package, kind == Kind::Server, &folder)?;
+        write_licenses(
+            package,
+            kind == Kind::Server,
+            inputs.local_licenses,
+            &folder,
+        )?;
     }
     // Last, so that it lists everything.
     if kind == Kind::Server {

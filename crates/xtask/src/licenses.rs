@@ -16,13 +16,27 @@ const BUNDLED: [(&str, bool); 2] = [
     ("@nervekit/compat-bundle", false),
 ];
 
-pub fn write_licenses(crate_name: &str, javascript: bool, folder: &Path) -> Result<(), String> {
+/// `local` asks no service for texts that crates left out: faster and good enough
+/// to check that every licence is accepted, but not for a release.
+pub fn write_licenses(
+    crate_name: &str,
+    javascript: bool,
+    local: bool,
+    folder: &Path,
+) -> Result<(), String> {
     let root = repository_root();
+    let mut config = root.join("about.toml");
+    if local {
+        let text = fs::read_to_string(&config).map_err(|e| e.to_string())?;
+        config = root.join("target/about-local.toml");
+        fs::write(&config, format!("no-clearly-defined = true\n{text}"))
+            .map_err(|e| e.to_string())?;
+    }
     let mut about = cargo(["about", "generate", "--fail", "--manifest-path"]);
     about
         .arg(root.join("crates").join(crate_name).join("Cargo.toml"))
         .arg("--config")
-        .arg(root.join("about.toml"))
+        .arg(config)
         .arg("--output-file")
         .arg(folder.join("THIRD_PARTY_LICENSES.txt"))
         .arg(root.join("about.hbs"));

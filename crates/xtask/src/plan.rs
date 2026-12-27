@@ -28,6 +28,9 @@ const JAVASCRIPT: [&str; 5] = [
     "packages/extension-api/",
     "packages/launcher/",
 ];
+/// Tested on a runner of their own on Windows, which builds slowest: nothing
+/// depends on them, and their tests take as long to build as all others.
+const SERVER_CRATES: [&str; 2] = ["nerve-server", "nerve-workspace"];
 const WEB_CRATES: [&str; 2] = ["nerve-web", "nerve-web-serve"];
 
 #[derive(Debug, Default, PartialEq)]
@@ -236,25 +239,25 @@ pub fn run_ci_plan(args: &[String]) -> Result<(), String> {
     ] {
         println!("{name}={value}");
     }
-    println!("backend_crates={}", backend_crates(&plan, &graph));
     println!("systems={}", json!(systems));
     println!("rust_matrix={}", rust_matrix(&plan, &systems));
     Ok(())
 }
 
-/// The backend crates to test, for `xtask test`; empty when that is all of them.
-fn backend_crates(plan: &Plan, graph: &Graph) -> String {
-    let backend = |name: &&String| !CLIENT_PACKAGES.contains(&name.as_str());
-    let selected: Vec<&str> = plan
+/// The backend's test jobs on a system: their name and the crates each tests.
+fn backend_jobs(plan: &Plan, os: &str) -> Vec<(&'static str, String)> {
+    let backend = plan
         .crates
         .iter()
-        .filter(backend)
         .map(String::as_str)
-        .collect();
-    if selected.len() == graph.keys().filter(backend).count() {
-        return String::new();
-    }
-    selected.join(" ")
+        .filter(|name| !CLIENT_PACKAGES.contains(name));
+    let (server, rest): (Vec<_>, Vec<_>) =
+        backend.partition(|name| os.starts_with("windows") && SERVER_CRATES.contains(name));
+    [("backend", rest), ("backend server", server)]
+        .into_iter()
+        .filter(|(_, crates)| !crates.is_empty())
+        .map(|(part, crates)| (part, crates.join(" ")))
+        .collect()
 }
 
 /// The Rust jobs of a plan. Only selected ones: a job that starts to find out
@@ -264,7 +267,13 @@ fn rust_matrix(plan: &Plan, systems: &[&str]) -> Value {
     for (part, selected) in [("backend", plan.rust), ("clients", plan.desktop)] {
         if selected {
             for os in systems {
-                jobs.push(json!({ "os": os, "part": part }));
+                if part == "backend" {
+                    for (part, crates) in backend_jobs(plan, os) {
+                        jobs.push(json!({ "os": os, "part": part, "crates": crates }));
+                    }
+                } else {
+                    jobs.push(json!({ "os": os, "part": part }));
+                }
             }
             // Beside the tests, on a runner of its own: both compile everything.
             jobs.push(json!({ "os": "ubuntu-latest", "part": format!("{part} lint") }));

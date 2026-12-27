@@ -40,7 +40,7 @@ const USAGE: &str = "usage: xtask <command>
   pack server|gpui|web|launchers [--triple T --bin FILE] [--out DIR]
   verify-packages [DIR]
   web [--slot N] [--release] [web args]
-  web-build [--release] [--serve|--npm [--out DIR]]
+  web-build [--release] [--serve|--npm [--quick] [--out DIR]]
   storage copy|rehearse|validate-history|migrator-check [args]
   storage copy-secrets --slot N [--source HOME] [--access-tokens]
   release list|checksums|verify|dist-tag|prepare|commit [args]

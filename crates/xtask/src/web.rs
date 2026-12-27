@@ -3,7 +3,9 @@
 //!
 //! `web-build [--release] [--serve]` writes `target/web/<profile>/dist`
 //! (`--serve` also builds `nerve-web-serve` around it); `web-build --npm
-//! [--out DIR]` builds the two static Linux programs of `@nervekit/web`.
+//! [--quick] [--out DIR]` builds the two static Linux programs of
+//! `@nervekit/web`; `--quick`, for checking the packaging, does not
+//! optimise the page and compresses it little.
 //! `web [--slot N] [--release] [web args]` hands other arguments to
 //! `nerve-server web`.
 
@@ -31,14 +33,19 @@ const INSTALL_FILES: [&str; 4] = [
     "pwa-512x512.png",
     "pwa-maskable-512x512.png",
 ];
+const USAGE: &str = "usage: xtask web-build [--release] [--serve|--npm [--quick] [--out DIR]]";
+/// Brotli qualities. The best takes minutes for the module.
+const BEST_COMPRESSION: u8 = 11;
+const QUICK_COMPRESSION: u8 = 1;
 /// `brotli` is not a dependency; Node has it.
 const COMPRESS: &str = r#"
 const { readFileSync, writeFileSync, rmSync } = require("node:fs");
 const { brotliCompressSync, constants: c } = require("node:zlib");
-for (const path of process.argv.slice(1)) {
+const [quality, ...paths] = process.argv.slice(1);
+for (const path of paths) {
   const bytes = readFileSync(path);
   writeFileSync(`${path}.br`, brotliCompressSync(bytes, { params: {
-    [c.BROTLI_PARAM_QUALITY]: 11,
+    [c.BROTLI_PARAM_QUALITY]: Number(quality),
     [c.BROTLI_PARAM_LGWIN]: c.BROTLI_MAX_WINDOW_BITS,
     [c.BROTLI_PARAM_SIZE_HINT]: bytes.length,
   } }));
@@ -50,6 +57,7 @@ pub fn run_web_build(args: &[String]) -> Result<(), String> {
     let mut release = false;
     let mut serve = false;
     let mut npm = false;
+    let mut quick = false;
     let mut out = repository_root().join("target/web-bins");
     let mut args = args.iter();
     while let Some(arg) = args.next() {
@@ -57,6 +65,7 @@ pub fn run_web_build(args: &[String]) -> Result<(), String> {
             "--release" => release = true,
             "--serve" => serve = true,
             "--npm" => npm = true,
+            "--quick" => quick = true,
             "--out" => {
                 out = args
                     .next()
@@ -64,13 +73,24 @@ pub fn run_web_build(args: &[String]) -> Result<(), String> {
                     .ok_or("--out takes a folder")?;
             }
             _ => {
-                return Err(
-                    "usage: xtask web-build [--release] [--serve|--npm [--out DIR]]".into(),
-                );
+                return Err(USAGE.into());
             }
         }
     }
-    let dist = build(release || npm)?;
+    if quick && (release || !npm) {
+        return Err(USAGE.into());
+    }
+    let compression = match (npm, quick) {
+        (true, true) => Some(QUICK_COMPRESSION),
+        (true, false) => Some(BEST_COMPRESSION),
+        (false, _) => release.then_some(BEST_COMPRESSION),
+    };
+    let profile = match (npm, quick) {
+        (true, true) => "dev",
+        (true, false) => "release",
+        (false, _) => page_profile(release),
+    };
+    let dist = build(profile, compression)?;
     println!("browser client: {}", dist.display());
     if npm {
         return build_static(&dist, &out);
@@ -98,7 +118,7 @@ pub fn run_web(args: &[String]) -> Result<(), String> {
     server.env("NERVE_ASSETS_DIR", crate::js::assets_dir());
     // Pairing only talks to the running server, so nothing else is built.
     if args.iter().all(|arg| arg != "pair") {
-        let dist = build(release)?;
+        let dist = build(page_profile(release), release.then_some(BEST_COMPRESSION))?;
         run(serve_build(&dist, release))?;
         server
             .arg("--web-serve")
@@ -109,6 +129,10 @@ pub fn run_web(args: &[String]) -> Result<(), String> {
     }
     server.args(&args);
     run(server)
+}
+
+fn page_profile(release: bool) -> &'static str {
+    if release { "release" } else { "web-dev" }
 }
 
 fn serve_build(dist: &Path, release: bool) -> Command {
@@ -156,9 +180,8 @@ fn target_dir() -> PathBuf {
 /// The build's folder: `index.html` and what installing the page needs, and
 /// everything else in a folder named after its contents, so that browsers can
 /// keep those files.
-fn build(release: bool) -> Result<PathBuf, String> {
+fn build(profile: &str, compression: Option<u8>) -> Result<PathBuf, String> {
     let root = repository_root();
-    let profile = if release { "release" } else { "web-dev" };
     add_target(TARGET)?;
     run(cargo([
         "build",
@@ -182,13 +205,13 @@ fn build(release: bool) -> Result<PathBuf, String> {
     bindgen.arg(&generated);
     // Function names are a fifth of the module; `web-dev` keeps them for
     // readable stack traces.
-    if release {
+    if profile == "release" {
         bindgen.arg("--remove-name-section");
     }
     bindgen.arg(
         target_dir()
             .join(TARGET)
-            .join(profile)
+            .join(if profile == "dev" { "debug" } else { profile })
             .join("nerve_web.wasm"),
     );
     run(bindgen)?;
@@ -236,9 +259,11 @@ fn build(release: bool) -> Result<PathBuf, String> {
         copy_file(path, &to)?;
         copied.push(to);
     }
-    if release {
+    if let Some(quality) = compression {
         let mut compress = command("node");
-        compress.args(["-e", COMPRESS]).args(&copied);
+        compress
+            .args(["-e", COMPRESS, &quality.to_string()])
+            .args(&copied);
         run(compress)?;
     }
 
@@ -280,7 +305,7 @@ fn fill_in(html: &str, text: &str, value: &str) -> Result<String, String> {
 }
 
 /// The tool, at the version of the library in `Cargo.lock`; installed into
-/// `target/web-tools` on the first run.
+/// `target/web-tools`, or the folder `NERVE_WEB_TOOLS` names, on the first run.
 fn wasm_bindgen() -> Result<PathBuf, String> {
     let root = repository_root();
     let lock = String::from_utf8(read(&root.join("Cargo.lock"))?).map_err(|e| e.to_string())?;
@@ -289,7 +314,8 @@ fn wasm_bindgen() -> Result<PathBuf, String> {
         .and_then(|(_, rest)| rest.split_once('"'))
         .map(|(version, _)| version.to_owned())
         .ok_or("Cargo.lock has no wasm-bindgen")?;
-    let tools = root.join("target/web-tools");
+    let tools = std::env::var_os("NERVE_WEB_TOOLS")
+        .map_or_else(|| root.join("target/web-tools"), PathBuf::from);
     let tool = tools
         .join("bin")
         .join(format!("wasm-bindgen{}", std::env::consts::EXE_SUFFIX));

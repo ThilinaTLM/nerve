@@ -42,7 +42,6 @@ jobs:
       rust: ${{ steps.plan.outputs.rust == 'true' || steps.plan.outputs.desktop == 'true' || steps.plan.outputs.web == 'true' }}
       rust_matrix: ${{ steps.plan.outputs.rust_matrix }}
       systems: ${{ steps.plan.outputs.systems }}
-      backend_crates: ${{ steps.plan.outputs.backend_crates }}
       js: ${{ steps.plan.outputs.js }}
       packages: ${{ steps.plan.outputs.packages }}
       website: ${{ steps.plan.outputs.website }}
@@ -178,11 +177,13 @@ jobs:
         if: matrix.part == 'backend lint'
         run: cargo xtask check rust
       - name: Test backend
-        if: matrix.part == 'backend'
+        if: matrix.crates
         shell: bash
         env:
-          # What changed and what depends on it; empty: every crate.
-          CRATES: ${{ needs.changes.outputs.backend_crates }}
+          # What changed and what depends on it.
+          CRATES: ${{ matrix.crates }}
+          # The engine's random simulation takes long on one thread.
+          NERVE_SIM_THREADS: "4"
         run: cargo xtask test ${CRATES}
       # Whole conversations through a running server with a scripted model:
       # approval, stop, sub-agents, background commands, crashes, retries.
@@ -351,7 +352,7 @@ jobs:
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: rust-package
+          shared-key: rust-packages
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -361,14 +362,16 @@ jobs:
         env:
           # npm compresses the programs: symbols are most of a debug build.
           CARGO_PROFILE_DEV_STRIP: symbols
+          # rust-cache keeps the programs in Cargo's folder, not target/web-tools.
+          NERVE_WEB_TOOLS: /home/runner/.cargo
         run: |
           set -euo pipefail
           cargo build -p nerve-server -p nerve-desktop
           cargo xtask js build
-          cargo xtask web-build --npm --out target/web-bins
-          cargo xtask pack server --triple linux-x64-gnu --bin target/debug/nerve-server --web-dist target/web/release/dist
-          cargo xtask pack gpui --triple linux-x64-gnu --bin target/debug/nerve-gpui
-          cargo xtask pack web --triple linux-x64 --bin target/web-bins/nerve-web-serve.linux-x64
+          cargo xtask web-build --npm --quick --out target/web-bins
+          cargo xtask pack server --triple linux-x64-gnu --bin target/debug/nerve-server --web-dist target/web/dev/dist --local-licenses
+          cargo xtask pack gpui --triple linux-x64-gnu --bin target/debug/nerve-gpui --local-licenses
+          cargo xtask pack web --triple linux-x64 --bin target/web-bins/nerve-web-serve.linux-x64 --local-licenses
           cargo xtask pack launchers
       - name: Install and run them
         run: cargo xtask verify-packages
