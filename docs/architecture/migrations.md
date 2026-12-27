@@ -9,7 +9,7 @@ There are two ledgers:
 
 ## The frozen steps
 
-Home steps `0001` to `0008` were released by the TypeScript server. They are kept as one committed bundle, [`crates/nerve-storage/migrator`](../../crates/nerve-storage/migrator/README.md), which the server runs with Node 24 while it holds the home lock (`crates/nerve-storage/src/migrator.rs`). The server plans from `crates/nerve-storage/migrator/migrations.lock.json`; `cargo xtask storage migrator-check` verifies the bundle. No Rust home step exists yet ([runbook](../runbooks/storage-migration.md)).
+Home steps `0001` to `0008` were released by the TypeScript server. They are kept as one committed bundle, [`crates/nerve-storage/migrator`](../../crates/nerve-storage/migrator/README.md), which the server runs with Node 24 while it holds the home lock (`crates/nerve-storage/src/migrator/mod.rs`). The server plans from `crates/nerve-storage/migrator/migrations.lock.json`; `cargo xtask storage migrator-check` verifies the bundle. No Rust home step exists yet ([runbook](../runbooks/storage-migration.md)).
 
 ## What a step guarantees
 
@@ -19,6 +19,10 @@ Home steps `0001` to `0008` were released by the TypeScript server. They are kep
 - **Rollback undoes the failed step only.** What earlier steps converted stays. When the disk is too full to write the failure report, no rollback is offered; freeing space and retrying completes the upgrade.
 - **It is reported.** What was set aside and what was lost is written to a report. The clients show it once from the bell until the user dismisses it.
 - **Released steps never change.** Their checksums are locked; a fix is a new step.
+
+## What it logs
+
+The server writes the log lines itself, from the progress the migrator sends: each step with its duration, and every five seconds how far a long one is. The migrator's own lines on stderr are dropped, because Node holds them back while a step works. SQL upgrades are logged with their duration too.
 
 ## Offline use
 

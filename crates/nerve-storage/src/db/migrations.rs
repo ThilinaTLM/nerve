@@ -1,6 +1,8 @@
 //! The released core SQL. Its bytes are hashed into `schema_migrations`, so a released file
 //! never changes, and an unknown version or checksum is refused.
 
+use std::time::Instant;
+
 use rusqlite::{Connection, TransactionBehavior};
 use sha2::{Digest, Sha256};
 
@@ -94,6 +96,7 @@ fn apply(connection: &mut Connection) -> Result<(), DbError> {
             continue;
         }
         changed = true;
+        let started = Instant::now();
         if step.version == 2 {
             refuse_unexported_conversations(&transaction)?;
         }
@@ -102,6 +105,16 @@ fn apply(connection: &mut Connection) -> Result<(), DbError> {
             "INSERT INTO schema_migrations(version, name, checksum, applied_at) VALUES (?, ?, ?, ?)",
             (step.version, step.name, checksum(step.sql), crate::time::now_iso()),
         )?;
+        // A new database is no upgrade.
+        if !applied.is_empty() {
+            let duration_ms = started.elapsed().as_millis() as u64;
+            tracing::info!(
+                version = step.version,
+                duration_ms,
+                "database upgraded: {}",
+                step.name
+            );
+        }
     }
     if changed
         && transaction

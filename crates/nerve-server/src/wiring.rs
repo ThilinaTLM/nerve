@@ -26,6 +26,7 @@ use crate::diagnostics::crash;
 use crate::diagnostics::layer::LogSink;
 use crate::diagnostics::log_store::LogStore;
 use crate::diagnostics::performance::{self, Counts};
+use crate::diagnostics::startup::Parts;
 use crate::http::auth::{self, ApiGate};
 use crate::http::routes::status::{ClientConfig, NoDesktopTools};
 use crate::http::static_files::StaticFiles;
@@ -83,7 +84,12 @@ impl Shell {
         let _ = self.controls.set(controls);
     }
 
-    pub async fn mount(&self, storage: Storage, stop: Stop) -> anyhow::Result<Router> {
+    pub async fn mount(
+        &self,
+        storage: Storage,
+        stop: Stop,
+        parts: &mut Parts,
+    ) -> anyhow::Result<Router> {
         let controls = self
             .controls
             .get()
@@ -113,14 +119,15 @@ impl Shell {
                 .route("/api/logs", any(logs_off))
                 .route("/api/logs/{*rest}", any(logs_off)),
         };
+        parts.end("logs");
         let (services, channels) = Services::start(
             &self.environment,
-            storage.db,
-            storage.unfinished,
+            storage,
             self.gate.clone(),
             self.changes.clone(),
             stop.token(),
             self.access.clone(),
+            parts,
         )
         .await?;
         if let Some(access) = &self.access {

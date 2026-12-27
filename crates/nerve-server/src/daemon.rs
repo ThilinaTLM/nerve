@@ -30,6 +30,7 @@ use crate::assets::Assets;
 use crate::config::Bootstrap;
 use crate::diagnostics::crash::{self, Crash};
 use crate::diagnostics::layer::LogSink;
+use crate::diagnostics::startup::Parts;
 use crate::http::app::Front;
 use crate::http::auth::ApiGate;
 use crate::http::client::{ClientResolution, PeerMatcher};
@@ -164,7 +165,7 @@ impl Server {
 
     /// One line per start in `logs/startup.jsonl`, with the log off too, so
     /// that a slow start shows. Failures change nothing.
-    async fn record_startup(&self, tls_ms: u64, mount_ms: u64) {
+    async fn record_startup(&self, tls_ms: u64, mount_ms: u64, parts: &Parts) {
         let now = nerve_compat::date::to_iso_string(now_ms()).unwrap_or_default();
         let record = serde_json::json!({
             "ts": now,
@@ -177,6 +178,7 @@ impl Server {
             "storageDurationMs": self.storage_ms.load(Ordering::Acquire),
             "mobileTlsDurationMs": tls_ms,
             "appMountDurationMs": mount_ms,
+            "appMountParts": parts.to_json(),
         });
         let path = self.home.join("logs").join("startup.jsonl");
         let _ = nerve_storage::files::append_json_lines(&path, &[record], Some(0o600)).await;
@@ -352,13 +354,17 @@ impl Phases for Server {
             let https = self.prepare_https().await?;
             let tls_ms = millis(started);
             let started = Instant::now();
-            let router = self.wiring.mount(storage, self.stop.clone()).await?;
+            let mut parts = Parts::default();
+            let router = self
+                .wiring
+                .mount(storage, self.stop.clone(), &mut parts)
+                .await?;
             self.front.serve_full(router);
             if let Some((config, https)) = https {
                 self.listen_https(config, &https).await?;
             }
             self.start_tunnel();
-            self.record_startup(tls_ms, millis(started)).await;
+            self.record_startup(tls_ms, millis(started), &parts).await;
             Ok(())
         })
     }

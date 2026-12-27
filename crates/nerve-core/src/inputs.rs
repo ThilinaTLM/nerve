@@ -174,7 +174,16 @@ impl Unit<'_> {
         }
         let mut execution: Option<String> = None;
         let mut finished = BTreeSet::new();
-        for event in store::events::since(self.db, conversation_id, 0)? {
+        // Reading the history is slow, and only rows that name an execution depend on it.
+        let history = if queued
+            .iter()
+            .all(|row| row.delivery_target == DeliveryTarget::NextTurn)
+        {
+            Vec::new()
+        } else {
+            store::events::since(self.db, conversation_id, 0)?
+        };
+        for event in history {
             match event.execution_state() {
                 Some(("started", id)) => execution = Some(id.to_owned()),
                 Some(("completed" | "failed" | "cancelled" | "interrupted", id)) => {

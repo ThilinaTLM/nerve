@@ -135,7 +135,7 @@ impl LogStore {
         self
     }
 
-    /// Queues one record. Warnings and errors also reach stderr when `mirror` is set.
+    /// Queues one record. Warnings and errors are printed as well when `mirror` is set.
     pub fn write(&self, entry: Entry, mirror: bool) {
         if rank(entry.level) < rank(self.level) {
             return;
@@ -167,17 +167,13 @@ impl LogStore {
                 ApplicationLogLevel::Warn | ApplicationLogLevel::Error
             )
         {
-            // Not `eprintln!`: a closed pipe must not stop the daemon.
-            use std::io::Write;
-            let _ = writeln!(
-                std::io::stderr(),
-                "[{}] {} {}/{}: {}",
-                record.ts,
-                record.level.as_str().to_uppercase(),
-                record.source.as_str(),
-                record.component,
-                record.message
-            );
+            // `ApplicationLogLayer` skips this target, so nothing is stored twice.
+            let (source, component) = (record.source.as_str(), &record.component);
+            if record.level == ApplicationLogLevel::Error {
+                tracing::error!(target: "client", source, component, "{}", record.message);
+            } else {
+                tracing::warn!(target: "client", source, component, "{}", record.message);
+            }
         }
         let _ = self.writer.send(Command::Append(Box::new(record)));
     }

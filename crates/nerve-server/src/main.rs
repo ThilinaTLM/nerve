@@ -4,14 +4,11 @@ use std::process::ExitCode;
 use nerve_contracts::DaemonCrashReportKind;
 use nerve_server::daemon::{self, Ended, Options};
 use nerve_server::diagnostics::crash::{self, Crash};
-use nerve_server::diagnostics::layer::{ApplicationLogLayer, LogSink};
-use nerve_server::diagnostics::report;
+use nerve_server::diagnostics::layer::LogSink;
+use nerve_server::diagnostics::{logging, report};
 use nerve_server::{assets, cli, config, env};
 use nerve_storage::StorageError;
 use nerve_storage::paths::resolve_home;
-use tracing_subscriber::Layer;
-use tracing_subscriber::layer::SubscriberExt;
-use tracing_subscriber::util::SubscriberInitExt;
 
 const SHUTDOWN_ON_STDIN_CLOSE: &str = "NERVE_SHUTDOWN_ON_STDIN_CLOSE";
 
@@ -40,18 +37,8 @@ fn main() -> ExitCode {
         std::env::remove_var(SHUTDOWN_ON_STDIN_CLOSE);
         env::prepare_network_environment();
     }
-    // `NERVE_LOG` filters as `RUST_LOG` would. Writing to a closed pipe is ignored.
     let log_sink = LogSink::default();
-    let printed = tracing_subscriber::fmt::layer()
-        .with_writer(std::io::stderr)
-        .with_filter(
-            tracing_subscriber::EnvFilter::try_from_env("NERVE_LOG")
-                .unwrap_or_else(|_| "info".into()),
-        );
-    tracing_subscriber::registry()
-        .with(printed)
-        .with(ApplicationLogLayer(log_sink.clone()))
-        .init();
+    logging::init(log_sink.clone());
     env::raise_file_limit();
     if let Err(error) = report::install(resolve_home(std::env::var_os("NERVE_HOME"))) {
         tracing::warn!(%error, "cannot handle the report signal");

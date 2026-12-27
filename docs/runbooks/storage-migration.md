@@ -20,4 +20,5 @@ Not built yet. Whoever adds `0009` builds the runner to these rules:
 
 - There is one home ledger. The planner works on the migrator's metadata followed by the Rust steps, and still rejects unknown ids.
 - Rust steps are checksummed like the frozen ones, and use the same work folder (`migrations/work/<id>/`), verification boundary, quarantine and reports.
+- The journal is appended to, never rewritten, and synced once for each unit, before the unit changes its sources. The frozen framework reads, rewrites and syncs its whole journal for every file: step `0005` spends two and a half minutes on 1,441 files, most of it in `fsync`.
 - The migrator runs only while one of `0001`–`0008` is pending. Home steps run before the database opens, so SQL upgrades after version 5 run last.
