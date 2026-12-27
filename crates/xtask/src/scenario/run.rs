@@ -16,11 +16,19 @@ pub struct Options {
 }
 
 fn remove(path: &Path) -> Result<(), String> {
-    match std::fs::remove_dir_all(path) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-            Err(format!("{}: {error}", path.display()))
+    let mut tries = 0;
+    loop {
+        match std::fs::remove_dir_all(path) {
+            // Windows keeps the files of a stopped process busy for a moment.
+            Err(_) if cfg!(windows) && path.exists() && tries < 50 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(format!("{}: {error}", path.display()));
+            }
+            _ => return Ok(()),
         }
-        _ => Ok(()),
     }
 }
 

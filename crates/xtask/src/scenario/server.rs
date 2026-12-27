@@ -117,7 +117,7 @@ impl Server {
         // they were not, so every machine sees the same skills.
         #[cfg(unix)]
         if !around.bin.join("agent-browser").exists() {
-            std::os::unix::fs::symlink("/bin/false", around.bin.join("agent-browser"))
+            std::os::unix::fs::symlink("/usr/bin/false", around.bin.join("agent-browser"))
                 .map_err(|e| format!("cannot stub agent-browser: {e}"))?;
         }
         let path =
@@ -270,6 +270,7 @@ impl Server {
 
 /// Stops processes that left the server's process group and still carry this
 /// run's id. Nothing else.
+#[cfg_attr(not(target_os = "linux"), expect(unused_variables))]
 pub fn sweep(run_id: &str) {
     #[cfg(target_os = "linux")]
     {
@@ -290,6 +291,17 @@ pub fn sweep(run_id: &str) {
                 unsafe { libc::kill(pid, libc::SIGKILL) };
             }
         }
+    }
+}
+
+/// A program of a scenario's `exec` step. On Windows it is Git's: `bash` alone
+/// would be the one of WSL.
+pub fn shell_program(name: &str) -> PathBuf {
+    match std::env::var_os("ProgramFiles") {
+        Some(programs) if cfg!(windows) => PathBuf::from(programs)
+            .join("Git/usr/bin")
+            .join(format!("{name}.exe")),
+        _ => PathBuf::from(name),
     }
 }
 

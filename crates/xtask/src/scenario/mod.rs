@@ -32,9 +32,12 @@ pub fn run(args: Vec<String>) -> ExitCode {
 }
 
 fn existing(path: PathBuf) -> Result<PathBuf, String> {
-    // The server runs in the scenario's folder.
-    path.canonicalize()
-        .map_err(|e| format!("{}: {e}", path.display()))
+    // The server runs in the scenario's folder. Not `canonicalize`: its `\\?\`
+    // paths on Windows take no `/`.
+    if !path.exists() {
+        return Err(format!("{} does not exist", path.display()));
+    }
+    std::path::absolute(&path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 fn command(args: Vec<String>) -> Result<ExitCode, String> {
