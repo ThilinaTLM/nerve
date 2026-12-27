@@ -372,8 +372,7 @@ async fn never_publishes_ready_after_off_or_a_port_change_during_warm_up() {
         assert!(
             !statuses
                 .iter()
-                .any(|status| matches!(status, TunnelStatus::Ready { .. })),
-            "{statuses:?}"
+                .any(|status| matches!(status, TunnelStatus::Ready { .. }))
         );
     }
 }

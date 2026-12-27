@@ -12,8 +12,7 @@ pub fn check(path: &str, ancestor: &str, descendant: &str) -> Result<Ancestry, G
         .rev_parse_single(descendant)
         .map_err(|error| GitReadError::from_gix("resolve descendant", error))?;
     let is_ancestor = match repo.merge_base(ancestor, descendant) {
-        Ok(merge_base) => merge_base.as_ref() == ancestor.as_ref(),
-        Err(gix::repository::merge_base::Error::NotFound { .. }) => false,
+        Ok(merge_base) => merge_base == Some(ancestor),
         Err(error) => return Err(GitReadError::from_gix("compute merge base", error)),
     };
     Ok(Ancestry {

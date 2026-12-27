@@ -8,9 +8,10 @@ overrides:
   js-yaml: 4.3.2
   svgo: 4.1.0
   css-what: 8.1.0
+  # svgo and node-html-parser still ask for versions that use a vulnerable domutils.
+  css-select: ^7.0.0
   smol-toml: 1.9.0
   source-map-js: 1.2.2
-  postcss-selector-parser: 7.1.6
   oxfmt>tinypool: 2.1.2
   undici@6: ^6.29.1
   undici@8: ^8.12.2
@@ -32,7 +33,6 @@ minimumReleaseAgeExclude:
   - sharp@0.35.5
   - smol-toml@1.9.0
   - source-map-js@1.2.2
-  - postcss-selector-parser@7.1.6
   - tinypool@2.1.2
   - js-yaml@4.3.2
   - svgo@4.1.0

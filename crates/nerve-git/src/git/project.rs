@@ -434,6 +434,7 @@ fn snapshot_with_modules(
         _ => (None, None),
     };
     let upstream = upstream.map(|(name, _)| name);
+    drop(head);
     check(token)?;
     let files = status(&mut repo, ignored, token, bytes, modules, 0, false)?.files;
     let mut counts = Counts::default();
@@ -652,7 +653,7 @@ pub(super) fn status(
         |change, _, _| {
             collector.add(gix::status::Item::TreeIndex(change.into_owned()));
             if collector.error.is_some() || token.is_cancelled() {
-                Ok::<_, std::convert::Infallible>(std::ops::ControlFlow::Break(()))
+                Ok(std::ops::ControlFlow::Break(()))
             } else {
                 Ok(std::ops::ControlFlow::Continue(()))
             }

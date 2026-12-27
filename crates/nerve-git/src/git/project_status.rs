@@ -66,7 +66,7 @@ pub(super) fn guard_external_filters(
         }
         attributes
             .at_entry(entry.path(index), Some(entry.mode))
-            .map_err(io)?
+            .map_err(|e| GitReadError::from_gix("read filter attributes", e))?
             .matching_attributes(&mut outcome);
         for matched in outcome.iter() {
             if matched.assignment.name.as_str() == "filter"
@@ -91,12 +91,11 @@ pub(super) fn guard_external_filters(
 pub(super) struct SubmoduleStatuses(Arc<BTreeMap<BString, gix::submodule::Status>>);
 impl gix::status::plumbing::index_as_worktree::traits::SubmoduleStatus for SubmoduleStatuses {
     type Output = gix::submodule::Status;
-    type Error = std::convert::Infallible;
     fn status(
         &mut self,
         _entry: &gix::index::Entry,
         path: &gix::bstr::BStr,
-    ) -> Result<Option<Self::Output>, Self::Error> {
+    ) -> Result<Option<Self::Output>, gix::Error> {
         Ok(self.0.get(path).cloned())
     }
 }

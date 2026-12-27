@@ -6,6 +6,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use axum::Router;
 use axum::body::{Body, Bytes};
+use axum::extract::rejection::BytesRejection;
 use axum::extract::{DefaultBodyLimit, Multipart, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -34,6 +35,8 @@ use crate::http::error::json_response;
 
 const CHATGPT_PROVIDER: &str = "openai-codex";
 const SPEECH_STREAM_CONTENT_TYPE: &str = "application/vnd.nerve.speech-stream";
+/// Room for the longest text a request may hold, with every character escaped in JSON.
+const MAX_SPEECH_REQUEST_BYTES: usize = 256 * 1024;
 const FRAME_HEADER: u8 = 1;
 const FRAME_PCM: u8 = 2;
 const FRAME_ERROR: u8 = 3;
@@ -363,8 +366,17 @@ async fn next_frames(reading: Reading) -> Option<(Result<Bytes, std::io::Error>,
     }
 }
 
-async fn synthesize(State(voice): State<Voice>, body: Bytes) -> Response {
-    speak(&voice.speech, &body).await
+async fn synthesize(
+    State(speech): State<Arc<Speech>>,
+    body: Result<Bytes, BytesRejection>,
+) -> Response {
+    match body {
+        Ok(body) => speak(&speech, &body).await,
+        Err(error) if error.status() == StatusCode::PAYLOAD_TOO_LARGE => {
+            refusal(413, "TOO_LARGE", "The speech request is too large.", None)
+        }
+        Err(error) => refusal(400, "INVALID_REQUEST", &error.body_text(), None),
+    }
 }
 
 /// The answer to one reading request.
@@ -444,13 +456,20 @@ async fn transcribe(State(voice): State<Voice>, mut form: Multipart) -> Response
     }
 }
 
-pub(super) fn router(voice: &Voice) -> Router {
+fn speech_router(speech: Arc<Speech>) -> Router {
     Router::new()
         .route("/api/speech/synthesize", post(synthesize))
+        .layer(DefaultBodyLimit::max(MAX_SPEECH_REQUEST_BYTES))
+        .with_state(speech)
+}
+
+pub(super) fn router(voice: &Voice) -> Router {
+    Router::new()
         .route("/api/transcription/audio", post(transcribe))
-        // The services bound what they take themselves.
+        // The service bounds the audio itself.
         .layer(DefaultBodyLimit::disable())
         .with_state(voice.clone())
+        .merge(speech_router(voice.speech.clone()))
 }
 
 #[cfg(test)]
