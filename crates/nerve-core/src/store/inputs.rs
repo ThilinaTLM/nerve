@@ -33,6 +33,16 @@ pub fn get(db: &Connection, input_id: &str) -> Result<Option<QueuedInput>> {
     .pop())
 }
 
+/// The conversations with queued input.
+pub fn conversations(db: &Connection) -> Result<Vec<String>> {
+    rows(
+        db,
+        "SELECT DISTINCT conversation_id FROM input_queue ORDER BY conversation_id",
+        [],
+        |row| row.get(0),
+    )
+}
+
 pub fn list(db: &Connection, conversation_id: &str) -> Result<Vec<QueuedInput>> {
     decoded(rows(
         db,

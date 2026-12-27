@@ -27,6 +27,7 @@ use nerve_storage::db::Db;
 use nerve_storage::secrets::{MasterKey, SecretStore};
 use serde_json::Value;
 use tokio::sync::Mutex;
+use tokio::task::JoinHandle;
 
 use crate::adapters::extensions::{Extensions, Kinds, Tests};
 use crate::adapters::facts::Facts;
@@ -92,6 +93,8 @@ pub struct AccountsContext<'a> {
     pub effects: Arc<dyn AccountEffects>,
     pub oauth_refresh: bool,
     pub extensions: &'a Extensions,
+    /// Generated while the other services start, because it takes long.
+    pub key: JoinHandle<Result<CredentialKey, String>>,
 }
 
 pub async fn operations(context: AccountsContext<'_>) -> anyhow::Result<Operations> {
@@ -142,9 +145,7 @@ pub async fn operations(context: AccountsContext<'_>) -> anyhow::Result<Operatio
         context.catalog.clone(),
         context.effects.clone(),
     ));
-    let credential_key = tokio::task::spawn_blocking(CredentialKey::generate)
-        .await?
-        .map_err(anyhow::Error::msg)?;
+    let credential_key = context.key.await?.map_err(anyhow::Error::msg)?;
     Ok(Operations {
         health: Arc::new(IntegrationHealth::new(accounts.clone(), tests, clock)),
         accounts,

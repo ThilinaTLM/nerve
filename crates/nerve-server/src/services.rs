@@ -10,9 +10,8 @@ use nerve_config::home::HomeSettings;
 use nerve_config::permissions::PermissionSource;
 use nerve_core::IdSource;
 use nerve_core::{Engine, Options, Ports, RandomIds, SystemClock};
-use nerve_pi::credentials::{BridgeHost, CredentialStore};
+use nerve_pi::credentials::{BridgeHost, CredentialKey, CredentialStore};
 use nerve_pi::sidecar::{Sidecar, SidecarConfig, Timeouts, dev_bench_enabled, spawn_environment};
-use nerve_storage::db::Db;
 use nerve_storage::paths::HomePaths;
 use nerve_storage::secrets::SecretStore;
 use nerve_tools::EngineCatalog;
@@ -33,7 +32,9 @@ use crate::adapters::resources::AgentResources;
 use crate::adapters::titles::Titles;
 use crate::adapters::tool_ports::tool_ports;
 use crate::assets::Assets;
+use crate::daemon::Storage;
 use crate::diagnostics::layer::LogSink;
+use crate::diagnostics::startup::Parts;
 use crate::effects::Effects;
 use crate::files_git::{self, FilesGit};
 use crate::http::auth::ApiGate;
@@ -88,17 +89,23 @@ pub struct Services {
 impl Services {
     pub async fn start(
         environment: &Environment,
-        db: Db,
-        fresh_home: bool,
+        storage: Storage,
         gate: ApiGate,
         running: TaskTracker,
         cancel: CancellationToken,
         access: Option<Arc<AccessService>>,
+        parts: &mut Parts,
     ) -> anyhow::Result<(Services, Channels)> {
+        let Storage {
+            db,
+            unfinished: fresh_home,
+            ..
+        } = storage;
         let home = &environment.home;
         let effects = Arc::new(Effects::default());
         let hub = Arc::new(Hub::default());
 
+        let key = tokio::task::spawn_blocking(CredentialKey::generate);
         let libraries = policy_host(&environment.assets)?;
         let catalog = Arc::new(Catalog::new().context("the tool catalog is invalid")?);
 
@@ -146,6 +153,7 @@ impl Services {
             data_dir: home.join("data"),
             inline_files: false,
         });
+        parts.end("settings");
         let tools = tool_ports(
             &environment.assets,
             home,
@@ -159,6 +167,7 @@ impl Services {
             },
         )
         .await?;
+        parts.end("tools");
         // Extension settings, account kinds and direct tools are known from the start.
         tools.extensions.warm().await;
         tools.extensions.bind_models(ModelSources::new(
@@ -166,10 +175,12 @@ impl Services {
             providers.clone(),
             tools.agents.clone(),
         ));
+        parts.end("extensions");
         // Settings are resolved against the model list, also where nothing prepares it first.
         if let Err(error) = catalogue.ready().await {
             tracing::warn!(%error, "the model catalog cannot be loaded");
         }
+        parts.end("models");
         let configuration = Arc::new(
             agent_configuration(
                 home,
@@ -180,6 +191,7 @@ impl Services {
             )
             .await?,
         );
+        parts.end("configuration");
         let tool_names = catalog
             .descriptors()
             .into_iter()
@@ -223,7 +235,9 @@ impl Services {
         if let Some(access) = access {
             hub.attach_push(access, known);
         }
+        parts.end("projects");
         engine.start().await.context("recovery failed")?;
+        parts.end("recovery");
 
         let mut registry = Registry::new(running);
         rpc::conversations::register(&mut registry, &engine, &hub, &effects)?;
@@ -285,6 +299,7 @@ impl Services {
                 header_secrets: secrets,
                 effects: effects.clone(),
                 oauth_refresh: environment.oauth_refresh,
+                key,
             })
             .await?,
         );
@@ -293,6 +308,7 @@ impl Services {
             store: credentials.clone(),
             credentials: accounts.credentials.clone(),
         });
+        parts.end("accounts");
         let files_git = Arc::new(FilesGit::start(
             &mut registry,
             git.clone(),
@@ -365,7 +381,9 @@ impl Services {
                 "operations without a handler"
             );
         }
+        parts.end("workbench");
         workbench.load().await;
+        parts.end("launchLogs");
         let channels = Channels {
             gate,
             hub: hub.clone(),

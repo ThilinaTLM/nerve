@@ -671,6 +671,26 @@ async fn recovery_reads_history_only_where_there_is_work() {
     assert_eq!(failed_ids(&h), expected);
 }
 
+/// Only a status that covers the last event is trusted.
+#[tokio::test]
+async fn recovery_updates_a_status_that_is_behind_its_history() {
+    let mut h = Harness::new().await;
+    let id = h.conversation().await;
+    let key = id.clone();
+    job(&h, move |unit| {
+        unit.start_execution(&key)?;
+        Ok(())
+    })
+    .await;
+    sql(
+        &h,
+        format!("UPDATE conversation SET status='idle', status_event_sequence=0 WHERE id='{id}'"),
+    )
+    .await;
+    h.restart().await;
+    assert_eq!(h.history(&id).await, ["started", "interrupted"]);
+}
+
 #[tokio::test]
 async fn damaged_history_found_after_the_start_is_reported() {
     let h = Harness::new().await;

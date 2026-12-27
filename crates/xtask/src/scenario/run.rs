@@ -68,7 +68,7 @@ pub async fn scenario(options: &Options, scenario: &Scenario) -> Result<(), Stri
         return Err(format!(
             "{error}\nnerve-home, project and logs in {}\n{}",
             directory.display(),
-            tail(&places.logs.join("stderr.log"), 15)
+            tail(&places.logs.join("server.log"), 15)
         ));
     }
     if options.keep {

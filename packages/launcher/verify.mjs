@@ -119,9 +119,10 @@ async function serve(program) {
     NERVE_NODE: process.execPath,
     NERVE_SHUTDOWN_ON_STDIN_CLOSE: "1",
   });
-  const server = spawn(program, [], { env, stdio: ["pipe", "ignore", "pipe"] });
+  const server = spawn(program, [], { env, stdio: ["pipe", "pipe", "pipe"] });
   let log = "";
-  server.stderr.on("data", (chunk) => (log = (log + chunk).slice(-4000)));
+  for (const stream of [server.stdout, server.stderr])
+    stream.on("data", (chunk) => (log = (log + chunk).slice(-4000)));
   const exited = new Promise((done) => server.once("exit", done));
   try {
     for (let attempt = 0; attempt < 600; attempt += 1) {

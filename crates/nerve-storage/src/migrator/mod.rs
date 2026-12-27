@@ -3,10 +3,13 @@
 //!
 //! One request line goes to its stdin, which stays open: when it ends, the child kills
 //! itself, so it never migrates beside the daemon that replaces a dead one. Its stdout
-//! carries JSON lines; its stderr is this process's stderr.
+//! carries JSON lines; what else it prints on stderr is logged.
+
+mod progress;
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -16,6 +19,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::StorageError;
 use crate::lock::HomeLock;
+use progress::ProgressLog;
 
 const REQUIRED_NODE: u32 = 24;
 
@@ -55,7 +59,7 @@ impl Migrator {
         &self,
         lock: &HomeLock,
         operation: Operation<'_>,
-        mut progress: impl FnMut(MigrationProgress) + Send,
+        mut report: impl FnMut(MigrationProgress) + Send,
         cancel: &CancellationToken,
     ) -> Result<(), StorageError> {
         self.require_node().await?;
@@ -72,18 +76,30 @@ impl Migrator {
             .arg(&self.script)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::inherit())
+            .stderr(Stdio::piped())
             .kill_on_drop(true)
             .spawn()
             .map_err(|error| {
                 StorageError::Migration(format!("Could not start the migrator: {error}"))
             })?;
-        // Both pipes were requested above.
-        let (Some(mut stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+        // The pipes were requested above.
+        let (Some(mut stdin), Some(stdout), Some(stderr)) =
+            (child.stdin.take(), child.stdout.take(), child.stderr.take())
+        else {
             return Err(StorageError::Migration(
                 "Could not talk to the migrator.".into(),
             ));
         };
+        // Read beside the protocol, or a full pipe would block the child. Ends with it.
+        let stray = tokio::spawn(async move {
+            let mut lines = BufReader::new(stderr).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                if let Some(line) = progress::stray(&line) {
+                    tracing::warn!("{line}");
+                }
+            }
+        });
+        let mut log = ProgressLog::default();
         // A child that died already is reported by its exit.
         let line = format!("{}\n", nerve_compat::json::stringify_value(&request));
         let _ = stdin.write_all(line.as_bytes()).await;
@@ -103,10 +119,19 @@ impl Migrator {
             match message["type"].as_str() {
                 Some("progress") => {
                     if let Ok(step) = MigrationProgress::deserialize(&message["progress"]) {
-                        progress(step);
+                        log.progress(Instant::now(), &step);
+                        report(step);
                     }
                 }
-                Some("done") => break Some(Ok(())),
+                Some("log") => {
+                    if let Some(line) = message["line"].as_str().and_then(progress::notice) {
+                        tracing::warn!("{line}");
+                    }
+                }
+                Some("done") => {
+                    log.finish(Instant::now());
+                    break Some(Ok(()));
+                }
                 Some("error") => break Some(Err(failure(&message))),
                 _ => {}
             }
@@ -114,6 +139,7 @@ impl Migrator {
         // Also a child that answered: the lock is released only once it is gone.
         let status = child.wait().await?;
         drop(stdin);
+        let _ = stray.await;
         outcome.unwrap_or_else(|| {
             let code = status
                 .code()

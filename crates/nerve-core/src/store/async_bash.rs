@@ -36,6 +36,14 @@ pub fn ids(db: &Connection, conversation_id: &str) -> Result<Vec<String>> {
     )
 }
 
+pub fn any_running(db: &Connection, conversation_id: &str) -> Result<bool> {
+    Ok(db
+        .prepare_cached(
+            "SELECT 1 FROM async_bash WHERE conversation_id = ? AND status = 'running'",
+        )?
+        .exists([conversation_id])?)
+}
+
 pub fn get(db: &Connection, id: &str) -> Result<Option<AsyncBash>> {
     Ok(query(db, "SELECT * FROM async_bash WHERE id = ?", [id])?.pop())
 }

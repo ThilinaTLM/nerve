@@ -398,13 +398,6 @@ impl Engine {
         Ok(())
     }
 
-    pub(crate) async fn has_recoverable_commands(&self, conversation_id: &str) -> Result<bool> {
-        Ok(!self
-            .running_commands(Some(conversation_id))
-            .await?
-            .is_empty())
-    }
-
     async fn owned_command(&self, conversation_id: &str, bash_id: &str) -> Result<AsyncBash> {
         self.command(bash_id)
             .await?

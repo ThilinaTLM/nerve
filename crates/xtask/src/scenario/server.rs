@@ -75,7 +75,7 @@ pub struct Surroundings<'a> {
 
 pub struct Server {
     child: Child,
-    pub stderr: PathBuf,
+    pub log: PathBuf,
 }
 
 fn node() -> Result<PathBuf, String> {
@@ -154,8 +154,8 @@ impl Server {
         command
             .current_dir(home)
             .stdin(Stdio::piped())
-            .stdout(open(log("stdout"))?)
-            .stderr(open(log("stderr"))?)
+            .stdout(open(log("server"))?)
+            .stderr(open(log("server"))?)
             .kill_on_drop(true);
         #[cfg(unix)]
         command.process_group(0);
@@ -164,7 +164,7 @@ impl Server {
             .map_err(|e| format!("cannot start {}: {e}", program.display()))?;
         Ok(Self {
             child,
-            stderr: log("stderr"),
+            log: log("server"),
         })
     }
 
@@ -181,7 +181,7 @@ impl Server {
             if let Ok(Some(status)) = self.child.try_wait() {
                 return Err(format!(
                     "the server exited with {status} before it was ready:\n{}",
-                    tail(&self.stderr, 30)
+                    tail(&self.log, 30)
                 ));
             }
             if let Ok(token) = token(&slot.home)
@@ -197,7 +197,7 @@ impl Server {
             if Instant::now() > deadline {
                 return Err(format!(
                     "the server was not ready after 90 s; last health: {last}\n{}",
-                    tail(&self.stderr, 30)
+                    tail(&self.log, 30)
                 ));
             }
             tokio::time::sleep(Duration::from_millis(100)).await;

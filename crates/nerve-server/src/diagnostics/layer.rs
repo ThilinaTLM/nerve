@@ -40,7 +40,7 @@ impl<S: Subscriber> Layer<S> for ApplicationLogLayer {
         event.record(&mut fields);
         let Fields { mut entry, context } = fields;
         entry.context = (!context.is_empty()).then_some(context);
-        // The subscriber that prints already mirrors to stderr.
+        // The subscriber that prints prints it already.
         store.write(entry, false);
     }
 }

@@ -15,11 +15,14 @@ use tokio_util::sync::CancellationToken;
 
 use crate::assets::Assets;
 use crate::config::argument;
+use crate::diagnostics::layer::LogSink;
+use crate::diagnostics::logging;
 
 const USAGE: &str = "Usage: nerve-server migrate --home <dir> [--dry-run]";
 
 pub async fn run(args: &[String]) -> anyhow::Result<()> {
     let home = argument(args, "--home").context(USAGE)?;
+    logging::init(LogSink::default());
     let home = paths::normalize(&std::path::absolute(home)?);
     let dry_run = args.iter().any(|arg| arg == "--dry-run");
     let migrator = Migrator {
@@ -37,7 +40,6 @@ async fn upgrade(home: &Path, migrator: &Migrator, dry_run: bool) -> anyhow::Res
         ensure_local_token(home).await?;
     }
     let cancel = CancellationToken::new();
-    // The steps report their own progress on stderr.
     let offline = migrate_offline(home, migrator, dry_run, |_| {}, &cancel).await?;
     let prepared = &offline.prepared;
     if prepared.fresh {

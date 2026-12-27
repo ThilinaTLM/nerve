@@ -209,7 +209,8 @@ pub fn delete(db: &Connection, id: &str) -> Result<()> {
 }
 
 // Queue rows disappear on delivery. Keep the original acceptance timestamp in
-// user-message payloads, falling back to event time for historical messages.
+// user-message payloads, falling back to event time for historical messages. No index finds
+// these events, so a conversation without a parent must not search its whole history.
 const LAST_PARENT_PROMPT: &str = "(SELECT MAX(prompt_at) FROM (
   SELECT accepted_at AS prompt_at FROM input_queue
   WHERE conversation_id = c.id AND source = 'parent_conversation'
@@ -219,7 +220,7 @@ const LAST_PARENT_PROMPT: &str = "(SELECT MAX(prompt_at) FROM (
   FROM conversation_event WHERE conversation_id = c.id AND event_type = 'user_message'
     AND CASE WHEN json_valid(payload) THEN json_extract(payload, '$.source') END = 'parent_conversation'
     AND CASE WHEN json_valid(payload) THEN json_extract(payload, '$.senderConversationId') END = c.parent_conversation_id
-))";
+) WHERE c.parent_conversation_id IS NOT NULL)";
 
 // Seed only the requested rows, so list reads traverse each selected subtree once.
 fn summary_query(filter: &str) -> String {
