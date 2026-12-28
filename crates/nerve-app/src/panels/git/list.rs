@@ -494,7 +494,7 @@ impl GitPanel {
     /// The selected row's chevron: the visible way to the branch popover.
     fn branches_button(&self, path: &str, cx: &mut Context<Self>) -> AnyElement {
         let path = path.to_string();
-        IconButton::new(
+        let button = IconButton::new(
             SharedString::from(format!("git-switch-{path}")),
             IconName::ChevronDown,
             "Switch branch",
@@ -503,8 +503,13 @@ impl GitPanel {
         .on_click(cx.listener(move |this, _, window, cx| {
             cx.stop_propagation();
             this.open_branch_picker(&path, window, cx);
-        }))
-        .into_any_element()
+        }));
+        // Cancels the row's gap: the button's own inset is the space to the name.
+        div()
+            .flex_none()
+            .ml_neg_1p5()
+            .child(button)
+            .into_any_element()
     }
 
     fn group_row(
@@ -587,7 +592,9 @@ impl GitPanel {
                         div()
                             .id(SharedString::from(format!("group-branch-{key}")))
                             .min_w_0()
-                            .px_1()
+                            .pl_1()
+                            // The selected row's chevron follows closely.
+                            .when(!selected_here, |el| el.pr_1())
                             .rounded_sm()
                             .text_color(cx.theme().colors.text.muted)
                             .hover({
