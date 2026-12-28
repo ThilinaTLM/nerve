@@ -2,7 +2,8 @@
 //! `AskUserActions` on the web): one sheet section per question, the same
 //! section from the first streamed byte to the recorded answer. Options stay
 //! and the choice is marked; the answer field is the only transient control.
-//! Send and Dismiss sit in the card footer while the question waits.
+//! Send, Dismiss (ends the run) and Dismiss and continue sit in the card
+//! footer while the question waits.
 //!
 //! Answers in progress live in [`AskUserForms`], keyed by the daemon's tool
 //! call id, so a card that scrolls away keeps what was typed. A form is
@@ -48,7 +49,7 @@ use crate::views::transcript::menu::MenuHost;
 /// What the card shows for an ask_user call.
 pub(super) struct AskUserParts {
     pub sections: Vec<AnyElement>,
-    /// Dismiss and Send, while the question waits.
+    /// The dismissals and Send, while the question waits.
     pub actions: Option<AnyElement>,
     /// The call was dismissed: the lead chip reads "dismissed".
     pub dismissed: bool,
@@ -60,7 +61,27 @@ pub(super) struct AskUserParts {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Submitting {
     Answer,
-    Dismiss,
+    Dismiss(Dismissal),
+}
+
+/// What the agent does once its questions are dismissed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Dismissal {
+    /// It stops and waits for the next prompt.
+    Stop,
+    /// It goes on without answers.
+    Continue,
+}
+
+impl Dismissal {
+    fn resolution(self) -> Value {
+        let mut resolution =
+            serde_json::json!({ "kind": "user_input", "answers": {}, "dismissed": true });
+        if self == Self::Stop {
+            resolution["stop"] = true.into();
+        }
+        resolution
+    }
 }
 
 /// A resolution sent from here, bridging the gap until the stored result
@@ -552,7 +573,7 @@ fn send(form: &Entity<AskUserForm>, cx: &mut App) {
     );
 }
 
-fn dismiss(form: &Entity<AskUserForm>, cx: &mut App) {
+fn dismiss(form: &Entity<AskUserForm>, how: Dismissal, cx: &mut App) {
     let (tool_call_id, view) = {
         let f = form.read(cx);
         if !f.pending || f.submitting.is_some() {
@@ -561,7 +582,7 @@ fn dismiss(form: &Entity<AskUserForm>, cx: &mut App) {
         (f.tool_call_id.clone(), f.view)
     };
     form.update(cx, |f, _| {
-        f.submitting = Some(Submitting::Dismiss);
+        f.submitting = Some(Submitting::Dismiss(how));
         f.error = None;
     });
     cx.notify(view);
@@ -569,7 +590,7 @@ fn dismiss(form: &Entity<AskUserForm>, cx: &mut App) {
     let saved_id = tool_call_id.clone();
     submit(
         tool_call_id,
-        serde_json::json!({ "kind": "user_input", "answers": {}, "dismissed": true }),
+        how.resolution(),
         view,
         cx,
         move |result, cx| {
@@ -1282,6 +1303,8 @@ fn render_answer_field(
     PromptEditor::with_drops(frame, editor, cx).into_any_element()
 }
 
+const CONTINUE_LABEL: &str = "Dismiss and continue";
+
 fn footer_actions(
     form: &Entity<AskUserForm>,
     id: &str,
@@ -1331,7 +1354,10 @@ fn footer_actions(
     }
     let disabled = busy.is_some();
     let sending = busy == Some(Submitting::Answer) || transcribing;
-    let dismiss_form = form.clone();
+    let on_dismiss = |how: Dismissal| {
+        let form = form.clone();
+        move |cx: &mut App| dismiss(&form, how, cx)
+    };
     let send_form = form.clone();
     let send_disabled = send_disabled(disabled || transcribing, answered, voice_active);
     let icon = |busy: bool, icon: IconName, color: gpui::Hsla| {
@@ -1371,34 +1397,70 @@ fn footer_actions(
         }
     };
     let touch = phone::touch_sizes();
-    let dismiss_button = match step.filter(|step| *step > 0) {
+    let dismissing = busy == Some(Submitting::Dismiss(Dismissal::Stop));
+    let continuing = busy == Some(Submitting::Dismiss(Dismissal::Continue));
+    let dismiss_label = if dismissing || (touch && continuing) {
+        "Dismissing…"
+    } else {
+        "Dismiss"
+    };
+    let stop = on_dismiss(Dismissal::Stop);
+    let go_on = on_dismiss(Dismissal::Continue);
+    let back = step.filter(|step| *step > 0);
+    let dismiss_button = match back {
         Some(step) => Button::new(ElementId::Name(format!("ask-back:{id}").into()), "Back")
             .style(ButtonStyle::Outlined)
             .when(touch, |b| b.size(ControlSize::Large).full_width())
             .disabled(disabled)
             .on_click(go(step - 1))
             .into_any_element(),
-        None => ButtonLike::new(
+        // Three buttons do not fit a phone.
+        None if touch => SplitButton::new(
             ElementId::Name(format!("ask-dismiss:{id}").into()),
-            "Dismiss",
+            dismiss_label,
+            "Dismiss options",
         )
+        .icon(IconName::X)
         .style(ButtonStyle::Outlined)
-        .when(touch, |b| {
-            b.size(ControlSize::Large).full_width().center_content()
-        })
+        .size(ControlSize::Large)
+        .busy(dismissing || continuing)
         .disabled(disabled)
-        .on_click(move |_, _, cx| dismiss(&dismiss_form, cx))
-        .child(icon(
-            busy == Some(Submitting::Dismiss),
-            IconName::X,
-            dismiss_fg,
-        ))
-        .child(div().child(if busy == Some(Submitting::Dismiss) {
-            "Dismissing…"
-        } else {
-            "Dismiss"
-        }))
+        .on_click(move |_, _, cx| stop(cx))
+        .menu(vec![MenuEntry::item(CONTINUE_LABEL, move |_, cx| {
+            go_on(cx)
+        })])
         .into_any_element(),
+        None => h_flex()
+            .gap_2()
+            .child(
+                ButtonLike::new(
+                    ElementId::Name(format!("ask-dismiss:{id}").into()),
+                    "Dismiss",
+                )
+                .style(ButtonStyle::Outlined)
+                .disabled(disabled)
+                .tooltip("Stop the agent and wait for your next message", None)
+                .on_click(move |_, _, cx| stop(cx))
+                .child(icon(dismissing, IconName::X, dismiss_fg))
+                .child(div().child(dismiss_label)),
+            )
+            .child(
+                ButtonLike::new(
+                    ElementId::Name(format!("ask-continue:{id}").into()),
+                    CONTINUE_LABEL,
+                )
+                .style(ButtonStyle::Outlined)
+                .disabled(disabled)
+                .tooltip("Let the agent go on without your answers", None)
+                .on_click(move |_, _, cx| go_on(cx))
+                .child(icon(continuing, IconName::ArrowRight, dismiss_fg))
+                .child(div().child(if continuing {
+                    "Dismissing…"
+                } else {
+                    CONTINUE_LABEL
+                })),
+            )
+            .into_any_element(),
     };
     let send_button = match step.filter(|step| step + 1 < total) {
         Some(step) => Button::new(ElementId::Name(format!("ask-next:{id}").into()), "Next")
@@ -1434,11 +1496,11 @@ fn footer_actions(
         .child(div().font_weight(FontWeight::MEDIUM).child(send_label))
         .into_any_element(),
     };
-    let place = |button: AnyElement| div().when(touch, |el| el.flex_1()).child(button);
+    let place = |button: AnyElement, grow: bool| div().when(grow, |el| el.flex_1()).child(button);
     h_flex()
         .when(touch, |el| el.w_full())
         .gap_2()
-        .child(place(dismiss_button))
-        .child(place(send_button))
+        .child(place(dismiss_button, touch && back.is_some()))
+        .child(place(send_button, touch))
         .into_any_element()
 }
