@@ -237,7 +237,9 @@ fn a_waiting_conversation_renders_the_island_and_not_the_panels(cx: &mut TestApp
     });
     let renders = harness.notice("conversation.changed", waiting.clone());
     assert!(renders.contains_key("AttentionIsland"), "{renders:?}");
-    for view in ["GitPanel", "Launchpad", "ReviewMarker"] {
+    // The launchpad's recent conversations show the state.
+    assert!(renders.contains_key("Launchpad"), "{renders:?}");
+    for view in ["GitPanel", "ReviewMarker"] {
         assert!(!renders.contains_key(view), "{view}: {renders:?}");
     }
     let renders = harness.notice("conversation.changed", waiting.clone());

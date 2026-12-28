@@ -16,11 +16,7 @@ A profile sets the agent's instructions and can also set its model, thinking lev
 - **Lead** splits a large effort among [sub-agents](/guides/agents-and-delegation/) and verifies what they return.
 - **Forge** configures Nerve itself: extensions, skills, launches, profiles, prompt suggestions, and permission rules, which you approve before they apply. See [Configure Nerve by chat](/guides/configure-by-chat/).
 
-On an empty conversation in a project, these four appear as starter cards. Choose one to start a conversation with that profile; the card for your default profile is tagged **Default**.
-
-<!-- screenshot: launchpad -->
-
-You can add your own profiles, and set them for all projects or just one.
+A new conversation starts with your default profile. You can add your own profiles, and set them for all projects or just one.
 
 To switch, use the profile control in the composer, type `/plan` or `/profile <name>`, or press `Shift+Tab` to cycle. The agent can't switch its own profile.
 

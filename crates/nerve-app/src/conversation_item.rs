@@ -147,22 +147,32 @@ impl ConversationItem {
     }
 }
 
-/// The state in words; an idle conversation has none to tell.
+/// The state in words, coloured; an idle conversation has none to tell.
+pub fn state_label(
+    conv: &ConversationSummary,
+    indicator: Indicator,
+) -> Option<(String, TextColor)> {
+    status_label(conv, indicator).or_else(|| {
+        let (text, color) = match indicator {
+            Indicator::Running => ("Working", Tone::Info.into()),
+            Indicator::AwaitingAsync => ("Waiting", Tone::Info.into()),
+            Indicator::ResultReady => ("New reply", Tone::Success.into()),
+            Indicator::Completed => ("Done", TextColor::Muted),
+            _ => return None,
+        };
+        Some((text.into(), color))
+    })
+}
+
 fn state_badge(conv: &ConversationSummary, indicator: Indicator) -> Option<Badge> {
-    if let Some((label, _)) = status_label(conv, indicator) {
-        let badge = Badge::new(label);
-        return Some(match indicator {
-            Indicator::NeedsUser => badge.tone(Tone::Warning).icon(IconName::Bell),
-            Indicator::Error => badge.tone(Tone::Destructive),
-            _ => badge,
-        });
-    }
+    let badge = Badge::new(state_label(conv, indicator)?.0);
     Some(match indicator {
-        Indicator::Running => Badge::new("Working").tone(Tone::Info),
-        Indicator::AwaitingAsync => Badge::new("Waiting").tone(Tone::Info),
-        Indicator::ResultReady => Badge::new("New reply").tone(Tone::Success),
-        Indicator::Completed => Badge::new("Done").icon(IconName::Check),
-        _ => return None,
+        Indicator::NeedsUser => badge.tone(Tone::Warning).icon(IconName::Bell),
+        Indicator::Error => badge.tone(Tone::Destructive),
+        Indicator::Running | Indicator::AwaitingAsync => badge.tone(Tone::Info),
+        Indicator::ResultReady => badge.tone(Tone::Success),
+        Indicator::Completed => badge.icon(IconName::Check),
+        _ => badge,
     })
 }
 
@@ -268,7 +278,7 @@ pub fn tooltip_lines(conv: &ConversationSummary, indicator: Indicator) -> Vec<St
 
 /// The rail glyph: a ring when idle (filled while its tab is open), a dot
 /// while running, otherwise the state's icon.
-fn glyph(indicator: Indicator, open: bool, c: &nerve_ui::theme::Colors) -> AnyElement {
+pub fn glyph(indicator: Indicator, open: bool, c: &nerve_ui::theme::Colors) -> AnyElement {
     let dot = |size: f32, color: gpui::Hsla| {
         div()
             .size(rems(size))
