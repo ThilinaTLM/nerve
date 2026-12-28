@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use nerve_client::contracts::GithubPr;
+use nerve_client::contracts::{GithubPr, GithubPrSnapshot};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -245,6 +245,30 @@ pub fn repository_key(url: Option<&str>) -> Option<(String, String)> {
     let mut parts = path.split('/').filter(|p| !p.is_empty());
     let (owner, name) = (parts.next()?, parts.next()?);
     Some((format!("{owner}/{name}").to_lowercase(), name.to_string()))
+}
+
+/// The current pull request of the local branch `branch`; merged ones are
+/// history. Every fork has the base branch too, so there only the viewer's own
+/// fork counts. Elsewhere a fork's branch of that name was most likely checked
+/// out to look at it, but one of the repository itself comes first.
+pub fn branch_pr<'a>(
+    snapshot: &'a GithubPrSnapshot,
+    branch: &str,
+    on_base_branch: bool,
+) -> Option<&'a GithubPr> {
+    let repository = repository_key(snapshot.repository_url.as_deref()).map(|(key, _)| key);
+    let same =
+        |a: Option<&str>, b: Option<&str>| a.zip(b).is_some_and(|(a, b)| a.eq_ignore_ascii_case(b));
+    let own = |pr: &GithubPr| {
+        same(pr.head_repository.as_deref(), repository.as_deref())
+            || same(pr.author.as_deref(), snapshot.viewer.as_deref())
+    };
+    snapshot
+        .prs
+        .iter()
+        .filter(|pr| pr.head_ref_name == branch && pr.state != "MERGED")
+        .filter(|pr| !on_base_branch || own(pr))
+        .max_by_key(|pr| (own(pr), pr.number))
 }
 
 /// One local checkout of a repository, as the git snapshot describes it.

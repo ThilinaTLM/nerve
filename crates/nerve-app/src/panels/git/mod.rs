@@ -1,13 +1,13 @@
-//! The Git panel: the project's repositories and worktrees, the selected
-//! branch with its pull request, and its changes (Staged and Unstaged over
-//! the shared tree, as a tree or a flat list, with stage, unstage, discard
-//! and stash on a file, a folder, a section or the selection, and drag
-//! between the sections). A port of the web's `GitPanel.svelte`,
-//! `GitRepoTree.svelte` and `GitChangesArea.svelte`. Rules live in
-//! [`model`] (changes), [`repos`] (list) and [`remote`] (actions, menus);
-//! the daemon operations in [`ops`]; the rows in [`list`]; the branch
-//! section in [`branch`]; the dialogs in [`dialogs`]. A phone shows the same
-//! state as one list ([`phone`]).
+//! The Git panel: the project's repositories and worktrees with the selected
+//! branch's pull request below them, and that branch's changes (Staged and
+//! Unstaged over the shared tree, as a tree or a flat list, with stage,
+//! unstage, discard and stash on a file, a folder, a section or the
+//! selection, and drag between the sections). A port of the web's
+//! `GitPanel.svelte`, `GitRepoTree.svelte` and `GitChangesArea.svelte`. Rules
+//! live in [`model`] (changes), [`repos`] (list) and [`remote`] (actions,
+//! menus); the daemon operations in [`ops`]; the rows in [`list`]; the
+//! selected branch in [`branch`]; the dialogs in [`dialogs`]. A phone shows
+//! the same state as one list ([`phone`]).
 
 mod branch;
 mod dialogs;
@@ -64,7 +64,7 @@ use crate::shell::dock::DockSide;
 use crate::shell::panel::Panel;
 use crate::views::composer::ComposerHost;
 
-use self::list::{ROW_REMS, Target};
+use self::list::Target;
 use self::model::{
     Area, Change, MenuItem, MenuKind, Op, ViewMode, changes_meta, copy_text, counts,
     discard_message, drop_op, empty_label, expanded_keys, key_paths, layout, menu_items,
@@ -102,13 +102,17 @@ pub fn bind_keys(cx: &mut App) {
 /// The key of the view mode preference in [`LocalStorage`].
 const MODE_KEY: &str = "git.changes.viewMode";
 const PANEL_ID: &str = "git";
+/// The pull request card's height until it was measured.
+const CARD_PX: f32 = 104.;
 
 fn collapsed_key(project: &str, repo: &str) -> String {
     format!("git.changeTreeCollapsed.v1:{project}:{repo}")
 }
 
+/// v1 remembered a single checkout's repository as open, though its list was
+/// not shown; now it starts closed, on one line.
 fn view_key(project: &str) -> String {
-    format!("git.panelView.v1:{project}")
+    format!("git.panelView.v2:{project}")
 }
 
 /// The remembered list choices of a project.
@@ -181,10 +185,14 @@ pub struct GitPanel {
     // Remote operations.
     activities: Vec<Activity>,
     cancelling: HashSet<String>,
-    // The branch section.
+    /// Brings the selected row into view.
+    reveal_task: Option<Task<()>>,
+    // The selected branch.
     picker: Option<Entity<BranchPicker>>,
     _picker_subscription: Option<Subscription>,
     expanded_pr: Option<u64>,
+    /// The height the pull request card last had.
+    card_px: f32,
     interests: Vec<Interest>,
     visible: bool,
     phone: phone::PhoneChanges,
@@ -319,9 +327,11 @@ impl GitPanel {
             last_hint: None,
             activities: Vec::new(),
             cancelling: HashSet::new(),
+            reveal_task: None,
             picker: None,
             _picker_subscription: None,
             expanded_pr: None,
+            card_px: CARD_PX,
             interests: Vec::new(),
             visible: false,
             phone: Default::default(),
@@ -395,7 +405,12 @@ impl GitPanel {
     }
 
     fn shown(&self, facts: &Facts, cx: &App) -> Vec<Shown> {
-        filter_groups(&self.groups(cx), self.filter, &self.query, facts)
+        let (filter, query) = if self.filters(cx) {
+            (self.filter, self.query.as_str())
+        } else {
+            (Filter::All, "")
+        };
+        filter_groups(&self.groups(cx), filter, query, facts)
     }
 
     fn select_repo(&mut self, path: &str, cx: &mut Context<Self>) {
@@ -407,6 +422,7 @@ impl GitPanel {
         self.save_view(cx);
         self.sync_picker(cx);
         self.relayout(cx);
+        self.reveal_selected(cx);
     }
 
     fn save_view(&self, cx: &mut App) {
@@ -433,6 +449,7 @@ impl GitPanel {
     fn set_filter(&mut self, filter: Filter, cx: &mut Context<Self>) {
         self.filter = filter;
         self.save_view(cx);
+        self.reveal_selected(cx);
         cx.notify();
     }
 
@@ -457,7 +474,9 @@ impl GitPanel {
                 let key = self
                     .selected_repo(cx)
                     .map(|r| r.worktree_group)
-                    .or_else(|| self.groups(cx).first().map(|g| g.key.clone()));
+                    .or_else(|| self.groups(cx).first().map(|g| g.key.clone()))
+                    // A single checkout says it all on one line.
+                    .filter(|_| repos.len() > 1);
                 self.expanded.extend(key);
                 self.expansion_known = true;
                 changed = true;
@@ -984,6 +1003,34 @@ impl GitPanel {
         panel_scroll_body("git-scrollbar", &handle, self.tree.clone()).into_any_element()
     }
 
+    /// Whose changes the section lists: the selected row may be scrolled or
+    /// filtered away. The repository's name tells one `main` from another.
+    fn changes_of(&self, repo: &GitRepo, cx: &App) -> AnyElement {
+        let groups = self.groups(cx);
+        let c = &cx.theme().colors;
+        let name = (groups.len() > 1)
+            .then(|| groups.iter().find(|g| g.key == repo.worktree_group))
+            .flatten()
+            .map(|group| group.name.clone());
+        h_flex()
+            .min_w_0()
+            .gap_1()
+            .text_role(TextRole::Ui)
+            .text_color(c.text.muted)
+            .when_some(name, |el, name| {
+                el.child(div().flex_none().max_w(rems(7.)).truncate().child(name))
+                    .child(div().flex_none().child("/"))
+            })
+            .child(list::branch_name(
+                repo,
+                false,
+                false,
+                cx.theme().status(Tone::Warning).fg,
+                c.text.default,
+            ))
+            .into_any_element()
+    }
+
     /// The mode toggle and the stash count of the Changes header.
     fn changes_actions(&self, repo: &GitRepo, cx: &mut Context<Self>) -> AnyElement {
         let (icon, name) = match self.mode {
@@ -1038,49 +1085,42 @@ impl GitPanel {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let facts = self.facts(cx);
-        let groups = self.groups(cx);
-        let show_list = repos.len() > 1;
         let selected = self.selected_repo(cx);
-        let mut sections = PanelSections::new("git-sections", self.layout.clone());
-        if show_list {
-            let shown = self.shown(&facts, cx);
-            let forced = self.forced_open();
-            let rows = nav_rows(&shown, |k| self.is_open(k, forced)).len();
-            let row_px = ROW_REMS * 16. + 2.;
-            let list = self.repo_list(&shown, &facts, window, cx);
-            sections = sections.section(
-                Section::new("list", "Repositories")
-                    .headerless()
-                    .fit_content()
-                    .min_height(3.5)
-                    .auto_max_share(0.5)
-                    .content_height(rows as f32 * row_px + 12.)
-                    .body(list),
-            );
-        }
-        if let Some(repo) = selected.clone() {
-            let group = groups
-                .iter()
-                .find(|g| g.key == repo.worktree_group)
-                .cloned();
-            let body = self.branch_body(&repo, window, cx);
-            let mut branch = Section::new("branch", "")
-                .header_extra(self.branch_label(&repo))
-                .auto_max_share(0.45)
-                .content_height(self.branch_content_px(&repo, cx))
-                .body(body);
-            if let Some(group) = &group {
-                branch = branch.actions(self.branch_actions(&repo, group, &facts, cx));
-            }
+        let shown = self.shown(&facts, cx);
+        let forced = self.forced_open(cx);
+        let rows = nav_rows(&shown, |k| self.is_open(k, forced)).len();
+        let rem = f32::from(window.rem_size());
+        let list = self.repo_list(&shown, &facts, window, cx);
+        // The card goes with its row: below other branches only, it would
+        // seem to belong to one of them.
+        let card = selected
+            .as_ref()
+            .filter(|repo| {
+                let mut listed = shown.iter().flat_map(|s| &s.repos);
+                listed.any(|r| r.relative_path == repo.relative_path)
+            })
+            .and_then(|repo| self.selected_pr_card(repo, cx));
+        let card_px = if card.is_some() { self.card_px } else { 0. };
+        let mut sections = PanelSections::new("git-sections", self.layout.clone()).section(
+            Section::new("list", "Repositories")
+                .headerless()
+                .fit_content()
+                .min_height(3.5 + card_px / rem)
+                .auto_max_share(if card.is_some() { 0.6 } else { 0.5 })
+                .content_height(Self::list_rems(rows) * rem + card_px)
+                .body(v_flex().size_full().child(list).children(card)),
+        );
+        if let Some(repo) = selected {
             let mine = self.selected_changes();
             let staged = mine.iter().filter(|c| c.staged).count();
-            let meta = changes_meta(self.loaded, mine.len(), staged);
             let mut changes = Section::new("changes", "Changes");
-            if let Some(meta) = meta {
+            if let Some(meta) = changes_meta(self.loaded, mine.len(), staged) {
                 changes = changes.count(meta);
             }
-            changes = changes.default_collapsed();
-            sections = sections.section(branch).section(
+            if repos.len() > 1 {
+                changes = changes.header_extra(self.changes_of(&repo, cx));
+            }
+            sections = sections.section(
                 changes
                     .min_height(6.)
                     .actions(self.changes_actions(&repo, cx))
@@ -1093,6 +1133,7 @@ impl GitPanel {
                 let _ = this.update(cx, |p, cx| {
                     p.layout = layout;
                     p.save_layout(cx);
+                    p.reveal_selected(cx);
                     cx.notify();
                 });
             })

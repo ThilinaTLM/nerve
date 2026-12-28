@@ -7,15 +7,24 @@ use std::time::Duration;
 use gpui::{AnyElement, App, ElementId, KeyDownEvent, Pixels, Point, SharedString, div, px};
 use nerve_ui::components::panel_scroll_body;
 
-use super::remote::{Glyph, can_sync, failure_detail, idle_glyph, pr_glyph, sync_glyph};
+use super::remote::{
+    Glyph, can_sync, failure_detail, idle_glyph, merged_glyph, op_state, pr_glyph, sync_glyph,
+};
 use super::repos::{
     Facts, Nav, Shown, branch_row_id, collapsed_summary, group_row_id, nav_rows, navigate,
     sync_state,
 };
 use super::*;
 
-/// The row height, in rems.
-pub(super) const ROW_REMS: f32 = 1.5;
+/// A row, the gap between rows, and the space above and below them, in rems.
+const ROW_REMS: f32 = 1.5;
+const GAP_REMS: f32 = 0.125;
+const PADDING_REMS: f32 = 0.375;
+/// The list without a match, in rems.
+const EMPTY_REMS: f32 = 3.5;
+/// A click that selects may be the first of two, so the list must not move
+/// under the pointer before this.
+const REVEAL_DELAY: Duration = Duration::from_millis(500);
 const HINT_DELAY: Duration = Duration::from_millis(120);
 
 /// What a row menu is for.
@@ -167,39 +176,32 @@ fn read_error_marker(facts: &Facts, repo: &GitRepo) -> Option<AnyElement> {
     )
 }
 
-fn branch_name(
+/// A branch's name, with its worktree's folder as the tooltip unless `quiet`.
+pub(super) fn branch_name(
     repo: &GitRepo,
     emphasised: bool,
+    quiet: bool,
     warning: gpui::Hsla,
     default: gpui::Hsla,
 ) -> AnyElement {
-    let title = format!(
-        "{}\n{}",
-        repo.current_branch.as_deref().unwrap_or("detached"),
-        repo.abs_dir
-    );
-    match repo.current_branch.as_deref().filter(|_| !repo.detached) {
-        None => div()
-            .id(SharedString::from(format!("branch-{}", repo.relative_path)))
-            .min_w_0()
-            .truncate()
-            .text_color(warning)
-            .child("detached")
-            .tooltip(Tooltip::text(repo.abs_dir.clone()))
-            .into_any_element(),
-        // One text element: separate ones are each rounded up to whole pixels,
-        // which shows as a gap inside the name.
-        Some(name) => div()
-            .id(SharedString::from(format!("branch-{}", repo.relative_path)))
-            .min_w_0()
-            .overflow_hidden()
-            .whitespace_nowrap()
-            .text_ellipsis_middle()
-            .tooltip(Tooltip::text(title))
-            .when(emphasised, |el| el.text_color(default))
-            .child(name.to_string())
-            .into_any_element(),
-    }
+    let branch = repo.current_branch.as_deref().filter(|_| !repo.detached);
+    let title = match branch {
+        Some(name) => format!("{name}\n{}", repo.abs_dir),
+        None => repo.abs_dir.clone(),
+    };
+    // One text element: separate ones are each rounded up to whole pixels,
+    // which shows as a gap inside the name.
+    div()
+        .id(SharedString::from(format!("branch-{}", repo.relative_path)))
+        .min_w_0()
+        .overflow_hidden()
+        .whitespace_nowrap()
+        .text_ellipsis_middle()
+        .when(!quiet, |el| el.tooltip(Tooltip::text(title)))
+        .when(emphasised, |el| el.text_color(default))
+        .when(branch.is_none(), |el| el.text_color(warning))
+        .child(branch.unwrap_or("detached").to_string())
+        .into_any_element()
 }
 
 impl GitPanel {
@@ -208,8 +210,37 @@ impl GitPanel {
     }
 
     /// Search or a filter is active: matching repositories show their branches.
-    pub(super) fn forced_open(&self) -> bool {
-        !self.query.trim().is_empty() || self.filter != Filter::All
+    pub(super) fn forced_open(&self, cx: &App) -> bool {
+        self.filters(cx) && (!self.query.trim().is_empty() || self.filter != Filter::All)
+    }
+
+    /// Whether there is something to filter. A single checkout has no filter
+    /// bar, so a remembered filter must not hide it.
+    pub(super) fn filters(&self, cx: &App) -> bool {
+        self.repos(cx).len() > 1
+    }
+
+    /// Scrolls the selected branch, or the closed repository it is in, into
+    /// view once the user is done clicking or dragging.
+    pub(super) fn reveal_selected(&mut self, cx: &mut Context<Self>) {
+        self.reveal_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(REVEAL_DELAY).await;
+            let _ = this.update(cx, |this, cx| {
+                let Some(repo) = this.selected_repo(cx) else {
+                    return;
+                };
+                let forced = this.forced_open(cx);
+                let shown = this.shown(&this.facts(cx), cx);
+                let rows = nav_rows(&shown, |k| this.is_open(k, forced));
+                let position = |id: String| rows.iter().position(|r| r.id == id);
+                if let Some(ix) = position(branch_row_id(&repo.relative_path))
+                    .or_else(|| position(group_row_id(&repo.worktree_group)))
+                {
+                    this.list_scroll.scroll_to_item(ix);
+                    cx.notify();
+                }
+            });
+        }));
     }
 
     pub(super) fn toggle_group(&mut self, key: &str, open: bool, cx: &mut Context<Self>) {
@@ -223,26 +254,17 @@ impl GitPanel {
         cx.notify();
     }
 
-    pub(super) fn open_section(&mut self, id: &str, cx: &mut Context<Self>) {
-        if self
-            .layout
-            .collapsed
-            .get(id)
-            .copied()
-            .unwrap_or(id == "changes")
-        {
-            self.layout = self.layout.with_collapsed(id, false);
-            self.save_layout(cx);
-        }
-    }
-
     pub(super) fn open_changes(&mut self, path: &str, cx: &mut Context<Self>) {
         self.select_repo(path, cx);
-        self.open_section("changes", cx);
+        let collapsed = self.layout.collapsed.get("changes").copied();
+        if collapsed.unwrap_or(false) {
+            self.layout = self.layout.with_collapsed("changes", false);
+            self.save_layout(cx);
+        }
         cx.notify();
     }
 
-    /// Double-clicking a branch row opens the branch picker for that worktree.
+    /// Double-clicking a branch row, or its chevron, opens the branch picker for that worktree.
     pub(super) fn open_branch_picker(
         &mut self,
         path: &str,
@@ -250,7 +272,6 @@ impl GitPanel {
         cx: &mut Context<Self>,
     ) {
         self.select_repo(path, cx);
-        self.open_section("branch", cx);
         self.ensure_picker(window, cx);
         if let Some(picker) = self.picker.clone() {
             picker.update(cx, |p, cx| p.open_popover(window, cx));
@@ -290,7 +311,7 @@ impl GitPanel {
     fn on_list_key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let facts = self.facts(cx);
         let shown = self.shown(&facts, cx);
-        let forced = self.forced_open();
+        let forced = self.forced_open(cx);
         let rows = nav_rows(&shown, |k| self.is_open(k, forced));
         let current = self
             .cursor
@@ -333,7 +354,17 @@ impl GitPanel {
         cx.notify();
     }
 
-    /// The repository list: rows, keyboard model and scrolling.
+    /// The list's natural height with `rows` rows, in rems.
+    pub(super) fn list_rems(rows: usize) -> f32 {
+        if rows == 0 {
+            return EMPTY_REMS;
+        }
+        rows as f32 * (ROW_REMS + GAP_REMS) - GAP_REMS + 2. * PADDING_REMS
+    }
+
+    /// The repository list: rows, keyboard model and scrolling. It is as tall
+    /// as its rows, so that what follows sits right below them, and scrolls
+    /// when there is less room.
     pub(super) fn repo_list(
         &mut self,
         shown: &[Shown],
@@ -341,7 +372,7 @@ impl GitPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let forced = self.forced_open();
+        let forced = self.forced_open(cx);
         // The cursor ring is for keyboard navigation only, not after a click.
         let focused =
             self.list_focus.contains_focused(window, cx) && window.last_input_was_keyboard();
@@ -355,6 +386,7 @@ impl GitPanel {
                 }
             }
         }
+        let height = rems(Self::list_rems(rows.len()));
         if rows.is_empty() {
             rows.push(
                 div()
@@ -380,7 +412,10 @@ impl GitPanel {
             .py_1p5()
             .gap_0p5()
             .children(rows);
-        panel_scroll_body("git-list-scrollbar", &self.list_scroll, list).into_any_element()
+        panel_scroll_body("git-list-scrollbar", &self.list_scroll, list)
+            .flex_initial()
+            .h(height)
+            .into_any_element()
     }
 
     fn row_base(
@@ -396,6 +431,7 @@ impl GitPanel {
         h_flex()
             .id(SharedString::from(format!("git-row-{id}")))
             .role(gpui::Role::TreeItem)
+            .flex_none()
             .w_full()
             .min_w_0()
             .h(ControlSize::Medium.height())
@@ -409,6 +445,67 @@ impl GitPanel {
             .hover(move |s| s.bg(hover))
             .when(selected, move |el| el.bg(sel))
             .when(cursor, move |el| el.border_color(ring))
+    }
+
+    /// The merged and pull request glyphs of a worktree.
+    fn branch_glyphs(
+        &self,
+        id: &str,
+        group: &Group,
+        repo: &GitRepo,
+        facts: &Facts,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let this = cx.entity().downgrade();
+        let path = repo.relative_path.clone();
+        let base = op_state(
+            repo,
+            RemoteOp::SwitchBase,
+            Some(group),
+            facts,
+            &self.cancelling,
+        );
+        let merged = merged_glyph(repo, &base.reason).filter(|_| facts.running(repo).is_none());
+        let mut out = Vec::new();
+        if let Some((glyph, act)) = merged {
+            let (this, path) = (this.clone(), path.clone());
+            out.push(glyph_button(
+                SharedString::from(format!("merged-{id}")),
+                &glyph,
+                move |window, cx| {
+                    let _ = this.update(cx, |p, cx| p.do_act(act, &path, window, cx));
+                },
+                cx,
+            ));
+        }
+        if let Some(pr) = facts.pr(repo) {
+            let number = pr.number as u64;
+            out.push(glyph_button(
+                SharedString::from(format!("pr-{id}")),
+                &pr_glyph(pr),
+                move |_, cx| {
+                    let _ = this.update(cx, |p, cx| p.open_pull_request(&path, number, cx));
+                },
+                cx,
+            ));
+        }
+        out
+    }
+
+    /// The selected row's chevron: the visible way to the branch popover.
+    fn branches_button(&self, path: &str, cx: &mut Context<Self>) -> AnyElement {
+        let path = path.to_string();
+        IconButton::new(
+            SharedString::from(format!("git-switch-{path}")),
+            IconName::ChevronDown,
+            "Switch branch",
+        )
+        .size(ControlSize::Compact)
+        .on_click(cx.listener(move |this, _, window, cx| {
+            cx.stop_propagation();
+            this.open_branch_picker(&path, window, cx);
+        }))
+        .into_any_element()
     }
 
     fn group_row(
@@ -436,9 +533,15 @@ impl GitPanel {
         } else {
             IconName::ChevronRight
         };
+        // A collapsed single checkout: its branch follows the name.
+        let single = only.as_ref().filter(|_| !open);
         let name = div()
             .id(SharedString::from(format!("group-name-{key}")))
             .min_w_0()
+            // A long branch gives way before the name does.
+            .when(single.is_some(), |el| {
+                el.flex_none().max_w(gpui::relative(0.5))
+            })
             .truncate()
             .tooltip(Tooltip::text(primary.abs_dir.clone()))
             .child(group.name.clone());
@@ -473,21 +576,16 @@ impl GitPanel {
                             ),
                     ),
             );
-        row = match only
-            .as_ref()
-            .filter(|r| !open && !r.detached && r.current_branch.is_some())
-        {
-            // A collapsed single checkout: its branch follows the name.
+        row = match single {
             Some(only) => {
-                let (select, picker) = (this.clone(), this.clone());
-                let (a, b) = (only.relative_path.clone(), only.relative_path.clone());
+                let this = this.clone();
+                let path = only.relative_path.clone();
                 row.child(name)
                     .children(read_error_marker(facts, only))
                     .child(
                         div()
                             .id(SharedString::from(format!("group-branch-{key}")))
                             .min_w_0()
-                            .truncate()
                             .px_1()
                             .rounded_sm()
                             .text_color(cx.theme().colors.text.muted)
@@ -495,25 +593,27 @@ impl GitPanel {
                                 let hover = cx.theme().colors.ghost.hover;
                                 move |s| s.bg(hover)
                             })
-                            .tooltip(Tooltip::text(format!(
-                                "Select {}\n{}",
-                                only.current_branch.as_deref().unwrap_or_default(),
-                                only.abs_dir
-                            )))
                             .on_click(move |e, window, cx| {
                                 cx.stop_propagation();
-                                let path = a.clone();
-                                if e.click_count() >= 2 {
-                                    let path = b.clone();
-                                    let _ = picker.update(cx, |p, cx| {
+                                let _ = this.update(cx, |p, cx| {
+                                    if e.click_count() >= 2 {
                                         p.open_branch_picker(&path, window, cx)
-                                    });
-                                } else {
-                                    let _ = select.update(cx, |p, cx| p.select_repo(&path, cx));
-                                }
+                                    } else {
+                                        p.select_repo(&path, cx)
+                                    }
+                                });
                             })
-                            .child(only.current_branch.clone().unwrap_or_default()),
+                            .child(branch_name(
+                                only,
+                                false,
+                                self.branches_open(&only.relative_path, cx),
+                                cx.theme().status(Tone::Warning).fg,
+                                cx.theme().colors.text.default,
+                            )),
                     )
+                    .when(selected_here, |el| {
+                        el.child(self.branches_button(&only.relative_path, cx))
+                    })
             }
             None => row.child(name).children(
                 (!open)
@@ -571,7 +671,9 @@ impl GitPanel {
                     cx,
                 ));
             }
-            if let Some((repo, pr)) = &summary.pr {
+            if let Some(only) = &only {
+                cluster = cluster.children(self.branch_glyphs(&id, group, only, facts, cx));
+            } else if let Some((repo, pr)) = &summary.pr {
                 let (this, path, number) =
                     (this.clone(), repo.relative_path.clone(), pr.number as u64);
                 cluster = cluster.child(glyph_button(
@@ -603,17 +705,28 @@ impl GitPanel {
             row = row.child(cluster);
         }
         let this = cx.entity().downgrade();
-        row.on_click(move |_, _, cx| {
-            let _ = this.update(cx, |p, cx| {
-                p.cursor = Some(group_row_id(&click_key));
-                let open = p.is_open(&click_key, p.forced_open());
-                p.toggle_group(&click_key, !open, cx)
-            });
-        })
-        .on_menu_gesture(cx.listener(move |this, at: &Point<Pixels>, _, cx| {
-            this.open_target_menu(Target::Group(menu_key.clone()), *at, cx)
-        }))
-        .into_any_element()
+        // On one line with its branch, the row has the branch's menu.
+        let single = single.map(|r| r.relative_path.clone());
+        let target = match &single {
+            Some(path) => Target::Branch(path.clone()),
+            None => Target::Group(menu_key),
+        };
+        let row = row
+            .on_click(move |_, _, cx| {
+                let _ = this.update(cx, |p, cx| {
+                    p.cursor = Some(group_row_id(&click_key));
+                    let open = p.is_open(&click_key, p.forced_open(cx));
+                    p.toggle_group(&click_key, !open, cx)
+                });
+            })
+            .on_menu_gesture(cx.listener(move |this, at: &Point<Pixels>, _, cx| {
+                this.open_target_menu(target.clone(), *at, cx)
+            }))
+            .into_any_element();
+        match single {
+            Some(path) => self.with_branches(&path, row, cx),
+            None => row,
+        }
     }
 
     fn branch_row(
@@ -646,18 +759,7 @@ impl GitPanel {
                 cx,
             ));
         }
-        if let Some(pr) = facts.pr(repo) {
-            let (this, path, number) = (this.clone(), path.clone(), pr.number as u64);
-            cluster = cluster.child(glyph_button(
-                SharedString::from(format!("pr-{id}")),
-                &pr_glyph(pr),
-                move |_, cx| {
-                    let path = path.clone();
-                    let _ = this.update(cx, |p, cx| p.open_pull_request(&path, number, cx));
-                },
-                cx,
-            ));
-        }
+        cluster = cluster.children(self.branch_glyphs(&id, group, repo, facts, cx));
         let (this_changes, changes_path) = (this.clone(), path.clone());
         cluster = cluster.children(change_count(
             SharedString::from(format!("changes-{id}")),
@@ -670,12 +772,14 @@ impl GitPanel {
         ));
         let muted = cx.theme().colors.text.muted;
         let (dbl, cursor_id) = (this.clone(), id.clone());
-        self.row_base(&id, selected, focused, cx)
+        let row = self
+            .row_base(&id, selected, focused, cx)
             .pl_6()
             .when(!selected, move |el| el.text_color(muted))
             .child(branch_name(
                 repo,
                 selected,
+                self.branches_open(&path, cx),
                 cx.theme().status(Tone::Warning).fg,
                 cx.theme().colors.text.default,
             ))
@@ -692,6 +796,7 @@ impl GitPanel {
                         .child(Icon::new(IconName::House).size(IconSize::XSmall)),
                 )
             })
+            .when(selected, |el| el.child(self.branches_button(&path, cx)))
             .child(cluster)
             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                 if *hovered {
@@ -713,6 +818,7 @@ impl GitPanel {
             .on_menu_gesture(cx.listener(move |this, at: &Point<Pixels>, _, cx| {
                 this.open_target_menu(Target::Branch(menu_path.clone()), *at, cx)
             }))
-            .into_any_element()
+            .into_any_element();
+        self.with_branches(&path, row, cx)
     }
 }

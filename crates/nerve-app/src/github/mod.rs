@@ -186,13 +186,13 @@ impl PrModel {
             .find(|pr| pr.number as u64 == number)
     }
 
-    /// The branch's current PR: merged ones are history, not current work.
-    pub fn branch_pr(&self, repo: &str, branch: &str) -> Option<&GithubPr> {
-        self.snapshot(repo)?
-            .prs
-            .iter()
-            .filter(|pr| pr.head_ref_name == branch && pr.state != "MERGED")
-            .max_by_key(|pr| pr.number)
+    /// The pull request of `checkout`'s branch, from the snapshot of `repo`.
+    pub fn branch_pr(&self, repo: &str, checkout: &Repo) -> Option<&GithubPr> {
+        let branch = checkout
+            .current_branch
+            .as_deref()
+            .filter(|_| !checkout.detached)?;
+        filters::branch_pr(self.snapshot(repo)?, branch, checkout.on_base_branch)
     }
 
     /// The panel's view: every GitHub repository of the project.
@@ -274,7 +274,7 @@ impl PrModel {
         }
     }
 
-    /// Another surface's demand (the Git panel's branch section), replacing
+    /// Another surface's demand (the Git panel's card), replacing
     /// its earlier one.
     pub fn set_interests(
         &mut self,

@@ -193,3 +193,27 @@ fn worktree_ids() {
     let primary = repo("pkg/app", json!({"absDir": "/work/pkg/app"}));
     assert_eq!(worktree_preview(&primary, "x"), "/work/.worktrees/x");
 }
+
+#[test]
+fn a_merged_branch_offers_what_is_left_to_do() {
+    let branch = |extra| {
+        let mut base =
+            json!({"currentBranch": "feat", "onBaseBranch": false, "mergedToBase": true});
+        let extra: serde_json::Value = extra;
+        base.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        repo("a", base)
+    };
+    let act = |r: &GitRepo| merged_glyph(r, "").map(|(_, act)| act);
+    assert_eq!(act(&branch(json!({}))), Some(Act::Op(RemoteOp::SwitchBase)));
+    assert_eq!(
+        act(&branch(json!({"primaryWorktree": false}))),
+        Some(Act::RemoveWorktree)
+    );
+    assert_eq!(act(&branch(json!({"mergedToBase": false}))), None);
+    assert_eq!(act(&branch(json!({"onBaseBranch": true}))), None);
+    // Why it cannot run now replaces the offer.
+    let (glyph, _) = merged_glyph(&branch(json!({})), "main is checked out in b.").unwrap();
+    assert_eq!(glyph.label, "Merged into main. main is checked out in b.");
+}
