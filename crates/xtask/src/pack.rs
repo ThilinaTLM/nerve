@@ -3,7 +3,7 @@
 //! one machine packs.
 //!
 //! `xtask pack server|gpui|web --triple T --bin FILE [--assets DIR]
-//! [--web-dist DIR]` packs a platform package, `xtask pack launchers` the two
+//! [--web-dist DIR]` packs a platform package, `xtask pack launchers` the
 //! `npx` entry points; `--out DIR` is `target/npm` unless given.
 
 use std::fs;
@@ -29,6 +29,8 @@ pub const TRIPLES: [&str; 6] = [
     "win32-arm64-msvc",
 ];
 pub const WEB_TRIPLES: [&str; 2] = ["linux-x64", "linux-arm64"];
+/// The packages people start with `npx`.
+pub const LAUNCHERS: [&str; 3] = ["desktop", "server", "web"];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Kind {
@@ -71,7 +73,7 @@ pub fn run_pack(args: &[String]) -> Result<(), String> {
     fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
     let kind = match what.as_str() {
         "launchers" => {
-            for entry in ["desktop", "web"] {
+            for entry in LAUNCHERS {
                 launcher(entry, &out)?;
             }
             return Ok(());
@@ -188,10 +190,10 @@ fn platform(kind: Kind, inputs: &Inputs, out: &Path) -> Result<(), String> {
 fn launcher(entry: &str, out: &Path) -> Result<(), String> {
     let mut manifest = manifest(
         &format!("@nervekit/{entry}"),
-        if entry == "desktop" {
-            "Nerve, the desktop app"
-        } else {
-            "Nerve in your browser"
+        match entry {
+            "desktop" => "Nerve, the desktop app",
+            "server" => "The Nerve server, without a desktop app",
+            _ => "Nerve in your browser",
         },
     );
     manifest["type"] = json!("module");
@@ -219,11 +221,12 @@ fn launcher(entry: &str, out: &Path) -> Result<(), String> {
 fn launcher_dependencies(entry: &str) -> Vec<String> {
     let mut names = Vec::new();
     for triple in TRIPLES {
+        // The browser client's program is shipped for Linux only.
+        if entry != "web" || triple.starts_with("linux") {
+            names.push(format!("@nervekit/server-{triple}"));
+        }
         if entry == "desktop" {
-            names.push(format!("@nervekit/server-{triple}"));
             names.push(format!("@nervekit/gpui-{triple}"));
-        } else if triple.starts_with("linux") {
-            names.push(format!("@nervekit/server-{triple}"));
         }
     }
     if entry == "web" {

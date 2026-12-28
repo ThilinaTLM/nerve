@@ -562,7 +562,7 @@ pub async fn run(options: Options) -> anyhow::Result<Ended> {
             |link| link.url.as_str(),
         );
         println!(
-            "[nerve] Pairing code: {} (valid 10 minutes). Open {link}. More: `npx @nervekit/web@latest pair`.",
+            "[nerve] Pairing code: {} (valid 10 minutes). Open {link}. More: `npx @nervekit/server@{VERSION} pair`.",
             code.code
         );
     }

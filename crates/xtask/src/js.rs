@@ -12,13 +12,15 @@ use crate::run::{command, repository_root, run};
 const USAGE: &str = "usage: xtask js [build|check|test] [--out DIR]";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The JavaScript packages that carry the workspace version.
-pub const MANIFESTS: [&str; 6] = [
+pub const MANIFESTS: [&str; 8] = [
     "crates/nerve-extensions/js/package.json",
     "crates/nerve-pi/sidecar/package.json",
     "crates/nerve-tools/compat/package.json",
     "packages/extension-api/package.json",
     "packages/extension-sdk/package.json",
     "packages/launcher/package.json",
+    "package.json",
+    "website/package.json",
 ];
 /// What `build` owns below the output folder and therefore replaces.
 const BUILT: [&str; 5] = [

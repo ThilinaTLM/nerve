@@ -139,21 +139,22 @@ async function ready(child, home, port) {
   assert.fail(`the server was not ready:\n${log}`);
 }
 
-/** Starts the installed server on an empty home and asks for its health. */
-async function serve(program) {
+/** Starts `@nervekit/server` on an empty home and asks for its health. */
+async function serve(launcher) {
   const home = join(work, "home");
   const port = await freePort();
   const env = cleanEnvironment({
-    NERVE_HOME: home,
     NERVE_HOST: "127.0.0.1",
     NERVE_PORT: String(port),
     NERVE_HTTPS_PORT: String(await freePort()),
     NERVE_ALLOW_REMOTE: "0",
     NERVE_MOBILE_HTTPS: "0",
-    NERVE_NODE: process.execPath,
     NERVE_SHUTDOWN_ON_STDIN_CLOSE: "1",
   });
-  const server = spawn(program, [], { env, stdio: ["pipe", "pipe", "pipe"] });
+  const server = spawn(process.execPath, [launcher, "--home", home], {
+    env,
+    stdio: ["pipe", "pipe", "pipe"],
+  });
   const exited = new Promise((done) => server.once("exit", done));
   try {
     await ready(server, home, port);
@@ -219,7 +220,7 @@ function assertStaticRuntime(path) {
 }
 
 try {
-  const entries = ["desktop"];
+  const entries = ["desktop", "server"];
   if (packages.has("@nervekit/web") && process.platform === "linux")
     entries.push("web");
   await npm(["install", ...entries.map((e) => `@nervekit/${e}@${version}`)]);
@@ -229,7 +230,7 @@ try {
   let server;
   for (const entry of entries) {
     const found = platformBinaries(entry, process.platform, process.arch);
-    for (const { name, binary } of [found.server, found.client]) {
+    for (const { name, binary } of Object.values(found)) {
       wanted.add(name.split("/")[1]);
       const path = join(work, "node_modules", name, binary);
       assert.ok(existsSync(path), `${name} was not installed`);
@@ -246,7 +247,18 @@ try {
 
   const { stdout } = await run(server, ["--version"]);
   assert.equal(stdout.trim(), `nerve-server ${version}`);
-  await serve(server);
+  // On Windows it is a program without a console, so it prints nothing here.
+  if (!windows) {
+    const { name, binary } = platformBinaries(
+      "desktop",
+      process.platform,
+      process.arch,
+    ).client;
+    const app = join(work, "node_modules", name, binary);
+    const shown = (await run(app, ["--version"])).stdout;
+    assert.equal(shown.trim(), `nerve-gpui ${version}`);
+  }
+  await serve(join(work, "node_modules", "@nervekit", "server", "server.js"));
   if (screenshots)
     await openWindow(
       join(work, "node_modules", "@nervekit", "desktop", "desktop.js"),

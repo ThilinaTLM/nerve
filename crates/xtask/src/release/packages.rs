@@ -1,5 +1,6 @@
-//! The tarballs of a release: what Release: Cut attaches to the draft GitHub
-//! release, what Publish uploads to npm and what Promote moves between tags.
+//! The files of a release: the npm tarballs, which Publish uploads and Promote
+//! moves between tags, and the Android app. Release: Cut attaches them all to the
+//! draft GitHub release.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -11,7 +12,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use super::plain_version;
-use crate::pack::{TRIPLES, WEB_TRIPLES};
+use crate::pack::{LAUNCHERS, TRIPLES, WEB_TRIPLES};
 
 const CHECKSUMS: &str = "SHA256SUMS";
 
@@ -27,17 +28,33 @@ pub fn release_packages(version: &str) -> Vec<Package> {
     let server = TRIPLES.map(|triple| format!("server-{triple}"));
     let gpui = TRIPLES.map(|triple| format!("gpui-{triple}"));
     let web = WEB_TRIPLES.map(|triple| format!("web-{triple}"));
-    let rest = ["desktop", "web", "extension-api", "extension-sdk"];
     server
         .into_iter()
         .chain(gpui)
         .chain(web)
-        .chain(rest.map(str::to_owned))
+        .chain(LAUNCHERS.map(str::to_owned))
+        .chain(["extension-api", "extension-sdk"].map(str::to_owned))
         .map(|name| Package {
             tarball: format!("nervekit-{name}-{version}.tgz"),
             name: format!("@nervekit/{name}"),
         })
         .collect()
+}
+
+/// The Android app, which is on GitHub only.
+pub fn apk(version: &str) -> String {
+    format!("nerve-android-{version}.apk")
+}
+
+/// Every file `SHA256SUMS` covers, sorted.
+fn release_files(version: &str) -> Vec<String> {
+    let mut files: Vec<String> = release_packages(version)
+        .into_iter()
+        .map(|package| package.tarball)
+        .chain([apk(version)])
+        .collect();
+    files.sort_unstable();
+    files
 }
 
 /// The dist-tag to publish `version` under: `tag`, unless that would move it
@@ -64,20 +81,16 @@ fn sha256(path: &Path) -> Result<String, String> {
         .collect())
 }
 
-/// Fails unless `folder` holds exactly the release tarballs, and `SHA256SUMS`
+/// Fails unless `folder` holds exactly the release files, and `SHA256SUMS`
 /// when `with_checksums`.
-fn check_inventory(
-    folder: &Path,
-    packages: &[Package],
-    with_checksums: bool,
-) -> Result<(), String> {
+fn check_inventory(folder: &Path, files: &[String], with_checksums: bool) -> Result<(), String> {
     let mut found: Vec<String> = fs::read_dir(folder)
         .map_err(|e| format!("{}: {e}", folder.display()))?
         .filter_map(Result::ok)
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .filter(|name| with_checksums || name != CHECKSUMS)
         .collect();
-    let mut wanted: Vec<&str> = packages.iter().map(|p| p.tarball.as_str()).collect();
+    let mut wanted: Vec<&str> = files.iter().map(String::as_str).collect();
     if with_checksums {
         wanted.push(CHECKSUMS);
     }
@@ -99,35 +112,33 @@ fn check_inventory(
 
 /// `sha256sum` format, sorted by filename.
 pub fn write_checksums(folder: &Path, version: &str) -> Result<(), String> {
-    let packages = release_packages(version);
-    check_inventory(folder, &packages, false)?;
-    let mut files: Vec<&str> = packages.iter().map(|p| p.tarball.as_str()).collect();
-    files.sort_unstable();
+    let files = release_files(version);
+    check_inventory(folder, &files, false)?;
     let mut text = String::new();
     for file in files {
-        let _ = writeln!(text, "{}  {file}", sha256(&folder.join(file))?);
+        let _ = writeln!(text, "{}  {file}", sha256(&folder.join(&file))?);
     }
     fs::write(folder.join(CHECKSUMS), text).map_err(|e| e.to_string())?;
     println!("wrote {CHECKSUMS} for {version}");
     Ok(())
 }
 
-/// Exactly the release tarballs and `SHA256SUMS`, every checksum matches and
-/// every tarball holds the package and version its name says.
+/// Exactly the release files and `SHA256SUMS`, every checksum matches and every tarball holds the package and version its name says.
 pub fn verify(folder: &Path, version: &str) -> Result<(), String> {
-    let packages = release_packages(version);
-    check_inventory(folder, &packages, true)?;
+    let files = release_files(version);
+    check_inventory(folder, &files, true)?;
     let text = fs::read_to_string(folder.join(CHECKSUMS)).map_err(|e| e.to_string())?;
     let sums = parse_checksums(&text)?;
-    if sums.len() != packages.len() {
-        return Err(format!("{CHECKSUMS} does not list exactly the tarballs"));
+    if sums.len() != files.len() {
+        return Err(format!("{CHECKSUMS} does not list exactly the files"));
     }
-    for package in &packages {
-        let path = folder.join(&package.tarball);
-        if sums.get(package.tarball.as_str()) != Some(&sha256(&path)?.as_str()) {
-            return Err(format!("{} does not match {CHECKSUMS}", package.tarball));
+    for file in &files {
+        if sums.get(file.as_str()) != Some(&sha256(&folder.join(file))?.as_str()) {
+            return Err(format!("{file} does not match {CHECKSUMS}"));
         }
-        let manifest = tarball_manifest(&path)?;
+    }
+    for package in release_packages(version) {
+        let manifest = tarball_manifest(&folder.join(&package.tarball))?;
         if manifest["name"] != package.name.as_str() || manifest["version"] != version {
             return Err(format!(
                 "{}: expected {}@{version}, found {}@{}",
@@ -135,7 +146,7 @@ pub fn verify(folder: &Path, version: &str) -> Result<(), String> {
             ));
         }
     }
-    println!("verified {} tarballs of {version}", packages.len());
+    println!("verified {} files of {version}", files.len());
     Ok(())
 }
 

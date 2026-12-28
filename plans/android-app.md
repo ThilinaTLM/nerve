@@ -5,7 +5,7 @@ area: native, android
 
 # The Android app
 
-The GPUI client as an Android app (`crates/nerve-android`), a client of a Nerve server on another machine with the phone layout the browser already has. A prototype runs on an emulator. This lists what is left before someone can use it daily, and before it can be released.
+The GPUI client as an Android app (`crates/nerve-android`), a client of a Nerve server on another machine with the phone layout the browser already has. A prototype runs on an emulator. Every release has its APK, from 0.46.0. This lists what is left before someone can use it daily.
 
 ## Decisions
 
@@ -32,4 +32,5 @@ The GPUI client as an Android app (`crates/nerve-android`), a client of a Nerve 
 - [ ] Same-network addresses in the app. They use Nerve's own certificate, and it is not known whether the app accepts it once the phone has installed it. Done when: pairing with such an address was tried, and works or the app says why not.
 - [ ] Files and web pages that the desktop opens with another app. Done when: each such button works or is left out (`capabilities.rs`).
 - [ ] CI checks the Android build. Done when: a change that breaks it fails its pull request.
-- [ ] Release: signing key, version code, licence notices (also of ZXing, which reads QR codes), target SDK the Play Store accepts, and where it is published (the user decides).
+- [x] Release: signing key, version code, licence notices, and publishing on the GitHub release (user, 2026-12-28).
+- [ ] Play Store, if the user wants it: a target SDK it accepts.

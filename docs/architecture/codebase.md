@@ -48,7 +48,7 @@ Arrows mean “is used by”. Backend crates reach each other mostly through tra
 | `nerve-client`                                                  | Protocol client and daemon discovery                                                                                   |
 | `nerve-ui`, `nerve-app`                                         | Design system; client models, views and shell                                                                          |
 | `nerve-desktop`, `nerve-web`, `nerve-web-serve`                 | Desktop program; browser build; the program that serves it                                                             |
-| `nerve-android`                                                 | Android app: a prototype, in no release                                                                                |
+| `nerve-android`                                                 | Android app, an APK on the GitHub release                                                                              |
 | `nerve-lab`                                                     | UI mocks during development, never shipped                                                                             |
 | `xtask`                                                         | Every repository command                                                                                               |
 

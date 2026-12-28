@@ -20,7 +20,7 @@ The code was read once for both systems (December 2026) and the findings were fi
 
 - **Closing the window on macOS keeps Nerve running** (user, 2026-12-28): agents go on, and the Dock icon, a later launch or a notification shows the window again. Windows and Linux quit.
 - **Pull requests test only platform code on Windows, and nothing on macOS** (user, 2026-12-28). GitHub is often out of macOS runners, which failed good pull requests. After a merge, platform code is tested on both; Release: Cut and the nightly run test everything.
-- **The real machines come after the first staging release, 1.0.0** (user, 2026-12-28).
+- **The real machines come after the first staging release, 0.46.0** (user, 2026-12-28).
 
 ## Non-goals
 

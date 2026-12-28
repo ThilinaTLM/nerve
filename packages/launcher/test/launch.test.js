@@ -19,8 +19,10 @@ const base = {
 
 test("every released platform resolves; others do not", () => {
   for (const platform of ["linux", "darwin", "win32"])
-    for (const arch of ["x64", "arm64"])
+    for (const arch of ["x64", "arm64"]) {
       assert.ok(platformBinaries("desktop", platform, arch));
+      assert.ok(platformBinaries("server", platform, arch));
+    }
   assert.equal(platformBinaries("web", "darwin", "arm64"), undefined);
   assert.equal(platformBinaries("desktop", "linux", "ia32"), undefined);
   assert.equal(platformBinaries("desktop", "freebsd", "x64"), undefined);
@@ -47,6 +49,23 @@ test("desktop passes the server to the client, web runs the server", () => {
     "web",
     "--web-serve",
     join("/pkg/web-linux-x64/nerve-web-serve"),
+    "pair",
+  ]);
+});
+
+test("server runs the server alone, on the home it is given", () => {
+  const server = plan({ ...base, entry: "server" });
+  assert.equal(server.program, join("/pkg/server-linux-x64-gnu/nerve-server"));
+  assert.deepEqual(server.args, ["--home", "/h"]);
+  assert.equal(server.env.NERVE_HOME, "/h");
+
+  const inline = plan({ ...base, entry: "server", args: ["--home=/i"] });
+  assert.equal(inline.env.NERVE_HOME, "/i");
+  assert.throws(
+    () => plan({ ...base, entry: "server", args: ["--home"] }),
+    /--home needs a directory/,
+  );
+  assert.deepEqual(plan({ ...base, entry: "server", args: ["pair"] }).args, [
     "pair",
   ]);
 });

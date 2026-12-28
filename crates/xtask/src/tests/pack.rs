@@ -18,5 +18,6 @@ fn a_platform_package_installs_on_its_platform_only() {
 #[test]
 fn the_launchers_pin_every_platform_package_they_start() {
     assert_eq!(launcher_dependencies("desktop").len(), 12);
+    assert_eq!(launcher_dependencies("server").len(), 6);
     assert_eq!(launcher_dependencies("web").len(), 4);
 }

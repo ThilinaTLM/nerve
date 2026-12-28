@@ -1,6 +1,6 @@
-// What `npx @nervekit/desktop` and `npx @nervekit/web` run: find this
-// platform's binaries and start them with this Node. Plain Node, no
-// dependencies. Arguments are not translated here.
+// What `npx @nervekit/desktop`, `server` and `web` run: find this platform's
+// binaries and start them with this Node. Plain Node, no dependencies.
+// Arguments are not translated here, except `--home` of the server.
 import { spawn } from "node:child_process";
 import { accessSync, chmodSync, constants, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -25,6 +25,20 @@ Options:
   --attach              Only connect to a running server; never start one
   --theme <name>        nerve-light, nerve-dark, melange-*, graphite, indigo
   --size <WxH>          Initial window size
+`,
+  server: (name) => `Usage:
+  npx ${name}@latest [options]        Run the Nerve server, without a desktop app
+  npx ${name}@latest pair [options]   Print a pairing code for the server on this machine
+
+Options:
+  --host <host>         Address to listen on (default 127.0.0.1)
+  --port <port>         HTTP port (default 3747)
+  --https-port <port>   HTTPS port, with --mobile-https
+  --allow-remote        Let other devices connect
+  --mobile-https        Serve HTTPS for phones
+  --public-url <url>    The address of the proxy in front of the server
+  --home <dir>          Nerve home (default: $NERVE_HOME or ~/.nerve)
+  --ttl <seconds>       With pair: how long the code works, 30 to 300 (default 120)
 `,
   web: (name) => `Usage:
   npx ${name}@latest [options]        Run the Nerve server and the web client
@@ -109,9 +123,14 @@ export function plan({
     return file;
   };
   const server = path(found.server);
-  const client = path(found.client);
+  const client = found.client && path(found.client);
   const environment = { ...env, NERVE_NODE: process.execPath };
   for (const variable of developmentVariables) delete environment[variable];
+  if (entry === "server") {
+    const home = homeOption(args);
+    if (home) environment.NERVE_HOME = home;
+    return { program: server, args, env: environment };
+  }
   return entry === "desktop"
     ? {
         program: client,
@@ -123,6 +142,19 @@ export function plan({
         args: ["web", "--web-serve", client, ...args],
         env: environment,
       };
+}
+
+/** The server takes its home from the environment only. */
+function homeOption(args) {
+  const at = args.findIndex(
+    (arg) => arg === "--home" || arg.startsWith("--home="),
+  );
+  if (at < 0) return undefined;
+  const home =
+    args[at] === "--home" ? args[at + 1] : args[at].slice("--home=".length);
+  if (!home || home.startsWith("--"))
+    throw new LaunchError("--home needs a directory.");
+  return home;
 }
 
 function hasGlibc() {

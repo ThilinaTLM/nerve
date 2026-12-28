@@ -17,10 +17,17 @@ fn platform_packages_come_before_the_packages_that_pin_them() {
         .map(|p| p.name)
         .collect();
     let at = |name: &str| names.iter().position(|n| n == name).unwrap();
-    assert_eq!(names.len(), 18);
+    assert_eq!(names.len(), 19);
     assert!(at("@nervekit/gpui-win32-arm64-msvc") < at("@nervekit/desktop"));
+    assert!(at("@nervekit/server-darwin-x64") < at("@nervekit/server"));
     assert!(at("@nervekit/web-linux-arm64") < at("@nervekit/web"));
     assert!(at("@nervekit/extension-api") < at("@nervekit/extension-sdk"));
+}
+
+#[test]
+fn the_android_app_is_a_release_file_but_no_npm_package() {
+    assert_eq!(release_files("1.0.0").len(), 20);
+    assert!(release_files("1.0.0").contains(&"nerve-android-1.0.0.apk".to_owned()));
 }
 
 #[test]

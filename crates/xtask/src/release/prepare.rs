@@ -56,9 +56,8 @@ pub fn prepare(version: &str, dry_run: bool) -> Result<(), String> {
 
 /// Every manifest that carries the release version.
 fn manifests(root: &Path) -> Vec<std::path::PathBuf> {
-    ["package.json"]
+    crate::js::MANIFESTS
         .iter()
-        .chain(&crate::js::MANIFESTS)
         .map(|manifest| root.join(manifest))
         .collect()
 }

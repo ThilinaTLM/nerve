@@ -1,6 +1,8 @@
-//! `xtask android [--release] [--target ABI] [--install]`: builds the Android
-//! app and prints where the APK is. `--install` puts it on the connected
-//! device or emulator and starts it. Needs the Android SDK with an NDK, JDK 21
+//! `xtask android [--release|--package] [--target ABI] [--install]`: builds the
+//! Android app and prints where the APK is. `--install` puts it on the connected
+//! device or emulator and starts it. `--package` builds the APK of a release:
+//! with the licence texts, and unsigned, because only Release: Cut has the key.
+//! Needs the Android SDK with an NDK, JDK 21
 //! (another may run Gradle) and `rustup target add aarch64-linux-android x86_64-linux-android`.
 
 use std::ffi::OsString;
@@ -8,25 +10,42 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use crate::js::{VERSION, copy_file};
+use crate::licenses::write_licenses;
 use crate::run::{cargo, repository_root, run};
 
-const USAGE: &str = "usage: xtask android [--release] [--target arm64-v8a|x86_64] [--install]";
+const USAGE: &str = "usage: xtask android [--release|--package] [--target arm64-v8a|x86_64] \
+    [--install]";
 const LIBRARY: &str = "libnerve_android.so";
 const APP: &str = "dev.nerve.android";
 /// The oldest Android the app runs on (`minSdk`).
 const API: u32 = 26;
+const JAVA_NOTICES: &str = "Java libraries in this app, under the Apache License 2.0 (see LICENSE):
+
+AndroidX (Core, Core SplashScreen, Fragment and what they need), The Android Open Source Project
+Kotlin standard library and coroutines, JetBrains s.r.o. and contributors
+ZXing Android Embedded, ZXing authors, Journey Mobile
+ZXing core, ZXing authors
+rustls-platform-verifier, its authors (also under the MIT licence)
+";
 
 pub fn run_android(args: &[String]) -> Result<(), String> {
-    let (mut release, mut install, mut abi) = (false, false, "arm64-v8a");
+    let (mut release, mut package_only, mut install) = (false, false, false);
+    let mut abi = "arm64-v8a";
     let mut args = args.iter().map(String::as_str);
     while let Some(arg) = args.next() {
         match arg {
             "--release" => release = true,
+            "--package" => package_only = true,
             "--install" => install = true,
             "--target" => abi = args.next().ok_or(USAGE)?,
             _ => return Err(USAGE.into()),
         }
     }
+    if package_only && install {
+        return Err("Android refuses an unsigned app; use --release --install".into());
+    }
+    let release = release || package_only;
     let triple = match abi {
         "arm64-v8a" => "aarch64-linux-android",
         "x86_64" => "x86_64-linux-android",
@@ -52,7 +71,18 @@ pub fn run_android(args: &[String]) -> Result<(), String> {
 
     let metadata = metadata()?;
     let project = root.join("crates/nerve-android/gradle");
-    let apk = project.join("app/build/outputs/apk/debug/app-debug.apk");
+    let (task, apk) = match (release, package_only) {
+        (false, _) => (":app:assembleDebug", "debug/app-debug.apk"),
+        (true, false) => (":app:assembleRelease", "release/app-release.apk"),
+        (true, true) => (":app:assembleRelease", "release/app-release-unsigned.apk"),
+    };
+    let apk = project.join("app/build/outputs/apk").join(apk);
+    let notices = target.join("android/notices");
+    let _ = fs::remove_dir_all(&notices);
+    fs::create_dir_all(&notices).map_err(|e| e.to_string())?;
+    if package_only {
+        write_notices(&root, &notices)?;
+    }
     // Gradle updates an APK in place, which leaves the size of the old library.
     let _ = fs::remove_file(&apk);
     let mut gradle = Command::new(project.join(if cfg!(windows) {
@@ -63,8 +93,11 @@ pub fn run_android(args: &[String]) -> Result<(), String> {
     gradle
         .current_dir(&project)
         .env("ANDROID_HOME", &sdk)
-        .args(["--quiet", ":app:assembleDebug"])
-        .arg(property("nerve.version", env!("CARGO_PKG_VERSION")))
+        .args(["--quiet", task])
+        .arg(property("nerve.version", VERSION))
+        .arg(property("nerve.versionCode", version_code(VERSION)?))
+        .arg(property("nerve.notices", notices.display()))
+        .arg(property("nerve.unsigned", package_only))
         .arg(property("nerve.libs", libs.display()))
         .arg(property(
             "nerve.gpuiMobile",
@@ -91,6 +124,26 @@ pub fn run_android(args: &[String]) -> Result<(), String> {
         })?;
     }
     Ok(())
+}
+
+/// Android installs only an app with a higher number over an older one.
+fn version_code(version: &str) -> Result<u32, String> {
+    let parts: Option<Vec<u32>> = version.split('.').map(|part| part.parse().ok()).collect();
+    match parts.as_deref() {
+        Some(&[major, minor, patch]) if major < 2000 && minor < 1000 && patch < 1000 => {
+            Ok(major * 1_000_000 + minor * 1000 + patch)
+        }
+        _ => Err(format!("no Android version code for {version}")),
+    }
+}
+
+/// The licence texts of what the app contains, as assets of the APK.
+fn write_notices(root: &Path, folder: &Path) -> Result<(), String> {
+    for file in ["LICENSE", "NOTICE"] {
+        copy_file(&root.join(file), &folder.join(file))?;
+    }
+    write_licenses("nerve-android", false, folder)?;
+    fs::write(folder.join("THIRD_PARTY_LICENSES_JAVA.txt"), JAVA_NOTICES).map_err(|e| e.to_string())
 }
 
 fn property(name: &str, value: impl std::fmt::Display) -> String {
@@ -193,3 +246,7 @@ fn package(metadata: &serde_json::Value, name: &str) -> Result<Package, String> 
         version: text("version"),
     })
 }
+
+#[cfg(test)]
+#[path = "tests/android.rs"]
+mod tests;

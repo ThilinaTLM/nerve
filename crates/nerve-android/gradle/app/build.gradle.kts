@@ -23,13 +23,16 @@ android {
         applicationId = "dev.nerve.android"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
+        versionCode = property("nerve.versionCode").toInt()
         versionName = property("nerve.version")
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
+            // Release: Cut signs with the release key; a local build gets the debug key.
+            if (!property("nerve.unsigned").toBoolean())
+                signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -45,6 +48,7 @@ android {
     sourceSets {
         getByName("main") {
             jniLibs.srcDirs(property("nerve.libs"))
+            assets.srcDirs(property("nerve.notices"))
             // The Java halves of gpui-mobile, from the checkout Cargo uses.
             val gpui = File(property("nerve.gpuiMobile"), "src")
             java.srcDir(File(gpui, "android/java"))
