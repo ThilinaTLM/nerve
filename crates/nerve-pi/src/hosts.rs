@@ -181,7 +181,7 @@ impl ModelHosts {
         let server = |error: crate::sidecar::CallError| failed("SERVER_ERROR", error.to_string());
         let stream = self
             .models
-            .stream(model, &context, &options, false, cancel)
+            .stream(model, context, &options, false, cancel)
             .await
             .map_err(server)?;
         let events = stream.events();

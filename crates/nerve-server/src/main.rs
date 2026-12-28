@@ -11,6 +11,22 @@ use nerve_server::{assets, cli, config, env};
 use nerve_storage::StorageError;
 use nerve_storage::paths::resolve_home;
 
+/// glibc keeps an arena per thread and rarely returns what a burst of large contexts used.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[global_allocator]
+static ALLOCATOR: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
+
+/// jemalloc reads this symbol when it starts. Freed memory goes back to the system after a
+/// second, by a background thread, so also while the server is idle.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[allow(non_upper_case_globals)]
+#[unsafe(export_name = "malloc_conf")]
+pub static malloc_conf: Option<&'static std::ffi::c_char> = {
+    let text = c"background_thread:true,dirty_decay_ms:1000,muzzy_decay_ms:0,narenas:4";
+    // SAFETY: a C string literal has at least its terminator.
+    Some(unsafe { &*text.as_ptr() })
+};
+
 const SHUTDOWN_ON_STDIN_CLOSE: &str = "NERVE_SHUTDOWN_ON_STDIN_CLOSE";
 
 fn main() -> ExitCode {

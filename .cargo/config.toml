@@ -11,3 +11,6 @@ rustflags = ["-C", "target-feature=+crt-static"]
 # headers they need.
 [env]
 CC_wasm32_unknown_unknown = { value = "crates/nerve-web/wasm-cc/clang", relative = true }
+# jemalloc runs only on kernels whose pages are at most this large (2^16), and
+# ARM kernels have pages of 4, 16 or 64 KB.
+AARCH64_UNKNOWN_LINUX_GNU_JEMALLOC_SYS_WITH_LG_PAGE = "16"

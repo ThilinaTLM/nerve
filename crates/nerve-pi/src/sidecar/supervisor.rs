@@ -228,7 +228,8 @@ impl Connection {
             ),
             None => return Err(CallError::RuntimeExited),
         };
-        let frame = json!({ "k": "req", "id": id, "m": method, "p": params });
+        let mut frame = json!({ "k": "req", "id": id, "m": method, "p": null });
+        frame["p"] = params;
         if let Err(error) = self.send(frame, binaries) {
             self.take(id);
             return Err(error);

@@ -1,4 +1,4 @@
-use super::{json_column, rows, stringify, text_of};
+use super::{parse_json, rows, stringify, text_of};
 use crate::error::{Error, Result};
 use crate::event::Event;
 use nerve_contracts::{
@@ -17,9 +17,35 @@ fn parsed<T: DeserializeOwned>(row: &Row<'_>, name: &str) -> rusqlite::Result<T>
         .map_err(|error| rusqlite::Error::FromSqlConversionFailure(0, Type::Text, Box::new(error)))
 }
 
+/// A row whose payload is still text, so that it can be parsed off the database thread.
+pub struct StoredEvent {
+    /// With a null payload.
+    event: Event,
+    payload: String,
+}
+
+impl StoredEvent {
+    fn parse(mut self) -> rusqlite::Result<Event> {
+        self.event.payload = parse_json(&self.payload)?;
+        Ok(self.event)
+    }
+}
+
+/// The client copies of rows, not checked against the event schema.
+pub fn transferred(found: Vec<StoredEvent>) -> Result<Vec<Event>> {
+    found
+        .into_iter()
+        .map(|row| Ok(row.parse()?.transferred()))
+        .collect()
+}
+
 /// A row as stored, not checked against the event schema.
 fn map(row: &Row<'_>) -> rusqlite::Result<Event> {
-    Ok(Event {
+    stored(row)?.parse()
+}
+
+fn stored(row: &Row<'_>) -> rusqlite::Result<StoredEvent> {
+    let event = Event {
         id: row.get("id")?,
         conversation_id: row.get("conversation_id")?,
         sequence: row.get::<_, i64>("sequence")? as u64,
@@ -28,8 +54,12 @@ fn map(row: &Row<'_>) -> rusqlite::Result<Event> {
         llm_representation: parsed::<LlmRepresentation>(row, "llm_representation")?,
         turn_id: row.get("turn_id")?,
         input_id: row.get("input_id")?,
-        payload: json_column(row, "payload")?,
+        payload: Value::Null,
         created_at: row.get("created_at")?,
+    };
+    Ok(StoredEvent {
+        event,
+        payload: row.get("payload")?,
     })
 }
 
@@ -315,8 +345,8 @@ pub fn path_to(db: &Connection, conversation_id: &str, event_id: &str) -> Result
 pub const EVENT_PAGE_BYTES: usize = 2 * 1024 * 1024 + 512 * 1024;
 const EVENT_OVERHEAD_BYTES: usize = 512;
 
-/// Client copies of the rows, stopping before the byte limit. The first row is always kept.
-fn byte_limited(mut found: rusqlite::Rows<'_>) -> Result<Vec<Event>> {
+/// The rows before the byte limit. The first row is always kept.
+fn byte_limited(mut found: rusqlite::Rows<'_>) -> Result<Vec<StoredEvent>> {
     let mut page = Vec::new();
     let mut bytes = 2;
     while let Some(row) = found.next()? {
@@ -326,7 +356,7 @@ fn byte_limited(mut found: rusqlite::Rows<'_>) -> Result<Vec<Event>> {
         if !page.is_empty() && bytes + size > EVENT_PAGE_BYTES {
             break;
         }
-        page.push(map(row)?.transferred());
+        page.push(stored(row)?);
         bytes += size;
     }
     Ok(page)
@@ -338,6 +368,15 @@ pub fn history_page(
     conversation_id: &str,
     page: &HistoryPage,
 ) -> Result<Vec<Event>> {
+    transferred(history_rows(db, conversation_id, page)?)
+}
+
+/// [`history_page`] before [`transferred`].
+pub fn history_rows(
+    db: &Connection,
+    conversation_id: &str,
+    page: &HistoryPage,
+) -> Result<Vec<StoredEvent>> {
     let Some(start) = page_start(db, conversation_id, page)? else {
         return Ok(Vec::new());
     };
@@ -350,8 +389,12 @@ pub fn history_page(
     ])?)
 }
 
-/// Events after `sequence` for a client, at most 100.
-pub fn since_page(db: &Connection, conversation_id: &str, sequence: u64) -> Result<Vec<Event>> {
+/// Events after `sequence` for a client, at most 100, before [`transferred`].
+pub fn since_rows(
+    db: &Connection,
+    conversation_id: &str,
+    sequence: u64,
+) -> Result<Vec<StoredEvent>> {
     let mut statement = db.prepare_cached(
         "SELECT * FROM conversation_event WHERE conversation_id = ? AND sequence > ? ORDER BY sequence LIMIT 100",
     )?;

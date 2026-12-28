@@ -62,3 +62,15 @@ fn data_a_server_reads_passes_the_whole_schema() {
     assert_eq!(issues[0]["path"], "sessionId");
     assert_eq!(issues[1]["path"], "sentAt");
 }
+
+#[test]
+fn encodes_a_message_like_json_stringify() {
+    let mut value: Value = serde_json::from_str(&frame(|_| {})).unwrap();
+    value["replyTo"] = json!("msg_0");
+    value["data"] = json!({ "b": 1.0, "10": -0.0, "2": [1e21, 0.1, null], "text": "é\u{2028}\n" });
+    let message: NerveMessage = serde_json::from_value(value).unwrap();
+    assert_eq!(
+        encode(&message, usize::MAX).unwrap(),
+        nerve_compat::json::stringify(&message).unwrap()
+    );
+}

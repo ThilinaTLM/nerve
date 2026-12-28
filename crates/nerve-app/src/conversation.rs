@@ -97,6 +97,11 @@ impl Conversation {
         this
     }
 
+    /// Whether a load was ever started. A tab that was not shown yet has none.
+    pub fn is_requested(&self) -> bool {
+        self.generation > 0
+    }
+
     /// Starts a load; returns the generation [`Self::load`] and
     /// [`Self::load_failed`] take.
     pub fn start_load(&mut self) -> u64 {

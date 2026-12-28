@@ -52,4 +52,6 @@ Commands whose stdout is data, such as `storage validate-history`, print no log 
 
 The desktop program uses the home's running server or starts `nerve-server`, and restarts one it started (`crates/nerve-client/src/supervisor.rs`). The desktop and browser clients draw progress, failures and storage decisions from the lifecycle (`crates/nerve-app/src/backend.rs`, `startup_failure.rs`). They refuse a server of another version, because both are built from one set of contracts.
 
+Once connected, a client lists the projects and their conversations and restores its tabs, but loads only the conversation on screen. The others load when they are first shown: a long history is megabytes, and loading them together delays the visible one.
+
 After a lost connection a client reconnects and reloads its state. A remote server that refuses the device ends the connection: the desktop shows a signed-out screen and the browser reloads to the sign-in page.

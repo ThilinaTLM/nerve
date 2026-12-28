@@ -458,17 +458,19 @@ impl Session {
         }
         let mut message = match result {
             Ok(result) => match ResponseDataMethod::try_from(request.method) {
-                Ok(method) => self.message(
-                    "response",
-                    &ResponseData {
+                Ok(method) => {
+                    let data = ResponseData {
                         ok: nerve_contracts::lit::True,
                         method,
-                        result,
+                        result: Value::Null,
                         cursor: None,
                         event_batches: None,
-                    },
-                    &request.source,
-                ),
+                    };
+                    let mut message = self.message("response", &data, &request.source);
+                    // Moved in: a page of history is megabytes.
+                    message.data["result"] = result;
+                    message
+                }
                 Err(_) => return,
             },
             Err(error) => self.message("error", &error, &request.source),

@@ -72,8 +72,13 @@ pub fn stringify_pretty<T: Serialize + ?Sized>(value: &T) -> serde_json::Result<
 /// [`stringify`] for a value that is already a [`Value`].
 pub fn stringify_value(value: &Value) -> String {
     let mut out = String::new();
-    write(&mut out, value, &Style::Compact, 0);
+    stringify_into(&mut out, value);
     out
+}
+
+/// Appends [`stringify_value`] to `out`.
+pub fn stringify_into(out: &mut String, value: &Value) {
+    write(out, value, &Style::Compact, 0);
 }
 
 /// The permission policy's `canonicalJson`: keys ordered by `localeCompare`. Stored
