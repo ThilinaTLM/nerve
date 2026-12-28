@@ -247,6 +247,17 @@ try {
 
   const { stdout } = await run(server, ["--version"]);
   assert.equal(stdout.trim(), `nerve-server ${version}`);
+  // On Windows it is a program without a console, so it prints nothing here.
+  if (!windows) {
+    const { name, binary } = platformBinaries(
+      "desktop",
+      process.platform,
+      process.arch,
+    ).client;
+    const app = join(work, "node_modules", name, binary);
+    const shown = (await run(app, ["--version"])).stdout;
+    assert.equal(shown.trim(), `nerve-gpui ${version}`);
+  }
   await serve(join(work, "node_modules", "@nervekit", "server", "server.js"));
   if (screenshots)
     await openWindow(

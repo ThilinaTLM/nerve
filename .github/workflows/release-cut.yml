@@ -211,7 +211,9 @@ jobs:
           tools="$(ls -d "${ANDROID_HOME}"/build-tools/* | sort -V | tail -n1)"
           "${tools}/aapt2" dump badging "${apk}" > badging.txt
           head -n1 badging.txt
-          grep -q "versionName='${VERSION}'" badging.txt
+          IFS=. read -r major minor patch <<<"${VERSION}"
+          code=$((major * 1000000 + minor * 1000 + patch))
+          grep -q "versionCode='${code}' versionName='${VERSION}'" badging.txt
           mkdir -p release/android
           cp "${apk}" "release/android/nerve-android-${VERSION}.apk"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
