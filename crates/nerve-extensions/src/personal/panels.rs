@@ -78,13 +78,16 @@ impl Host {
     async fn complete(&self, args: &Value) -> Result<Value, String> {
         let models = self.models.as_ref();
         let models = models.ok_or("The models are not ready yet. Try again in a moment.")?;
-        let default = models.default_model().await;
-        let default = default.ok_or("No model is selected. Choose a default model in Settings.")?;
+        let chosen = match &args["model"] {
+            Value::Null => models.default_model().await,
+            model => Some(model.clone()),
+        };
+        let chosen = chosen.ok_or("No model is selected. Choose a default model in Settings.")?;
         let text = |value: &Value| value.as_str().map(str::to_owned);
         let model = Selection {
-            provider: text(&default["provider"]).unwrap_or_default(),
-            model_id: text(&default["modelId"]).unwrap_or_default(),
-            reasoning_level: text(&default["reasoningLevel"]),
+            provider: text(&chosen["provider"]).unwrap_or_default(),
+            model_id: text(&chosen["modelId"]).unwrap_or_default(),
+            reasoning_level: text(&chosen["reasoningLevel"]),
         };
         let silent: Deltas = Arc::new(|_, _| {});
         let answer = models

@@ -94,6 +94,7 @@
     textarea: component("textarea"),
     select: component("select"),
     segmented: component("segmented"),
+    model: component("model"),
     switch: component("switch"),
     callout: component("callout"),
     empty: component("empty"),
@@ -108,9 +109,18 @@
     textarea: { onSubmit: "submit", onChange: "change" },
     select: { onChange: "change" },
     segmented: { onChange: "change" },
+    model: { onChange: "change" },
     switch: { onChange: "change" },
   };
-  const FIELDS = new Set(["input", "textarea", "select", "segmented", "switch"]);
+  const FIELDS = new Set(["input", "textarea", "select", "segmented", "model", "switch"]);
+
+  /** `{ provider, modelId, reasoningLevel? }`, or undefined for Nerve's default model. */
+  function chosenModel(value, where) {
+    if (value === undefined || value === null) return undefined;
+    if (typeof value.provider === "string" && typeof value.modelId === "string")
+      return { provider: value.provider, modelId: value.modelId, reasoningLevel: value.reasoningLevel ?? undefined };
+    throw new Error(`${where} must be null, for Nerve's default model, or { provider, modelId, reasoningLevel }.`);
+  }
 
   function optionList(options, type) {
     if (Array.isArray(options))
@@ -146,7 +156,9 @@
         throw new Error(`ui.${type}: bind must name a key of the panel's state (${Object.keys(state).join(", ") || "it has none"}).`);
       if ("value" in node) throw new Error(`ui.${type}: the value comes from state.${node.bind}; remove value.`);
       const current = state[node.bind];
-      node.value = type === "switch" ? Boolean(current) : String(current ?? "");
+      if (type === "switch") node.value = Boolean(current);
+      else if (type === "model") node.value = chosenModel(current, `ui.model: state.${node.bind}`);
+      else node.value = String(current ?? "");
       if (type === "select" || type === "segmented") {
         node.options = optionList(node.options, type);
         node.label ??= node.bind;
@@ -220,7 +232,12 @@
       async complete(request) {
         if (typeof request === "string") request = { prompt: request };
         if (typeof request?.prompt !== "string") throw new Error("nerve.model.complete needs a prompt.");
-        return call("model.complete", { prompt: request.prompt, system: request.system, maxTokens: request.maxTokens });
+        return call("model.complete", {
+          prompt: request.prompt,
+          system: request.system,
+          maxTokens: request.maxTokens,
+          model: chosenModel(request.model, "nerve.model.complete: model"),
+        });
       },
     }),
   });

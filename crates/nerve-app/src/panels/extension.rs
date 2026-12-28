@@ -15,7 +15,8 @@ use nerve_client::contracts::operations::{
 };
 use nerve_client::contracts::{
     ExtensionPanel, ExtensionPanelRef, ExtensionPanelView as Shown, ExtensionsPanelsEventParams,
-    PanelButtonStyle, PanelEventKind, PanelNode, PanelOption, PanelTextRole, PanelTone,
+    PanelButtonStyle, PanelEventKind, PanelModel, PanelModels, PanelNode, PanelOption,
+    PanelTextRole, PanelTone,
 };
 use nerve_client::{Client, ClientError};
 use nerve_ui::components::{
@@ -25,10 +26,13 @@ use nerve_ui::components::{
 use nerve_ui::prelude::*;
 use serde_json::Value;
 
+use crate::composer::settings::{ModelRef, ThinkingLevel};
+use crate::composer::state::ComposerState;
 use crate::extension_panels::session::{Request, Session};
 use crate::markdown::MarkdownDoc;
 use crate::shell::dock::{DockSide, EXTENSION_PANEL};
 use crate::shell::panel::PanelHandle;
+use crate::views::model_field::{ModelChoice, ModelChosen, ModelField};
 
 /// How long typing has to pause before the extension hears about it.
 const TYPING_PAUSE: Duration = Duration::from_millis(150);
@@ -41,6 +45,7 @@ struct Field {
 
 pub struct ExtensionPanelView {
     client: Client,
+    models: Option<Entity<ComposerState>>,
     panel: ExtensionPanelRef,
     title: SharedString,
     session: Session,
@@ -49,6 +54,7 @@ pub struct ExtensionPanelView {
     failure: Option<SharedString>,
     /// By the key of their component.
     fields: HashMap<String, Field>,
+    model_fields: HashMap<String, (Entity<ModelField>, Subscription)>,
     documents: HashMap<String, MarkdownDoc>,
     typing: Option<Task<()>>,
     visible: bool,
@@ -66,11 +72,17 @@ fn message(error: ClientError) -> SharedString {
 }
 
 impl ExtensionPanelView {
-    pub fn new(project: &str, panel: &ExtensionPanel, client: Client) -> Self {
+    pub fn new(
+        project: &str,
+        panel: &ExtensionPanel,
+        client: Client,
+        models: Option<Entity<ComposerState>>,
+    ) -> Self {
         let mut session = Session::default();
         session.refresh();
         Self {
             client,
+            models,
             panel: ExtensionPanelRef {
                 project_id: project.to_owned(),
                 extension_id: panel.extension_id.clone(),
@@ -81,6 +93,7 @@ impl ExtensionPanelView {
             shown: None,
             failure: None,
             fields: HashMap::new(),
+            model_fields: HashMap::new(),
             documents: HashMap::new(),
             typing: None,
             visible: false,
@@ -200,6 +213,7 @@ impl ExtensionPanelView {
         let mut seen = HashSet::new();
         self.sync_node(&tree, &mut seen, cx);
         self.fields.retain(|key, _| seen.contains(key));
+        self.model_fields.retain(|key, _| seen.contains(key));
         self.documents.retain(|key, _| seen.contains(key));
     }
 
@@ -240,8 +254,66 @@ impl ExtensionPanelView {
                 seen.insert(key.clone());
                 self.sync_field(key, bind, value, (label, placeholder), false, cx);
             }
+            PanelNode::Model {
+                key,
+                bind,
+                value,
+                label,
+                models,
+            } => {
+                seen.insert(key.clone());
+                let scoped = *models != Some(PanelModels::All);
+                self.sync_model(key, bind, value.as_ref(), label, scoped, cx);
+            }
             _ => {}
         }
+    }
+
+    fn sync_model(
+        &mut self,
+        key: &str,
+        bind: &str,
+        value: Option<&PanelModel>,
+        label: &Option<String>,
+        scoped: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(models) = self.models.clone() else {
+            return;
+        };
+        if !self.model_fields.contains_key(key) {
+            let project = self.panel.project_id.clone();
+            let name = label.clone().unwrap_or_else(|| "Model".into());
+            let field = cx.new(|cx| ModelField::new(models, project, name, cx));
+            let changes = cx.subscribe(&field, {
+                let (key, bind) = (key.to_owned(), bind.to_owned());
+                move |this, _, ModelChosen(choice), cx| {
+                    let value = choice.as_ref().map_or(Value::Null, |choice| {
+                        let mut value = choice.model.to_json();
+                        if let Some(level) = choice.level {
+                            value["reasoningLevel"] = level.key().into();
+                        }
+                        value
+                    });
+                    this.change(&key, &bind, value, cx)
+                }
+            });
+            self.model_fields.insert(key.to_owned(), (field, changes));
+        }
+        let changed = self.session.local(bind).is_some();
+        let choice = value.map(|value| ModelChoice {
+            model: ModelRef {
+                provider: value.provider.clone(),
+                model_id: value.model_id.clone(),
+            },
+            level: (value.reasoning_level).and_then(|l| ThinkingLevel::from_key(l.as_str())),
+        });
+        self.model_fields[key].0.update(cx, |field, cx| {
+            field.set_scoped(scoped, cx);
+            if !changed {
+                field.set_choice(choice, cx);
+            }
+        });
     }
 
     fn sync_field(
@@ -454,6 +526,10 @@ impl ExtensionPanelView {
                     .on_select(self.on_choice(event_key, name, cx))
                     .into_any_element()
             }
+            PanelNode::Model { key, label, .. } => labelled(
+                label,
+                self.model_fields.get(key).map(|(field, _)| field.clone()),
+            ),
             PanelNode::Switch {
                 key,
                 bind,
@@ -503,19 +579,8 @@ impl ExtensionPanelView {
         let Some(field) = self.fields.get(key) else {
             return div().into_any_element();
         };
-        // Above the box, not beside it as in a form: docks are narrow.
-        let label = label.clone().map(|label| {
-            Label::new(label)
-                .role(TextRole::Caption)
-                .color(TextColor::Muted)
-        });
-        v_flex()
-            .w_full()
-            .min_w_0()
-            .gap_1()
-            .children(label)
-            .child(TextInput::new(&field.area).min_lines(min).max_lines(max))
-            .into_any_element()
+        let input = TextInput::new(&field.area).min_lines(min).max_lines(max);
+        labelled(label, Some(input))
     }
 
     fn on_choice(
@@ -549,6 +614,22 @@ impl ExtensionPanelView {
             .into_any_element(),
         )
     }
+}
+
+/// The label is above the control, not beside it as in a form: docks are narrow.
+fn labelled(label: &Option<String>, control: Option<impl IntoElement>) -> AnyElement {
+    let label = label.clone().map(|label| {
+        Label::new(label)
+            .role(TextRole::Caption)
+            .color(TextColor::Muted)
+    });
+    v_flex()
+        .w_full()
+        .min_w_0()
+        .gap_1()
+        .children(label)
+        .children(control)
+        .into_any_element()
 }
 
 fn pair(option: &PanelOption) -> (SharedString, SharedString) {

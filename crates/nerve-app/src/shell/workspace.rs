@@ -409,6 +409,8 @@ impl Workspace {
     /// Shows the panels that the extensions of the selected project bring.
     fn watch_extension_panels(&mut self, cx: &mut Context<Self>) {
         let model = self.hub.read(cx).extension_panels.clone();
+        let models = self.composer.read(cx).state().clone();
+        model.update(cx, |model, _| model.set_models(models));
         cx.observe(&model, |this, _, cx| this.sync_extension_panels(cx))
             .detach();
         self.sync_extension_panels(cx);

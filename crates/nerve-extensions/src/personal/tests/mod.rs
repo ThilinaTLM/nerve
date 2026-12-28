@@ -258,6 +258,43 @@ async fn a_handler_runs_on_after_its_answer() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_chosen_model_answers_instead_of_the_default() {
+    const SOURCE: &str = r#"export default (nerve) => {
+  nerve.panel("main", {
+    title: "T",
+    state: { model: null, result: "" },
+    render: (ui, s) => ui.column([
+      ui.model({ bind: "model", models: "all" }),
+      ui.button({ label: "Go", onClick: go }),
+      ui.text(s.result),
+    ]),
+  });
+  async function go(s) {
+    s.result = await nerve.model.complete({ prompt: "p", model: s.model });
+  }
+};"#;
+    let mut f = Fixture::new(&[("index.ts", SOURCE)]).await;
+    f.approve().await;
+    let picker = tree(&f.get().await)["children"][0].clone();
+    assert_eq!(
+        picker,
+        json!({ "type": "model", "key": "0/0", "bind": "model", "models": "all" })
+    );
+    let chosen = json!({ "provider": "q", "modelId": "other", "reasoningLevel": "high" });
+    for (value, expected) in [(chosen, "other::p"), (Value::Null, "m::p")] {
+        let values = json!({ "model": value });
+        let shown = f.event("0/1", PanelEventKind::Click, values).await;
+        let picked = tree(&shown)["children"][0].clone();
+        assert_eq!(picked["value"], value);
+        f.ports.model.notify_one();
+        while tree(&f.get().await)["children"][2]["text"] != expected {
+            let next = tokio::time::timeout(Duration::from_secs(5), f.revisions.recv());
+            next.await.unwrap().unwrap();
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_failed_handler_is_shown_until_the_next_one() {
     let mut f = Fixture::new(&[("index.ts", REPHRASE), ("labels.ts", LABELS)]).await;
     f.approve().await;
@@ -360,6 +397,10 @@ async fn mistakes_name_their_place() {
             "ui.button has no onPress. It takes onClick.",
         ),
         ("ui.button({ label: 'x', colour: 'red' })", "colour"),
+        (
+            "ui.model({ bind: 'a' })",
+            "ui.model: state.a must be null, for Nerve's default model",
+        ),
         ("s.b.c", "index.ts:3"),
     ] {
         let source = panel(render);

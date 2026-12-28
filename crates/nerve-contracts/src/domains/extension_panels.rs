@@ -32,6 +32,28 @@ pub struct PanelOption {
     pub label: ::std::string::String,
 }
 
+string_enum!(PanelModels {
+    Scoped = "scoped",
+    All = "all",
+});
+
+/// A model an extension asks, with the reasoning level the user chose for it.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
+#[contract(strict)]
+pub struct PanelModel {
+    #[contract(len(min = 1))]
+    pub provider: ::std::string::String,
+    #[contract(len(min = 1))]
+    #[serde(rename = "modelId")]
+    pub model_id: ::std::string::String,
+    #[serde(
+        rename = "reasoningLevel",
+        default,
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub reasoning_level: ::std::option::Option<ThinkingLevel>,
+}
+
 /// One component. `key` is unique in the tree and the same while the component stays in its
 /// place, so that the client keeps its focus and scroll position. A field with a `bind` shows
 /// and changes that key of the panel's state.
@@ -149,6 +171,23 @@ pub enum PanelNode {
         value: ::std::string::String,
         label: ::std::string::String,
         options: ::std::vec::Vec<PanelOption>,
+    },
+    /// Chooses a model and its reasoning level. Without a `value` it is Nerve's default
+    /// model.
+    #[contract(strict)]
+    #[serde(rename = "model")]
+    Model {
+        key: ::std::string::String,
+        #[contract(len(min = 1))]
+        bind: ::std::string::String,
+        #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+        value: ::std::option::Option<PanelModel>,
+        #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+        label: ::std::option::Option<::std::string::String>,
+        /// What it offers: the project's scoped models, as the composer does and also when
+        /// absent, or every model of the configured providers.
+        #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+        models: ::std::option::Option<PanelModels>,
     },
     #[contract(strict)]
     #[serde(rename = "switch")]

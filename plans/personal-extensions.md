@@ -105,25 +105,26 @@ Accounts keep today's rule that extension code never sees a secret stored in Ner
 
 Names on the left are what an extension writes. All exist in `crates/nerve-ui/src/components` unless noted.
 
-| Extension API                   | Component                                                 | First version              |
-| ------------------------------- | --------------------------------------------------------- | -------------------------- |
-| `column`, `row`                 | `v_flex`, `h_flex`                                        | Yes                        |
-| `text`, `heading`               | `Label` with a text role and tone                         | Yes                        |
-| `markdown`                      | `MarkdownDoc` in `nerve-app`; also covers tables and code | Yes                        |
-| `button`, `iconButton`          | `Button`, `IconButton`                                    | Yes                        |
-| `input`, `textarea`             | `TextInput` over `TextArea`                               | Yes                        |
-| `select`, `segmented`, `switch` | `Select`, `SegmentedControl`, `Switch`                    | Yes                        |
-| `callout`, `empty`, `spinner`   | `Callout`, `EmptyState`, `Spinner`                        | Yes                        |
-| `copy`                          | `CopyButton`                                              | Yes                        |
-| `list`, `item`                  | `DetailRow`, `PageList` and `PageItem`                    | Second                     |
-| `section`                       | `PanelSections`                                           | Second                     |
-| `badge`, `dot`, `progress`      | `Badge`, `StatusDot`, `ProgressRing`                      | Second                     |
-| `search`, `menu`, `confirm`     | `SearchField`, `ContextMenu`, `ConfirmButton`             | Second                     |
-| `radio`, `choices`              | `RadioGroup`, `ChoiceCards`                               | Second                     |
-| `code`, `diff`                  | `CodeBlock`, `DiffStat`                                   | Second                     |
-| `log`                           | `log_window` and `views/log_view` in `nerve-app`          | Third, for `aws-ecs`       |
-| `tree`                          | `tree::TreeView`                                          | When an extension needs it |
-| `table` with sorting            | Does not exist; Markdown tables until then                | When an extension needs it |
+| Extension API                   | Component                                                                                                                                                       | First version              |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| `column`, `row`                 | `v_flex`, `h_flex`                                                                                                                                              | Yes                        |
+| `text`, `heading`               | `Label` with a text role and tone                                                                                                                               | Yes                        |
+| `markdown`                      | `MarkdownDoc` in `nerve-app`; also covers tables and code                                                                                                       | Yes                        |
+| `button`, `iconButton`          | `Button`, `IconButton`                                                                                                                                          | Yes                        |
+| `input`, `textarea`             | `TextInput` over `TextArea`                                                                                                                                     | Yes                        |
+| `select`, `segmented`, `switch` | `Select`, `SegmentedControl`, `Switch`                                                                                                                          | Yes                        |
+| `model`                         | The model picker of the composer with its reasoning levels (`views/model_field.rs`). `models: "scoped"` offers the project's scoped models, `"all"` every model | Yes                        |
+| `callout`, `empty`, `spinner`   | `Callout`, `EmptyState`, `Spinner`                                                                                                                              | Yes                        |
+| `copy`                          | `CopyButton`                                                                                                                                                    | Yes                        |
+| `list`, `item`                  | `DetailRow`, `PageList` and `PageItem`                                                                                                                          | Second                     |
+| `section`                       | `PanelSections`                                                                                                                                                 | Second                     |
+| `badge`, `dot`, `progress`      | `Badge`, `StatusDot`, `ProgressRing`                                                                                                                            | Second                     |
+| `search`, `menu`, `confirm`     | `SearchField`, `ContextMenu`, `ConfirmButton`                                                                                                                   | Second                     |
+| `radio`, `choices`              | `RadioGroup`, `ChoiceCards`                                                                                                                                     | Second                     |
+| `code`, `diff`                  | `CodeBlock`, `DiffStat`                                                                                                                                         | Second                     |
+| `log`                           | `log_window` and `views/log_view` in `nerve-app`                                                                                                                | Third, for `aws-ecs`       |
+| `tree`                          | `tree::TreeView`                                                                                                                                                | When an extension needs it |
+| `table` with sorting            | Does not exist; Markdown tables until then                                                                                                                      | When an extension needs it |
 
 Icons are the ones bundled in `assets/icons`, not all of Lucide; an unknown name fails at load with a hint. The shell adds `PanelHeader` and the scroll body itself. Not exposed: `Popover`, `Modal`, floating toolbars, `Picker`, `Tab`, `Slider`, scrollbars, `Region`, cached views and width probes. They are parts of other components or belong to the shell. Settings rows are not exposed either, because Nerve draws an extension's settings from their declaration.
 

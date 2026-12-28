@@ -9,12 +9,15 @@ use nerve_client::Client;
 use nerve_client::contracts::operations::ExtensionsPanelsList;
 use nerve_client::contracts::{ExtensionPanel, ExtensionsPanelsListParams};
 
+use crate::composer::state::ComposerState;
 use crate::hub::{Hub, HubEvent};
 use crate::panels::extension::{ExtensionPanelHandle, ExtensionPanelView};
 use crate::project_index::ProjectIndex;
 
 pub struct ExtensionPanels {
     workbench: Client,
+    /// The models a panel can offer.
+    models: Option<Entity<ComposerState>>,
     project: Option<String>,
     views: Vec<(ExtensionPanel, Entity<ExtensionPanelView>)>,
     /// Only the newest read of the list applies.
@@ -67,10 +70,16 @@ impl ExtensionPanels {
         .detach();
         Self {
             workbench,
+            models: None,
             project: index.read(cx).selected().map(str::to_string),
             views: Vec::new(),
             generation: 0,
         }
+    }
+
+    /// The workspace has the models, and exists later than this.
+    pub fn set_models(&mut self, models: Entity<ComposerState>) {
+        self.models = Some(models);
     }
 
     pub fn handles(&self) -> Vec<ExtensionPanelHandle> {
@@ -126,8 +135,8 @@ impl ExtensionPanels {
                     view
                 }
                 None => {
-                    let client = self.workbench.clone();
-                    cx.new(|_| ExtensionPanelView::new(&project, &panel, client))
+                    let (client, models) = (self.workbench.clone(), self.models.clone());
+                    cx.new(|_| ExtensionPanelView::new(&project, &panel, client, models))
                 }
             };
             self.views.push((panel, view));
