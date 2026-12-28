@@ -1,7 +1,8 @@
-//! `BranchPicker`: the Git panel's branch row. A trigger showing the
-//! worktree's branch opens the branch popover (search, Local and Remote
-//! groups, switch); its footer opens the full dialog. Ports
-//! `GitBranchSelector.svelte` and `GitBranchPopover.svelte`.
+//! `BranchPicker`: the branches of the Git panel's selected worktree, as a
+//! popover (search, Local and Remote groups, switch) whose footer opens the
+//! full dialog. The desktop panel anchors the popover to the worktree's row;
+//! rendered as a view, as on the phone, it is a trigger with the branch's
+//! name. Ports `GitBranchSelector.svelte` and `GitBranchPopover.svelte`.
 //!
 //! ```ignore
 //! let picker = cx.new(|cx| BranchPicker::new(hub.clone(), ".".into(), window, cx));
@@ -48,6 +49,9 @@ pub enum BranchPickerEvent {
     RefreshPullRequests,
     /// A pull request badge was chosen in the dialog.
     OpenPullRequest(u64),
+    /// The popover opened or closed: whoever shows [`BranchPicker::popover`]
+    /// renders again.
+    PopoverToggled,
 }
 
 impl EventEmitter<BranchPickerEvent> for BranchPicker {}
@@ -146,9 +150,9 @@ impl BranchPicker {
                     BranchesEvent::OpenPullRequest(n) => BranchPickerEvent::OpenPullRequest(*n),
                 })
             }),
-            cx.subscribe_in(&picker, window, |this, _, event, window, cx| match event {
+            cx.subscribe(&picker, |this, _, event, cx| match event {
                 PickerEvent::Confirm(name) => this.choose(name, cx),
-                PickerEvent::Dismiss => this.close(window, cx),
+                PickerEvent::Dismiss => this.close(cx),
                 PickerEvent::QueryChanged(query) => {
                     this.query.clone_from(query);
                     this.sync(cx);
@@ -190,6 +194,12 @@ impl BranchPicker {
         self.sync(cx);
     }
 
+    /// The popover's content while it is open, for an owner that anchors it
+    /// to an element of its own.
+    pub fn popover(&self) -> Option<Entity<Picker>> {
+        self.open.then(|| self.picker.clone())
+    }
+
     /// Opens the branch popover (double-click on the branch row).
     pub fn open_popover(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.enabled.get() && !self.open {
@@ -199,8 +209,7 @@ impl BranchPicker {
 
     /// Opens the full dialog, on the create view when `create`.
     pub fn open_dialog(&mut self, create: bool, window: &mut Window, cx: &mut Context<Self>) {
-        self.open = false;
-        cx.notify();
+        self.close(cx);
         if !self.enabled.get() {
             return;
         }
@@ -224,12 +233,16 @@ impl BranchPicker {
             self.sync(cx);
             self.picker.update(cx, |p, cx| p.focus(window, cx));
         }
+        cx.emit(BranchPickerEvent::PopoverToggled);
         cx.notify();
     }
 
-    fn close(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        self.open = false;
-        cx.notify();
+    pub fn close(&mut self, cx: &mut Context<Self>) {
+        if self.open {
+            self.open = false;
+            cx.emit(BranchPickerEvent::PopoverToggled);
+            cx.notify();
+        }
     }
 
     fn choose(&mut self, name: &str, cx: &mut Context<Self>) {
@@ -381,8 +394,8 @@ impl Render for BranchPicker {
             Popover::new("branch-picker-popover", trigger)
                 .placement(PopoverPlacement::BelowStart)
                 .when(self.open, |p| p.content(self.picker.clone()))
-                .on_dismiss(move |window, cx| {
-                    let _ = this.update(cx, |p, cx| p.close(window, cx));
+                .on_dismiss(move |_, cx| {
+                    let _ = this.update(cx, |p, cx| p.close(cx));
                 }),
         )
     }

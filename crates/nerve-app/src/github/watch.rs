@@ -14,7 +14,7 @@ pub struct Interest {
     pub visible: bool,
     /// The PR list is shown.
     pub list: bool,
-    /// The branch whose PR is shown (the Git panel's branch section).
+    /// The branch whose PR is shown (the Git panel's card).
     pub branch: Option<String>,
     /// PRs open in tabs.
     pub prs: Vec<u64>,

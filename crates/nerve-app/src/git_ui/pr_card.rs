@@ -1,5 +1,5 @@
 //! `PrCard`: one pull request as a card, shared by the Pull Requests panel
-//! and the Git panel's branch section. A port of the web's
+//! and the Git panel's repository list. A port of the web's
 //! `GitPullRequestRow.svelte`: state icon, number, author and age, a
 //! checked-out marker, copy-link and open-on-GitHub buttons, the title, a
 //! checks chip that lists the runs on hover and expands to them on click, the comment count and the
@@ -443,7 +443,12 @@ impl RenderOnce for PrCard {
                     open(window, cx);
                 }
             })
-            .on_click(move |_, window, cx| {
+            .on_click(move |event, window, cx| {
+                // The second click of a double-click may have been meant for
+                // a row that the card just took the place of.
+                if event.click_count() > 1 {
+                    return;
+                }
                 if let Some(open) = &on_open {
                     open(window, cx);
                 }

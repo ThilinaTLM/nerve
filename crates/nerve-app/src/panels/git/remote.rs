@@ -355,7 +355,32 @@ pub fn pr_glyph(pr: &GithubPr) -> Glyph {
     )
 }
 
-/// The failed operation's name and message, for the glyph and header.
+/// A branch whose work is in the base branch, and what is left to do with it:
+/// a linked worktree can go, the primary checkout goes back to the base.
+/// `blocked` is why the latter cannot run.
+pub fn merged_glyph(repo: &GitRepo, blocked: &str) -> Option<(Glyph, Act)> {
+    if !repo.merged_to_base || repo.on_base_branch || !repo.has_remote {
+        return None;
+    }
+    let base = &repo.base_branch;
+    let (act, mut label) = if repo.primary_worktree {
+        (
+            Act::Op(RemoteOp::SwitchBase),
+            format!("Merged into {base}. Click to switch to {base} and pull."),
+        )
+    } else {
+        (
+            Act::RemoveWorktree,
+            format!("Merged into {base}. Click to remove this worktree."),
+        )
+    };
+    if repo.primary_worktree && !blocked.is_empty() {
+        label = format!("Merged into {base}. {blocked}");
+    }
+    Some((glyph(IconName::GitMerge, Tone::Info, label), act))
+}
+
+/// The failed operation's name and message, for the glyph.
 pub fn failure_detail(repo: &GitRepo, facts: &Facts) -> (Option<String>, Option<String>) {
     match facts.failure(repo) {
         Some(a) => (
@@ -432,7 +457,7 @@ fn stashes_disabled(repo: &GitRepo, facts: &Facts) -> bool {
     running_operation(&facts.activities, &repo.relative_path).is_some()
 }
 
-/// A worktree's menu: the row's context menu and the branch section's `…`.
+/// A worktree's menu: the row's context menu and the phone's `…`.
 pub fn branch_menu(
     repo: &GitRepo,
     group: &Group,

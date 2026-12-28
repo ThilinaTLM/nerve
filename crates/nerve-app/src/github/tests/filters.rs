@@ -179,3 +179,38 @@ fn checkouts_of_one_remote_share_a_group() {
     assert!(groups[0].checked_out.contains("feat") && groups[0].checked_out.contains("main"));
     assert_eq!(groups[1].key, "path:other");
 }
+
+#[test]
+fn a_branch_has_its_own_pull_request_not_a_forks() {
+    let from = |number, author: &str, branch: &str, head: Option<&str>| {
+        let mut pr = pr(number, "t", author, branch, "2026-01-01T00:00:00Z");
+        pr.head_repository = head.map(Into::into);
+        pr
+    };
+    let mut snapshot: GithubPrSnapshot = serde_json::from_value(json!({
+        "projectId": "proj_a", "repo": ".", "revision": 1, "status": "fresh",
+        "updatedAt": null, "truncated": false, "viewer": "Me", "prs": [],
+        "repositoryUrl": "https://github.com/Org/app",
+    }))
+    .expect("snapshot");
+    let found = |s: &GithubPrSnapshot, branch: &str, base: bool| {
+        branch_pr(s, branch, base).map(|pr| pr.number)
+    };
+
+    snapshot.prs = vec![
+        from(9, "other", "main", Some("other/app")),
+        from(8, "gone", "main", None),
+    ];
+    assert_eq!(found(&snapshot, "main", true), None);
+    snapshot.prs.push(from(3, "me", "main", Some("me/app")));
+    assert_eq!(found(&snapshot, "main", true), Some(3));
+
+    // Checked out to review it.
+    snapshot.prs = vec![from(9, "other", "feat", Some("other/app"))];
+    assert_eq!(found(&snapshot, "feat", false), Some(9));
+    // The repository's own comes first, also when it is older.
+    snapshot.prs.push(from(4, "other", "feat", Some("org/app")));
+    assert_eq!(found(&snapshot, "feat", false), Some(4));
+    snapshot.prs[1].state = "MERGED".into();
+    assert_eq!(found(&snapshot, "feat", false), Some(9));
+}

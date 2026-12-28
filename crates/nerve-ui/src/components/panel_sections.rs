@@ -213,6 +213,9 @@ struct State {
     last_total: f32,
     ids: Vec<SharedString>,
     tweens: Vec<Tween>,
+    /// The heights the tweens move to, and which sections were open then.
+    targets: Vec<f32>,
+    open: Vec<bool>,
     dividers: Vec<FocusHandle>,
     dragging: Option<usize>,
 }
@@ -292,7 +295,13 @@ impl RenderOnce for PanelSections {
             || cx.reduce_motion()
             || (total - last_total).abs() > 0.5
             || state.read(cx).ids != ids;
+        let open: Vec<bool> = sizing.iter().map(|s| is_open(s, &self.layout)).collect();
         let (shown, animating) = state.update(cx, |st, _| {
+            // Opening and closing a section moves; new content takes its
+            // height at once, or it would cover what is beside it meanwhile.
+            let snap = snap || (st.targets != heights && st.open == open);
+            st.targets.clone_from(&heights);
+            st.open.clone_from(&open);
             if st.ids != ids {
                 st.tweens = heights.iter().map(|h| Tween::at(*h)).collect();
                 st.ids = ids.clone();
