@@ -1,7 +1,7 @@
 //! `xtask android [--release] [--target ABI] [--install]`: builds the Android
 //! app and prints where the APK is. `--install` puts it on the connected
-//! device or emulator and starts it. Needs the Android SDK with an NDK, a JDK
-//! and `rustup target add aarch64-linux-android x86_64-linux-android`.
+//! device or emulator and starts it. Needs the Android SDK with an NDK, JDK 21
+//! (another may run Gradle) and `rustup target add aarch64-linux-android x86_64-linux-android`.
 
 use std::ffi::OsString;
 use std::fs;
