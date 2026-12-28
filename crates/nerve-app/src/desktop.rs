@@ -95,7 +95,7 @@ pub fn run_preview(theme: Option<ThemeId>, size: (f32, f32)) -> Option<Result<()
 
 fn prepare(cx: &mut App) {
     if let Err(e) = nerve_ui::load_fonts(cx) {
-        log::error!("loading fonts: {e:#}");
+        tracing::error!("loading fonts: {e:#}");
     }
     dev::apply_motion_override(cx);
     dev::start_perf(cx);

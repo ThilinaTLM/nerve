@@ -35,7 +35,18 @@ The start reads no conversation history, except of conversations with work to re
 
 ## Log lines
 
-The daemon and `nerve-server migrate` print `tracing` events on stdout in one format (`crates/nerve-server/src/diagnostics/logging.rs`), without colours when stdout is not a terminal. `NERVE_LOG` sets the filter. Commands whose stdout is data, such as `storage validate-history`, print no log lines. An error that ends the process goes to stderr.
+Every program logs with `tracing` through `crates/nerve-log`, which sets the line format, the filter and the shape of a stored record. Dependencies that use the `log` crate arrive through its bridge under their own module names. `cargo xtask check policies` refuses the `log` macros and `env_logger`.
+
+| Program                                | Prints          | Shows without `NERVE_LOG`           | Also writes                                                             |
+| -------------------------------------- | --------------- | ----------------------------------- | ----------------------------------------------------------------------- |
+| `nerve-server` (the daemon, `migrate`) | stdout          | `info`                              | `logs/application-*.jsonl`                                              |
+| `nerve-gpui`                           | stderr          | `warn`, some libraries only `error` | `logs/desktop-*.jsonl`, and its warnings and errors to the server's log |
+| `nerve-lab`                            | stderr          | `warn`                              |                                                                         |
+| Browser, Android                       | console, logcat | `info`                              | warnings and errors to the server's log                                 |
+
+`NERVE_LOG` (such as `nerve_app=debug,warn`) replaces that filter, also for a server that the desktop starts. It does not change what the files get. Lines have no colours when the output is not a terminal or `NO_COLOR` is set. The files are written only while application logging is on, except that a panic of the desktop is always recorded. The fields `conversation_id`, `project_id`, `agent_id`, `run_id`, `tool_call_id`, `request_id`, `launch_id`, `duration_ms` and `error` of an event become fields of the stored record; other fields go into its `context`.
+
+Commands whose stdout is data, such as `storage validate-history`, print no log lines. An error that ends the process goes to stderr.
 
 ## Clients
 

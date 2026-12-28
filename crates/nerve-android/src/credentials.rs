@@ -31,7 +31,7 @@ impl CredentialStore for Keystore {
         match loaded {
             Ok(credential) => Some(credential).filter(|credential| !credential.is_empty()),
             Err(e) => {
-                log::warn!("the credential for {origin} could not be read: {e}");
+                tracing::warn!("the credential for {origin} could not be read: {e}");
                 None
             }
         }
@@ -72,6 +72,6 @@ fn store(origin: &str, credential: Option<&str>) {
         })
     });
     if let Err(e) = stored {
-        log::warn!("the credential for {origin} could not be stored: {e}");
+        tracing::warn!("the credential for {origin} could not be stored: {e}");
     }
 }

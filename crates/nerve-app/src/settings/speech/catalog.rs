@@ -109,7 +109,7 @@ impl Catalog {
                     this.fail("load", error, cx)
                 }
                 Err(error) if matches!(method, Method::TranscriptionStatus) => {
-                    log::warn!("transcription.status: {error}")
+                    tracing::warn!("transcription.status: {error}")
                 }
                 Err(error) => this.fail("engine", error, cx),
             });
@@ -150,7 +150,7 @@ impl Catalog {
                     }));
                     cx.notify();
                 }
-                Err(error) => log::warn!("auth.providers.list: {error}"),
+                Err(error) => tracing::warn!("auth.providers.list: {error}"),
             });
         })
         .detach();

@@ -26,7 +26,7 @@ pub fn set_dark(dark: bool) {
         jni_str!("useLightSplash")
     };
     if let Err(e) = call(method, jni_sig!("()V"), &[]) {
-        log::warn!("choosing the splash screen: {e}");
+        tracing::warn!("choosing the splash screen: {e}");
     }
 }
 
@@ -55,14 +55,14 @@ pub fn call(
 /// Puts the app in the background.
 pub fn leave() {
     if let Err(e) = call(jni_str!("leave"), jni_sig!("()V"), &[]) {
-        log::warn!("leaving the app: {e}");
+        tracing::warn!("leaving the app: {e}");
     }
 }
 
 /// Ends the process and starts the app again.
 pub fn restart() {
     if let Err(e) = call(jni_str!("restart"), jni_sig!("()V"), &[]) {
-        log::error!("starting the app again: {e}");
+        tracing::error!("starting the app again: {e}");
     }
 }
 

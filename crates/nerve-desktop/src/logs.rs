@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use nerve_log::{BoxedLayer, Record, is_nerve, records};
 use serde_json::{Value, json};
+use tracing::Level;
 
 struct Sink {
     home: PathBuf,
@@ -50,10 +52,12 @@ pub fn open(home: &Path) {
         // A crash is recorded whatever the logging setting says.
         append(
             &sink.home,
-            "error",
-            "panic",
-            "The desktop client panicked",
-            Some(json!({ "name": "Panic", "message": message, "stack": stack })),
+            json!({
+                "level": "error",
+                "component": "panic",
+                "message": "The desktop client panicked",
+                "error": { "name": "Panic", "message": message, "stack": stack },
+            }),
         );
     }));
 }
@@ -69,20 +73,13 @@ fn enabled(home: &Path, variable: Option<String>) -> bool {
         .is_some_and(|config| config["diagnostics"]["loggingEnabled"] == true)
 }
 
-fn append(home: &Path, level: &str, component: &str, message: &str, error: Option<Value>) {
+/// Adds a line to today's file. `record` has everything but its number, id and source.
+fn append(home: &Path, mut record: Value) {
     let ts = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
-    let mut record = json!({
-        "seq": SEQ.fetch_add(1, Ordering::Relaxed) + 1,
-        "id": nerve_client::create_id("log"),
-        "ts": ts,
-        "level": level,
-        "source": "desktop",
-        "component": component,
-        "message": message,
-    });
-    if let Some(error) = error {
-        record["error"] = error;
-    }
+    record["seq"] = (SEQ.fetch_add(1, Ordering::Relaxed) + 1).into();
+    record["id"] = nerve_client::create_id("log").into();
+    record["source"] = "desktop".into();
+    record["ts"] = ts.as_str().into();
     let dir = home.join("logs");
     let written = std::fs::create_dir_all(&dir).and_then(|()| {
         let mut file = std::fs::OpenOptions::new()
@@ -92,47 +89,36 @@ fn append(home: &Path, level: &str, component: &str, message: &str, error: Optio
         file.write_all(format!("{record}\n").as_bytes())
     });
     if let Err(e) = written {
-        // Not through `log`, which would come back here.
+        // Not through `tracing`, which would come back here.
         eprintln!("[nerve] writing the desktop log: {e}");
     }
 }
 
-/// The level and component of a record that belongs in the file.
-fn kept(level: log::Level, target: &str) -> Option<(&'static str, &str)> {
-    let step = STEPS.contains(&target);
-    let level = match level {
-        log::Level::Error if target.starts_with("nerve") => "error",
-        log::Level::Warn if target.starts_with("nerve") => "warn",
-        log::Level::Info if step => "info",
-        _ => return None,
-    };
-    Some((level, target.rsplit("::").next().unwrap_or(target)))
+/// Whether a record belongs in the file.
+fn kept(level: &Level, target: &str) -> bool {
+    match *level {
+        Level::ERROR | Level::WARN => is_nerve(target),
+        Level::INFO => STEPS.contains(&target),
+        _ => false,
+    }
 }
 
-/// A logger that also writes the desktop log.
-pub struct Desktop<L>(pub L);
-
-impl<L: log::Log> log::Log for Desktop<L> {
-    fn enabled(&self, metadata: &log::Metadata) -> bool {
-        self.0.enabled(metadata) || kept(metadata.level(), metadata.target()).is_some()
-    }
-
-    fn log(&self, record: &log::Record) {
-        self.0.log(record);
-        let Some(sink) = SINK.get().filter(|s| s.enabled) else {
-            return;
-        };
-        let message = record.args().to_string();
-        if let Some((level, component)) = kept(record.level(), record.target())
-            && !message.is_empty()
+/// Writes the desktop log, once [`open`] has named the home.
+pub fn layer() -> BoxedLayer {
+    records(Level::INFO, kept, |record| {
+        if let Some(sink) = SINK.get().filter(|s| s.enabled)
+            && !record.message.is_empty()
         {
-            append(&sink.home, level, component, &message, None);
+            append(&sink.home, stored(record));
         }
-    }
+    })
+}
 
-    fn flush(&self) {
-        self.0.flush()
-    }
+fn stored(record: Record) -> Value {
+    let component = record.component().to_owned();
+    let mut item = json!(nerve_app::client_log::item(record));
+    item["component"] = component.into();
+    item
 }
 
 #[cfg(test)]

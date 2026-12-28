@@ -44,6 +44,7 @@ Arrows mean “is used by”. Backend crates reach each other mostly through tra
 | `nerve-extensions`                                              | Extensions, MCP and `quick_script`                                                                                     |
 | `nerve-workspace`                                               | The services behind the workbench panels                                                                               |
 | `nerve-server`                                                  | The daemon: HTTP and WebSocket, access, lifecycle, composition                                                         |
+| `nerve-log`                                                     | How every program logs: line format, filter, record shape                                                              |
 | `nerve-client`                                                  | Protocol client and daemon discovery                                                                                   |
 | `nerve-ui`, `nerve-app`                                         | Design system; client models, views and shell                                                                          |
 | `nerve-desktop`, `nerve-web`, `nerve-web-serve`                 | Desktop program; browser build; the program that serves it                                                             |

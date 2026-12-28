@@ -174,7 +174,7 @@ impl Attention {
             let resources = match result {
                 Ok(result) => result.resources,
                 Err(e) => {
-                    log::warn!("configuration.attention: {e}");
+                    tracing::warn!("configuration.attention: {e}");
                     return;
                 }
             };

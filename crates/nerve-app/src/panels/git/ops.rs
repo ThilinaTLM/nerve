@@ -56,7 +56,7 @@ impl GitPanel {
             let _ = this.update(cx, |this, cx| {
                 match result {
                     Ok(list) => this.activities = list.activities,
-                    Err(e) => log::debug!("activity.list: {e}"),
+                    Err(e) => tracing::debug!("activity.list: {e}"),
                 }
                 cx.notify();
             });

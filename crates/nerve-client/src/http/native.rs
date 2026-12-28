@@ -29,7 +29,7 @@ pub(crate) fn agent_for(url: &str, timeout: Duration) -> ureq::Agent {
         }
         builder
             .build()
-            .inspect_err(|e| log::warn!("unusable system proxy: {e}"))
+            .inspect_err(|e| tracing::warn!("unusable system proxy: {e}"))
             .ok()
     });
     config(timeout)

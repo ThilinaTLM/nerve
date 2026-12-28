@@ -232,7 +232,7 @@ fn build(lang: Lang) -> Option<HighlightConfiguration> {
         match HighlightConfiguration::new(language, lang.name(), &highlights, injections, "") {
             Ok(config) => config,
             Err(error) => {
-                log::error!("highlight query for {}: {error}", lang.name());
+                tracing::error!("highlight query for {}: {error}", lang.name());
                 return None;
             }
         };

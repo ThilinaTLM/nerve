@@ -79,7 +79,7 @@ pub(super) fn parse(bytes: &[u8]) -> Map<String, Value> {
     match serde_json::from_slice::<Value>(bytes) {
         Ok(Value::Object(values)) => values,
         Ok(_) | Err(_) => {
-            log::warn!("local storage is not a JSON object; starting empty");
+            tracing::warn!("local storage is not a JSON object; starting empty");
             Map::new()
         }
     }

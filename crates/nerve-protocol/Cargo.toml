@@ -13,7 +13,7 @@ default = []
 server = [
   "dep:async-trait",
   "dep:futures",
-  "dep:log",
+  "dep:tracing",
   "dep:tokio",
   "dep:tokio-util",
 ]
@@ -21,7 +21,7 @@ server = [
 [dependencies]
 async-trait = { workspace = true, optional = true }
 futures = { workspace = true, optional = true }
-log = { workspace = true, optional = true }
+tracing = { workspace = true, optional = true }
 nerve-compat = { path = "../nerve-compat" }
 nerve-contracts.workspace = true
 serde.workspace = true

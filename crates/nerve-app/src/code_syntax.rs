@@ -92,7 +92,7 @@ impl TreeSitterSyntax {
         let query = match Query::new(&language, &highlights) {
             Ok(query) => query,
             Err(error) => {
-                log::error!("editor highlight query for {name}: {error}");
+                tracing::error!("editor highlight query for {name}: {error}");
                 return None;
             }
         };

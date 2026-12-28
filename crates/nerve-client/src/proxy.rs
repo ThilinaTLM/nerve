@@ -33,7 +33,7 @@ pub(crate) fn for_url(url: &str) -> Option<Proxy> {
     let proxy = SYSTEM.intercept(&uri)?;
     // Only plain HTTP proxies are spoken to.
     if proxy.uri().scheme_str() != Some("http") {
-        log::warn!("ignoring a system proxy that is not http://");
+        tracing::warn!("ignoring a system proxy that is not http://");
         return None;
     }
     let user = proxy.basic_auth().and_then(|header| {

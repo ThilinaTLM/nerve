@@ -163,7 +163,7 @@ mod imp {
         let file = match File::options().create(true).append(true).open(&path) {
             Ok(file) => file,
             Err(error) => {
-                log::error!("perf: cannot open {}: {error}", path.to_string_lossy());
+                tracing::error!("perf: cannot open {}: {error}", path.to_string_lossy());
                 return;
             }
         };
@@ -182,7 +182,7 @@ mod imp {
         let _ = trace.out.flush();
         TRACE.with(|t| *t.borrow_mut() = Some(trace));
         ON.with(|on| on.set(true));
-        log::info!("perf: tracing to {}", path.to_string_lossy());
+        tracing::info!("perf: tracing to {}", path.to_string_lossy());
 
         let mut collector = cx.foreground_journal().collector();
         cx.spawn(async move |cx| {

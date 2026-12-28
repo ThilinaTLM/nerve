@@ -23,7 +23,7 @@ impl PhoneSettings {
                         let tunnel = serde_json::to_value(&status.tunnel).unwrap_or_default();
                         this.tunnel = Some(Some(tunnel));
                     }
-                    Err(e) => log::warn!("reading the daemon status: {e:#}"),
+                    Err(e) => tracing::warn!("reading the daemon status: {e:#}"),
                 }
                 cx.notify();
             });

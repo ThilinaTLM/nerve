@@ -215,7 +215,7 @@ impl NotesModel {
                 !std::mem::replace(&mut state.loaded, true) || state.notes != before
             }
             Err(error) => {
-                log::debug!("scratchNote.list: {error}");
+                tracing::debug!("scratchNote.list: {error}");
                 state.error = Some(match error {
                     ClientError::Protocol { message, .. } => message,
                     _ => "Nerve is not reachable.".into(),

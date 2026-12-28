@@ -30,7 +30,7 @@ pub fn run(path: PathBuf, theme: ThemeId, window_size: (f32, f32)) -> Result<()>
     let started = Instant::now();
     let bytes = std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
     let text = String::from_utf8_lossy(&bytes).into_owned();
-    log::warn!(
+    tracing::warn!(
         "editor preview: read {} bytes in {:?}",
         bytes.len(),
         started.elapsed()
@@ -38,7 +38,7 @@ pub fn run(path: PathBuf, theme: ThemeId, window_size: (f32, f32)) -> Result<()>
     application().with_assets(Assets).run(move |cx: &mut App| {
         super::start_perf(cx);
         if let Err(e) = nerve_ui::load_fonts(cx) {
-            log::error!("loading fonts: {e:#}");
+            tracing::error!("loading fonts: {e:#}");
         }
         cx.set_global(Theme::new(theme));
         nerve_ui::text_area::bind_keys(cx);
@@ -97,7 +97,7 @@ impl Preview {
             pane.editor()
                 .update(cx, |editor, cx| editor.open(&text, language, window, cx));
         });
-        log::warn!("editor preview: open() took {:?}", opened.elapsed());
+        tracing::warn!("editor preview: open() took {:?}", opened.elapsed());
         let editor = pane.read(cx).editor().clone();
         cx.subscribe(&editor, |this, editor, event: &CodeEditorEvent, cx| {
             match event {
@@ -168,7 +168,7 @@ impl Preview {
                 pane.update(cx, |p, cx| p.set_save_error(None, cx));
             }
             Err(error) => {
-                log::error!("saving {}: {error}", self.path.display());
+                tracing::error!("saving {}: {error}", self.path.display());
                 pane.update(cx, |p, cx| p.set_save_error(Some(error.to_string()), cx));
             }
         }
@@ -224,7 +224,7 @@ impl Render for Preview {
             let started = self.started;
             // Runs after this frame is drawn.
             window.on_next_frame(move |_, _| {
-                log::warn!(
+                tracing::warn!(
                     "editor preview: first frame {:?} after start",
                     started.elapsed()
                 );

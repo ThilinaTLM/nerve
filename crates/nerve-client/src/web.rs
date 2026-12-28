@@ -34,6 +34,6 @@ pub(crate) fn credential(origin: &str) -> Option<String> {
 pub(crate) fn store_credential(origin: &str, credential: &str) {
     let stored = storage().is_some_and(|s| s.set_item(&credential_key(origin), credential).is_ok());
     if !stored {
-        log::warn!("the browser did not store the new sign-in; it ends within minutes");
+        tracing::warn!("the browser did not store the new sign-in; it ends within minutes");
     }
 }

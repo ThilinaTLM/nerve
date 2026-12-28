@@ -60,7 +60,7 @@ impl KnownServers {
             .map_err(std::io::Error::from)
             .and_then(|bytes| std::fs::write(&self.path, bytes));
         if let Err(e) = written {
-            log::warn!("remembering the servers: {e}");
+            tracing::warn!("remembering the servers: {e}");
         }
     }
 }

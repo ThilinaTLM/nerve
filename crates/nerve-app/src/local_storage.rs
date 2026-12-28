@@ -167,14 +167,14 @@ impl LocalStorage {
         }
         let changed = std::mem::take(&mut this.changed);
         if let Err(e) = this.store.write(&mut this.values, &changed) {
-            log::warn!("saving local storage: {e}");
+            tracing::warn!("saving local storage: {e}");
         }
     }
 }
 
 fn decode<T: DeserializeOwned>(key: &str, value: Value) -> Option<T> {
     serde_json::from_value(value)
-        .inspect_err(|e| log::warn!("local storage {key}: {e}; ignoring it"))
+        .inspect_err(|e| tracing::warn!("local storage {key}: {e}; ignoring it"))
         .ok()
 }
 

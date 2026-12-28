@@ -17,7 +17,7 @@ pub fn ask() -> oneshot::Receiver<bool> {
     let (sender, receiver) = oneshot::channel();
     *WAITING.lock().unwrap_or_else(|e| e.into_inner()) = Some(sender);
     if let Err(e) = call(jni_str!("askForMicrophone"), jni_sig!("()V"), &[]) {
-        log::error!("asking for the microphone permission: {e}");
+        tracing::error!("asking for the microphone permission: {e}");
         answer(false);
     }
     receiver

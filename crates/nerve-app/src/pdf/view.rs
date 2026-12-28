@@ -552,7 +552,7 @@ impl PdfView {
                     self.evict(cx);
                 }
             }
-            Err(error) => log::warn!("pdf: rendering page {}: {error}", key.page + 1),
+            Err(error) => tracing::warn!("pdf: rendering page {}: {error}", key.page + 1),
         }
         if self.engine.as_ref().is_some_and(|e| e.missing_fonts()) {
             self.fonts_notice = true;

@@ -104,17 +104,14 @@ fn main() -> Result<()> {
     #[cfg(windows)]
     console::attach_parent();
     nerve_ui::init_text_rendering_env();
-    // The SVG parser warns about every unsupported detail of a rendered diagram.
-    let log_filter = "warn,usvg=error,simplecss=error";
-    let logger =
-        env_logger::Builder::from_env(env_logger::Env::default().default_filter_or(log_filter))
-            .build();
-    // The desktop log keeps some `info` records the console does not show.
-    log::set_max_level(logger.filter().max(log::LevelFilter::Info));
-    // Nothing else installs one before `main`.
-    let _ = log::set_boxed_logger(Box::new(nerve_app::client_log::Forward(logs::Desktop(
-        logger,
-    ))));
+    // The SVG parser warns about every unsupported detail of a rendered diagram,
+    // the sound decoder about every tag before the first frame.
+    let shown = "warn,usvg=error,simplecss=error,symphonia_core=error";
+    nerve_log::install(vec![
+        nerve_log::printed(nerve_log::Stream::Stderr, shown),
+        logs::layer(),
+        nerve_app::client_log::layer(),
+    ]);
     let cwd = std::env::current_dir()?;
     let args = match args::parse(std::env::args().skip(1), &cwd)? {
         Command::Run(args) => args,
@@ -140,7 +137,7 @@ fn main() -> Result<()> {
     // One window per home, or per remote daemon.
     let owner = origin.as_ref().map_or(args.home.as_path(), Path::new);
     let claim = instance::claim(owner, &profile, &args.folders)
-        .inspect_err(|e| log::warn!("single instance: {e:#}"));
+        .inspect_err(|e| tracing::warn!("single instance: {e:#}"));
     let (_instance, requests) = match claim {
         Ok(Claim::Handed) => return Ok(()),
         Ok(Claim::First {
@@ -166,7 +163,7 @@ fn main() -> Result<()> {
     };
     let started = match &origin {
         Some(origin) => {
-            log::info!("Connecting to remote daemon {origin}");
+            tracing::info!("Connecting to remote daemon {origin}");
             connect_remote(
                 origin,
                 args.pair_code.as_deref(),
@@ -182,14 +179,14 @@ fn main() -> Result<()> {
             })
         }
         None => {
-            log::info!("Ensuring local daemon");
+            tracing::info!("Ensuring local daemon");
             start_daemon(&args, &DaemonTarget::new(args.home.clone()))
         }
     };
     match started {
         Ok(daemon) => desktop::run(options, daemon),
         Err(e) => {
-            log::error!("Failed during app startup: {e:#}");
+            tracing::error!("Failed during app startup: {e:#}");
             desktop::run_startup_failure(options, format!("{e:#}"));
         }
     }

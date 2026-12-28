@@ -93,7 +93,7 @@ fn open(source: Arc<dyn RangeSource>, extension: &str, start: f64) -> Result<Ope
                     (seeked.required_ts.get() - seeked.actual_ts.get()).max(0) as f64 * tick;
                 decoder.reset();
             }
-            Err(e) => log::warn!("audio seek failed: {e}"),
+            Err(e) => tracing::warn!("audio seek failed: {e}"),
         }
     }
 
@@ -154,7 +154,7 @@ fn run(mut o: Opened, tx: PcmSender) {
             Ok(None) => return,
             Err(Error::ResetRequired) => return,
             Err(e) => {
-                log::debug!("audio read ended: {e}");
+                tracing::debug!("audio read ended: {e}");
                 return;
             }
         };
@@ -171,7 +171,7 @@ fn run(mut o: Opened, tx: PcmSender) {
             }
             Err(Error::DecodeError(_)) => continue,
             Err(e) => {
-                log::warn!("audio decode ended: {e}");
+                tracing::warn!("audio decode ended: {e}");
                 return;
             }
         }

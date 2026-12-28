@@ -377,7 +377,7 @@ impl SpeechPlayer {
             request["speed"] = json!(speed);
         }
         let request = serde_json::from_value(request)
-            .map_err(|e| log::error!("speech request: {e}"))
+            .map_err(|e| tracing::error!("speech request: {e}"))
             .ok()?;
         Some((self.backend.speak)(request))
     }
@@ -499,7 +499,7 @@ async fn run(
         .background_spawn(async move { open() })
         .await
         .map_err(|e| {
-            log::warn!("read aloud has no audio output: {e}");
+            tracing::warn!("read aloud has no audio output: {e}");
             Stop::Failed(NO_DEVICE.into())
         })?;
     this.update(cx, |this, _| {

@@ -280,7 +280,7 @@ impl Conversation {
                         this.branches = Some(Rc::new(Branches::new(nodes.0)));
                         this.sync_set_aside(cx);
                     }
-                    Err(e) => log::warn!("could not load the branches of {}: {e}", this.id),
+                    Err(e) => tracing::warn!(conversation_id = %this.id, "could not load the branches: {e}"),
                 }
                 cx.notify();
             });
@@ -395,8 +395,9 @@ impl TranscriptModel {
                 continue;
             }
             if event.seq != self.processed_seq + 1 {
-                log::warn!(
-                    "stream gap in {stream}: {} after {}",
+                tracing::warn!(
+                    stream,
+                    "stream gap: {} after {}",
                     event.seq,
                     self.processed_seq
                 );
@@ -407,7 +408,9 @@ impl TranscriptModel {
             if event.event_type == "conversation.event" {
                 match serde_json::from_value::<ConversationEvent>(event.data) {
                     Ok(event) => stored.push(event),
-                    Err(e) => log::error!("undecodable conversation event: {e}"),
+                    Err(e) => {
+                        tracing::error!(stream, "undecodable conversation event: {e}")
+                    }
                 }
             }
         }

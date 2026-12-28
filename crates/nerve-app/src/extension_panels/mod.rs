@@ -112,7 +112,7 @@ impl ExtensionPanels {
                     });
                 }
                 // An older server, or no connection: what is shown stays.
-                Err(error) => log::debug!("extensions.panels.list: {error}"),
+                Err(error) => tracing::debug!("extensions.panels.list: {error}"),
             }
         })
         .detach();

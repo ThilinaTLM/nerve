@@ -32,7 +32,7 @@ pub fn run(path: PathBuf, theme: ThemeId, window_size: (f32, f32)) -> Result<()>
     application().with_assets(Assets).run(move |cx: &mut App| {
         super::start_perf(cx);
         if let Err(e) = nerve_ui::load_fonts(cx) {
-            log::error!("loading fonts: {e:#}");
+            tracing::error!("loading fonts: {e:#}");
         }
         cx.set_global(Theme::new(theme));
         nerve_ui::prelude::bind_modal_keys(cx);

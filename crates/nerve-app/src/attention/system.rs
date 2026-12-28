@@ -87,7 +87,7 @@ mod linux {
                 .name("system-notifications".to_string())
                 .spawn(move || futures::executor::block_on(run(received, responses)));
             if let Err(e) = spawned {
-                log::warn!("system notifications: {e}");
+                tracing::warn!("system notifications: {e}");
             }
             Self { commands }
         }
@@ -245,7 +245,7 @@ mod linux {
             };
             // To that very server: a later one must not close its own `id`.
             if let Err(e) = self.call(&server, "CloseNotification", &id).await {
-                log::debug!("closing a system notification: {e}");
+                tracing::debug!("closing a system notification: {e}");
             }
         }
 
@@ -321,7 +321,7 @@ mod linux {
                         open.show(&notification).await
                     };
                     if let Err(e) = shown.await {
-                        log::warn!("showing a system notification: {e}");
+                        tracing::warn!("showing a system notification: {e}");
                         let _ = responses.unbounded_send(Response::Failed(notification.tag));
                     }
                 }
@@ -340,7 +340,7 @@ mod linux {
                         }
                     };
                     if let Err(e) = sent.await {
-                        log::warn!("setting the app icon count: {e}");
+                        tracing::warn!("setting the app icon count: {e}");
                     }
                 }
                 Some(Command::Close(done)) => {
@@ -348,7 +348,7 @@ mod linux {
                         && let Some(open) = &session
                         && let Err(e) = open.count(0).await
                     {
-                        log::warn!("clearing the app icon count: {e}");
+                        tracing::warn!("clearing the app icon count: {e}");
                     }
                     let _ = done.send(());
                     return;

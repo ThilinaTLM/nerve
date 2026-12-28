@@ -13,6 +13,7 @@ crate-type = ["cdylib"]
 [target.'cfg(target_os = "android")'.dependencies]
 nerve-app = { path = "../nerve-app", default-features = false }
 nerve-client = { path = "../nerve-client" }
+nerve-log.workspace = true
 # GPUI's community backend for phones. The commit is main of 2026-12-22 plus
 # pull request 128, which reports the keyboard as an inset.
 gpui-mobile = { git = "https://github.com/itsbalamurali/gpui-mobile", rev = "981d9056de6915072181304edf74900b255e9df5", default-features = false, features = [
@@ -23,6 +24,7 @@ android_logger = "0.15"
 futures.workspace = true
 jni = "0.22"
 log.workspace = true
+tracing.workspace = true
 rustls-platform-verifier = "0.7"
 
 [lints]

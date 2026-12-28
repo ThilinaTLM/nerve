@@ -276,7 +276,7 @@ impl VideoView {
                     }
                 }
                 Err(e) => {
-                    log::warn!("video audio unavailable: {e}");
+                    tracing::warn!("video audio unavailable: {e}");
                     self.audio_clock = false;
                 }
             }

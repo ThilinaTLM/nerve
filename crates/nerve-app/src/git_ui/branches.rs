@@ -174,7 +174,7 @@ impl Branches {
                 this.loading = false;
                 match result {
                     Ok(list) => this.branches = list.branches,
-                    Err(e) => log::debug!("git.branches.list: {e}"),
+                    Err(e) => tracing::debug!("git.branches.list: {e}"),
                 }
                 cx.notify();
             });

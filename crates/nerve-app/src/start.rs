@@ -70,7 +70,7 @@ pub fn workspace(
         if !reported && connection.read(cx).is_connected() {
             reported = true;
             let ms = started.elapsed().as_millis();
-            log::info!(target: "nerve::startup", "Desktop startup ready in {ms} ms");
+            tracing::info!(target: "nerve::startup", "Desktop startup ready in {ms} ms");
         }
     })
     .detach();
@@ -93,7 +93,7 @@ pub fn open(
     cx.spawn(async move |cx| {
         let window = match opened.await {
             Ok(window) => window,
-            Err(e) => return log::error!("opening the window: {e:#}"),
+            Err(e) => return tracing::error!("opening the window: {e:#}"),
         };
         while let Some(paths) = requests.next().await {
             let _ = window.update(cx, |workspace, window, cx| {

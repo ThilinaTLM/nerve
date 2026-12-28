@@ -50,14 +50,14 @@ pub fn open_web(url: &str, cx: &mut App) {
     if crate::views::transcript::tools::ansi::is_safe_web_url(url) {
         cx.open_url(url);
     } else {
-        log::warn!("not opening a link that is not a web page: {url}");
+        tracing::warn!("not opening a link that is not a web page: {url}");
     }
 }
 
 /// Opens `href`: web URLs in the browser, local absolute paths with the
 /// system's default app. Anything else (anchors, scripts) does nothing.
 pub fn open(href: &str, cx: &mut App) {
-    log::debug!("opening link {href}");
+    tracing::debug!("opening link {href}");
     if let Some(local) = parse_local_file_href(href) {
         let (path, line) = split_path_line_suffix(&local);
         if path.starts_with('/') || is_windows_drive_root(path) {

@@ -28,7 +28,7 @@ pub fn play(name: &str) {
     };
     let context = match audio_context() {
         Ok(context) => context,
-        Err(e) => return log::warn!("notification sound: {e}"),
+        Err(e) => return tracing::warn!("notification sound: {e}"),
     };
     spawn_local(async move {
         let data = js_sys::Uint8Array::from(bytes).buffer();
@@ -40,7 +40,7 @@ pub fn play(name: &str) {
             .ok()
             .and_then(|b| b.dyn_into::<web_sys::AudioBuffer>().ok())
         else {
-            return log::warn!("notification sound {name}: not decodable");
+            return tracing::warn!("notification sound {name}: not decodable");
         };
         let Ok(node) = context.create_buffer_source() else {
             return;

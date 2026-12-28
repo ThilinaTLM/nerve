@@ -128,7 +128,7 @@ impl SettingsStore {
                     cx.notify();
                 }
                 Ok(_) => {}
-                Err(e) => log::warn!("settings.get: {e}"),
+                Err(e) => tracing::warn!("settings.get: {e}"),
             });
         })
         .detach();

@@ -156,12 +156,12 @@ impl ToolsPage {
                 }
                 if let Ok(value) = extensions {
                     this.extensions = serde_json::from_value(value["extensions"].clone())
-                        .inspect_err(|e| log::warn!("extensions.get: {e}"))
+                        .inspect_err(|e| tracing::warn!("extensions.get: {e}"))
                         .ok();
                 }
                 if let Ok(value) = accounts {
                     this.accounts = serde_json::from_value::<Accounts>(value)
-                        .inspect_err(|e| log::warn!("accounts.list: {e}"))
+                        .inspect_err(|e| tracing::warn!("accounts.list: {e}"))
                         .unwrap_or_default()
                         .visible(project.as_deref());
                 }

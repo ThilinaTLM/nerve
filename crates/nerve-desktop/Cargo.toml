@@ -20,6 +20,7 @@ perf = ["nerve-app/perf"]
 nerve-app = { path = "../nerve-app", default-features = false }
 nerve-client = { path = "../nerve-client" }
 nerve-compat = { path = "../nerve-compat" }
+nerve-log.workspace = true
 nerve-ui = { path = "../nerve-ui" }
 anyhow.workspace = true
 chrono = { version = "0.4", default-features = false, features = [
@@ -27,11 +28,10 @@ chrono = { version = "0.4", default-features = false, features = [
   "std",
 ] }
 dirs = "7"
-env_logger = "0.11"
 futures.workspace = true
 interprocess.workspace = true
 keyring.workspace = true
-log.workspace = true
+tracing.workspace = true
 serde_json.workspace = true
 
 [target.'cfg(windows)'.dependencies]

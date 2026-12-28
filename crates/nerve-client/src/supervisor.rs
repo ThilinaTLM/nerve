@@ -196,7 +196,7 @@ impl Process {
             }
             std::thread::sleep(Duration::from_millis(50));
         }
-        log::warn!("the daemon did not stop in time; killing it");
+        tracing::warn!("the daemon did not stop in time; killing it");
         let _ = self.child.kill();
         let _ = self.child.wait();
         if let Some(unit) = self.unit.take() {
@@ -225,7 +225,7 @@ struct Run {
 
 impl Run {
     fn report(&self, state: DaemonState) {
-        log::info!("daemon supervisor: {state:?}");
+        tracing::info!("daemon supervisor: {state:?}");
         let _ = self.states.unbounded_send(state);
     }
 
@@ -409,7 +409,7 @@ impl Run {
     /// Another process owns the home. Adopts its daemon when that answers;
     /// gives up when it does not in time.
     fn wait_for_owner(&self) -> Option<Outcome> {
-        log::info!(
+        tracing::info!(
             "another process owns {}",
             self.target.local_home().display()
         );
@@ -449,7 +449,7 @@ impl Run {
             health.failures.len(),
             last.outcome
         );
-        log::warn!("{reason}");
+        tracing::warn!("{reason}");
         let diagnostic = request_diagnostic_report(process.child.id(), self.target.local_home());
         let checks: Vec<_> = health.failures.iter().map(HealthCheck::to_json).collect();
         let mut fields = json!({
@@ -714,7 +714,7 @@ pub(crate) fn write_crash_report(
     match written {
         Ok(()) => Some(path),
         Err(e) => {
-            log::error!("writing a crash report: {e}");
+            tracing::error!("writing a crash report: {e}");
             None
         }
     }

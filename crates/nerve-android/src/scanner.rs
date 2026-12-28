@@ -17,7 +17,7 @@ pub fn scan() -> oneshot::Receiver<Scan> {
     let (sender, receiver) = oneshot::channel();
     *WAITING.lock().unwrap_or_else(|e| e.into_inner()) = Some(sender);
     if let Err(e) = call(jni_str!("scan"), jni_sig!("()V"), &[]) {
-        log::error!("opening the scanner: {e}");
+        tracing::error!("opening the scanner: {e}");
         finish(Scan::Cancelled);
     }
     receiver

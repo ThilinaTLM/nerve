@@ -48,7 +48,7 @@ impl TextStore {
             return text;
         }
         let text = Arc::new(self.engine.extract_text(page).unwrap_or_else(|error| {
-            log::warn!("pdf: text of page {}: {error}", page + 1);
+            tracing::warn!("pdf: text of page {}: {error}", page + 1);
             PageText::default()
         }));
         let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);

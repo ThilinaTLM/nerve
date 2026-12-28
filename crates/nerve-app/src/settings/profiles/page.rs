@@ -649,7 +649,7 @@ impl ProfilesPage {
 fn listing(value: &Value) -> Listing {
     Listing {
         profiles: serde_json::from_value(value["profiles"].clone())
-            .inspect_err(|e| log::warn!("agentProfiles.list: {e}"))
+            .inspect_err(|e| tracing::warn!("agentProfiles.list: {e}"))
             .unwrap_or_default(),
         diagnostics: serde_json::from_value(value["diagnostics"].clone()).unwrap_or_default(),
     }

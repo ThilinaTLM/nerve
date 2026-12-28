@@ -277,11 +277,11 @@ impl MarkdownFileView {
                             height: d.height,
                         })
                         .unwrap_or_else(|error| {
-                            log::debug!("markdown image {path}: {error}");
+                            tracing::debug!("markdown image {path}: {error}");
                             ImageState::Failed
                         }),
                     Err(error) => {
-                        log::debug!("markdown image {path}: {error:#}");
+                        tracing::debug!("markdown image {path}: {error:#}");
                         ImageState::Failed
                     }
                 };

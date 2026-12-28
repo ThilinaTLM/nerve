@@ -269,6 +269,7 @@ pub struct ApplicationLogQuery {
 }
 
 string_enum!(ClientApplicationLogRequestLogsItemSource {
+    Desktop = "desktop",
     Web = "web",
 });
 

@@ -129,7 +129,7 @@ pub fn diagram(source: &SharedString, cx: &mut App) -> Diagram {
                     key: key.clone(),
                 })),
                 Err(error) => {
-                    log::debug!("mermaid render failed: {error:#}");
+                    tracing::debug!("mermaid render failed: {error:#}");
                     Diagram::Failed(error_summary(&error))
                 }
             };
@@ -246,7 +246,7 @@ impl Rendered {
                         }
                     }
                     Err(error) => {
-                        log::debug!("mermaid raster failed: {error}");
+                        tracing::debug!("mermaid raster failed: {error}");
                         entry.rasters.retain(|(k, ..)| *k != key);
                     }
                 }

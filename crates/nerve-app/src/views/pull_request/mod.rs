@@ -266,7 +266,7 @@ impl PullRequestPane {
         let workbench = self.hub.read(cx).workbench.clone();
         cx.spawn(async move |this, cx| {
             let result = workbench.request::<O>(&params).await.map_err(|e| {
-                log::warn!("{}: {e}", O::METHOD);
+                tracing::warn!("{}: {e}", O::METHOD);
             });
             let _ = this.update(cx, |this, cx| done(this, result, cx));
         })
@@ -446,7 +446,7 @@ impl PullRequestPane {
             let result = workbench
                 .request::<GithubPrFileDiffGet>(&params)
                 .await
-                .map_err(|e| log::warn!("github.pr.file.diff.get: {e}"));
+                .map_err(|e| tracing::warn!("github.pr.file.diff.get: {e}"));
             let _ = this.update(cx, |this, cx| {
                 this.diffs
                     .entry(path.clone())

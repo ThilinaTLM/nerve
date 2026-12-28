@@ -167,7 +167,7 @@ impl LogStore {
                 ApplicationLogLevel::Warn | ApplicationLogLevel::Error
             )
         {
-            // `ApplicationLogLayer` skips this target, so nothing is stored twice.
+            // The application log skips this target, so nothing is stored twice.
             let (source, component) = (record.source.as_str(), &record.component);
             if record.level == ApplicationLogLevel::Error {
                 tracing::error!(target: "client", source, component, "{}", record.message);

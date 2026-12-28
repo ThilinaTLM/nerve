@@ -433,7 +433,7 @@ impl PrModel {
                         repo: repo.clone(),
                     };
                     if let Err(e) = workbench.request::<GithubPrWatchClear>(&params).await {
-                        log::debug!("github.pr.watch.clear: {e}");
+                        tracing::debug!("github.pr.watch.clear: {e}");
                     }
                 }
                 let mut sent = Vec::new();
@@ -447,7 +447,7 @@ impl PrModel {
                                 this.ingest(&work.project, &interest.repo, read, cx)
                             });
                         }
-                        Err(e) => log::debug!("github.pr.watch.sync: {e}"),
+                        Err(e) => tracing::debug!("github.pr.watch.sync: {e}"),
                     }
                 }
                 let _ = this.update(cx, |this, _| {
@@ -558,7 +558,7 @@ impl PrModel {
                 state.error = None;
             }
             Err(e) => {
-                log::debug!("github.pr.snapshot.get: {e}");
+                tracing::debug!("github.pr.snapshot.get: {e}");
                 state.error = Some(message(&e));
             }
         }
@@ -639,10 +639,11 @@ impl PrModel {
         };
         let params =
             json!({ "projectId": project, "repo": repo, "kind": "checkout", "number": number });
+        let repo = repo.to_string();
         let workbench = self.workbench.clone();
         cx.background_spawn(async move {
             if let Err(e) = workbench.request_json::<GitOperationStart>(params).await {
-                log::warn!("checking out the pull request: {e}");
+                tracing::warn!(project_id = %project, repo = %repo, "checking out the pull request: {e}");
             }
         })
         .detach();
@@ -703,7 +704,7 @@ impl PrModel {
             let merged = workbench.request_json::<GithubPrMerge>(params).await;
             if let Err(e) = &merged {
                 // The daemon reports a rejected merge as a failed activity.
-                log::warn!("merging pull request #{number}: {e}");
+                tracing::warn!(project_id = %project, repo = %repo, "merging pull request #{number}: {e}");
             }
             if merged.is_ok() {
                 let target = this
@@ -721,7 +722,7 @@ impl PrModel {
                             "force": false, "deleteBranch": true,
                         });
                         if let Err(e) = workbench.request_json::<GitWorktreeRemove>(params).await {
-                            log::warn!("removing the merged worktree: {e}");
+                            tracing::warn!(project_id = %project, repo = %linked.relative_path, "removing the merged worktree: {e}");
                         }
                     }
                     (FollowUp::SwitchBaseAndPull, Some((CheckoutKind::Primary, primary))) => {
@@ -730,7 +731,7 @@ impl PrModel {
                             "kind": "switchBaseAndPull", "baseBranch": core.base_ref_name,
                         });
                         if let Err(e) = workbench.request_json::<GitOperationStart>(params).await {
-                            log::warn!("updating the local branch after the merge: {e}");
+                            tracing::warn!(project_id = %project, repo = %primary.relative_path, "updating the local branch after the merge: {e}");
                         }
                     }
                     _ => {}

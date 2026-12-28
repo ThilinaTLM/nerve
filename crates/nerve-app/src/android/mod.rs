@@ -96,7 +96,7 @@ pub fn run(options: Options) {
         .with_assets(Assets)
         .run(move |cx: &mut App| {
             if let Err(e) = nerve_ui::load_fonts(cx) {
-                log::error!("loading fonts: {e:#}");
+                tracing::error!("loading fonts: {e:#}");
             }
             LocalStorage::init_remote(&data, cx);
             start::init(None, cx);
@@ -146,7 +146,7 @@ pub fn run(options: Options) {
             });
             cx.spawn(async move |_| {
                 if let Err(e) = opened.await {
-                    log::error!("opening the window: {e:#}");
+                    tracing::error!("opening the window: {e:#}");
                 }
             })
             .detach();

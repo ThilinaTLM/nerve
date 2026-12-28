@@ -79,7 +79,7 @@ impl ProfileReviewDialog {
                         cx.notify();
                     });
                 }
-                Err(e) => log::warn!("permissionRuleSet.list: {e}"),
+                Err(e) => tracing::warn!("permissionRuleSet.list: {e}"),
             }
         })
         .detach();

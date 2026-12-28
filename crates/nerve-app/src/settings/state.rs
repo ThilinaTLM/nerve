@@ -186,7 +186,7 @@ impl GeneralState {
             let _ = this.update(cx, |this, cx| {
                 if let Ok(value) = models {
                     this.models = serde_json::from_value(value["models"].clone())
-                        .inspect_err(|e| log::warn!("model.list: {e}"))
+                        .inspect_err(|e| tracing::warn!("model.list: {e}"))
                         .unwrap_or_default();
                 }
                 if let Ok(value) = providers {

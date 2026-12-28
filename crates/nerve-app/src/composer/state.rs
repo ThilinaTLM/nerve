@@ -298,7 +298,7 @@ impl ComposerState {
 
     fn fail(&mut self, what: &str, error: impl std::fmt::Display, cx: &mut Context<Self>) {
         let text = format!("{what}: {error}");
-        log::warn!("{text}");
+        tracing::warn!("{text}");
         cx.emit(ComposerStateEvent::Error(text));
     }
 
@@ -319,15 +319,15 @@ impl ComposerState {
             let _ = this.update(cx, |this, cx| {
                 match models {
                     Ok(result) => this.models = result.models,
-                    Err(e) => log::warn!("model.list: {e}"),
+                    Err(e) => tracing::warn!("model.list: {e}"),
                 }
                 match rule_sets {
                     Ok(result) => this.rule_sets = result.rule_sets,
-                    Err(e) => log::warn!("permissionRuleSet.list: {e}"),
+                    Err(e) => tracing::warn!("permissionRuleSet.list: {e}"),
                 }
                 match slash {
                     Ok(result) => this.slash = result.items,
-                    Err(e) => log::warn!("completion.slash.list: {e}"),
+                    Err(e) => tracing::warn!("completion.slash.list: {e}"),
                 }
                 cx.notify();
             });
@@ -358,7 +358,7 @@ impl ComposerState {
                                 .collect(),
                         )
                     }
-                    Err(e) => log::warn!("auth.providers.list: {e}"),
+                    Err(e) => tracing::warn!("auth.providers.list: {e}"),
                 }
                 // Profiles and suggestions come from the workbench channel too.
                 this.profiles.clear();
@@ -390,7 +390,7 @@ impl ComposerState {
                             this.skills.insert(pid, result.skills);
                             cx.notify();
                         }
-                        Err(e) => log::warn!("skill.list: {e}"),
+                        Err(e) => tracing::warn!("skill.list: {e}"),
                     }
                 });
             })
@@ -418,7 +418,7 @@ impl ComposerState {
                             this.profiles.insert(pid, profiles);
                             cx.notify();
                         }
-                        Err(e) => log::warn!("agentProfiles.list: {e}"),
+                        Err(e) => tracing::warn!("agentProfiles.list: {e}"),
                     }
                 });
             })
@@ -460,7 +460,7 @@ impl ComposerState {
                             );
                             cx.notify();
                         }
-                        Err(e) => log::warn!("conversationDefaults.get: {e}"),
+                        Err(e) => tracing::warn!("conversationDefaults.get: {e}"),
                     }
                 });
             })
@@ -522,7 +522,7 @@ impl ComposerState {
                 let effective = match effective {
                     Ok(value) if value["status"] == "available" => value,
                     Ok(_) => return,
-                    Err(e) => return log::warn!("agentConfiguration.getEffective: {e}"),
+                    Err(e) => return tracing::warn!(conversation_id = %id, "agentConfiguration.getEffective: {e}"),
                 };
                 let (overrides, version) = match document {
                     Ok(doc) if doc["status"] == "available" => (
@@ -593,7 +593,7 @@ impl ComposerState {
                         });
                         cx.notify();
                     }
-                    Ok(value) => log::warn!("resolveProject unavailable: {value}"),
+                    Ok(value) => tracing::warn!("resolveProject unavailable: {value}"),
                     Err(e) => this.fail("Could not resolve the agent settings", e, cx),
                 }
             });
@@ -653,7 +653,7 @@ impl ComposerState {
                     cx.notify();
                 }
                 Err(e) => {
-                    log::warn!("promptSuggestion.listForProject: {e}");
+                    tracing::warn!("promptSuggestion.listForProject: {e}");
                     this.loading.remove(&format!("suggestions:{key}"));
                 }
             });

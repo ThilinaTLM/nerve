@@ -131,7 +131,7 @@ impl ConnectPage {
                     show_workspace(origin, target, window, cx);
                 }),
                 Err(e) => {
-                    log::warn!("connecting to {origin}: {e:#}");
+                    tracing::warn!("connecting to {origin}: {e:#}");
                     let error = match unpaired {
                         true => "This phone is not paired with the server. Use a code from \
                                  Settings \u{2192} Remote access."

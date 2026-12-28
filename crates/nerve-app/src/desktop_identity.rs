@@ -22,7 +22,7 @@ pub fn window_icon() -> Option<Arc<image::RgbaImage>> {
     match image::load_from_memory_with_format(ICON_PNG, image::ImageFormat::Png) {
         Ok(icon) => Some(Arc::new(icon.into_rgba8())),
         Err(e) => {
-            log::warn!("decoding the window icon: {e}");
+            tracing::warn!("decoding the window icon: {e}");
             None
         }
     }
@@ -81,7 +81,7 @@ pub fn register_desktop_entry() {
             .map_or(Ok(()), std::fs::create_dir_all)
             .and_then(|()| std::fs::write(&path, &bytes));
         if let Err(e) = written {
-            log::warn!("registering the desktop entry at {}: {e}", path.display());
+            tracing::warn!("registering the desktop entry at {}: {e}", path.display());
         }
     }
 }

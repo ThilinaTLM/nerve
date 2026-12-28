@@ -8,7 +8,10 @@ use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::{get, post};
-use nerve_contracts::{ApplicationLogQuery, ApplicationLogSource, ClientApplicationLogRequest};
+use nerve_contracts::{
+    ApplicationLogQuery, ApplicationLogSource, ClientApplicationLogRequest,
+    ClientApplicationLogRequestLogsItemSource as ClientSource,
+};
 use serde_json::{Map, Value, json};
 
 use crate::diagnostics::log_store::{Entry, LogStore};
@@ -78,7 +81,10 @@ async fn client(State(store): State<LogStore>, request: Body) -> Reply {
     }
     for log in request.logs {
         let mut entry = Entry::new(log.level, log.component, log.message);
-        entry.source = ApplicationLogSource::Web;
+        entry.source = match log.source {
+            Some(ClientSource::Desktop) => ApplicationLogSource::Desktop,
+            Some(ClientSource::Web) | None => ApplicationLogSource::Web,
+        };
         entry.request_id = log.request_id;
         entry.project_id = log.project_id;
         entry.conversation_id = log.conversation_id;

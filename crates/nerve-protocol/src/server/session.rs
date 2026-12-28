@@ -231,7 +231,10 @@ impl Session {
         let message = match self.decode(frame) {
             Ok(message) => message,
             Err(error) => {
-                log::warn!("Protocol frame refused: {error}");
+                tracing::warn!(
+                    session_id = self.session_id.as_deref(),
+                    "Protocol frame refused: {error}"
+                );
                 if self.config.channel == Channel::Workbench {
                     self.goodbye(GoodbyeDataReason::ProtocolError, "Invalid protocol frame");
                 }
@@ -617,7 +620,10 @@ impl Session {
                 .first()
                 .is_some_and(|event| event.seq == processed + 1);
             let Some(last) = events.last().map(|event| event.seq).filter(|_| continuous) else {
-                log::warn!("Replay continuity failed for {stream}");
+                tracing::warn!(
+                    session_id = self.session_id.as_deref(),
+                    "Replay continuity failed for {stream}"
+                );
                 self.resync();
                 return;
             };
@@ -627,7 +633,10 @@ impl Session {
     }
 
     fn unavailable(&self, stream: &str, error: &nerve_contracts::ApiError) {
-        log::warn!("Stream {stream} is unavailable: {error}");
+        tracing::warn!(
+            session_id = self.session_id.as_deref(),
+            "Stream {stream} is unavailable: {error}"
+        );
         if let Some(observer) = &self.config.on_unavailable {
             observer(stream, error);
         }
@@ -679,7 +688,7 @@ impl Session {
         let Some(spec) =
             event_spec(&event.type_).filter(|spec| spec.delivery == Delivery::Ephemeral)
         else {
-            log::warn!("{} is not an ephemeral event", event.type_);
+            tracing::warn!("{} is not an ephemeral event", event.type_);
             return;
         };
         if subscription_stream_for_notice(&event.type_, &event.data)
@@ -688,7 +697,11 @@ impl Session {
             return;
         }
         if let Err(refused) = nerve_contracts::check_public(&event.data, spec.guard) {
-            log::warn!("Notice {} not published: {refused}", event.type_);
+            tracing::warn!(
+                session_id = self.session_id.as_deref(),
+                "Notice {} not published: {refused}",
+                event.type_
+            );
             return;
         }
         self.notices.push(event, spec);
@@ -700,7 +713,10 @@ impl Session {
         let bytes =
             self.live.bytes() + self.notices.bytes() + self.shared.queued.load(Ordering::Relaxed);
         if events > MAX_BUFFERED_EVENTS || bytes > MAX_BUFFERED_BYTES {
-            log::warn!("Outgoing event buffer exceeded");
+            tracing::warn!(
+                session_id = self.session_id.as_deref(),
+                "Outgoing event buffer exceeded"
+            );
             self.resync();
         }
     }
@@ -737,7 +753,10 @@ impl Session {
             self.send_notices(events);
             self.send_notices(rest);
         } else {
-            log::warn!("Oversized event.notify skipped");
+            tracing::warn!(
+                session_id = self.session_id.as_deref(),
+                "Oversized event.notify skipped"
+            );
         }
     }
 
@@ -770,7 +789,10 @@ impl Session {
                 .write(&message, reason != EventBatchReason::Replay)
                 .is_err()
             {
-                log::warn!("Event batch exceeds the byte limit for {stream}");
+                tracing::warn!(
+                    session_id = self.session_id.as_deref(),
+                    "Event batch exceeds the byte limit for {stream}"
+                );
                 self.resync();
                 return;
             }
@@ -802,7 +824,10 @@ impl Session {
         });
         let message = self.message(kind, data, &client);
         if let Err(error) = self.write(&message, true) {
-            log::warn!("Could not send {kind}: {error}");
+            tracing::warn!(
+                session_id = self.session_id.as_deref(),
+                "Could not send {kind}: {error}"
+            );
         }
     }
 
@@ -823,7 +848,10 @@ impl Session {
     /// A message that breaks the session: the conversations channel closes,
     /// the workbench channel only stops handling.
     fn broken(&mut self, reason: &str) {
-        log::warn!("Protocol session failed: {reason}");
+        tracing::warn!(
+            session_id = self.session_id.as_deref(),
+            "Protocol session failed: {reason}"
+        );
         match self.config.channel {
             Channel::Conversations => self.close(1011, "conversation_channel_error"),
             Channel::Workbench => self.end(),

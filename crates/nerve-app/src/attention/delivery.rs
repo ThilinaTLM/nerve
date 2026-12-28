@@ -256,7 +256,7 @@ impl Delivery {
                 Ok(settings) => {
                     let _ = this.update(cx, |this, _| this.use_settings(&settings));
                 }
-                Err(e) => log::debug!("settings.get: {e}"),
+                Err(e) => tracing::debug!("settings.get: {e}"),
             }
         })
         .detach();
@@ -576,7 +576,7 @@ impl Delivery {
                 muted: report.1,
             };
             if let Err(e) = workbench.request::<AccessPresenceReport>(&params).await {
-                log::debug!("access.presence.report: {e}");
+                tracing::debug!("access.presence.report: {e}");
                 let _ = this.update(cx, |this, _| this.reporter.failed(report));
             }
         })

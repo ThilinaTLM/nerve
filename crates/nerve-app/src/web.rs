@@ -8,9 +8,11 @@ use futures::channel::mpsc::UnboundedSender;
 use gpui::{App, WindowOptions};
 use gpui_platform_web::{WebBackendPreference, WebPlatform};
 use nerve_client::DaemonTarget;
+use nerve_log::{BoxedLayer, records};
 use nerve_ui::Assets;
 use nerve_ui::phone;
 use nerve_ui::platform::Platform;
+use tracing::Level;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast as _, JsValue};
 
@@ -31,7 +33,7 @@ pub fn run(origin: String, webgpu: bool, from_daemon: bool, link: Option<String>
     }
     LINKS.set(Some(sender));
     // Before `web_init`, whose own console logger then stays out.
-    let _ = log::set_logger(&crate::client_log::Forward(Console));
+    nerve_log::install(vec![console(), crate::client_log::layer()]);
     gpui_platform::web_init();
     let agent = web_sys::window().and_then(|w| w.navigator().user_agent().ok());
     if agent.is_some_and(|agent| agent.contains("Mac OS")) {
@@ -48,7 +50,7 @@ pub fn run(origin: String, webgpu: bool, from_daemon: bool, link: Option<String>
         .with_assets(Assets)
         .run(move |cx: &mut App| {
             if let Err(e) = nerve_ui::load_fonts(cx) {
-                log::error!("loading fonts: {e:#}");
+                tracing::error!("loading fonts: {e:#}");
             }
             LocalStorage::init_browser(&origin, cx);
             start::init(None, cx);
@@ -67,28 +69,20 @@ pub fn run(origin: String, webgpu: bool, from_daemon: bool, link: Option<String>
         });
 }
 
-/// The browser's console.
-struct Console;
-
-impl log::Log for Console {
-    fn enabled(&self, metadata: &log::Metadata) -> bool {
-        metadata.level() <= log::max_level()
-    }
-
-    fn log(&self, record: &log::Record) {
-        if !self.enabled(record.metadata()) {
-            return;
-        }
-        let line = JsValue::from(format!("{}: {}", record.target(), record.args()));
-        match record.level() {
-            log::Level::Error => web_sys::console::error_1(&line),
-            log::Level::Warn => web_sys::console::warn_1(&line),
-            log::Level::Info => web_sys::console::info_1(&line),
-            _ => web_sys::console::debug_1(&line),
-        }
-    }
-
-    fn flush(&self) {}
+/// The browser's console, which shows the time and the level itself.
+fn console() -> BoxedLayer {
+    records(
+        Level::INFO,
+        |_, _| true,
+        |record| {
+            let line = JsValue::from(format!("{}: {record}", record.target));
+            match record.level {
+                Level::ERROR => web_sys::console::error_1(&line),
+                Level::WARN => web_sys::console::warn_1(&line),
+                _ => web_sys::console::info_1(&line),
+            }
+        },
+    )
 }
 
 thread_local! {

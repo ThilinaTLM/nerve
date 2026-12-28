@@ -18,13 +18,14 @@ perf = ["nerve-ui/perf"]
 
 [dependencies]
 nerve-client = { path = "../nerve-client" }
+nerve-log.workspace = true
 nerve-ui = { path = "../nerve-ui" }
 gpui.workspace = true
 anyhow.workspace = true
 futures.workspace = true
 # Ordered maps for daemon objects whose key order is shown.
 indexmap = { version = "2", features = ["serde"] }
-log.workspace = true
+tracing.workspace = true
 web-time.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -126,7 +126,7 @@ impl Rasters {
                         }
                     }
                     Err(error) => {
-                        log::debug!("svg raster failed: {error}");
+                        tracing::debug!("svg raster failed: {error}");
                         r.entries.retain(|(k, ..)| *k != key);
                     }
                 }

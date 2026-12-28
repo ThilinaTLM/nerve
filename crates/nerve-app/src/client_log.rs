@@ -1,6 +1,6 @@
 //! The client's warnings and errors, sent to the server's application log
-//! (`POST /api/logs/client`, the web's `client-logger.ts`). The binaries wrap
-//! their logger in [`Forward`]; the hub sends what it queued.
+//! (`POST /api/logs/client`). The programs install [`layer`]; the hub sends what
+//! it queued.
 
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -10,9 +10,11 @@ use futures::StreamExt as _;
 use futures::channel::mpsc;
 use gpui::{AppContext as _, Context, Task};
 use nerve_client::contracts::{
-    ApplicationLogLevel, ClientApplicationLogRequest, ClientApplicationLogRequestLogsItem,
-    ClientApplicationLogRequestLogsItemSource,
+    ApplicationLogError, ApplicationLogLevel, ClientApplicationLogRequest,
+    ClientApplicationLogRequestLogsItem, ClientApplicationLogRequestLogsItemSource,
 };
+use nerve_log::{BoxedLayer, Record, is_nerve, records};
+use tracing::Level;
 
 use crate::hub::Hub;
 
@@ -21,6 +23,13 @@ const BATCH: usize = 50;
 const DELAY: Duration = Duration::from_millis(500);
 const RETRY: Duration = Duration::from_secs(1);
 const RETRY_MAX: Duration = Duration::from_secs(10);
+/// The browser and the phone app are both "web" to the server.
+const SOURCE: ClientApplicationLogRequestLogsItemSource =
+    if cfg!(any(target_family = "wasm", target_os = "android")) {
+        ClientApplicationLogRequestLogsItemSource::Web
+    } else {
+        ClientApplicationLogRequestLogsItemSource::Desktop
+    };
 
 struct Queue {
     logs: VecDeque<ClientApplicationLogRequestLogsItem>,
@@ -46,58 +55,53 @@ fn trim(logs: &mut VecDeque<ClientApplicationLogRequestLogsItem>) {
     }
 }
 
-/// A logger that also queues Nerve's own warnings and errors for the server.
-pub struct Forward<L>(pub L);
-
-impl<L: log::Log> log::Log for Forward<L> {
-    fn enabled(&self, metadata: &log::Metadata) -> bool {
-        self.0.enabled(metadata)
-    }
-
-    fn log(&self, record: &log::Record) {
-        self.0.log(record);
-        if let Some(item) = item(record) {
+/// Queues Nerve's own warnings and errors for the server.
+pub fn layer() -> BoxedLayer {
+    records(
+        Level::WARN,
+        |_, target| is_nerve(target),
+        |record| {
+            if record.message.is_empty() {
+                return;
+            }
             let mut queue = queue();
-            queue.logs.push_back(item);
+            queue.logs.push_back(item(record));
             trim(&mut queue.logs);
             if let Some(wake) = &queue.wake {
                 let _ = wake.unbounded_send(());
             }
-        }
-    }
-
-    fn flush(&self) {
-        self.0.flush()
-    }
+        },
+    )
 }
 
-fn item(record: &log::Record) -> Option<ClientApplicationLogRequestLogsItem> {
-    let level = match record.level() {
-        log::Level::Error => ApplicationLogLevel::Error,
-        log::Level::Warn => ApplicationLogLevel::Warn,
-        _ => return None,
-    };
-    let message = record.args().to_string();
-    if !record.target().starts_with("nerve") || message.is_empty() {
-        return None;
-    }
-    Some(ClientApplicationLogRequestLogsItem {
-        level,
-        component: record.target().to_string(),
-        message,
-        request_id: None,
-        project_id: None,
-        conversation_id: None,
-        agent_id: None,
-        run_id: None,
-        tool_call_id: None,
-        launch_id: None,
-        duration_ms: None,
-        context: None,
-        error: None,
+/// The record in the shape of the server's log.
+pub fn item(mut record: Record) -> ClientApplicationLogRequestLogsItem {
+    ClientApplicationLogRequestLogsItem {
+        level: match record.level {
+            Level::ERROR => ApplicationLogLevel::Error,
+            Level::WARN => ApplicationLogLevel::Warn,
+            _ => ApplicationLogLevel::Info,
+        },
+        component: std::mem::take(&mut record.target),
+        message: std::mem::take(&mut record.message),
+        request_id: record.take("request_id"),
+        project_id: record.take("project_id"),
+        conversation_id: record.take("conversation_id"),
+        agent_id: record.take("agent_id"),
+        run_id: record.take("run_id"),
+        tool_call_id: record.take("tool_call_id"),
+        launch_id: record.take("launch_id"),
+        duration_ms: record.take_number("duration_ms"),
+        error: record.take("error").map(|message| ApplicationLogError {
+            name: None,
+            message,
+            stack: None,
+            cause: None,
+        }),
+        context: (!record.fields.is_empty()).then_some(record.fields),
         ts: Some(chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)),
-        source: Some(ClientApplicationLogRequestLogsItemSource::Web),
-    })
+        source: Some(SOURCE),
+    }
 }
 
 /// Sends the queue while the hub lives. A server with logging off has no
@@ -155,7 +159,7 @@ pub(crate) fn send(cx: &mut Context<Hub>) -> Task<()> {
                 Ok(()) => (retry, delay) = (RETRY, DELAY),
                 Err(e) => {
                     // Below `warn`, so it does not queue itself.
-                    log::debug!("sending client logs: {e:#}");
+                    tracing::debug!("sending client logs: {e:#}");
                     let mut queue = queue();
                     for item in request.logs.into_iter().rev() {
                         queue.logs.push_front(item);

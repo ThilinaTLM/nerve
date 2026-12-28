@@ -38,7 +38,7 @@ impl StatusBar {
                         cx.notify();
                     });
                 }
-                Err(e) => log::debug!("maintenance.get: {e}"),
+                Err(e) => tracing::debug!("maintenance.get: {e}"),
             }
         })
         .detach();

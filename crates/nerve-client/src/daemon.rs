@@ -117,7 +117,7 @@ pub enum Daemon {
 pub fn ensure_daemon(target: &DaemonTarget, launch: &DaemonLaunch) -> Result<Daemon> {
     if is_healthy(target)? {
         check_existing(&target.read_daemon_file()?, launch)?;
-        log::info!(
+        tracing::info!(
             "using the running daemon for {}",
             target.local_home().display()
         );
@@ -276,7 +276,7 @@ pub(crate) fn spawn(
     let child = command
         .spawn()
         .with_context(|| format!("starting the daemon with {:?}", contained.program))?;
-    log::info!(
+    tracing::info!(
         "started daemon {} for {} ({})",
         child.id(),
         target.local_home().display(),
