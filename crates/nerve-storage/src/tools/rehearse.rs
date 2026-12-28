@@ -363,6 +363,13 @@ pub fn write_baseline(home: &Path, projects: &Path, output: &Path) -> Result<(),
     result
 }
 
+/// `path` as `sha256sum` reads it back: with `/`, also on Windows. `None` for a name it
+/// would have to escape.
+fn checksum_name(path: &str, separator: char) -> Option<String> {
+    let name = path.replace(separator, "/");
+    (!name.contains(['\n', '\r', '\\'])).then_some(name)
+}
+
 fn write_lines(roots: &[&Path], output: &Path) -> Result<(), StorageError> {
     let mut options = fs::OpenOptions::new();
     options.write(true).create_new(true);
@@ -378,7 +385,7 @@ fn write_lines(roots: &[&Path], output: &Path) -> Result<(), StorageError> {
             let name = std::path::absolute(&file)?;
             let Some(name) = name
                 .to_str()
-                .filter(|name| !name.contains(['\n', '\r', '\\']))
+                .and_then(|name| checksum_name(name, std::path::MAIN_SEPARATOR))
             else {
                 return refuse("Unsupported checksum path");
             };

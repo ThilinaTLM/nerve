@@ -199,6 +199,24 @@ async fn legacy_files_are_listed_and_removed_without_following_links() {
     assert_eq!(f.service.health("p")["issues"], json!([]));
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn legacy_files_of_a_linked_project_directory_can_be_removed() {
+    let mut f = fixture("{\"name\":\"a\",\"version\":2}").await;
+    let old = f.project.directory.join(".nerve/old-a.json");
+    std::fs::write(&old, "secret").unwrap();
+    let link = f.project.directory.with_file_name("link");
+    std::os::unix::fs::symlink(&f.project.directory, &link).unwrap();
+    f.project.directory = link;
+    f.service.register(Arc::new(Named));
+    f.service.load(&f.project, &Named).await;
+    f.service
+        .resolve(&f.project, "legacy-files", "remove-legacy", true)
+        .await
+        .unwrap();
+    assert!(!old.exists());
+}
+
 /// [`Named`] whose conversion fails, or is overtaken by a hand edit of `.0`.
 struct Hooked(Option<PathBuf>);
 

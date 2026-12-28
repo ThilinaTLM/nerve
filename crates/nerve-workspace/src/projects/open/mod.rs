@@ -1,5 +1,7 @@
 //! Opening a project in an external editor or terminal.
 
+#[cfg(windows)]
+mod console_window;
 mod editors;
 mod terminals;
 
@@ -44,8 +46,8 @@ struct Launch {
     program: PathBuf,
     args: Vec<String>,
     directory: Option<PathBuf>,
-    /// Without a console window.
-    hidden: bool,
+    /// A console program that the user types into, in a window of its own.
+    console: bool,
 }
 
 type Find = Arc<dyn Fn(&str) -> Option<PathBuf> + Send + Sync>;
@@ -84,9 +86,18 @@ fn start(launch: Launch) -> Result<(), String> {
         program,
         args,
         directory,
-        hidden,
+        console,
     } = launch;
     let program = program.as_path();
+    // The standard library always passes handles on, here those of the daemon,
+    // so a program in a new console is started through the system call.
+    #[cfg(windows)]
+    if console {
+        return console_window::open(program, &args, directory.as_deref())
+            .map_err(|error| error.to_string());
+    }
+    #[cfg(not(windows))]
+    let _ = console;
     let mut command = Command::new(program);
     command
         .args(args)
@@ -100,16 +111,15 @@ fn start(launch: Launch) -> Result<(), String> {
     }
     #[cfg(unix)]
     {
-        let _ = hidden;
         command.process_group(0);
     }
     #[cfg(windows)]
     {
-        const DETACHED_PROCESS: u32 = 0x0000_0008;
         const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        let window = if hidden { CREATE_NO_WINDOW } else { 0 };
-        command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | window);
+        // Not `DETACHED_PROCESS`: a script such as `code.cmd` would then open a
+        // window for each console program it runs.
+        command.creation_flags(CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
     }
     let mut child = command.spawn().map_err(|error| {
         let program = program.display();

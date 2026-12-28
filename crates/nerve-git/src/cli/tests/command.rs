@@ -116,3 +116,43 @@ fn progress_lets_only_known_phases_through() {
         ]
     );
 }
+
+#[test]
+fn windows_commands_fail_instead_of_asking_on_a_hidden_console() {
+    let env = |windows, set: &'static str| {
+        prompt_environment(windows, move |name| name == set)
+            .into_iter()
+            .map(|(name, value)| format!("{name}={value}"))
+            .collect::<Vec<_>>()
+    };
+    assert!(env(false, "").is_empty());
+    assert_eq!(
+        env(true, ""),
+        [
+            "GIT_TERMINAL_PROMPT=0",
+            "SSH_ASKPASS=false",
+            "SSH_ASKPASS_REQUIRE=force"
+        ]
+    );
+    // The user's askpass program stays.
+    assert_eq!(
+        env(true, "SSH_ASKPASS"),
+        ["GIT_TERMINAL_PROMPT=0", "SSH_ASKPASS_REQUIRE=force"]
+    );
+}
+
+#[test]
+fn a_refused_ssh_sign_in_is_named() {
+    for stderr in [
+        "git@example.com: Permission denied (publickey).\r\nfatal: Could not read from remote repository.",
+        "Host key verification failed.\nfatal: Could not read from remote repository.",
+    ] {
+        let error =
+            crate::cli::GitCommandError::new("git fetch", Some(128), stderr.into(), String::new());
+        assert_eq!(
+            error.category,
+            Some(crate::cli::FailureCategory::SshRefused),
+            "{stderr}"
+        );
+    }
+}

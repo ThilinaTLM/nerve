@@ -187,3 +187,13 @@ fn redirection_keeps_the_other_fields_and_both_spellings() {
     );
     assert!(redirect(&mut serde_json::json!({}), Path::new("/isolated")).is_err());
 }
+
+#[test]
+fn checksum_names_use_forward_slashes() {
+    assert_eq!(
+        checksum_name(r"C:\home\data", '\\').as_deref(),
+        Some("C:/home/data")
+    );
+    assert_eq!(checksum_name(r"/home/a\b", '/'), None);
+    assert_eq!(checksum_name("/home/a\nb", '/'), None);
+}

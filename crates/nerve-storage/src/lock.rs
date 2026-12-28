@@ -12,7 +12,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::StorageError;
 use crate::lease::{DaemonFile, read_json_lossy};
-use crate::process::{self, Signal};
+use crate::process;
 
 const FORMAT: &str = "nerve-storage-migration-lock";
 const POLL: Duration = Duration::from_millis(50);
@@ -182,7 +182,7 @@ fn refuse_live_daemon(home: &Path) -> Result<(), StorageError> {
     else {
         return Ok(());
     };
-    let alive = |pid| process::signal(pid) != Signal::Failed;
+    let alive = |pid| process::may_be_owner(process::signal(pid));
     if lease.pid != f64::from(std::process::id()) && lease.owner_alive(alive) {
         return Err(StorageError::HomeLocked(format!(
             "A live Nerve daemon ({}) is using this home.",
@@ -193,10 +193,13 @@ fn refuse_live_daemon(home: &Path) -> Result<(), StorageError> {
 }
 
 fn owner_alive(owner: &Owner) -> bool {
-    if !owner.legacy && process::recorded_before_boot(&owner.acquired_at) {
+    if !owner.legacy
+        && (process::recorded_before_boot(&owner.acquired_at)
+            || process::started_after(owner.pid, &owner.acquired_at))
+    {
         return false;
     }
-    process::signal(owner.pid) != Signal::Failed
+    process::may_be_owner(process::signal(owner.pid))
 }
 
 /// `None` when the owner is unknown. A file that is not JSON but is a number is the lock of

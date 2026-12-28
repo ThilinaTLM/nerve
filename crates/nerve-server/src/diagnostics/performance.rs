@@ -12,6 +12,8 @@ use nerve_contracts::OPERATIONS;
 use serde_json::{Map, Value, json};
 use tokio_util::sync::CancellationToken;
 
+use crate::diagnostics::usage::{cpu_time, resident_bytes};
+
 const SAMPLE_INTERVAL: Duration = Duration::from_secs(10);
 /// How often the runtime's scheduling delay is measured.
 const PROBE: Duration = Duration::from_millis(20);
@@ -161,34 +163,6 @@ fn session_file(session: Option<&str>, now_iso: &str, pid: u32) -> String {
     format!("performance-{session}.jsonl")
 }
 
-fn cpu_time() -> Duration {
-    #[cfg(unix)]
-    // SAFETY: `getrusage` only fills the struct given to it.
-    unsafe {
-        let mut usage: libc::rusage = std::mem::zeroed();
-        if libc::getrusage(libc::RUSAGE_SELF, &mut usage) == 0 {
-            let time = |value: libc::timeval| {
-                Duration::new(value.tv_sec as u64, value.tv_usec as u32 * 1000)
-            };
-            return time(usage.ru_utime) + time(usage.ru_stime);
-        }
-    }
-    Duration::ZERO
-}
-
-fn resident_bytes() -> Option<u64> {
-    #[cfg(target_os = "linux")]
-    {
-        let statm = std::fs::read_to_string("/proc/self/statm").ok()?;
-        let pages: u64 = statm.split_whitespace().nth(1)?.parse().ok()?;
-        // SAFETY: `sysconf` has no preconditions.
-        let size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
-        Some(pages * u64::try_from(size).ok()?)
-    }
-    #[cfg(not(target_os = "linux"))]
-    None
-}
-
 /// Nearest-rank percentile of sorted delays.
 fn percentile(sorted: &[f64], percent: f64) -> Option<f64> {
     let rank = (sorted.len() as f64 * percent / 100.0).ceil() as usize;
@@ -233,7 +207,8 @@ pub fn start(home: &Path, counts: Arc<dyn Counts>, stop: CancellationToken) {
             }
             let (now_cpu, now) = (cpu_time(), Instant::now());
             let window = now.duration_since(at);
-            let used = now_cpu.saturating_sub(cpu);
+            // Both ends of the window, or no figure.
+            let used = now_cpu.zip(cpu).map(|(now, then)| now.saturating_sub(then));
             (cpu, at) = (now_cpu, now);
             let mut late = std::mem::take(&mut *delays.lock().unwrap_or_else(|e| e.into_inner()));
             late.sort_by(f64::total_cmp);
@@ -250,11 +225,15 @@ pub fn start(home: &Path, counts: Arc<dyn Counts>, stop: CancellationToken) {
                     "p95Ms": percentile(&late, 95.0),
                     "maxMs": late.last(),
                 },
-                "rssBytes": resident_bytes(),
                 "counts": counts.counts().await,
                 "activity": COLLECTOR.snapshot_and_reset(),
             });
-            if window > Duration::ZERO {
+            if let Some(bytes) = resident_bytes() {
+                record["rssBytes"] = bytes.into();
+            }
+            if let Some(used) = used
+                && window > Duration::ZERO
+            {
                 record["cpuPercent"] = (used.as_secs_f64() / window.as_secs_f64() * 100.0).into();
             }
             let written =

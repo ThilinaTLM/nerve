@@ -1,6 +1,11 @@
 [alias]
 xtask = "run --package xtask --"
 
+# The C runtime is part of the programs: Windows does not come with it, and a
+# PC without the Visual C++ redistributable could not start them.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]
+
 # The tree-sitter grammars of the browser client are C. Browsers have no C
 # library, so these builds compile them through a wrapper that brings the few
 # headers they need.

@@ -103,6 +103,11 @@ pub struct ContainmentGuard;
 pub struct ContainmentGuard(windows::OwnedJob);
 
 impl ContainmentGuard {
+    #[cfg(windows)]
+    pub fn process_ids(&self) -> std::io::Result<Vec<u32>> {
+        self.0.process_ids()
+    }
+
     pub fn terminate(&self, target: &ManagedTarget, signal: &str) -> Option<TerminationResult> {
         #[cfg(unix)]
         {
@@ -132,11 +137,15 @@ impl ContainmentGuard {
         }
     }
 
+    /// Gives up the boundary of a command that ended. What it left running stays, but
+    /// not past this process on Windows.
     pub fn release(self) {
         #[cfg(target_os = "linux")]
         if let Some(cgroup) = self.0 {
             cgroup.release();
         }
+        #[cfg(windows)]
+        windows::keep_while_populated(self.0);
     }
 }
 

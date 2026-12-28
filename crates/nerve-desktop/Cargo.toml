@@ -19,6 +19,7 @@ perf = ["nerve-app/perf"]
 [dependencies]
 nerve-app = { path = "../nerve-app", default-features = false }
 nerve-client = { path = "../nerve-client" }
+nerve-compat = { path = "../nerve-compat" }
 nerve-ui = { path = "../nerve-ui" }
 anyhow.workspace = true
 chrono = { version = "0.4", default-features = false, features = [
@@ -32,6 +33,18 @@ interprocess.workspace = true
 keyring.workspace = true
 log.workspace = true
 serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = [
+  "Win32_Foundation",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Console",
+] }
+
+# The Windows icon and version information (`build.rs`); the version GPUI
+# already builds.
+[build-dependencies]
+embed-resource = "3"
 
 [dev-dependencies]
 tempfile.workspace = true

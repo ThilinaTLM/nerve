@@ -13,6 +13,8 @@ use crate::files::path_exists;
 const BOOT_ONLY_ENTRIES: [&str; 3] = ["daemon.json", "logs", "crashes"];
 const ROOT_TEMPORARY_TARGETS: [&str; 2] = ["daemon.json", "manifest.json"];
 const SECRET_TEMPORARY_TARGETS: [&str; 2] = ["daemon-token", "devices.json"];
+/// What Finder and Explorer write into a folder that was only looked at.
+const DESKTOP_FILES: [&str; 3] = [".DS_Store", "desktop.ini", "Thumbs.db"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HomeInspection {
@@ -77,6 +79,9 @@ pub fn is_fresh_home(home: &Path) -> io::Result<bool> {
             continue;
         }
         let kind = entry.file_type()?;
+        if kind.is_file() && is_desktop_file(&name) {
+            continue;
+        }
         if kind.is_file() && is_temporary_of(&name, &ROOT_TEMPORARY_TARGETS) {
             continue;
         }
@@ -94,6 +99,7 @@ fn holds_only_boot_secrets(secrets: &Path) -> io::Result<bool> {
             return Ok(false);
         };
         let allowed = name == "daemon-token"
+            || is_desktop_file(&name)
             || name.starts_with("devices.json")
             || is_temporary_of(&name, &SECRET_TEMPORARY_TARGETS);
         if !allowed {
@@ -101,6 +107,12 @@ fn holds_only_boot_secrets(secrets: &Path) -> io::Result<bool> {
         }
     }
     Ok(true)
+}
+
+fn is_desktop_file(name: &str) -> bool {
+    DESKTOP_FILES
+        .iter()
+        .any(|file| name.eq_ignore_ascii_case(file))
 }
 
 /// Is `name` an atomic-write temp file, `.<target>.<pid>.<ms>.<counter>.<8 hex>.tmp`?

@@ -93,7 +93,9 @@ impl ManagedState {
         if !self.output.is_complete() {
             return;
         }
-        {
+        // Windows kills the tree through the job, so it stays at hand while the root
+        // runs, even one that closed its output.
+        if !cfg!(windows) || self.exited.load(Ordering::Acquire) {
             // The output may end before the exit is reported, which reads the reason: record
             // it before anyone can see that the boundary is gone.
             let mut slot = self
@@ -126,6 +128,18 @@ impl Child {
 
     pub fn terminate(&self, signal: &str) -> TerminationResult {
         self.state.terminate(signal, None)
+    }
+
+    #[cfg(windows)]
+    pub fn process_ids(&self) -> std::io::Result<Vec<u32>> {
+        let guard = self
+            .state
+            .containment_guard
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        guard
+            .as_ref()
+            .map_or_else(|| Ok(Vec::new()), ContainmentGuard::process_ids)
     }
 
     pub fn drain_output(&self, maximum: Option<usize>) -> OutputDrain {
@@ -240,6 +254,10 @@ pub(crate) fn spawn(
             } else {
                 ExitReason::Signal
             });
+        // The output may have ended before the root did.
+        if cfg!(windows) {
+            wait_state.release_if_complete();
+        }
         (events.exit)((result.0, result.1, reason));
     });
 

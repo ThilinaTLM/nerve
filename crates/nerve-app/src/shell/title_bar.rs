@@ -32,6 +32,7 @@ use crate::activity::Indicator;
 use crate::files::local::daemon_is_local;
 use crate::projects::{ProjectItem, project_key, quick_items, tilde_path};
 use crate::settings_target::SettingsTarget;
+use crate::shell::folder_dialog::typed_path;
 use crate::tabs::TabKey;
 use crate::views::launchpad::ProjectAvatar;
 
@@ -61,18 +62,6 @@ fn picker_glyph(indicator: Indicator) -> Option<PickerGlyph> {
         Indicator::ResultReady => PickerGlyph::Dot(Tone::Success),
         Indicator::Completed | Indicator::Idle => return None,
     })
-}
-
-/// A typed path the picker can open: absolute or `~`.
-fn typed_path(query: &str, home: Option<&str>) -> Option<String> {
-    let query = query.trim();
-    if query.starts_with('/') {
-        Some(query.to_string())
-    } else if let (Some(rest), Some(home)) = (query.strip_prefix('~'), home) {
-        Some(format!("{home}{rest}"))
-    } else {
-        None
-    }
 }
 
 /// `dev N` when the daemon home is a repo dev slot (`local/slots/N/home`).
@@ -341,6 +330,11 @@ impl Workspace {
             .min_w(rems(2.))
             .window_control_area(WindowControlArea::Drag)
             .on_mouse_down(MouseButton::Left, |e: &MouseDownEvent, window, _| {
+                // Windows drags and maximizes or restores a caption area
+                // itself; `zoom_window` there only maximizes, undoing that.
+                if cfg!(target_os = "windows") {
+                    return;
+                }
                 if e.click_count >= 2 {
                     if cfg!(target_os = "macos") {
                         // Honours the system's double-click setting.

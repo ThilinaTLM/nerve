@@ -112,14 +112,16 @@ fn find_bash_on_path(env: &Environment, lookup: &ShellLookup<'_>) -> Option<Stri
                 Platform::MacOs => *path != "/bin/bash" && (lookup.path_exists)(path),
                 Platform::Linux => true,
                 Platform::Windows => {
-                    // The WSL launcher is a different operating system.
+                    // Both WSL launchers start a different operating system: the one in
+                    // System32 and the Store's app execution alias.
+                    let is_alias = normalize_windows(path).contains("\\microsoft\\windowsapps\\");
                     let root = environment_value(env, "SystemRoot")
                         .or_else(|| environment_value(env, "WINDIR"));
                     let is_wsl = root.filter(|root| !root.is_empty()).is_some_and(|root| {
                         normalize_windows(path)
                             == normalize_windows(&format!("{root}\\System32\\bash.exe"))
                     });
-                    !is_wsl && (lookup.path_exists)(path)
+                    !is_wsl && !is_alias && (lookup.path_exists)(path)
                 }
             }
         })

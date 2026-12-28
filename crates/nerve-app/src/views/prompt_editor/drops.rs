@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use gpui::{Context, Entity, InteractiveElement, Styled};
+use gpui::{Context, Entity, ImageFormat, InteractiveElement, Styled};
 use nerve_ui::components::tree::DraggedTreeItems;
 use nerve_ui::prelude::*;
 
@@ -15,6 +15,27 @@ use crate::files::FilePath;
 use crate::git_ui::pr_card::DraggedPullRequest;
 use crate::launches::types::{EntryKind, EntryRef};
 use crate::panels::git::GitKey;
+
+/// The type and bytes a pasted image is saved with. Windows puts a bitmap on
+/// the clipboard and some Mac apps a TIFF, which the `read` tool cannot show a
+/// model, so those become PNG.
+fn upload_form(format: ImageFormat, bytes: Vec<u8>) -> (&'static str, Vec<u8>) {
+    let decoder = match format {
+        ImageFormat::Bmp => image::ImageFormat::Bmp,
+        ImageFormat::Tiff => image::ImageFormat::Tiff,
+        _ => return (format.mime_type(), bytes),
+    };
+    let mut png = std::io::Cursor::new(Vec::new());
+    let converted = image::load_from_memory_with_format(&bytes, decoder)
+        .and_then(|image| image.write_to(&mut png, image::ImageFormat::Png));
+    match converted {
+        Ok(()) => (ImageFormat::Png.mime_type(), png.into_inner()),
+        Err(error) => {
+            log::warn!("converting a pasted image: {error}");
+            (format.mime_type(), bytes)
+        }
+    }
+}
 
 impl PromptEditor {
     /// Makes `el` a drop target for the editor: Files, Pull Requests,
@@ -133,7 +154,7 @@ impl PromptEditor {
     pub(super) fn upload(
         &mut self,
         name: Option<String>,
-        mime: String,
+        format: ImageFormat,
         bytes: Vec<u8>,
         cx: &mut Context<Self>,
     ) {
@@ -141,7 +162,8 @@ impl PromptEditor {
         self.uploading += 1;
         cx.notify();
         let task = cx.background_executor().spawn(async move {
-            nerve_client::upload_attachment(&daemon, name.as_deref(), &mime, &bytes).await
+            let (mime, bytes) = upload_form(format, bytes);
+            nerve_client::upload_attachment(&daemon, name.as_deref(), mime, &bytes).await
         });
         cx.spawn(async move |this, cx| {
             let result = task.await;
@@ -162,3 +184,7 @@ impl PromptEditor {
         .detach();
     }
 }
+
+#[cfg(test)]
+#[path = "tests/drops.rs"]
+mod tests;

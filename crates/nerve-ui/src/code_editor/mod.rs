@@ -26,9 +26,9 @@ use std::sync::Arc;
 use crate::platform::Platform;
 use gpui::prelude::*;
 use gpui::{
-    App, Context, Edges, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, KeyBinding,
-    MouseButton, MouseDownEvent, MouseMoveEvent, Render, SharedString, Subscription, Window,
-    actions, div, px, rems,
+    Action, App, Context, Edges, Entity, EventEmitter, FocusHandle, Focusable, IntoElement,
+    KeyBinding, MouseButton, MouseDownEvent, MouseMoveEvent, Render, SharedString, Subscription,
+    Window, actions, div, px, rems,
 };
 use gpui_base::input::{
     DiagnosticColors, Editor, EditorState, InputEditorStyle, InputEvent, InputHitArea, Position,
@@ -1176,6 +1176,21 @@ pub enum EditAction {
     SelectAll,
 }
 
+/// Passes a text field's editing action on to the engine, under its own name.
+fn forward_edit_actions<E: InteractiveElement>(element: E) -> E {
+    use crate::text_area as field;
+    use gpui_base::input as engine;
+    fn forward<From: Action, E: InteractiveElement>(element: E, to: impl Action) -> E {
+        element.on_action(move |_: &From, window, cx| window.dispatch_action(to.boxed_clone(), cx))
+    }
+    let element = forward::<field::Undo, _>(element, engine::Undo);
+    let element = forward::<field::Redo, _>(element, engine::Redo);
+    let element = forward::<field::Cut, _>(element, engine::Cut);
+    let element = forward::<field::Copy, _>(element, engine::Copy);
+    let element = forward::<field::Paste, _>(element, engine::Paste);
+    forward::<field::SelectAll, _>(element, engine::SelectAll)
+}
+
 impl Render for CodeEditor {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::perf_rendered!();
@@ -1186,6 +1201,8 @@ impl Render for CodeEditor {
         div()
             .id("code-editor")
             .key_context("CodeEditor")
+            // The macOS Edit menu names the text fields' actions.
+            .map(forward_edit_actions)
             .relative()
             .size_full()
             // In the capture phase: the editor keeps the press to itself.

@@ -243,7 +243,7 @@ fn write_atomically(path: &Path, content: &[u8]) -> std::io::Result<()> {
             Ok(permissions) => std::fs::set_permissions(&temp, permissions),
             Err(_) => Ok(()),
         })
-        .and_then(|()| std::fs::rename(&temp, &target));
+        .and_then(|()| nerve_tools::exec::replace_file(&temp, &target));
     if outcome.is_err() {
         let _ = std::fs::remove_file(&temp);
     }

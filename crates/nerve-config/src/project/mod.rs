@@ -21,6 +21,7 @@ use crate::error::{ConfigError, Result};
 use crate::schema::Issues;
 use crate::store::digest_bytes;
 use crate::trust::TrustStore;
+pub(crate) use files::link_free_path;
 use files::{FileLock, project_path, quarantine, read_bytes};
 pub use legacy::find_legacy_files;
 
@@ -384,7 +385,7 @@ impl ProjectMigration {
             let local = file.strip_prefix(&root).unwrap_or(file);
             let path = project_path(&project.directory, local).await?;
             let is_file = tokio::fs::symlink_metadata(file).await?.is_file();
-            if path != *file || !is_file {
+            if path != link_free_path(&project.directory, local).await? || !is_file {
                 return Err(ConfigError::msg(
                     "Remove legacy links manually before retrying",
                 ));

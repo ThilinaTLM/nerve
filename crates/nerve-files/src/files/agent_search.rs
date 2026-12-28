@@ -4,6 +4,7 @@
 use super::content::invalid_pattern_error;
 use crate::ignore_rules::walk_builder;
 use globset::GlobBuilder;
+use grep_matcher::LineTerminator;
 use grep_regex::{RegexMatcher, RegexMatcherBuilder};
 use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder, Sink, SinkContext, SinkMatch};
 use ignore::WalkState;
@@ -208,6 +209,7 @@ impl Sink for LineSink<'_> {
 
 fn build_searcher(context: usize, line_numbers: bool, explicit_file: bool) -> Searcher {
     SearcherBuilder::new()
+        .line_terminator(LineTerminator::crlf())
         .line_number(line_numbers)
         .before_context(context)
         .after_context(context)
@@ -231,7 +233,9 @@ pub fn grep(
     let matcher: RegexMatcher = RegexMatcherBuilder::new()
         .case_insensitive(options.ignore_case)
         .fixed_strings(options.literal)
-        .line_terminator(Some(b'\n'))
+        // `$` also matches before `\r\n`; a match never holds either byte.
+        .multi_line(true)
+        .crlf(true)
         .build(&options.pattern)
         .map_err(|error| invalid_pattern_error(&error.to_string(), &options.pattern))?;
     let budget = Budget::new(cancel, options.timeout);

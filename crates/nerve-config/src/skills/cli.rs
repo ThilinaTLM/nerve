@@ -58,7 +58,11 @@ async fn read_bounded(stream: Option<impl tokio::io::AsyncRead + Unpin>) -> (Vec
 impl CliRunner for PathRunner {
     async fn run(&self, args: &[&str]) -> Result<String, CliError> {
         let path = locate(self.0).ok_or(CliError::Missing)?;
-        let mut child = tokio::process::Command::new(path)
+        let mut command = tokio::process::Command::new(path);
+        // A server without a console would open a window for it.
+        #[cfg(windows)]
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        let mut child = command
             .args(args)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::piped())

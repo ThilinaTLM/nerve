@@ -216,6 +216,8 @@ impl Cli {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
+        #[cfg(windows)]
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
         let mut child = match command.spawn() {
             Ok(child) => child,
             Err(error) => {

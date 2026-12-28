@@ -236,6 +236,8 @@ async fn an_idle_conversation_is_refreshed_without_reordering_it_until_the_next_
     assert_eq!(w.sent(), sent);
 
     // A lead keeps warming while a sub-agent still works.
+    // Due only once the child runs, also on a slow machine.
+    h.fakes.knobs().warm_plan = Some(plan(1000));
     h.respond(answer("Third"));
     h.prompt(id, "in_3", "Delegate").await;
     answered(3).await;

@@ -21,6 +21,7 @@ use nerve_ui::components::{Confirm, ConfirmDialog};
 use super::Panel;
 use crate::composer::settings::auto_compaction_threshold;
 use crate::composer::state::Target;
+use crate::files::paths::join_native;
 use crate::tabs::PreviewSection;
 use crate::transcript::ContextTokens;
 use crate::views::composer::Composer;
@@ -167,9 +168,9 @@ struct SessionField {
 }
 
 fn conversation_data_path(data_dir: &str, conversation_id: &str) -> String {
-    format!(
-        "{}/conversations/{conversation_id}",
-        data_dir.trim_end_matches(['/', '\\'])
+    join_native(
+        data_dir.trim_end_matches(['/', '\\']),
+        &format!("conversations/{conversation_id}"),
     )
 }
 

@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use super::client::{Connection, Inbox};
 use super::database;
-use super::server::{Implementation, Server, Slot, Surroundings, token};
+use super::server::{Implementation, Server, Slot, Surroundings, shell_program, token};
 use crate::fake_provider::FakeProvider;
 
 /// Where a run's files are.
@@ -210,7 +210,7 @@ impl<'a> Session<'a> {
         } else if let Some(argv) = step["exec"].as_array() {
             let argv: Vec<&str> = argv.iter().filter_map(Value::as_str).collect();
             let (program, rest) = argv.split_first().ok_or("exec needs a program")?;
-            let status = std::process::Command::new(program)
+            let status = std::process::Command::new(shell_program(program))
                 .args(rest)
                 .current_dir(&self.places.project)
                 .env("HOME", &self.places.user_home)

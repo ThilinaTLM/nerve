@@ -39,7 +39,8 @@ impl ProjectIndex {
             selected: None,
             lists: HashMap::new(),
             memory: ProjectMemory::load(cx),
-            home: std::env::var("HOME").ok(),
+            // `USERPROFILE` on Windows, which does not set `HOME`.
+            home: std::env::home_dir().and_then(|home| home.into_os_string().into_string().ok()),
             loaded: false,
         }
     }

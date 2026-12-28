@@ -50,6 +50,10 @@ Stopping cancels work, pauses the conversation and cascades through descendants 
 
 Force push cancels only the receiving conversation's current work, clears pause and starts eligible [queued input](input-queue.md), so a replacement prompt can take over at a safe boundary. It does not perform stop's descendant/async-bash cascade, and stores no force-push state. Pause semantics: [input queue](input-queue.md#pause-and-waking).
 
+## Answers that end the run
+
+Rejecting a plan and dismissing an `ask_user` question with `stop` settle the call as completed, then end the run once its sibling calls settle. Neither cascades: sub-agents and async bash continue. The conversation is paused, so their notices wait for the next user prompt. A dismissal does not pause when a user prompt is already queued; that prompt starts the next run at once. A dismissal without `stop` continues the run without answers.
+
 ## Other entry and exit paths
 
 Promotion to [async bash](async-bash-and-launches.md) settles the foreground call with a process identity; later completion is a queued notice, not a second response. [Delegation](delegation.md) likewise returns before a child execution completes.

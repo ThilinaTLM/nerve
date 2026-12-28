@@ -9,8 +9,8 @@ fn command(os: &str, paths: &[&str]) -> Option<TrashCommand> {
 fn platform_commands_carry_the_paths_without_shell_interpolation() {
     let linux = command("linux", &["/a b/c", "/d"]).expect("linux");
     assert_eq!(linux.args, ["trash", "--", "/a b/c", "/d"]);
-    let mac = command("macos", &["/a'b"]).expect("macos");
-    assert_eq!(mac.args.last().map(String::as_str), Some("/a'b"));
+    // macOS calls the system instead.
+    assert!(command("macos", &["/a'b"]).is_none());
     let windows = command("windows", &["C:\\a b", "C:\\d"]).expect("windows");
     assert_eq!(
         windows.env.map(|(_, value)| value).as_deref(),
@@ -47,4 +47,32 @@ fn home_trash_encodes_paths_and_avoids_name_collisions() {
     let missing = vec![root.path().join("gone").to_string_lossy().into_owned()];
     assert!(move_into_xdg(&missing, &trash, SystemTime::now()).is_err());
     assert!(!trash.join("info/gone.trashinfo").exists());
+}
+
+/// What the user trashes is the link, never what it points at.
+#[cfg(any(target_os = "macos", windows))]
+#[tokio::test]
+async fn trashing_a_link_to_a_folder_leaves_the_folder() {
+    let root = tempfile::tempdir().expect("temp");
+    let root = nerve_compat::path::realpath(root.path()).expect("real");
+    let (target, link) = (root.join("target"), root.join("link"));
+    fs::create_dir(&target).expect("mkdir");
+    fs::write(target.join("kept"), "x").expect("write");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&target, &link).expect("symlink");
+    // A junction, which needs no privilege.
+    #[cfg(windows)]
+    assert!(
+        std::process::Command::new("cmd")
+            .args(["/d", "/c", "mklink", "/J"])
+            .args([&link, &target])
+            .status()
+            .expect("mklink")
+            .success()
+    );
+    move_to_trash(&[link.to_string_lossy().into_owned()])
+        .await
+        .expect("trash");
+    assert!(fs::symlink_metadata(&link).is_err());
+    assert!(target.join("kept").exists());
 }

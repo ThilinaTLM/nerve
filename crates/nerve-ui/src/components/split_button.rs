@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use gpui::{
     App, ClickEvent, ElementId, FontWeight, IntoElement, ParentElement, RenderOnce, SharedString,
-    Styled, Window, div, prelude::FluentBuilder, px, transparent_black,
+    Styled, Window, anchored, deferred, div, point, prelude::FluentBuilder, px, transparent_black,
 };
 
 use crate::components::button::SplitPart;
@@ -226,19 +226,34 @@ impl RenderOnce for SplitButton {
                 .size(IconSize::Small)
                 .color(menu_fg),
         );
+        let frame = frame
+            .child(div().flex_none().w(px(1.)).h_full().bg(divider))
+            .child(chevron);
         let dismiss = set_open.clone();
-        Popover::new(
-            ElementId::Name(format!("{}:popover", self.id).into()),
-            frame
-                .child(div().flex_none().w(px(1.)).h_full().bg(divider))
-                .child(chevron),
-        )
-        .placement(PopoverPlacement::BelowEnd)
-        .when(is_open, |p| {
-            let menu = ContextMenu::new(format!("{}-menu", self.id), self.menu)
+        let menu = is_open.then(|| {
+            ContextMenu::new(format!("{}-menu", self.id), self.menu)
                 .aria_label(self.menu_label)
                 .focus_first()
-                .on_dismiss(move |_, cx| set_open(false, cx));
+                .on_dismiss(move |_, cx| set_open(false, cx))
+        });
+        if crate::phone::is_phone(window) {
+            // The menu is a sheet of its own there; in a popover's sheet it would lie
+            // below the screen.
+            return div()
+                .flex_none()
+                .child(frame)
+                .children(menu.map(|menu| {
+                    deferred(anchored().position(point(px(0.), px(0.))).child(menu))
+                        .with_priority(2)
+                }))
+                .into_any_element();
+        }
+        Popover::new(
+            ElementId::Name(format!("{}:popover", self.id).into()),
+            frame,
+        )
+        .placement(PopoverPlacement::BelowEnd)
+        .when_some(menu, |p, menu| {
             p.content(div().min_w(gpui::rems(14.)).child(menu))
         })
         .on_dismiss(move |_, cx| dismiss(false, cx))

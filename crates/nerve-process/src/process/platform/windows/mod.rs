@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::os::windows::process::CommandExt;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 use netstat2::{AddressFamilyFlags, ProtocolFlags, ProtocolSocketInfo, TcpState, get_sockets_info};
 
@@ -17,9 +17,11 @@ use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_CPU_RATE_CONTROL_ENABLE,
     JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP, JOB_OBJECT_LIMIT_ACTIVE_PROCESS,
     JOB_OBJECT_LIMIT_JOB_MEMORY, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, JOBOBJECT_BASIC_PROCESS_ID_LIST,
     JOBOBJECT_CPU_RATE_CONTROL_INFORMATION, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-    JobObjectCpuRateControlInformation, JobObjectExtendedLimitInformation, SetInformationJobObject,
-    TerminateJobObject,
+    JobObjectBasicAccountingInformation, JobObjectBasicProcessIdList,
+    JobObjectCpuRateControlInformation, JobObjectExtendedLimitInformation,
+    QueryInformationJobObject, SetInformationJobObject, TerminateJobObject,
 };
 use windows_sys::Win32::System::Threading::{
     BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW, CREATE_SUSPENDED, GetExitCodeProcess,
@@ -63,7 +65,71 @@ impl Drop for OwnedJob {
     }
 }
 
+/// Jobs of ended commands that left processes running. Closing a job kills them
+/// (`KILL_ON_JOB_CLOSE`), so the handle stays open until they are gone or this process
+/// ends, when Windows closes it.
+static LEFT_RUNNING: Mutex<Vec<OwnedJob>> = Mutex::new(Vec::new());
+
+/// Keeps `job` while it has processes, and drops the kept ones that have none.
+pub fn keep_while_populated(job: OwnedJob) {
+    let mut jobs = LEFT_RUNNING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    jobs.push(job);
+    jobs.retain(OwnedJob::has_processes);
+}
+
 impl OwnedJob {
+    fn has_processes(&self) -> bool {
+        let mut accounting = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
+        // SAFETY: the handle is owned, and `accounting` has the size that is passed.
+        let read = unsafe {
+            QueryInformationJobObject(
+                self.0,
+                JobObjectBasicAccountingInformation,
+                (&mut accounting as *mut JOBOBJECT_BASIC_ACCOUNTING_INFORMATION).cast(),
+                size_of::<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>() as u32,
+                std::ptr::null_mut(),
+            )
+        };
+        // Unknown counts as running: closing would kill.
+        read == 0 || accounting.ActiveProcesses > 0
+    }
+
+    /// The processes in the job now.
+    pub fn process_ids(&self) -> std::io::Result<Vec<u32>> {
+        const ERROR_MORE_DATA: i32 = 234;
+        // The list is a header and then one `usize` for each process.
+        let header = std::mem::offset_of!(JOBOBJECT_BASIC_PROCESS_ID_LIST, ProcessIdList)
+            / size_of::<usize>();
+        let mut room = 64;
+        loop {
+            let mut buffer = vec![0_usize; header + room];
+            // SAFETY: the handle is owned, and `buffer` has the length that is passed.
+            let read = unsafe {
+                QueryInformationJobObject(
+                    self.0,
+                    JobObjectBasicProcessIdList,
+                    buffer.as_mut_ptr().cast(),
+                    size_of_val(buffer.as_slice()) as u32,
+                    std::ptr::null_mut(),
+                )
+            };
+            let error = std::io::Error::last_os_error();
+            // SAFETY: `buffer` is aligned for the list and at least as long as it.
+            let list = unsafe { &*buffer.as_ptr().cast::<JOBOBJECT_BASIC_PROCESS_ID_LIST>() };
+            if read != 0 {
+                let count = (list.NumberOfProcessIdsInList as usize).min(room);
+                let ids = &buffer[header..header + count];
+                return Ok(ids.iter().map(|&id| id as u32).collect());
+            }
+            if error.raw_os_error() != Some(ERROR_MORE_DATA) {
+                return Err(error);
+            }
+            room = (list.NumberOfAssignedProcesses as usize).max(room * 2);
+        }
+    }
+
     pub fn terminate(&self) -> TerminationResult {
         if unsafe { TerminateJobObject(self.0, 1) } != 0 {
             TerminationResult::terminated(TerminationMethod::JobObject)

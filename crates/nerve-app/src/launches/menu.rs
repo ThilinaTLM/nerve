@@ -3,6 +3,7 @@
 //! are lists of [`Item`]s naming an [`Action`]; the panel runs the actions.
 
 use nerve_ui::IconName;
+use nerve_ui::platform::Platform;
 
 use super::projection::{DefinitionEntry, Label, RunEntry, definition_label};
 use super::tree::FolderOption;
@@ -367,6 +368,7 @@ pub fn move_menu(menu: &MoveMenu) -> Vec<Item> {
         ));
     }
     if let Some(step) = &menu.step {
+        let mac = Platform::current().is_mac();
         items.push(Item::Separator);
         items.push(
             Item::new(
@@ -375,7 +377,7 @@ pub fn move_menu(menu: &MoveMenu) -> Vec<Item> {
                 menu.disabled || !step.up,
                 Action::Step(step.entry.clone(), Step::Up),
             )
-            .shortcut("Alt+↑"),
+            .shortcut(if mac { "⌥↑" } else { "Alt+↑" }),
         );
         items.push(
             Item::new(
@@ -384,7 +386,7 @@ pub fn move_menu(menu: &MoveMenu) -> Vec<Item> {
                 menu.disabled || !step.down,
                 Action::Step(step.entry.clone(), Step::Down),
             )
-            .shortcut("Alt+↓"),
+            .shortcut(if mac { "⌥↓" } else { "Alt+↓" }),
         );
     }
     items

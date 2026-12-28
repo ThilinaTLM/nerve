@@ -12,7 +12,7 @@ The Rust server, desktop client and browser client replaced the TypeScript progr
 **Before the first stable release**
 
 - [ ] **Way back.** A home that the Rust server used must open in 0.45.0, the last TypeScript release. Test it with the published package on a copy of a real home: open every conversation and settings page. Until this passed, store nothing in a release that 0.45.0 cannot read (no new SQL version, home step or file version).
-- [ ] **macOS and Windows.** Nobody has run the server or the client there. Install a staging release with `npx` on both, see [macOS and Windows](native-platforms.md).
+- [ ] **macOS and Windows.** Nobody has used the server or the client there. Do both passes of [macOS and Windows](native-platforms.md) with the first staging release.
 - [ ] **Phones.** Pair and use the browser client from an Android phone and an iPhone.
 - [ ] **Release notes.** Name what users lose or must change: no extension pages, panels, previews or themes; no tray; no tour; no offline mode; `--token` is gone; `NODE_TLS_REJECT_UNAUTHORIZED=0` is ignored (`NODE_EXTRA_CA_CERTS` works); proxies come from `HTTP_PROXY` and `HTTPS_PROXY` only; the desktop app asks again for the sign-in to remote servers, because the credentials moved to the system keychain.
 

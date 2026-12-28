@@ -302,13 +302,22 @@ async fn serve(options: &WebOptions, home: &Path) -> anyhow::Result<()> {
     let stop = CancellationToken::new();
     let mut interrupt = signal(SignalKind::interrupt())?;
     let mut terminate = signal(SignalKind::terminate())?;
-    let mut hangup = signal(SignalKind::hangup())?;
+    // Under `nohup` a closed terminal must not stop the server.
+    let hangup = (!crate::env::is_ignored(libc::SIGHUP))
+        .then(|| signal(SignalKind::hangup()))
+        .transpose()?;
     let stopping = stop.clone();
     tokio::spawn(async move {
+        let hangup = async {
+            match hangup {
+                Some(mut hangup) => hangup.recv().await,
+                None => std::future::pending().await,
+            }
+        };
         tokio::select! {
             _ = interrupt.recv() => {}
             _ = terminate.recv() => {}
-            _ = hangup.recv() => {}
+            _ = hangup => {}
         }
         stopping.cancel();
     });

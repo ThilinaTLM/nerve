@@ -559,13 +559,22 @@ impl Launches {
             if self.0.closing.load(Ordering::Acquire) {
                 return;
             }
-            let runtime = match self.get(&id) {
-                Some(record) if !is_terminal(record.status) => record.runtime,
+            let (runtime, process) = match self.entries().get(&id) {
+                Some(entry) if !is_terminal(entry.record.status) => (
+                    entry.record.runtime.clone(),
+                    entry
+                        .managed
+                        .as_ref()
+                        .map(|managed| managed.process.clone()),
+                ),
                 _ => return,
             };
-            let Some(runtime) = runtime else { continue };
+            let (Some(runtime), Some(process)) = (runtime, process) else {
+                continue;
+            };
             let system = self.0.system.clone();
-            let ports = tokio::task::spawn_blocking(move || runtime_ports(&*system, &runtime));
+            let ports =
+                tokio::task::spawn_blocking(move || runtime_ports(&*system, &*process, &runtime));
             let Ok(Ok(ports)) = ports.await else { continue };
             self.transition(&id, |entry| {
                 let runtime = entry.record.runtime.as_mut()?;

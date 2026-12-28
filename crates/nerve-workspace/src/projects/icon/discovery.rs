@@ -57,7 +57,8 @@ pub(super) fn read_contained(root: &Path, candidate: &str, max_bytes: u64) -> Op
 /// tree or without git, so that discovery still works.
 async fn git_ignored_paths(root: &Path) -> HashSet<String> {
     let listed = async {
-        let mut child = tokio::process::Command::new("git")
+        let mut command = tokio::process::Command::new("git");
+        command
             .args([
                 "ls-files",
                 "--others",
@@ -70,9 +71,10 @@ async fn git_ignored_paths(root: &Path) -> HashSet<String> {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
-            .kill_on_drop(true)
-            .spawn()
-            .ok()?;
+            .kill_on_drop(true);
+        #[cfg(windows)]
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        let mut child = command.spawn().ok()?;
         let mut output = Vec::new();
         child
             .stdout

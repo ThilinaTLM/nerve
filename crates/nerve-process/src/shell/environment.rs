@@ -49,6 +49,38 @@ const MISE_CONFIG_FILES: [&str; 5] = [
     "mise/config.toml",
 ];
 
+/// Keeps the `PATH` entries ahead of the system folders, then starts the login shell.
+const KEEP_LEADING_PATH: &str = r#"lead=; rest=$PATH:
+while [ -n "$rest" ]; do
+  dir=${rest%%:*}; rest=${rest#*:}
+  case $dir in /usr/bin|/bin|/usr/sbin|/sbin) break ;; esac
+  lead=$lead${dir:+$dir:}
+done
+export NERVE_LEADING_PATH="$lead"
+exec "$0" -lc "$1""#;
+
+const RESTORE_LEADING_PATH: &str = r#"PATH="$NERVE_LEADING_PATH$PATH"; unset NERVE_LEADING_PATH"#;
+
+/// The arguments that make `shell` run `command`.
+///
+/// A macOS login shell runs `path_helper`, which moves the system folders in front of
+/// everything inherited, so a version manager's or virtual environment's programs would
+/// lose to the system's. There the login shell gets those folders put back in front; it
+/// still has every folder its profile adds.
+fn shell_arguments(shell: &ShellConfig, command: String, platform: Platform) -> Vec<String> {
+    if platform == Platform::MacOs && shell.args == ["-lc"] {
+        return vec![
+            "-c".to_string(),
+            KEEP_LEADING_PATH.to_string(),
+            shell.shell.clone(),
+            format!("{RESTORE_LEADING_PATH}\n{command}"),
+        ];
+    }
+    let mut args = shell.args.clone();
+    args.push(command);
+    args
+}
+
 /// `path.join`: the parts joined and `.`/`..` resolved without touching the disk.
 fn join(base: &str, relative: &str) -> String {
     let mut out = PathBuf::new();
@@ -185,8 +217,11 @@ impl Resolution<'_, '_> {
     fn through(&self, prefix: &[&str]) -> Vec<String> {
         let mut args: Vec<String> = prefix.iter().map(|part| (*part).to_string()).collect();
         args.push(self.shell.shell.clone());
-        args.extend(self.shell.args.iter().cloned());
-        args.push(self.command.to_string());
+        args.extend(shell_arguments(
+            self.shell,
+            self.command.to_string(),
+            self.probes.platform,
+        ));
         args
     }
 
@@ -263,11 +298,11 @@ impl Resolution<'_, '_> {
         let use_nvm = |script: String| {
             let mut env = self.env.clone();
             env.insert("NVM_DIR".to_string(), parent(&script).unwrap_or_default());
-            let mut args = self.shell.args.clone();
-            args.push(format!(
+            let script = format!(
                 ". \"$NVM_DIR/nvm.sh\" && nvm use --silent &&\n{}",
                 self.command
-            ));
+            );
+            let args = shell_arguments(self.shell, script, self.probes.platform);
             self.wrapped(
                 ProjectEnvironmentManager::Nvm,
                 self.shell.shell.clone(),
@@ -314,8 +349,7 @@ pub fn resolve_project_shell_invocation(
             return invocation;
         }
     }
-    let mut args = shell.args.clone();
-    args.push(command.to_string());
+    let args = shell_arguments(shell, command.to_string(), probes.platform);
     ProjectShellInvocation {
         shell: shell.shell.clone(),
         args,

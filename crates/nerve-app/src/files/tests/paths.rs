@@ -51,3 +51,15 @@ fn operation_errors_are_described() {
     assert_eq!(describe_operation_error("boom"), "boom");
     assert_eq!(describe_operation_error(" "), "The file operation failed.");
 }
+
+#[test]
+fn absolute_paths_follow_the_root_that_they_are_on() {
+    assert_eq!(join_native(r"C:\proj", "src/a.rs"), r"C:\proj\src\a.rs");
+    assert_eq!(join_native(r"C:\", "a.rs"), r"C:\a.rs");
+    assert_eq!(join_native(r"\\host\share", "a/b"), r"\\host\share\a\b");
+    assert_eq!(join_native("/work/p/", "src/a.rs"), "/work/p/src/a.rs");
+    assert_eq!(join_native("/", "a"), "/a");
+    assert_eq!(join_native("/work/p", ""), "/work/p");
+    // A backslash can be part of a Unix name.
+    assert_eq!(native(r"/work/a\b/c"), r"/work/a\b/c");
+}

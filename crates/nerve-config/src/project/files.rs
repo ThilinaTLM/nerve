@@ -80,6 +80,17 @@ pub async fn project_path(directory: &Path, path: &Path) -> Result<PathBuf> {
     Ok(actual_target)
 }
 
+/// Where `<directory>/.nerve/<local>` is when nothing below `directory` is a link: what
+/// [`project_path`] returns for such a file, also for a directory that is reached through a
+/// link or typed in another letter case.
+pub async fn link_free_path(directory: &Path, local: &Path) -> Result<PathBuf> {
+    let directory = normalize(&std::path::absolute(directory)?);
+    let mut path = resolve_existing(&directory).await?;
+    path.push(".nerve");
+    path.extend(local.components());
+    Ok(path)
+}
+
 /// Keeps the original bytes outside the project before they are replaced or removed.
 pub async fn quarantine(home: &Path, project_id: &str, path: &Path, source: &[u8]) -> Result<()> {
     let target = home

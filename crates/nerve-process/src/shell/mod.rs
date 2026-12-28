@@ -9,6 +9,8 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::executable::{environment_value, set_environment_value};
+
 pub use config::{ShellConfig, ShellError, ShellLookup, resolve_shell_config, resolve_shell_path};
 pub use diagnostics::{format_project_shell_failure, format_spawn_failure};
 pub use environment::{Probes, ProjectShellInvocation, resolve_project_shell_invocation};
@@ -161,8 +163,11 @@ fn prepare_shell_with(
     lookup: &ShellLookup<'_>,
     probes: &Probes<'_>,
 ) -> Result<PreparedShell, ShellError> {
+    let windows = lookup.platform == Platform::Windows;
     let mut search = base.clone();
-    search.extend(request.env.clone());
+    for (key, value) in &request.env {
+        set_environment_value(&mut search, key, value, windows);
+    }
     let mut shell = resolve_shell_config(request.shell_path.as_deref(), &search, lookup)?;
     if request.login {
         shell.args = vec!["-lc".to_string()];
@@ -174,9 +179,20 @@ fn prepare_shell_with(
         ("GIT_TERMINAL_PROMPT", "0"),
         ("TERM", "dumb"),
     ] {
-        env.insert(key.to_string(), value.to_string());
+        set_environment_value(&mut env, key, value, windows);
     }
-    env.extend(request.env);
+    if windows {
+        // An MSYS2 or Git Bash login shell otherwise starts in `$HOME`, and Python
+        // would read and write files in the ANSI code page.
+        for key in ["CHERE_INVOKING", "PYTHONUTF8"] {
+            if environment_value(&env, key).is_none() {
+                env.insert(key.to_string(), "1".to_string());
+            }
+        }
+    }
+    for (key, value) in &request.env {
+        set_environment_value(&mut env, key, value, windows);
+    }
     let invocation = resolve_project_shell_invocation(
         &request.command,
         &request.cwd,

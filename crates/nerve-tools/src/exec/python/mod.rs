@@ -10,6 +10,7 @@ use std::sync::LazyLock;
 use nerve_compat::regex::Regex;
 use nerve_compat::{json as js_json, number, order, text};
 use nerve_contracts::{AgentResultProfileId, ToolExecutionResult};
+use nerve_process::executable::{environment_value, set_environment_value};
 use nerve_process::process::{MEMORY_LIMIT_NOTICE, SpawnSpec, spawn};
 use nerve_process::shell::process_environment;
 use serde_json::{Map, Value, json};
@@ -123,6 +124,25 @@ fn env_overrides(value: Option<&Value>) -> Result<Map<String, Value>, ToolError>
         }
     }
     Ok(map.clone())
+}
+
+/// The server's environment with the call's overrides and the interpreter's settings.
+fn environment(
+    mut env: HashMap<String, String>,
+    overrides: &Map<String, Value>,
+    windows: bool,
+) -> HashMap<String, String> {
+    // Python on Windows otherwise reads and writes files in the ANSI code page.
+    if windows && environment_value(&env, "PYTHONUTF8").is_none() {
+        env.insert("PYTHONUTF8".into(), "1".into());
+    }
+    for (key, value) in overrides {
+        let value = value.as_str().unwrap_or_default();
+        set_environment_value(&mut env, key, value, windows);
+    }
+    set_environment_value(&mut env, "PYTHONIOENCODING", "utf-8", windows);
+    set_environment_value(&mut env, "PYTHONDONTWRITEBYTECODE", "1", windows);
+    env
 }
 
 /// The files under `directory`, at most 100, without following links.
@@ -289,13 +309,8 @@ pub async fn python_exec(
         "allowFileWrite": context.allow_file_write,
         "artifactDir": artifact_dir_text,
     });
-    let mut env: HashMap<String, String> = process_environment();
-    for (key, value) in &overrides {
-        env.insert(key.clone(), value.as_str().unwrap_or_default().to_owned());
-    }
+    let mut env = environment(process_environment(), &overrides, cfg!(windows));
     let flag = |on: bool| if on { "1" } else { "0" }.to_owned();
-    env.insert("PYTHONIOENCODING".into(), "utf-8".into());
-    env.insert("PYTHONDONTWRITEBYTECODE".into(), "1".into());
     env.insert(
         "NERVE_PYTHON_ALLOW_NETWORK".into(),
         flag(context.allow_network),

@@ -35,7 +35,7 @@ Executable discovery and shutdown are platform-aware:
 
 On Linux the desktop app and `nerve-web-serve` launch the daemon through `systemd-run --user --scope` with `Delegate=yes`. The daemon immediately enters a control leaf, enables `cpu`, `memory`, and `pids` on the process-free scope root, and creates one cgroup per managed execution. Controller presence, enablement, child control files, and written limits are read back before enforcement is reported. Deployments without a user systemd may provide an already delegated `NERVE_CGROUP_ROOT`. The explicit `NERVE_ALLOW_UNCONTAINED_PROCESSES=1` compatibility path bypasses hard Linux limits and must remain visibly best-effort.
 
-Windows 11 uses one Job Object per execution, configures it before resuming the suspended child, disallows breakaway, and kills the tree when the managed job closes. macOS uses process groups for tree termination but reports hard aggregate CPU, memory, and process-count limits unsupported; POSIX `rlimit` values are not accepted as equivalent guarantees.
+Windows 11 uses one Job Object per execution, configures it before resuming the suspended child, disallows breakaway, and kills the tree on cancel and timeout. What a finished command left in the background runs on until the daemon stops. macOS uses process groups for tree termination but reports hard aggregate CPU, memory, and process-count limits unsupported; POSIX `rlimit` values are not accepted as equivalent guarantees.
 
 The commands of `bash` and `python_exec` have no CPU or memory limit of their own, so that a single heavy build can use the whole machine. They share these rules instead:
 
@@ -52,7 +52,7 @@ When a hard backend is available, managed policies are `required`: setup or read
 
 ## Validation matrix
 
-CI runs the repository policies, formatting and lint on Ubuntu, and the Rust server tests, the desktop client checks and the shipped JavaScript tests on Linux, macOS and Windows. Release builds compile the server and the desktop client for Linux, Windows and macOS on x64 and ARM64, then smoke-test the npm packages.
+For a pull request, CI tests everything the change affects on Linux, and only crates whose platform code changed on Windows. After the merge, it tests those on macOS too. Before a release, and nightly, all tests and whole scripted conversations run on all three. Release builds compile the server and the desktop client for Linux, Windows and macOS on x64 and ARM64, then smoke-test the npm packages and, on macOS and Windows, open the app.
 
 Native runners catch platform behavior. Deterministic failure injection remains necessary for retry limits, cleanup, and non-retriable errors that hosted machines cannot reproduce reliably.
 

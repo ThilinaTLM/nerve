@@ -38,3 +38,12 @@ fn a_proxy_turns_the_node_flag_on_unless_it_is_already_decided() {
     assert!(!decided.contains_key("NODE_USE_ENV_PROXY"));
     assert!(!decided.contains_key("NODE_USE_SYSTEM_CA"));
 }
+
+#[cfg(unix)]
+#[test]
+fn the_open_file_target_stays_within_what_macos_accepts() {
+    assert_eq!(open_file_target(256, u64::MAX, true), Some(MACOS_OPEN_MAX));
+    assert_eq!(open_file_target(256, 4096, true), Some(4096));
+    assert_eq!(open_file_target(20_000, u64::MAX, true), None);
+    assert_eq!(open_file_target(1024, 524_288, false), Some(524_288));
+}

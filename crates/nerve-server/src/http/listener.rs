@@ -26,8 +26,14 @@ const HEADER_TIMEOUT: Duration = Duration::from_secs(60);
 const BACKLOG: i32 = 511;
 
 /// One listener on the first resolved address of `host`; `::` also accepts IPv4.
-/// Needs a Tokio runtime.
+/// `localhost` is `127.0.0.1`, where the local clients connect: macOS and Windows
+/// resolve it to `::1` first. Needs a Tokio runtime.
 pub async fn bind(host: &str, port: u16) -> io::Result<TcpListener> {
+    let host = if host.eq_ignore_ascii_case("localhost") {
+        "127.0.0.1"
+    } else {
+        host
+    };
     let address: SocketAddr = tokio::net::lookup_host((host, port))
         .await?
         .next()

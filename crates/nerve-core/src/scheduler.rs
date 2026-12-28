@@ -17,15 +17,22 @@ pub(crate) const STOPPED_CALL_TEXT: &str =
 const REPLACED_CALL_TEXT: &str =
     "Tool call cancelled for a replacement prompt. Effects already performed are not undone.";
 
-/// Whether a plan review among these events was rejected.
-pub(crate) fn has_rejected_plan(events: &[Event]) -> bool {
+/// Whether the user ended the run with an answer among these events: a rejected plan, or
+/// questions dismissed with `stop`.
+pub(crate) fn ended_by_user(events: &[Event]) -> bool {
     events.iter().any(|event| {
-        let resolution = &event.payload["interactionResolution"];
         event.kind == ConversationEventType::ToolCallResponse
             && event.text("outcome") == Some("completed")
-            && resolution["kind"] == "plan_review"
-            && resolution["decision"] == "reject"
+            && ends_run(&event.payload["interactionResolution"])
     })
+}
+
+fn ends_run(resolution: &Value) -> bool {
+    match resolution["kind"].as_str() {
+        Some("plan_review") => resolution["decision"] == "reject",
+        Some("user_input") => resolution["dismissed"] == true && resolution["stop"] == true,
+        _ => false,
+    }
 }
 
 impl Unit<'_> {
@@ -48,17 +55,19 @@ impl Unit<'_> {
         if store::tool_calls::count(self.db, id)? != 0 {
             return Ok(());
         }
-        let existing = self.open_execution_id(id)?;
+        let mut existing = self.open_execution_id(id)?;
         let pending = self.engine.pending_compaction(id).is_some();
+        // Restored calls have no live runner. Complete the execution only after all sibling
+        // tools settle; later wakes must not leave one open that the user ended.
+        if !pending
+            && let Some(open) = &existing
+            && let Some(started) = store::events::get(self.db, open)?
+            && ended_by_user(&store::events::since(self.db, id, started.sequence)?)
+        {
+            self.transition(id, "completed", open, Value::Null)?;
+            existing = None;
+        }
         if !pending && conversation.paused {
-            // Restored reviews have no live runner. Complete them only after all sibling
-            // tools settle; later wakes must not leave a rejected execution open.
-            if let Some(existing) = existing
-                && let Some(started) = store::events::get(self.db, &existing)?
-                && has_rejected_plan(&store::events::since(self.db, id, started.sequence)?)
-            {
-                self.transition(id, "completed", &existing, Value::Null)?;
-            }
             return Ok(());
         }
         if !pending && !explicit && existing.is_none() {
