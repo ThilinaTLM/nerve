@@ -2,6 +2,7 @@
 
 pub mod conversation_dialogs;
 pub mod conversations;
+pub mod extension;
 pub mod files;
 pub mod git;
 pub mod launches;

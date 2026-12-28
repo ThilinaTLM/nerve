@@ -69,6 +69,10 @@ operations! {
     ConversationDefaultsSave = "conversationDefaults.save", Mutation, Stateless, false, false, ConversationDefaultsSaveParams, ConversationDefaultsSaveResult;
     ConversationTitlesTest = "conversationTitles.test", Mutation, Stateless, false, true, ConversationTitlesTestParams, ConversationTitlesTestResult;
     ExtensionsGet = "extensions.get", Read, Stateless, false, false, ExtensionsGetParams, ExtensionsGetResult;
+    ExtensionsPanelsEvent = "extensions.panels.event", Mutation, Stateless, false, false, ExtensionsPanelsEventParams, ExtensionsPanelsEventResult;
+    ExtensionsPanelsGet = "extensions.panels.get", Read, Stateless, false, false, ExtensionsPanelsGetParams, ExtensionsPanelsGetResult;
+    ExtensionsPanelsList = "extensions.panels.list", Read, Stateless, false, false, ExtensionsPanelsListParams, ExtensionsPanelsListResult;
+    ExtensionsPanelsRestart = "extensions.panels.restart", Mutation, Stateless, false, false, ExtensionsPanelsRestartParams, ExtensionsPanelsRestartResult;
     ExtensionsReload = "extensions.reload", Mutation, Stateless, false, false, ExtensionsReloadParams, ExtensionsReloadResult;
     ExtensionsReset = "extensions.reset", Mutation, Stateless, false, false, ExtensionsResetParams, ExtensionsResetResult;
     ExtensionsSave = "extensions.save", Mutation, Stateless, false, false, ExtensionsSaveParams, ExtensionsSaveResult;

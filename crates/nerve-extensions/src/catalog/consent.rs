@@ -413,7 +413,11 @@ pub fn consent(manifest: &Value, content_hash: &str, previous: Option<&Value>) -
     let grants = previous.map_or_else(|| current.clone(), |p| new_grants(p, &current));
     let mut items = consent_items(&grants, manifest);
     if items.is_empty() {
-        let text = if update {
+        let text = if manifest["personal"] == true && update {
+            "The extension's code changed. Look at its files before you trust it"
+        } else if manifest["personal"] == true {
+            "Runs its own code in Nerve and uses your models, also when no agent works. Look at its files before you trust it"
+        } else if update {
             "The extension's code changed; it asks for nothing new"
         } else {
             "Runs its own code; it asks for no network, account or tool access"

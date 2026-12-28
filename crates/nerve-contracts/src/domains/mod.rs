@@ -34,6 +34,8 @@ mod errors;
 pub use errors::*;
 mod events;
 pub use events::*;
+mod extension_panels;
+pub use extension_panels::*;
 mod extensions;
 pub use extensions::*;
 mod filesystem;

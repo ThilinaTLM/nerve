@@ -440,6 +440,14 @@ pub const EVENTS: &[EventSpec] = &[
         guard: Guard::Public,
     },
     EventSpec {
+        name: "extensions.panels.changed",
+        delivery: Delivery::Ephemeral,
+        supersedable: false,
+        scope: &["projectId"],
+        coalescing: None,
+        guard: Guard::Public,
+    },
+    EventSpec {
         name: "extensions.store.changed",
         delivery: Delivery::Ephemeral,
         supersedable: false,
@@ -791,6 +799,10 @@ impl crate::Notice for SecretsProviderKeySetNotice {
 
 impl crate::Notice for SecretsProviderKeyDeletedNotice {
     const TYPE: &'static str = "secrets.provider_key_deleted";
+}
+
+impl crate::Notice for ExtensionsPanelsChangedNotice {
+    const TYPE: &'static str = "extensions.panels.changed";
 }
 
 impl crate::Notice for ExtensionsStoreChangedNotice {

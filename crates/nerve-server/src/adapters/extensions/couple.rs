@@ -7,11 +7,12 @@ use nerve_config::agent::documents::Target;
 use nerve_config::agent::service::AgentService;
 use nerve_config::review::ReviewSource;
 use nerve_extensions::mcp::service::Service;
+use nerve_extensions::personal::Panels;
 use nerve_protocol::ports::NoticeSink;
 use serde_json::json;
 
 use super::{ExtensionResources, McpServerResources};
-use super::{ExtensionReview, Extensions, McpServerReview, mcp};
+use super::{ExtensionReview, Extensions, McpServerReview, mcp, panels};
 use crate::effects::Effects;
 use crate::ws::hub::Hub;
 
@@ -36,6 +37,12 @@ impl Extensions {
             self.home.clone(),
         ));
         let _ = self.mcp_service.set(service.clone());
+        let ports = panels::Ports {
+            host: self.host.clone(),
+            hub: Arc::downgrade(hub),
+        };
+        let panels = Panels::new(self.catalog.clone(), Arc::new(ports));
+        let _ = self.panels.set(Arc::new(panels));
 
         // Weak: these outlive nothing, and `effects` holds the extensions.
         let (notices, fence) = (hub.clone(), Arc::downgrade(effects));
@@ -91,8 +98,11 @@ impl Extensions {
         })
     }
 
-    /// Ends the MCP connections.
+    /// Ends the MCP connections and the running extensions.
     pub async fn shutdown(&self) {
+        if let Some(panels) = self.panels() {
+            panels.shutdown();
+        }
         self.mcp.close().await;
     }
 }

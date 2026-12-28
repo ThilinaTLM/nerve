@@ -20,3 +20,9 @@ fn matches_node_on_the_corpus() {
     }
     assert!(cases > 60);
 }
+
+#[test]
+fn an_error_names_its_line() {
+    let error = strip_types("const a = 1;\n\nenum B { C }").unwrap_err();
+    assert_eq!(error.line, Some(3));
+}

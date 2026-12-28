@@ -33,7 +33,7 @@ pub trait Panel: Render + Sized + 'static {
 
 /// An object-safe handle to a registered panel.
 pub trait PanelHandle {
-    fn id(&self) -> &'static str;
+    fn id(&self) -> SharedString;
     fn icon(&self) -> IconName;
     fn default_side(&self) -> DockSide;
     fn title(&self, cx: &App) -> SharedString;
@@ -43,8 +43,8 @@ pub trait PanelHandle {
 }
 
 impl<T: Panel> PanelHandle for Entity<T> {
-    fn id(&self) -> &'static str {
-        T::ID
+    fn id(&self) -> SharedString {
+        T::ID.into()
     }
 
     fn icon(&self) -> IconName {

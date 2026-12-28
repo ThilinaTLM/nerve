@@ -65,7 +65,8 @@ PERF_FLUSH = 0.35
 # this app, so the title alone identifies its window.
 WINDOW_TITLE = "Nerve"
 THEMES = ("nerve-dark", "nerve-light", "melange-dark", "melange-light", "graphite", "indigo")
-SCREEN = "3840x2400x24"
+# High enough for a phone at scale 3 (390x844).
+SCREEN = "3840x2600x24"
 
 # AT-SPI role names treated as things a user can operate.
 INTERACTIVE_ROLES = {
@@ -464,7 +465,7 @@ class Session:
         STATE_DIR.mkdir(parents=True, exist_ok=True)
         tmp = Path(tempfile.mkdtemp(prefix=f"nerve-nerve-qa-{name}-"))
         tmp.chmod(0o700)
-        env = {k: v for k, v in os.environ.items() if k in ("PATH", "LANG", "LC_ALL", "TERM", "RUST_LOG", "RUST_BACKTRACE", "WGPU_VALIDATION")
+        env = {k: v for k, v in os.environ.items() if k in ("PATH", "LANG", "LC_ALL", "TZ", "TERM", "RUST_LOG", "RUST_BACKTRACE", "WGPU_VALIDATION")
                or k.startswith(("NERVE_GPUI_", "GPUI_FONTS_"))}
         (tmp / "asound.conf").write_text(ALSA_CONFIG)
         env.update(ALSA_CONFIG_PATH=str(tmp / "asound.conf"))

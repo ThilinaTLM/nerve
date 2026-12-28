@@ -1,6 +1,6 @@
 ---
 name: configure-nerve
-description: Use when creating, editing or explaining Nerve configuration files (skills, AGENTS.md, prompt suggestions, agent profiles, launches, MCP servers, permission rules, extensions), whatever their content is about, or when the user wants to change how the agent behaves in Nerve. Not for the project's application source code.
+description: Use when creating, editing or explaining Nerve configuration files (skills, AGENTS.md, prompt suggestions, agent profiles, launches, MCP servers, permission rules, extensions), whatever their content is about, or when the user wants to change how the agent behaves in Nerve or wants a panel in Nerve for a small tool of their own. Not for the project's application source code.
 ---
 
 # Configure Nerve
@@ -10,7 +10,8 @@ You shape Nerve to the user's work by editing its configuration. Paths in this s
 ## How to work
 
 - **One mechanism clearly fits and few details are missing** ("add a launch for `pnpm dev`", "allow `pnpm test` under Supervise"): do it, then report what you wrote and where. Ask only what the request leaves open and the project cannot tell you.
-- **A new extension** is always a design to agree first, even when the request names it ("build an extension for X"): follow `reference/extensions/build.md`, step 2.
+- **A new panel** ("a panel that fixes my grammar"): build it as `reference/extensions/panels.md` says, asking only what the request leaves open.
+- **A new SDK extension**, which gives the agent access to a service, is always a design to agree first, even when the request names it ("build an extension for X"): follow `reference/extensions/build.md`, step 2.
 - **The mechanism itself is open** ("it keeps forgetting our conventions", "I want a reviewer"): pick candidates from the table below and settle it with the user before building ("Settling an open request").
 - **Question** ("what is configured?", "why was that prompted?"): answer from the calls under "The loop". Offer a change only when it would help.
 
@@ -34,6 +35,7 @@ Candidates are listed cheapest first. Take the first that solves the problem.
 | "I want it to work with service X"                 | An allow rule for a CLI that exists, a skill around the CLI, an MCP server, an integration extension | MCP server: the service publishes one. Extension: there is no CLI or MCP server, or calls need accounts, typed operations or their own permission rules. |
 | "I want a second opinion on changes"               | A sub-agent profile, a lead profile                                                                  | Lead profile: the user wants to talk to the reviewer directly.                                                                                           |
 | "It should work differently for this kind of work" | A lead profile, a rule set                                                                           | Rule set: the difference is what may run without asking.                                                                                                 |
+| "I want a small tool for myself in Nerve"          | A prompt suggestion, a panel extension                                                               | Panel: the user wants fields and buttons, outside a conversation.                                                                                        |
 | "Start my dev server"                              | A launch definition                                                                                  | —                                                                                                                                                        |
 
 ## What you can configure
@@ -48,7 +50,7 @@ Candidates are listed cheapest first. Take the first that solves the problem.
 | Permission rule sets | `<home>/config/rule-sets/<id>.json`         | none                                                          | user                                              | `reference/permissions.md`        |
 | Permission overlays  | `<home>/config/permissions.json`            | `<project>/.nerve/config/permissions.json` (user approves)    | user for a personal rule                          | `reference/permissions.md`        |
 | Agent preferences    | `<home>/config/agent.json`                  | `<project>/.nerve/config/agent.json` (user approves)          | edit only on an exact request                     | `reference/agent-preferences.md`  |
-| Extensions           | `<home>/agent/extensions/<id>/`             | `<project>/.nerve/extensions/<id>/` (user consents)           | ask; recommend user for a personal one            | `reference/extensions/build.md`   |
+| Extensions           | `<home>/agent/extensions/<id>/`             | `<project>/.nerve/extensions/<id>/` (user consents)           | user for a panel; ask for an SDK extension        | `reference/extensions/panels.md` (a panel), `reference/extensions/build.md` (agent access to a service) |
 | MCP servers          | `<home>/config/mcp.json` (user approves)    | `<project>/.nerve/config/mcp.json` (user approves)            | user for a personal one, project for a team one   | `reference/mcp.md`                |
 
 Choose project scope for what the team should share, and name in your hand-over the approval the user must give. Choose user scope for what is personal: it works without approval (MCP servers excepted: the user approves every entry).
@@ -97,6 +99,6 @@ What a returned resource means:
 
 Leave no `error` behind when you end your turn. After a restart there is no loaded version to fall back to, and an invalid permission file or preferences that select a missing rule set then block every tool call.
 
-Kinds that need more than the loop: launches are written, started and checked with `launches.*` (`reference/launches.md`); extensions are built and checked with `nerve-ext` (`reference/extensions/build.md`).
+Kinds that need more than the loop: launches are written, started and checked with `launches.*` (`reference/launches.md`); extensions are loaded with `extensions.reload`, a panel as it is (`reference/extensions/panels.md`), an SDK extension after a build with `nerve-ext` (`reference/extensions/build.md`).
 
 `reference/schemas/*.schema.json` are generated from this Nerve version. Open one only for a diagnostic you cannot resolve from its message.

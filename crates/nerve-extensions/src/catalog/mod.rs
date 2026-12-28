@@ -9,6 +9,7 @@ mod installed;
 mod reserved;
 
 use crate::host::{Extension, ToolData, builtins};
+use crate::personal;
 use async_trait::async_trait;
 pub use installed::Installed;
 use installed::diagnostic;
@@ -55,6 +56,8 @@ pub struct Composed {
     pub entries: Vec<ExtensionCatalogEntry>,
     /// Credential code by extension id.
     pub credentials: HashMap<String, Credentials>,
+    /// The code of personal extensions by id.
+    pub personal: HashMap<String, Arc<personal::Code>>,
     /// Folders waiting for consent, by id and project scope.
     pending: Vec<Pending>,
 }
@@ -74,6 +77,7 @@ struct Scanned {
     consent: Option<Value>,
     declined: bool,
     loaded: Option<(Arc<Extension>, Option<Credentials>)>,
+    personal: Option<Arc<personal::Code>>,
     shadowed_by: Option<&'static str>,
 }
 
@@ -258,6 +262,7 @@ impl Catalog {
             consent: None,
             declined: false,
             loaded: None,
+            personal: None,
             shadowed_by: None,
             read,
         };
@@ -300,6 +305,26 @@ impl Catalog {
             return scanned;
         }
         let source = if project { "project" } else { "user" };
+        if manifest["personal"] == true {
+            let loaded = personal::load(&scanned.read.folder, &hash).await;
+            let loaded = loaded.and_then(|code| {
+                let data = manifest.to_string();
+                Extension::from_data(&data, source, "".into(), Default::default())
+                    .map(|extension| (extension, code))
+            });
+            match loaded {
+                Ok((extension, code)) => {
+                    scanned.state = "loadable";
+                    scanned.loaded = Some((Arc::new(extension), None));
+                    scanned.personal = Some(Arc::new(code));
+                }
+                Err(error) => {
+                    let problem = diagnostic("error", "code-invalid", error);
+                    scanned.diagnostics.push(problem);
+                }
+            }
+            return scanned;
+        }
         let loaded = installed::load(&scanned.read, &manifest, source).await;
         let (extension, credentials) = match loaded {
             Ok(loaded) => loaded,
@@ -376,7 +401,10 @@ impl Catalog {
             });
             if let Some(manifest) = manifest {
                 for key in ["name", "description", "version", "sdkVersion"] {
-                    value[key] = manifest[key].clone();
+                    // A personal extension has no versions.
+                    if !manifest[key].is_null() {
+                        value[key] = manifest[key].clone();
+                    }
                 }
                 let grants = consent::grant_snapshot(manifest);
                 value["adds"] = consent::consent_items(&grants, manifest).into();
@@ -412,6 +440,9 @@ impl Catalog {
                     composed
                         .credentials
                         .insert(extension.id.clone(), credentials);
+                }
+                if let Some(code) = one.personal {
+                    composed.personal.insert(extension.id.clone(), code);
                 }
                 composed.extensions.push(extension);
             }

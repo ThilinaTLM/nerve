@@ -48,7 +48,7 @@ use crate::read_aloud::{self, Source};
 use crate::settings::view::{SettingsView, SettingsViewEvent};
 use crate::settings_target::SettingsTarget;
 use crate::shell::backend_status::{Placement, backend_status};
-use crate::shell::dock::{DockSide, Layout};
+use crate::shell::dock::{DockSide, EXTENSION_PANEL, Layout};
 use crate::shell::panel::{Panel, PanelHandle};
 use crate::shell::quit_guard::{QuitDialog, Stakes};
 use crate::shell::status_bar::StatusBar;
@@ -74,7 +74,7 @@ mod tab_menu;
 /// A panel being dragged by its rail tab.
 #[derive(Clone)]
 struct DraggedPanel {
-    id: &'static str,
+    id: SharedString,
     icon: IconName,
     title: SharedString,
 }
@@ -125,7 +125,7 @@ impl Render for EmptyView {
 
 #[derive(Clone)]
 pub(super) enum MenuKind {
-    PanelTab(&'static str),
+    PanelTab(SharedString),
     HiddenPanels(DockSide),
     /// A project tab in the title bar.
     Project(String),
@@ -146,7 +146,7 @@ pub struct Workspace {
     /// The Search panel, also in `panels`: for its shortcut.
     search_panel: Entity<SearchPanel>,
     /// The panels last reported as shown (see `Panel::on_visibility`).
-    shown_panels: Vec<&'static str>,
+    shown_panels: Vec<SharedString>,
     thread_views: HashMap<String, Entity<TranscriptView>>,
     /// The output of the open launch tabs, by launch entry.
     launch_panes: HashMap<String, Entity<LaunchOutputPane>>,
@@ -215,6 +215,13 @@ pub struct Workspace {
     phone: phone::Phone,
 }
 
+/// Places the panels there are now.
+fn reconcile(layout: &mut Layout, panels: &[Box<dyn PanelHandle>]) {
+    let ids: Vec<_> = panels.iter().map(|p| (p.id(), p.default_side())).collect();
+    let registered: Vec<_> = ids.iter().map(|(id, side)| (id.as_ref(), *side)).collect();
+    layout.reconcile(&registered);
+}
+
 impl Workspace {
     pub fn new(hub: Entity<Hub>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let files_panel = cx.new(|cx| FilesPanel::new(hub.clone(), window, cx));
@@ -230,8 +237,7 @@ impl Workspace {
             Box::new(cx.new(|cx| NotesPanel::new(hub.clone(), window, cx))),
         ];
         let mut layout = Layout::load(cx);
-        let registered: Vec<_> = panels.iter().map(|p| (p.id(), p.default_side())).collect();
-        layout.reconcile(&registered);
+        reconcile(&mut layout, &panels);
         if let Some(rem) = layout.rem_size {
             window.set_rem_size(px(rem));
         }
@@ -400,11 +406,37 @@ impl Workspace {
             open_requests: Vec::new(),
             phone: phone::Phone::default(),
         };
+        this.watch_extension_panels(cx);
         this.watch_links(cx);
         this.watch_user(window, cx);
         this.watch_reading(cx);
         this.watch_open_requests(window, cx);
         this
+    }
+
+    /// Shows the panels that the extensions of the selected project bring.
+    fn watch_extension_panels(&mut self, cx: &mut Context<Self>) {
+        let model = self.hub.read(cx).extension_panels.clone();
+        let models = self.composer.read(cx).state().clone();
+        model.update(cx, |model, _| model.set_models(models));
+        cx.observe(&model, |this, _, cx| this.sync_extension_panels(cx))
+            .detach();
+        self.sync_extension_panels(cx);
+    }
+
+    fn sync_extension_panels(&mut self, cx: &mut Context<Self>) {
+        let model = self.hub.read(cx).extension_panels.clone();
+        let handles = model.read(cx).handles();
+        self.panels.retain(|p| !p.id().starts_with(EXTENSION_PANEL));
+        for handle in handles {
+            self.panels.push(Box::new(handle));
+        }
+        reconcile(&mut self.layout, &self.panels);
+        self.layout.save(cx);
+        // The next draw tells the new ones that they are shown.
+        self.shown_panels
+            .retain(|id| !id.starts_with(EXTENSION_PANEL));
+        cx.notify();
     }
 
     /// Repaints the tab strip when read aloud starts or ends.
@@ -1045,9 +1077,9 @@ impl Workspace {
     /// Tells panels when they become shown or hidden: the active panel of
     /// each open dock is shown.
     fn sync_panel_visibility(&mut self, cx: &mut Context<Self>) {
-        let mut shown: Vec<&'static str> = Vec::new();
+        let mut shown: Vec<SharedString> = Vec::new();
         if self.phone.on {
-            shown.extend(self.phone.panel());
+            shown.extend(self.phone.panel().map(SharedString::from));
         }
         for side in DockSide::ALL {
             if self.phone.on || !self.dock_open(side) {
@@ -1222,7 +1254,9 @@ impl Workspace {
             .iter()
             .enumerate()
             .filter_map(|(ix, id)| self.panel(id).map(|p| (ix, p)))
-            .map(|(ix, p)| self.rail_tab(side, ix, p, active.as_deref() == Some(p.id()), cx))
+            .map(|(ix, p)| {
+                self.rail_tab(side, ix, p, active.as_deref() == Some(p.id().as_ref()), cx)
+            })
             .collect();
         let accent = c.text.accent;
         let drop_bg = c.drop_target;
@@ -1267,7 +1301,7 @@ impl Workspace {
                     })
                     .on_drop(cx.listener(move |this, d: &DraggedPanel, _, cx| {
                         cx.stop_propagation();
-                        this.update_layout(cx, |l| l.move_panel(d.id, side, None));
+                        this.update_layout(cx, |l| l.move_panel(&d.id, side, None));
                     })),
             )
             .when(has_hidden && state.visible(), |el| {
@@ -1348,7 +1382,7 @@ impl Workspace {
             })
             .drag_over::<DraggedPanel>(move |s, _, _, _| s.bg(drop_bg))
             .on_drop(cx.listener(move |this, d: &DraggedPanel, _, cx| {
-                this.update_layout(cx, |l| l.move_panel(d.id, side, None));
+                this.update_layout(cx, |l| l.move_panel(&d.id, side, None));
             }))
             .child(rail)
             .child(body)
@@ -1370,7 +1404,7 @@ impl Workspace {
         let badge = panel.badge(cx);
         let accent = c.text.accent;
         let dragged = DraggedPanel {
-            id,
+            id: id.clone(),
             icon: panel.icon(),
             title: title.clone(),
         };
@@ -1416,11 +1450,14 @@ impl Workspace {
                         .bg(c.warning.fg),
                 )
             })
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.update_layout(cx, |l| l.dock_mut(side).active = Some(id.to_string()));
+            .on_click(cx.listener({
+                let id = id.clone();
+                move |this, _, _, cx| {
+                    this.update_layout(cx, |l| l.dock_mut(side).active = Some(id.to_string()));
+                }
             }))
             .on_menu_gesture(cx.listener(move |this, at: &Point<Pixels>, window, cx| {
-                this.open_menu(MenuKind::PanelTab(id), *at, window, cx)
+                this.open_menu(MenuKind::PanelTab(id.clone()), *at, window, cx)
             }))
             .on_drag(dragged, {
                 let this = cx.entity().downgrade();
@@ -1438,7 +1475,7 @@ impl Workspace {
             .drag_over::<DraggedPanel>(move |s, _, _, _| s.border_l_2().border_color(accent))
             .on_drop(cx.listener(move |this, d: &DraggedPanel, _, cx| {
                 cx.stop_propagation();
-                this.update_layout(cx, |l| l.move_panel(d.id, side, Some(index)));
+                this.update_layout(cx, |l| l.move_panel(&d.id, side, Some(index)));
             }))
             .into_any_element()
     }
@@ -2192,11 +2229,11 @@ impl Workspace {
         let this = cx.entity().downgrade();
         let entries: Vec<MenuEntry> = match kind {
             MenuKind::PanelTab(id) => {
-                let side = self.layout.side_of(id)?;
+                let side = self.layout.side_of(&id)?;
                 let dock = self.layout.dock(side);
-                let ix = dock.panels.iter().position(|p| p == id)?;
+                let ix = dock.panels.iter().position(|p| id == p.as_str())?;
                 let last = dock.panels.len() - 1;
-                let title = self.panel(id).map(|p| p.title(cx)).unwrap_or_default();
+                let title = self.panel(&id).map(|p| p.title(cx)).unwrap_or_default();
                 let act = |f: Box<dyn Fn(&mut Layout)>| {
                     let this = this.clone();
                     move |_: &mut Window, cx: &mut App| {
@@ -2214,27 +2251,45 @@ impl Workspace {
                     ),
                 ] {
                     entries.push(
-                        MenuEntry::item(label, act(Box::new(move |l| l.move_panel(id, to, None))))
-                            .icon(icon)
-                            .disabled(to == side),
+                        MenuEntry::item(
+                            label,
+                            act(Box::new({
+                                let id = id.clone();
+                                move |l| l.move_panel(&id, to, None)
+                            })),
+                        )
+                        .icon(icon)
+                        .disabled(to == side),
                     );
                 }
                 entries.push(MenuEntry::Separator);
                 entries.push(
-                    MenuEntry::item("Move left", act(Box::new(move |l| l.shift_panel(id, -1))))
-                        .icon(IconName::ArrowLeft)
-                        .disabled(ix == 0),
+                    MenuEntry::item(
+                        "Move left",
+                        act(Box::new({
+                            let id = id.clone();
+                            move |l| l.shift_panel(&id, -1)
+                        })),
+                    )
+                    .icon(IconName::ArrowLeft)
+                    .disabled(ix == 0),
                 );
                 entries.push(
-                    MenuEntry::item("Move right", act(Box::new(move |l| l.shift_panel(id, 1))))
-                        .icon(IconName::ArrowRight)
-                        .disabled(ix == last),
+                    MenuEntry::item(
+                        "Move right",
+                        act(Box::new({
+                            let id = id.clone();
+                            move |l| l.shift_panel(&id, 1)
+                        })),
+                    )
+                    .icon(IconName::ArrowRight)
+                    .disabled(ix == last),
                 );
                 entries.push(MenuEntry::Separator);
                 entries.push(
                     MenuEntry::item(
                         format!("Hide \u{201c}{title}\u{201d}"),
-                        act(Box::new(move |l| l.hide_panel(id))),
+                        act(Box::new(move |l| l.hide_panel(&id))),
                     )
                     .icon(IconName::EyeOff),
                 );
@@ -2251,7 +2306,7 @@ impl Workspace {
                     entries.push(
                         MenuEntry::item(panel.title(cx), move |_, cx| {
                             let _ = this.update(cx, |w, cx| {
-                                w.update_layout(cx, |l| l.move_panel(pid, side, None))
+                                w.update_layout(cx, |l| l.move_panel(&pid, side, None))
                             });
                         })
                         .icon(panel.icon()),

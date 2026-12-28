@@ -1,10 +1,10 @@
-# Extensions at a glance
+# SDK extensions at a glance
 
-A map of what an extension can do and which file explains each part. Read it once per extension task, then open only the files the feature needs. Exact types: `reference/extensions/api.md`.
+A map of what an SDK extension can do and which file explains each part. Read it once per extension task, then open only the files the feature needs. Exact types: `reference/extensions/api.md`.
 
 ## What the user gets
 
-An installed extension adds capabilities for the agent; it brings no screens of its own. Choose the parts with the user (`reference/extensions/build.md`, step 2).
+An SDK extension adds capabilities for the agent; it brings no screens of its own (panels: `reference/extensions/panels.md`). It cannot run commands or start programs on the user's machine; for a CLI, use a skill. Choose the parts with the user (`reference/extensions/build.md`, step 2).
 
 | Part             | The user gets                                                                    | Fits                                             | Read                                                  |
 | ---------------- | -------------------------------------------------------------------------------- | ------------------------------------------------ | ----------------------------------------------------- |

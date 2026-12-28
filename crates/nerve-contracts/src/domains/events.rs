@@ -1074,6 +1074,7 @@ string_enum!(PublicEventName {
     SecretsProviderKeySet = "secrets.provider_key_set",
     SecretsProviderKeyDeleted = "secrets.provider_key_deleted",
     ExtensionsChanged = "extensions.changed",
+    ExtensionsPanelsChanged = "extensions.panels.changed",
     ExtensionsStoreChanged = "extensions.store.changed",
     McpChanged = "mcp.changed",
     ConfigurationDecided = "configuration.decided",
