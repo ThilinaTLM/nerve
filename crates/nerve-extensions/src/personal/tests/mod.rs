@@ -379,7 +379,10 @@ async fn mistakes_name_their_place() {
         ),
     ] {
         let f = Fixture::new(&[("index.ts", &source)]).await;
-        f.approve().await;
+        // What cannot be read is refused before the user is asked.
+        if f.state().await["state"] == "pending_consent" {
+            f.approve().await;
+        }
         let state = f.state().await;
         let message = state["diagnostics"][0]["message"]
             .as_str()
@@ -408,5 +411,44 @@ async fn mistakes_name_their_place() {
         f.approve().await;
         let error = f.get().await.error.unwrap_or_default();
         assert!(error.contains(expected), "{expected}: {error}");
+    }
+}
+
+/// The declarations the `configure-nerve` skill gives the model.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_skill_declares_every_component() {
+    let source = r#"export default (nerve) => {
+  nerve.panel("main", { title: "T", render: (ui) => ui.text(Object.keys(ui).join(" ")) });
+};"#;
+    let f = Fixture::new(&[("index.ts", source)]).await;
+    f.approve().await;
+    let shown = tree(&f.get().await)["text"].clone();
+    let skill = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../assets/skills/configure-nerve/reference/extensions/panel-api.d.ts");
+    let declared = std::fs::read_to_string(skill).unwrap();
+    let ui = declared.split("export interface Ui {").nth(1).unwrap();
+    for name in shown.as_str().unwrap().split(' ') {
+        assert!(ui.contains(&format!("\n  {name}(")), "{name}");
+    }
+}
+
+/// The example of the skill is what a model copies.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_example_of_the_skill_runs() {
+    let skill = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../assets/skills/configure-nerve/reference/extensions/panels.md");
+    let guide = std::fs::read_to_string(skill).unwrap();
+    let example = guide.split("## Example").nth(1).unwrap();
+    let example = example.split("```ts\n").nth(1).unwrap();
+    let example = example.split("```").next().unwrap();
+    let mut f = Fixture::new(&[("index.ts", example)]).await;
+    f.approve().await;
+    let values = json!({ "notes": "n" });
+    f.event("0/3", PanelEventKind::Click, values).await;
+    f.ports.model.notify_one();
+    let system = "Write a short status update from the user's notes. Return only the update.";
+    while tree(&f.get().await)["children"][5]["text"] != format!("m:{system}:n") {
+        let next = tokio::time::timeout(Duration::from_secs(5), f.revisions.recv());
+        next.await.unwrap().unwrap();
     }
 }

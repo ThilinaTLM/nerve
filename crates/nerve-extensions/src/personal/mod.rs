@@ -112,6 +112,12 @@ fn modules(files: &BTreeMap<String, Vec<u8>>) -> Result<ModuleSources, String> {
     Ok(Arc::new(modules))
 }
 
+/// Whether the code can be read at all. It is not run, so the user is not asked to approve
+/// what cannot work.
+pub fn check(folder: &Path) -> Result<(), String> {
+    modules(&files(folder)?).map(|_| ())
+}
+
 /// The first line of the comment `index.ts` starts with.
 fn description(source: &str) -> Option<String> {
     let source = source.trim_start_matches('\u{feff}').trim_start();

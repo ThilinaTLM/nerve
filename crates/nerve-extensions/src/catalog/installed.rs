@@ -340,8 +340,8 @@ fn validate(result: &mut Installed, nerve_version: &str) -> Result<(), Vec<Diagn
         ));
     }
     if personal::is_personal(&result.folder) {
-        personal::files(&result.folder)
-            .and_then(|_| personal::definition(&name, &result.folder))
+        personal::check(&result.folder)
+            .and_then(|()| personal::definition(&name, &result.folder))
             .map(|definition| result.manifest = Some(definition))
             .map_err(|e| fail("code-unreadable", e))?;
         return Ok(());
