@@ -137,7 +137,8 @@ async fn start_server(home: &Path) -> anyhow::Result<Child> {
         let mut command = Process::new("systemd-run");
         command
             .args(["--user", "--scope", "--quiet", "--collect"])
-            .args(["--property=Delegate=yes", "--"])
+            // Under load, other apps get CPU time before what agents run (the default is 100).
+            .args(["--property=Delegate=yes", "--property=CPUWeight=25", "--"])
             .arg(program)
             .env("NERVE_LINUX_DELEGATED_CGROUP", "1");
         command

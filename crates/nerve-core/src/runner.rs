@@ -150,6 +150,11 @@ impl Engine {
     ) -> Result<Ended, Halt> {
         let ports = self.ports();
         let mut boundary_model = None;
+        let key = id.to_owned();
+        let child = self
+            .read_db(move |db| store::conversations::parent_id(db, &key))
+            .await?
+            .is_some();
         if undelivered {
             let boundary = Boundary::ExecutionStart {
                 execution_id: execution.to_owned(),
@@ -159,6 +164,15 @@ impl Engine {
                 .await?;
         }
         loop {
+            // Held for one turn and not while the turn waits for the user. Taken before the
+            // pause check, so that a pause also stops a run that was waiting here.
+            let slot = if child {
+                None
+            } else {
+                abortable(cancel, self.model_runs().acquire_owned())
+                    .await?
+                    .ok()
+            };
             // Pause blocks further automatic turns without discarding the last response.
             let key = id.to_owned();
             let open = execution.to_owned();
@@ -204,6 +218,7 @@ impl Engine {
             let turn = async {
                 let (sequence, calls) = stored?;
                 abortable(cancel, self.start_calls(&calls)).await??;
+                drop(slot);
                 abortable(cancel, self.wait_for_turn(id, &turn_id)).await??;
                 let key = id.to_owned();
                 let open = execution.to_owned();

@@ -100,6 +100,8 @@ impl BackgroundProcess for Process {
 
 /// What a test changes about its neighbours.
 pub struct Knobs {
+    /// Read when the engine is built: change them before [`Harness::restart`].
+    pub limits: crate::Limits,
     /// `allow`, `approval` or `deny` per tool; `*` for all others.
     pub policy: BTreeMap<String, &'static str>,
     pub suggested_rules: Vec<Value>,
@@ -201,6 +203,10 @@ pub struct Knobs {
 impl Default for Knobs {
     fn default() -> Self {
         Knobs {
+            limits: crate::Limits {
+                model_runs: 10,
+                parallel_tools: 4,
+            },
             policy: BTreeMap::new(),
             suggested_rules: Vec::new(),
             deny_reason: None,
@@ -1072,6 +1078,7 @@ impl Harness {
             ids: Arc::new(crate::RandomIds),
             data_dir: data_dir.into(),
             inline_files: true,
+            limits: fakes.knobs().limits,
         });
         fakes.bind(&engine);
         engine

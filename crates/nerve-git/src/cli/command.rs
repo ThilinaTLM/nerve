@@ -76,6 +76,7 @@ impl Drop for KillOnDrop {
 pub(crate) fn policy(wall_time: Duration) -> RequestedPolicy {
     RequestedPolicy {
         enforcement: Some(managed_process_enforcement().to_string()),
+        low_priority: false,
         memory_bytes: Some(1024.0 * MIB),
         max_cpu_cores: Some(2.0),
         max_processes: Some(32.0),

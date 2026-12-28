@@ -25,11 +25,11 @@ Defaults are `NERVE_HOME=~/.nerve`, host `127.0.0.1`, HTTP port `3747`, remote a
 - bind host, HTTP/HTTPS ports, remote access, and mobile HTTPS;
 - application logging and performance diagnostics;
 - log level and how long logs are kept;
-- automatic or manually overridden model, tool-batch, and process concurrency;
+- automatic model, tool, and command concurrency;
 
 Enabling **Allow devices on this network** (**Settings → Remote**) also changes a loopback bind host to `0.0.0.0`, so the next daemon launch can accept LAN clients. Disabling it restores `127.0.0.1` when the host is a wildcard. You can still enter a specific interface address in the advanced host field.
 
-Resource concurrency is automatic: at startup the server picks limits from the CPU and memory it finds. The page shows the detected and effective values.
+Resource concurrency is automatic: at startup the server picks limits from the CPU and memory it finds. The page shows the detected and effective values. Work over a limit waits for its turn. A single shell or Python command may use the whole machine, but commands run at low CPU priority and, on Linux and Windows, together leave at least 15 % of the memory to Nerve and other apps.
 
 The page distinguishes active and saved values. Network, diagnostics and limit changes need a daemon restart. The theme and interface size are set under **Settings → Appearance** and stay on the computer you set them on.
 

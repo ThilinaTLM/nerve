@@ -37,6 +37,13 @@ On Linux the desktop app and `nerve-web-serve` launch the daemon through `system
 
 Windows 11 uses one Job Object per execution, configures it before resuming the suspended child, disallows breakaway, and kills the tree on cancel and timeout. What a finished command left in the background runs on until the daemon stops. macOS uses process groups for tree termination but reports hard aggregate CPU, memory, and process-count limits unsupported; POSIX `rlimit` values are not accepted as equivalent guarantees.
 
+The commands of `bash` and `python_exec` have no CPU or memory limit of their own, so that a single heavy build can use the whole machine. They share these rules instead:
+
+- **CPU:** they run at low priority and yield to Nerve and other apps, but use all idle CPU. There is no hard cap, because it would leave idle CPU unused. On Linux and macOS they get a `nice` value 10 higher than the server's, and on Windows the below-normal priority class. Because `nice` does not count between cgroups, the daemon's systemd scope has a `CPUWeight` of 25, and inside it the `commands` cgroup has a `cpu.weight` of 10 against 100 for the daemon.
+- **Memory:** together they may use all but 15 % of the system memory, and at least 2 GiB stays free (half on machines with less than 4 GiB). On Linux this is the `memory.max` of the `commands` cgroup, without swap: when it is reached, the kernel kills a process of a command, never the daemon, and the output says so. On Windows it is the memory limit of a parent Job Object, and allocations fail. macOS and Linux servers without a delegated cgroup have no such limit.
+
+Three limits queue work instead of rejecting it: turns of primary conversations, host tools per conversation, and foreground commands in the whole server. A command that moves to the background gives up its slot, because servers may run for days; background commands and the user's own commands never wait for one.
+
 When a hard backend is available, managed policies are `required`: setup or readback failures reject execution. Keep backend types transport-neutral at API boundaries and do not expose cgroup or Job Object implementation structures through contracts.
 
 ## Desktop state boundary

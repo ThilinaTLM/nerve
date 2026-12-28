@@ -28,34 +28,21 @@ const MIB: f64 = 1024.0 * 1024.0;
 /// Receives live output: whole characters, at most 8 KiB at a time.
 pub type OutputSink = Arc<dyn Fn(OutputStream, String) + Send + Sync>;
 
-fn policy(
-    memory_mib: f64,
-    cores: f64,
-    processes: f64,
-    output_mib: f64,
-    timeout_ms: Option<f64>,
-) -> RequestedPolicy {
+/// No CPU, memory or process limit of its own: all agent commands share what the process
+/// host allows them, and a lone one may use all of it.
+pub fn python_policy(timeout_ms: f64) -> RequestedPolicy {
     RequestedPolicy {
         enforcement: Some(managed_process_enforcement().to_owned()),
-        memory_bytes: Some(memory_mib * MIB),
-        max_cpu_cores: Some(cores),
-        max_processes: Some(processes),
-        wall_time_ms: timeout_ms.map(|ms| ms + WALL_TIME_GUARD_MS),
+        low_priority: true,
+        wall_time_ms: Some(timeout_ms + WALL_TIME_GUARD_MS),
         output: Some(RequestedOutputPolicy {
             queue_bytes: Some(MIB),
             batch_bytes: Some(256.0 * 1024.0),
-            total_bytes: Some(output_mib * MIB),
+            total_bytes: Some(128.0 * MIB),
             overflow: Some("terminate".to_owned()),
         }),
+        ..RequestedPolicy::default()
     }
-}
-
-pub fn bash_policy(timeout_ms: Option<f64>) -> RequestedPolicy {
-    policy(4096.0, 4.0, 128.0, 256.0, timeout_ms)
-}
-
-pub fn python_policy(timeout_ms: f64) -> RequestedPolicy {
-    policy(2048.0, 2.0, 64.0, 128.0, Some(timeout_ms))
 }
 
 /// The tool's words for how a process was stopped.
@@ -72,6 +59,8 @@ pub struct Closed {
     pub code: Option<i32>,
     pub signal: Option<String>,
     pub timed_out: bool,
+    /// The system killed one of its processes to free memory.
+    pub memory_limit: bool,
     pub timeout_message: Option<String>,
     pub duration_ms: u64,
     pub output: Snapshot,
@@ -187,6 +176,7 @@ pub async fn run_to_end(
         code: exit.exit_code,
         signal: exit.signal,
         timed_out,
+        memory_limit: exit.reason.is_memory_limit(),
         timeout_message,
         duration_ms: nerve_compat::number::math_round(started.elapsed().as_secs_f64() * 1000.0)
             as u64,

@@ -50,6 +50,8 @@ impl From<PortError> for Failure {
 
 enum Step {
     Again,
+    /// Allowed, but the conversation already runs as many tools as it may.
+    Wait,
     Done,
     Deny(Box<ToolCall>, String),
     Check(Box<ToolCall>, Box<dyn Admission>, Box<AdmissionDecision>),
@@ -318,6 +320,15 @@ impl Engine {
                 }
             }
         };
+        // Core tools and the user's own commands do not count. Without a free slot the call
+        // is still checked first, so that an approval is asked for at once.
+        let limited =
+            matches!(execution, Execution::Host(_)) && call.origin != ToolCallOrigin::User;
+        let slots = self.tool_slots(&call.conversation_id);
+        let mut slot = None;
+        if limited {
+            slot = slots.clone().try_acquire_owned().ok();
+        }
         let approved_by_user = loop {
             let admission = ports
                 .permissions
@@ -336,8 +347,17 @@ impl Engine {
             if cancel.is_cancelled() || self.call_stopping(&id) {
                 return Ok(());
             }
-            match self.admit(&id, cancel, admission).await? {
+            let may_run = !limited || slot.is_some();
+            match self.admit(&id, cancel, admission, may_run).await? {
                 Step::Again => {}
+                // The policy may change meanwhile: admit again with the slot.
+                Step::Wait => {
+                    slot = tokio::select! {
+                        biased;
+                        () = cancel.token.cancelled() => return Ok(()),
+                        slot = slots.clone().acquire_owned() => slot.ok(),
+                    };
+                }
                 Step::Done => return Ok(()),
                 Step::Deny(denied, reason) => {
                     *call = *denied;
@@ -414,6 +434,7 @@ impl Engine {
         id: &str,
         cancel: &Cancel,
         admission: Box<dyn Admission>,
+        may_run: bool,
     ) -> Result<Step> {
         let id = id.to_owned();
         let cancel = cancel.clone();
@@ -485,6 +506,9 @@ impl Engine {
                 }))?);
                 unit.update_call(&mut call)?;
                 return Ok(Step::Done);
+            }
+            if !may_run {
+                return Ok(Step::Wait);
             }
             call.state = ToolCallState::Running;
             // The durable resolution receipt stays for settlement and readmission.

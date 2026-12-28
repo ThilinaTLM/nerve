@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::os::windows::process::CommandExt;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 use netstat2::{AddressFamilyFlags, ProtocolFlags, ProtocolSocketInfo, TcpState, get_sockets_info};
 
@@ -24,9 +24,9 @@ use windows_sys::Win32::System::JobObjects::{
     QueryInformationJobObject, SetInformationJobObject, TerminateJobObject,
 };
 use windows_sys::Win32::System::Threading::{
-    CREATE_NO_WINDOW, CREATE_SUSPENDED, GetExitCodeProcess, GetProcessTimes, OpenProcess,
-    OpenThread, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA, PROCESS_TERMINATE,
-    ResumeThread, THREAD_SUSPEND_RESUME, TerminateProcess,
+    BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW, CREATE_SUSPENDED, GetExitCodeProcess,
+    GetProcessTimes, OpenProcess, OpenThread, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA,
+    PROCESS_TERMINATE, ResumeThread, THREAD_SUSPEND_RESUME, TerminateProcess,
 };
 
 use crate::process::{
@@ -37,6 +37,10 @@ use crate::process::{
 const ERROR_ACCESS_DENIED: i32 = 5;
 const ERROR_INVALID_PARAMETER: i32 = 87;
 const STILL_ACTIVE: u32 = 259;
+
+/// The parent job of all low-priority commands, which limits their memory together. It has
+/// no CPU limit: a lone command may use the whole machine.
+static COMMAND_POOL: OnceLock<OwnedJob> = OnceLock::new();
 
 struct OwnedHandle(HANDLE);
 
@@ -356,15 +360,57 @@ pub fn terminate(target: &ManagedTarget, _signal: &str) -> TerminationResult {
     }
 }
 
+pub fn initialize_command_pool(memory_bytes: u64) -> Result<(), String> {
+    if COMMAND_POOL.get().is_none() {
+        let _ = COMMAND_POOL.set(create_command_pool(memory_bytes)?);
+    }
+    Ok(())
+}
+
+/// Unlike the job of a command, it does not kill what it holds when it closes.
+fn create_command_pool(memory_bytes: u64) -> Result<OwnedJob, String> {
+    let job = create_job()?;
+    let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_JOB_MEMORY;
+    limits.JobMemoryLimit = usize::try_from(memory_bytes).unwrap_or(usize::MAX);
+    let result = unsafe {
+        SetInformationJobObject(
+            job.0,
+            JobObjectExtendedLimitInformation,
+            (&limits as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
+            size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+        )
+    };
+    if result == 0 {
+        return Err(format!(
+            "Could not limit the memory of commands: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    Ok(job)
+}
+
 pub fn spawn_suspended_in_job(
     command: &mut Command,
     policy: &ResourcePolicy,
 ) -> std::result::Result<(Child, OwnedJob, Vec<EnforcementEntry>), String> {
+    let pool = COMMAND_POOL.get().filter(|_| policy.low_priority);
+    spawn_in_jobs(command, policy, pool)
+}
+
+fn spawn_in_jobs(
+    command: &mut Command,
+    policy: &ResourcePolicy,
+    pool: Option<&OwnedJob>,
+) -> std::result::Result<(Child, OwnedJob, Vec<EnforcementEntry>), String> {
     let job = create_job()?;
     let enforcement = job.configure(policy)?;
-    command
-        .as_std_mut()
-        .creation_flags(CREATE_SUSPENDED | CREATE_NO_WINDOW);
+    let mut flags = CREATE_SUSPENDED | CREATE_NO_WINDOW;
+    if policy.low_priority {
+        // Child processes inherit this class.
+        flags |= BELOW_NORMAL_PRIORITY_CLASS;
+    }
+    command.as_std_mut().creation_flags(flags);
     let mut child = command.spawn().map_err(|error| error.to_string())?;
     let process_handle = unsafe {
         OpenProcess(
@@ -380,6 +426,16 @@ pub fn spawn_suspended_in_job(
     }
     let process_handle = OwnedHandle(process_handle);
 
+    // The parent job comes first: a process can only move to a job nested in its own.
+    if let Some(pool) = pool
+        && unsafe { AssignProcessToJobObject(pool.0, process_handle.0) } == 0
+    {
+        let error = std::io::Error::last_os_error();
+        let _ = child.start_kill();
+        return Err(format!(
+            "Failed to assign process to the command job: {error}"
+        ));
+    }
     if unsafe { AssignProcessToJobObject(job.0, process_handle.0) } == 0 {
         let error = std::io::Error::last_os_error();
         let _ = child.start_kill();
@@ -504,3 +560,7 @@ fn resume_process_thread(pid: u32) -> Result<(), String> {
     }
     Err(format!("Unable to resume suspended process {pid}"))
 }
+
+#[cfg(test)]
+#[path = "tests/mod.rs"]
+mod tests;

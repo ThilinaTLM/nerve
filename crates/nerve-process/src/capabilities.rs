@@ -8,12 +8,18 @@ pub use platform::ManagedProcessHostStatus;
 
 static HARD_LIMITS: AtomicBool = AtomicBool::new(false);
 
-/// Prepares containment once at startup.
+/// Prepares containment once at startup. All low-priority commands together get
+/// `command_memory_bytes`, where the platform can limit a group of process trees.
 pub fn initialize_managed_process_host(
     delegated_scope: bool,
     allow_uncontained: bool,
+    command_memory_bytes: u64,
 ) -> Result<ManagedProcessHostStatus, String> {
-    let status = platform::initialize_managed_process_host(delegated_scope, allow_uncontained)?;
+    let status = platform::initialize_managed_process_host(
+        delegated_scope,
+        allow_uncontained,
+        command_memory_bytes,
+    )?;
     HARD_LIMITS.store(status.hard_limits_available, Ordering::Release);
     Ok(status)
 }

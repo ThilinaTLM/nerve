@@ -74,6 +74,10 @@ impl Subscriber {
             ids: Arc::new(RandomIds),
             data_dir: home.path().join("data"),
             inline_files: true,
+            limits: nerve_core::Limits {
+                model_runs: 10,
+                parallel_tools: 4,
+            },
         });
         let ui = PeerDescriptor {
             role: PeerRole::Ui,

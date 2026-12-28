@@ -65,6 +65,9 @@ pub struct Environment {
     pub containment: serde_json::Value,
     /// Performance diagnostics are on.
     pub performance: bool,
+    pub limits: nerve_core::Limits,
+    /// Agent commands that run at once.
+    pub commands: usize,
 }
 
 /// Set with the last handler; a gap then stops the start.
@@ -152,6 +155,7 @@ impl Services {
             ids: Arc::new(RandomIds),
             data_dir: home.join("data"),
             inline_files: false,
+            limits: environment.limits,
         });
         parts.end("settings");
         let tools = tool_ports(
@@ -165,6 +169,7 @@ impl Services {
                 let effects = effects.clone();
                 Arc::new(move || effects.credential_epoch())
             },
+            nerve_tools::host::CommandSlots::new(environment.commands),
         )
         .await?;
         parts.end("tools");

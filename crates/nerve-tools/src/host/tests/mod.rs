@@ -164,6 +164,7 @@ fn fixture(auto_promotion: bool, ends: bool) -> Fixture {
         }),
         shell: shell.clone(),
         foreign: Arc::new(Nothing),
+        commands: CommandSlots::new(1),
     });
     let root = tempfile::tempdir().unwrap();
     std::fs::create_dir(root.path().join("project")).unwrap();
@@ -322,4 +323,48 @@ async fn other_local_tools_run_and_host_tools_do_not() {
     );
     assert!(f.host.is_replay_safe("read"));
     assert!(!f.host.is_replay_safe("bash"));
+}
+
+#[tokio::test]
+async fn commands_over_the_limit_wait_except_background_and_user_ones() {
+    let f = fixture(false, false);
+    let bash = |args: Value| call(&f, "bash", args);
+    let started = || f.shell.started.lock().unwrap().len();
+    // The caller decides when to wait for the call.
+    #[allow(clippy::async_yields_async)]
+    let start = async |call: HostCall| {
+        let Ok(Prepared::Ready { dispatch, .. }) = f.host.prepare(call).await else {
+            panic!("not ready");
+        };
+        let run = tokio::spawn(dispatch.run(false));
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        run
+    };
+    let slow = json!({ "command": "sleep 9", "timeout": 60 });
+    let first = bash(slow.clone());
+    let stop_first = first.cancel.clone();
+    let first = start(first).await;
+    assert_eq!(started(), 1);
+
+    let waiting = bash(slow.clone());
+    let stop_waiting = waiting.cancel.clone();
+    let waiting = start(waiting).await;
+    let next = start(bash(slow.clone())).await;
+    assert_eq!(started(), 1);
+    stop_waiting.cancel();
+    assert!(waiting.await.unwrap().err().unwrap().cancelled);
+
+    let background = json!({ "command": "serve", "background": true, "timeout": 60 });
+    start(bash(background)).await.await.unwrap().unwrap();
+    let mut own = bash(slow);
+    own.origin = ToolCallOrigin::User;
+    let own = start(own).await;
+    assert_eq!(started(), 3);
+
+    stop_first.cancel();
+    assert!(first.await.unwrap().is_err());
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(started(), 4);
+    next.abort();
+    own.abort();
 }

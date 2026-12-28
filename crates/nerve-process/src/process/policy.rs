@@ -16,6 +16,9 @@ pub enum OutputOverflow {
 #[derive(Clone, Debug, Default)]
 pub struct RequestedPolicy {
     pub enforcement: Option<String>,
+    /// The tree gets CPU time after everything at normal priority; idle CPU is still used
+    /// in full. Best effort: it never fails a spawn.
+    pub low_priority: bool,
     pub memory_bytes: Option<f64>,
     pub max_cpu_cores: Option<f64>,
     pub max_processes: Option<f64>,
@@ -34,6 +37,7 @@ pub struct RequestedOutputPolicy {
 #[derive(Clone, Debug)]
 pub struct ResourcePolicy {
     pub enforcement: EnforcementMode,
+    pub low_priority: bool,
     pub memory_bytes: Option<u64>,
     pub max_cpu_cores: Option<f64>,
     pub max_processes: Option<u32>,
@@ -95,6 +99,7 @@ impl ResourcePolicy {
         };
         Ok(Self {
             enforcement,
+            low_priority: requested.low_priority,
             memory_bytes: optional_positive_integer("policy.memoryBytes", requested.memory_bytes)?,
             max_cpu_cores,
             max_processes: optional_positive_integer(

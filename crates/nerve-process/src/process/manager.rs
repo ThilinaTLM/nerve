@@ -9,8 +9,8 @@ use tokio::process::Command;
 
 use crate::process::platform::{self as sys_process, ContainmentGuard};
 use crate::process::{
-    ActivePermit, EnforcementEntry, ExitReason, IngestResult, ManagedTarget, OutputDrain,
-    OutputQueue, OutputStream, ResourcePolicy, TerminationMethod, TerminationResult,
+    EnforcementEntry, ExitReason, IngestResult, ManagedTarget, OutputDrain, OutputQueue,
+    OutputStream, ResourcePolicy, TerminationMethod, TerminationResult,
 };
 
 #[derive(Clone, Debug)]
@@ -44,7 +44,6 @@ struct ManagedState {
     target: ManagedTarget,
     exited: AtomicBool,
     containment_guard: Mutex<Option<ContainmentGuard>>,
-    active_permit: Mutex<Option<ActivePermit>>,
     output: Arc<OutputQueue>,
     exit_reason: Mutex<Option<ExitReason>>,
     output_closed: Arc<dyn Fn() + Send + Sync>,
@@ -96,22 +95,20 @@ impl ManagedState {
         }
         // Windows kills the tree through the job, so it stays at hand while the root
         // runs, even one that closed its output.
-        let release = !cfg!(windows) || self.exited.load(Ordering::Acquire);
-        let guard = release
-            .then(|| {
-                self.containment_guard
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .take()
-            })
-            .flatten();
-        if let Some(guard) = guard {
-            guard.release();
+        if !cfg!(windows) || self.exited.load(Ordering::Acquire) {
+            // The output may end before the exit is reported, which reads the reason: record
+            // it before anyone can see that the boundary is gone.
+            let mut slot = self
+                .containment_guard
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if let Some(guard) = slot.take() {
+                if let Some(reason) = guard.exit_reason() {
+                    self.mark_reason(reason);
+                }
+                guard.release();
+            }
         }
-        self.active_permit
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take();
         if !self.output_released.swap(true, Ordering::AcqRel) {
             (self.output_closed)();
         }
@@ -167,7 +164,6 @@ pub(crate) fn spawn(
     options: SpawnOptions,
     events: ManagedProcessEvents,
 ) -> Result<Child, String> {
-    let permit = ActivePermit::acquire()?;
     let runtime_handle = tokio::runtime::Handle::try_current()
         .map_err(|_| "Managed processes need a Tokio runtime".to_string())?;
     let output_callback = Arc::clone(&events.output_ready);
@@ -199,7 +195,6 @@ pub(crate) fn spawn(
         target: spawned.target,
         exited: AtomicBool::new(false),
         containment_guard: Mutex::new(Some(spawned.containment_guard)),
-        active_permit: Mutex::new(Some(permit)),
         output,
         exit_reason: Mutex::new(None),
         output_closed: Arc::clone(&events.output_closed),
@@ -247,11 +242,13 @@ pub(crate) fn spawn(
             }
         };
         wait_state.exited.store(true, Ordering::Release);
+        if let Some(reason) = wait_state.platform_exit_reason() {
+            wait_state.mark_reason(reason);
+        }
         let reason = wait_state
             .exit_reason
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .or_else(|| wait_state.platform_exit_reason())
             .unwrap_or(if result.1.is_empty() {
                 ExitReason::Exited
             } else {

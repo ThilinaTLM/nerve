@@ -72,6 +72,7 @@ impl NativeLaunchSystem {
 fn launch_policy() -> RequestedPolicy {
     RequestedPolicy {
         enforcement: Some("best-effort".to_owned()),
+        low_priority: false,
         memory_bytes: Some(4.0 * 1024.0 * 1024.0 * 1024.0),
         max_cpu_cores: Some(4.0),
         max_processes: Some(256.0),

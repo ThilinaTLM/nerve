@@ -21,7 +21,7 @@ use nerve_storage::db::Db;
 use nerve_tools::catalog::Catalog;
 use nerve_tools::compat_js::{CompatBundle, HtmlHost, PolicyHost};
 use nerve_tools::exec::FileQueue;
-use nerve_tools::host::{EngineHost, HostServices};
+use nerve_tools::host::{CommandSlots, EngineHost, HostServices};
 
 use super::extensions::{Extensions, McpResources, Parts};
 use super::facts::{CatalogTools, Facts};
@@ -49,6 +49,7 @@ pub struct ToolPorts {
 /// The user overlay as Nerve first writes it.
 const SHIPPED_OVERLAY: &[u8] = b"{\n  \"schemaVersion\": 2,\n  \"overlays\": []\n}\n";
 
+#[allow(clippy::too_many_arguments)]
 pub async fn tool_ports(
     assets: &Assets,
     home: &Path,
@@ -57,6 +58,7 @@ pub async fn tool_ports(
     policy_thread: PolicyHost,
     resources: Arc<dyn ResourceSource>,
     credential_epoch: CredentialEpoch,
+    command_slots: CommandSlots,
 ) -> anyhow::Result<ToolPorts> {
     let directory = assets.sandbox();
     let bundle = CompatBundle::load(&directory)
@@ -127,6 +129,7 @@ pub async fn tool_ports(
     });
     let commands = Commands::default();
     let host = EngineHost::new(HostServices {
+        commands: command_slots,
         catalog,
         files: file_queue,
         // A thread of its own: diffs do not wait behind permission checks.

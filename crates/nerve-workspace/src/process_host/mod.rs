@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use nerve_process::process::{
-    self, ExitReason, ManagedProcess, RequestedOutputPolicy, RequestedPolicy,
+    self, ExitReason, MEMORY_LIMIT_NOTICE, ManagedProcess, RequestedOutputPolicy, RequestedPolicy,
 };
 use nerve_process::shell::{PreparedShell, ShellLaunchContext, format_spawn_failure};
 use tokio::sync::{mpsc, watch};
@@ -177,6 +177,7 @@ impl ProcessHost {
         let launch = input.prepared.launch().clone();
         let spec = input.prepared.spawn_spec(
             RequestedPolicy {
+                low_priority: true,
                 wall_time_ms: input.timeout.map(|limit| limit.as_millis() as f64),
                 output: Some(RequestedOutputPolicy {
                     queue_bytes: None,
@@ -265,6 +266,15 @@ impl ProcessHost {
                 && !matches!(exit.exit.reason, ExitReason::Timeout | ExitReason::Internal)
                 && exit.exit.exit_code.is_some_and(|code| code != 0))
             .then(|| nerve_process::shell::format_project_shell_failure(&launch));
+            let notice = exit
+                .exit
+                .reason
+                .is_memory_limit()
+                .then(|| format!("\n{MEMORY_LIMIT_NOTICE}\n"));
+            let diagnostic = match (notice, diagnostic) {
+                (Some(notice), Some(text)) => Some(notice + text.as_str()),
+                (notice, text) => notice.or(text),
+            };
             let written = match drained {
                 Ok(()) => capture.finish(diagnostic).await,
                 Err(error) => Err(error),

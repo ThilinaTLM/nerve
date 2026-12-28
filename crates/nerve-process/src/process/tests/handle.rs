@@ -143,3 +143,16 @@ async fn terminate_and_wall_time_stop_the_tree() {
     let (_, _, closed) = finish(spawn(spec).expect("spawn")).await;
     assert_eq!(closed.exit.reason, ExitReason::Timeout);
 }
+
+#[tokio::test]
+async fn low_priority_reaches_what_the_command_starts() {
+    async fn nice(low_priority: bool) -> i32 {
+        let mut spec = shell("sh -c 'ps -o nice= -p $$'");
+        spec.policy.low_priority = low_priority;
+        let (stdout, _, closed) = finish(spawn(spec).expect("spawn")).await;
+        assert_eq!(closed.exit.exit_code, Some(0));
+        String::from_utf8(stdout).unwrap().trim().parse().unwrap()
+    }
+    let normal = nice(false).await;
+    assert_eq!(nice(true).await, (normal + 10).min(19));
+}

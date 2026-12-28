@@ -141,8 +141,12 @@ async fn time_limit_and_stop_end_a_process_that_ignores_sigterm() {
     let sink = seen.clone();
     // Stop once the script has ignored the signal and says so.
     stopped.output = Some(Arc::new(move |_, text| {
-        sink.lock().unwrap().push_str(&text);
-        cancel.cancel();
+        let mut seen = sink.lock().unwrap();
+        seen.push_str(&text);
+        // Unbuffered Python writes the line and its end separately.
+        if seen.ends_with('\n') {
+            cancel.cancel();
+        }
     }));
     let error = python_exec(&stopped, &json!({ "code": stubborn }))
         .await
