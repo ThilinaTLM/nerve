@@ -185,7 +185,6 @@ impl Launchpad {
         let button = if has_project {
             let on_start = self.on_start.clone();
             Button::new("launchpad-new", "New conversation")
-                .icon(IconName::Plus)
                 .on_click(move |_, window, cx| on_start(window, cx))
         } else {
             Button::new("launchpad-open-folder", "Open folder")
