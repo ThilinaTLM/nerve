@@ -90,6 +90,23 @@ fn sections_put_pinned_and_attention_first_then_days_with_done_last() {
 }
 
 #[test]
+fn recent_follows_the_last_prompt_and_ignores_pins() {
+    let prompted = |days| serde_json::json!({ "lastUserMessageAt": ago(days) });
+    let list = [
+        conv(
+            "pinned",
+            "",
+            serde_json::json!({ "lastUserMessageAt": ago(3), "pinnedAt": ago(0) }),
+        ),
+        conv("oldest", "", prompted(4)),
+        conv("newest", "", prompted(1)),
+        conv("second", "", prompted(2)),
+    ];
+    let ids: Vec<_> = recent(&list, 3).iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(ids, ["newest", "second", "pinned"]);
+}
+
+#[test]
 fn search_matches_titles_status_words_and_references() {
     let list = [
         conv("a", "Fix the login bug", serde_json::json!({})),

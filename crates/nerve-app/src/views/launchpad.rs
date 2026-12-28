@@ -1,218 +1,240 @@
-//! The centre's empty states, as the web app's `ConversationSignal`: a hero
-//! (project avatar with the Nerve badge, name, headline) over a faint dot
-//! field. The launchpad (no tab open) adds starter buttons; a draft tab shows
-//! the shorter "The cursor is yours." hero above its composer.
+//! The centre's empty states: a hero (project avatar with the Nerve badge,
+//! name, headline) over a faint dot field. The launchpad (no tab open) adds
+//! "New conversation" and the project's recent conversations; a draft tab
+//! shows the shorter "The cursor is yours." hero above its composer.
 
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, AppContext, Bounds, Context, Entity, FocusHandle, FontWeight, Global, Image,
-    ImageFormat, InteractiveElement, IntoElement, ObjectFit, ParentElement, Pixels, Render,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, StyledImage, Window,
-    canvas, div, fill, img, px, rems, size,
+    AnyElement, App, AppContext, Bounds, Context, Entity, FontWeight, Global, Image, ImageFormat,
+    InteractiveElement, IntoElement, ObjectFit, ParentElement, Pixels, Render, RenderOnce, Role,
+    SharedString, StatefulInteractiveElement, Styled, StyledImage, Task, Window, canvas, div, fill,
+    img, px, rems, size,
 };
+use nerve_client::contracts::ConversationSummary;
 use nerve_ui::prelude::*;
 use nerve_ui::style::radius;
 
+use crate::actions::OpenFolder;
+use crate::activity::Indicator;
 use crate::attention::entries::{project_review, review_reminder};
-use crate::composer::state::ComposerState;
+use crate::conversation_item::{glyph, state_label, tooltip_lines};
+use crate::conversation_list::{last_prompt_at, plain_title, recent, relative_time};
 use crate::hub::{DaemonAccess, Hub};
+use crate::model::assign;
+use crate::project_index::ConversationsChanged;
 use crate::settings_target::SettingsTarget;
 
-/// The starters offered on the launchpad: profile, label, icon and the line
-/// shown under the buttons (the web's `conversation-starters.ts`).
-const STARTERS: [Starter; 4] = [
-    Starter {
-        profile: "coding",
-        label: "Coding",
-        icon: IconName::Code,
-        tagline: "For everyday work: features, fixes and refactors.",
-    },
-    Starter {
-        profile: "planning",
-        label: "Planning",
-        icon: IconName::Route,
-        tagline: "For bigger changes you want to think through before building.",
-    },
-    Starter {
-        profile: "lead",
-        label: "Lead",
-        icon: IconName::Network,
-        tagline: "For large efforts a team of agents can split and verify.",
-    },
-    Starter {
-        profile: "forge",
-        label: "Forge",
-        icon: IconName::Hammer,
-        tagline: "For making Nerve fit your workflow: skills, extensions, profiles.",
-    },
-];
-
-struct Starter {
-    profile: &'static str,
-    label: &'static str,
-    icon: IconName,
-    tagline: &'static str,
-}
-
-/// The launchpad's fallback when the daemon names no default profile.
-const FALLBACK_PROFILE: &str = "coding";
-/// The web's `@min-[32rem]` container query: four starters per row from here.
-const WIDE_PANE: f32 = 38.;
+/// How many recent conversations the launchpad shows.
+const RECENT: usize = 5;
+/// How often the relative times are brought up to date.
+const CLOCK: Duration = Duration::from_secs(60);
 /// Dot spacing (`1.375rem`) and how far the field reaches (60% of the
 /// farthest-corner radius).
 const DOT_STEP: f32 = 1.375;
 const DOT_REACH: f32 = 0.6;
 
-pub type StartHandler = Rc<dyn Fn(Option<String>, &mut Window, &mut App)>;
+pub type StartHandler = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// A card of the "Recent" list.
+#[derive(PartialEq)]
+struct Recent {
+    conversation: ConversationSummary,
+    indicator: Indicator,
+    age: String,
+}
 
 pub struct Launchpad {
     hub: Entity<Hub>,
-    state: Entity<ComposerState>,
     on_start: StartHandler,
-    handles: Vec<FocusHandle>,
-    hovered: Option<usize>,
-    /// The pane's width as last painted.
-    width: Pixels,
+    /// The selected project's conversations, newest prompt first.
+    recent: Vec<Recent>,
     _subscriptions: Vec<gpui::Subscription>,
+    _clock: Task<()>,
 }
 
 impl Launchpad {
-    /// `on_start` opens a draft (with the starter's profile) and focuses its
-    /// composer.
-    pub fn new(
-        hub: Entity<Hub>,
-        state: Entity<ComposerState>,
-        on_start: StartHandler,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        let handles: Vec<FocusHandle> = STARTERS.iter().map(|_| cx.focus_handle()).collect();
-        let mut subscriptions = vec![
-            cx.observe(&hub.read(cx).index.clone(), |_, _, cx| cx.notify()),
+    /// `on_start` opens a draft and focuses its composer.
+    pub fn new(hub: Entity<Hub>, on_start: StartHandler, cx: &mut Context<Self>) -> Self {
+        let index = hub.read(cx).index.clone();
+        let subscriptions = vec![
+            cx.observe(&index, |this, _, cx| {
+                this.refresh_recent(cx);
+                cx.notify();
+            }),
+            cx.subscribe(&index, |this, _, changed: &ConversationsChanged, cx| {
+                if this.hub.read(cx).selected_project(cx) == Some(&changed.project_id) {
+                    this.refresh_recent(cx);
+                }
+            }),
             cx.observe(&hub.read(cx).open.clone(), |_, _, cx| cx.notify()),
             cx.observe(&hub.read(cx).attention.clone(), |_, _, cx| cx.notify()),
         ];
-        subscriptions.push(cx.observe(&state, |_, _, cx| cx.notify()));
-        for handle in &handles {
-            subscriptions.push(cx.on_focus(handle, window, |_, _, cx| cx.notify()));
-            subscriptions.push(cx.on_blur(handle, window, |_, _, cx| cx.notify()));
-        }
-        Self {
+        let mut launchpad = Self {
             hub,
-            state,
             on_start,
-            handles,
-            hovered: None,
-            width: px(0.),
+            recent: Vec::new(),
             _subscriptions: subscriptions,
+            _clock: cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(CLOCK).await;
+                    if this.update(cx, Self::refresh_recent).is_err() {
+                        break;
+                    }
+                }
+            }),
+        };
+        launchpad.refresh_recent(cx);
+        launchpad
+    }
+
+    fn refresh_recent(&mut self, cx: &mut Context<Self>) {
+        let hub = self.hub.read(cx);
+        let conversations = hub
+            .selected_project(cx)
+            .map_or(&[][..], |id| hub.index.read(cx).conversations(id, cx));
+        let cards = recent(conversations, RECENT)
+            .into_iter()
+            .map(|conversation| Recent {
+                indicator: hub.indicator(conversation, cx),
+                age: relative_time(last_prompt_at(conversation)),
+                conversation: conversation.clone(),
+            })
+            .collect();
+        if assign(&mut self.recent, cards) {
+            cx.notify();
         }
     }
 
-    /// Starters for the project: all of them until its profiles load, then
-    /// those that are usable as a lead here.
-    fn starters(&self, project_id: &str, cx: &App) -> Vec<usize> {
-        let profiles = self.state.read(cx).profiles(project_id);
-        STARTERS
-            .iter()
-            .enumerate()
-            .filter(|(_, starter)| {
-                profiles.is_empty()
-                    || profiles
-                        .iter()
-                        .any(|p| p.name == starter.profile && p.usable_by_lead && p.applicable)
-            })
-            .map(|(ix, _)| ix)
-            .collect()
-    }
-
-    fn starter_button(
-        &self,
-        ix: usize,
-        is_default: bool,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let c = cx.theme().colors.clone();
-        let starter = &STARTERS[ix];
-        let on_start = self.on_start.clone();
-        let profile = starter.profile.to_string();
-        let handle = self.handles[ix].clone();
-        let name = if is_default {
-            format!("{} (default)", starter.label)
-        } else {
-            starter.label.to_string()
-        };
-        let (hover_bg, hover_border, focus) = (c.ghost.hover, c.border.selected, c.border.focused);
-        let _ = window;
-        h_flex()
-            .id(SharedString::from(format!("starter-{}", starter.profile)))
+    /// A card: the state's glyph, a title of up to two lines, the state in
+    /// words and the age.
+    fn recent_card(&self, recent: &Recent, cx: &App) -> AnyElement {
+        let c = &cx.theme().colors;
+        let (hover, active, focus) = (c.element.hover, c.element.active, c.border.focused);
+        let conversation = &recent.conversation;
+        let tooltip = tooltip_lines(conversation, recent.indicator);
+        let (hub, id) = (self.hub.clone(), conversation.id.clone());
+        // The glyph, state and age sit on the title's first line.
+        let first_line = || h_flex().flex_none().h(TextRole::Ui.line_height());
+        div()
+            .id(SharedString::from(format!("recent-{id}")))
             .role(Role::Button)
-            .aria_label(name)
-            .track_focus(&handle)
+            .aria_label(tooltip.join(", "))
             .tab_index(0)
-            .w(rems(8.5))
-            .h(rems(2.25))
-            .gap_2()
-            .pl_1p5()
-            .pr_3()
+            .flex()
+            .items_start()
+            .w_full()
+            .min_w_0()
+            .px_3()
+            .py_2()
+            .gap_2p5()
             .rounded(radius::LG)
             .border_1()
-            .border_color(c.border.default)
+            .border_color(c.border.variant)
             .bg(c.surface.card)
-            .shadow_sm()
             .text_role(TextRole::Ui)
-            .font_weight(FontWeight::MEDIUM)
             .text_color(c.text.default)
+            .text_left()
             .cursor_pointer()
-            .hover(move |s| s.bg(hover_bg).border_color(hover_border))
+            .hover(move |s| s.bg(hover))
+            .active(move |s| s.bg(active))
             .focus_visible(move |s| s.border_color(focus))
-            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-                if *hovered {
-                    this.hovered = Some(ix);
-                } else if this.hovered == Some(ix) {
-                    this.hovered = None;
-                }
-                cx.notify();
-            }))
-            .on_click(move |_, window, cx| on_start(Some(profile.clone()), window, cx))
+            .tooltip(Tooltip::text(tooltip.join("\n")))
+            .on_click(move |_, _, cx| {
+                hub.update(cx, |hub, cx| hub.open_conversation(id.clone(), cx))
+            })
+            .child(first_line().w(rems(0.875)).justify_center().child(glyph(
+                recent.indicator,
+                false,
+                c,
+            )))
             .child(
                 div()
-                    .flex_none()
-                    .size(rems(1.5))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(radius::LG)
-                    .bg(c.surface.well)
-                    .child(
-                        Icon::new(starter.icon)
-                            .size(IconSize::Medium)
-                            .color(TextColor::Accent),
-                    ),
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .line_clamp(2)
+                    .child(plain_title(&conversation.title)),
             )
-            .child(div().flex_1().text_left().child(starter.label))
-            // Every button reserves the star, so a default arriving late
-            // does not move anything.
             .child(
-                div()
-                    .flex_none()
-                    .when(!is_default, |el| el.opacity(0.))
+                first_line()
+                    .gap_2()
+                    .children(
+                        state_label(conversation, recent.indicator).map(|(text, color)| {
+                            Label::new(text).role(TextRole::Caption).color(color)
+                        }),
+                    )
                     .child(
-                        Icon::new(IconName::Star)
-                            .size(IconSize::XSmall)
-                            .color(TextColor::Accent),
+                        h_flex().min_w(rems(1.75)).justify_end().child(
+                            Label::new(recent.age.clone())
+                                .role(TextRole::Caption)
+                                .color(TextColor::Muted),
+                        ),
                     ),
             )
+            .into_any_element()
+    }
+
+    /// Under the launchpad's hero: the one thing to do, and what is recent.
+    fn actions(&self, has_project: bool, cx: &App) -> AnyElement {
+        let button = if has_project {
+            let on_start = self.on_start.clone();
+            Button::new("launchpad-new", "New conversation")
+                .icon(IconName::Plus)
+                .on_click(move |_, window, cx| on_start(window, cx))
+        } else {
+            Button::new("launchpad-open-folder", "Open folder")
+                .icon(IconName::FolderOpen)
+                .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenFolder), cx))
+        };
+        let cards: Vec<_> = self
+            .recent
+            .iter()
+            .filter(|_| has_project)
+            .map(|recent| self.recent_card(recent, cx))
+            .collect();
+        v_flex()
+            .w_full()
+            .items_center()
+            .child(
+                div().mt_5().w(rems(12.)).child(
+                    button
+                        .style(ButtonStyle::Solid)
+                        .size(ControlSize::Large)
+                        .full_width(),
+                ),
+            )
+            .when(!cards.is_empty(), |el| {
+                el.child(
+                    v_flex()
+                        .id("recent")
+                        .role(Role::Group)
+                        .aria_label("Recent conversations")
+                        .mt_8()
+                        .w_full()
+                        .max_w(rems(30.))
+                        .gap_1p5()
+                        .child(
+                            h_flex().child(
+                                Label::new("Recent")
+                                    .role(TextRole::Caption)
+                                    .color(TextColor::Muted),
+                            ),
+                        )
+                        .children(cards),
+                )
+            })
             .into_any_element()
     }
 }
 
 impl Render for Launchpad {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         nerve_ui::perf_rendered!();
         let hub = self.hub.read(cx);
         let draft = hub.tabs(cx).active_draft().map(|d| d.project_id.clone());
@@ -224,66 +246,18 @@ impl Render for Launchpad {
             .and_then(|id| hub.project(id, cx))
             .map(|p| (p.id.clone(), p.name.clone()));
         let launchpad = draft.is_none();
-        if let Some((id, _)) = &project {
-            let id = id.clone();
-            self.state.update(cx, |s, cx| s.ensure_project(&id, cx));
-        }
-
-        let mut starters = Vec::new();
-        let mut tagline: Option<&'static str> = None;
-        if launchpad && let Some((id, _)) = &project {
-            let default = self
-                .state
-                .read(cx)
-                .default_profile(id)
-                .unwrap_or(FALLBACK_PROFILE)
-                .to_string();
-            let shown = self.starters(id, cx);
-            let focused = shown
-                .iter()
-                .copied()
-                .find(|&ix| self.handles[ix].is_focused(window));
-            let default_ix = shown
-                .iter()
-                .copied()
-                .find(|&ix| STARTERS[ix].profile == default);
-            tagline = self
-                .hovered
-                .or(focused)
-                .or(default_ix)
-                .map(|ix| STARTERS[ix].tagline);
-            let columns = if self.width == px(0.)
-                || self.width >= rems(WIDE_PANE).to_pixels(window.rem_size())
-            {
-                4
-            } else {
-                2
-            };
-            for row in shown.chunks(columns) {
-                let buttons: Vec<AnyElement> = row
-                    .iter()
-                    .map(|&ix| self.starter_button(ix, STARTERS[ix].profile == default, window, cx))
-                    .collect();
-                starters.push(h_flex().gap_2().justify_center().children(buttons));
-            }
-        }
-
-        let (headline, message) = if launchpad {
-            (
-                "Let's give this repo a plot twist.",
-                if project.is_some() {
-                    "Pick how you want to work."
-                } else {
-                    "Bring a project. We'll bring the momentum."
-                },
-            )
-        } else {
-            (
+        let (headline, message) = match (launchpad, &project) {
+            (true, Some(_)) => ("Let's give this repo a plot twist.", None),
+            (true, None) => ("No project open", None),
+            (false, _) => (
                 "The cursor is yours.",
-                "Bring the question. Nerve will bring the map, the tools, and the follow-through.",
-            )
+                Some(
+                    "Bring the question. Nerve will bring the map, the tools, and the \
+                     follow-through.",
+                ),
+            ),
         };
-        let has_starters = !starters.is_empty();
+        let actions = launchpad.then(|| self.actions(project.is_some(), cx));
         let c = cx.theme().colors.clone();
         let reminder = (!launchpad)
             .then(|| {
@@ -292,7 +266,6 @@ impl Render for Launchpad {
                     .and_then(|id| self.review_reminder(id, cx))
             })
             .flatten();
-        let this = cx.entity().downgrade();
         let dots = c.border.default;
 
         div()
@@ -301,25 +274,10 @@ impl Render for Launchpad {
             .size_full()
             .overflow_hidden()
             .child(
-                // Measures the pane and paints the dot field; it has no
-                // hitbox, so it never takes the pointer.
+                // It has no hitbox, so it never takes the pointer.
                 canvas(
                     |_, _, _| {},
-                    move |bounds, _, window, cx| {
-                        paint_dots(bounds, dots, window);
-                        let width = bounds.size.width;
-                        let this = this.clone();
-                        cx.defer(move |cx| {
-                            this.update(cx, |this, cx| {
-                                let wide = |w: Pixels| w == px(0.) || w >= px(WIDE_PANE * 16.);
-                                if wide(this.width) != wide(width) {
-                                    cx.notify();
-                                }
-                                this.width = width;
-                            })
-                            .ok();
-                        });
-                    },
+                    move |bounds, _, window, _| paint_dots(bounds, dots, window),
                 )
                 .absolute()
                 .inset_0(),
@@ -357,24 +315,7 @@ impl Render for Launchpad {
                                             .justify_center()
                                             .child(reminder)
                                     }))
-                                    .when(has_starters, |el| {
-                                        el.child(
-                                            v_flex()
-                                                .id("starters")
-                                                .role(Role::Group)
-                                                .aria_label("Start a conversation")
-                                                .mt_5()
-                                                .gap_2()
-                                                .children(starters),
-                                        )
-                                        .child(
-                                            div()
-                                                .mt_3()
-                                                .text_role(TextRole::Caption)
-                                                .text_color(c.text.muted)
-                                                .child(tagline.unwrap_or("\u{a0}")),
-                                        )
-                                    }),
+                                    .children(actions),
                             ),
                     ),
             )
@@ -450,16 +391,18 @@ fn hero(
     project: Option<(String, String)>,
     launchpad: bool,
     headline: &'static str,
-    message: &'static str,
+    message: Option<&'static str>,
     c: &nerve_ui::theme::Colors,
 ) -> AnyElement {
     let avatar_size = if launchpad { rems(4.) } else { rems(3.5) };
-    let message = div()
-        .max_w(rems(24.))
-        .text_role(TextRole::Ui)
-        .line_height(rems(1.3125))
-        .text_color(c.text.muted)
-        .child(message);
+    let message = message.map(|message| {
+        div()
+            .max_w(rems(24.))
+            .text_role(TextRole::Ui)
+            .line_height(rems(1.3125))
+            .text_color(c.text.muted)
+            .child(message)
+    });
     match project {
         Some((id, name)) => v_flex()
             .items_center()
@@ -484,14 +427,21 @@ fn hero(
                     .text_color(c.text.default)
                     .child(name),
             )
-            .child(
-                div()
+            // Alone, the headline is a quiet line under the name.
+            .child(match message {
+                None => div()
+                    .mt_1()
+                    .text_role(TextRole::Ui)
+                    .text_color(c.text.muted)
+                    .child(headline),
+                Some(message) => v_flex()
                     .mt_5()
+                    .items_center()
                     .text_role(TextRole::Body)
                     .text_color(c.text.default)
-                    .child(headline),
-            )
-            .child(div().mt_1().child(message))
+                    .child(headline)
+                    .child(div().mt_1().child(message)),
+            })
             .into_any_element(),
         None => {
             let tile = |size: gpui::Rems, bg: gpui::Hsla, dx: f32| {
@@ -524,7 +474,7 @@ fn hero(
                         .text_color(c.text.default)
                         .child(headline),
                 )
-                .child(div().mt_2().child(message))
+                .children(message.map(|message| div().mt_2().child(message)))
                 .into_any_element()
         }
     }

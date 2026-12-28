@@ -20,7 +20,7 @@ pub type DraftId = String;
 pub struct DraftTab {
     pub id: DraftId,
     pub project_id: String,
-    /// The profile it was started with (a launchpad starter); `None` uses
+    /// The profile it was started with (Forge, to repair a setting); `None` uses
     /// the project's default.
     pub profile: Option<String>,
     /// The composer holds unsent text for it.

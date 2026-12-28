@@ -128,8 +128,6 @@ fn title_case(name: &str) -> String {
 #[derive(Clone, Debug, Default)]
 struct ProjectDefaults {
     scoped_models: Vec<ModelRef>,
-    /// The profile new conversations start with (`effective.defaultAgentProfile`).
-    default_profile: Option<String>,
 }
 
 /// The agent configuration the composer shows for one target.
@@ -448,16 +446,7 @@ impl ComposerState {
                                     })
                                 })
                                 .collect();
-                            let default_profile = result["effective"]["defaultAgentProfile"]
-                                .as_str()
-                                .map(str::to_string);
-                            this.defaults.insert(
-                                pid,
-                                ProjectDefaults {
-                                    scoped_models,
-                                    default_profile,
-                                },
-                            );
+                            this.defaults.insert(pid, ProjectDefaults { scoped_models });
                             cx.notify();
                         }
                         Err(e) => tracing::warn!("conversationDefaults.get: {e}"),
@@ -479,15 +468,15 @@ impl ComposerState {
                 }
             }
             Target::Draft { id, project_id } => {
-                // A draft started from a launchpad starter begins with its profile.
-                let starter = self
+                // A draft opened with a profile begins with it.
+                let profile = self
                     .hub
                     .read(cx)
                     .tabs(cx)
                     .draft(id)
                     .and_then(|d| d.profile.clone());
                 let draft = self.drafts.entry(id.clone()).or_insert_with(|| Draft {
-                    profile: starter,
+                    profile,
                     ..Draft::default()
                 });
                 if draft.view.is_none() && self.loading.insert(format!("draft:{id}")) {
@@ -743,11 +732,6 @@ impl ComposerState {
             .get(project_id)
             .map(Vec::as_slice)
             .unwrap_or_default()
-    }
-
-    /// The project's default agent profile, once its defaults loaded.
-    pub fn default_profile(&self, project_id: &str) -> Option<&str> {
-        self.defaults.get(project_id)?.default_profile.as_deref()
     }
 
     pub fn skills(&self, project_id: &str) -> &[Skill] {

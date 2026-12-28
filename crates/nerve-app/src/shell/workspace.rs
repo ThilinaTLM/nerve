@@ -324,14 +324,12 @@ impl Workspace {
         .detach();
         let launchpad = {
             let (hub, composer) = (hub.clone(), composer.clone());
-            let state = composer.read(cx).state().clone();
             let launchpad_hub = hub.clone();
-            let on_start: crate::views::launchpad::StartHandler =
-                Rc::new(move |profile, window, cx| {
-                    hub.update(cx, |s, cx| s.new_draft(profile, cx));
-                    window.focus(&composer.focus_handle(cx), cx);
-                });
-            cx.new(|cx| Launchpad::new(launchpad_hub, state, on_start, window, cx))
+            let on_start: crate::views::launchpad::StartHandler = Rc::new(move |window, cx| {
+                hub.update(cx, |s, cx| s.new_draft(None, cx));
+                window.focus(&composer.focus_handle(cx), cx);
+            });
+            cx.new(|cx| Launchpad::new(launchpad_hub, on_start, cx))
         };
         let projects_picker = Self::new_projects_picker(window, cx);
         let notifications = cx.new(|cx| Notifications::new(hub.clone(), cx));

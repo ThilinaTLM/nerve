@@ -92,6 +92,14 @@ fn by_last_prompt_desc(a: &ConversationSummary, b: &ConversationSummary) -> Orde
         .then_with(|| b.id.cmp(&a.id))
 }
 
+/// The `count` conversations the user prompted last, newest first.
+pub fn recent(conversations: &[ConversationSummary], count: usize) -> Vec<&ConversationSummary> {
+    let mut recent: Vec<_> = conversations.iter().collect();
+    recent.sort_by(|a, b| by_last_prompt_desc(a, b));
+    recent.truncate(count);
+    recent
+}
+
 /// 0 waiting on the user, 1 failed or stopped, 2 anything else.
 fn attention_rank(c: &ConversationSummary) -> u8 {
     match Indicator::of(c) {
