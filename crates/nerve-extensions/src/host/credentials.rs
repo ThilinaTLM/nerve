@@ -271,6 +271,7 @@ async fn invoke(run: CredentialRun) -> Result<Value, String> {
     });
     let options = PersistentOptions {
         preludes: vec![RUNTIME.to_owned(), run.code.bundle.clone()],
+        modules: Default::default(),
         limits: limits(run.operation),
         host: session,
         uncounted_host_methods: ["ui.link", "ui.deviceCode", "ui.progress"]

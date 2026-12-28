@@ -16,6 +16,7 @@ use nerve_contracts::{TrustState, TrustedResourceKind};
 use nerve_extensions::catalog::Catalog;
 use nerve_extensions::mcp::config;
 use nerve_extensions::mcp::service::Service;
+use nerve_extensions::personal;
 use serde_json::{Value, json};
 
 use crate::adapters::facts::Facts;
@@ -111,6 +112,19 @@ async fn dist_files(folder: &Path) -> Vec<SourceFile> {
     found
 }
 
+/// Every file of a personal extension, `index.ts` first.
+async fn personal_files(folder: &Path) -> Vec<SourceFile> {
+    let files = personal::files(folder).unwrap_or_default();
+    let mut paths: Vec<&String> = files.keys().collect();
+    paths.sort_by_key(|path| *path != personal::ENTRY);
+    let mut found = Vec::new();
+    for path in paths {
+        let script = path.ends_with(".ts") || path.ends_with(".js");
+        found.push(source_file(&folder.join(path), Some(folder), script).await);
+    }
+    found
+}
+
 pub struct ExtensionReview {
     pub catalog: Arc<Catalog>,
     pub facts: Arc<Facts>,
@@ -196,7 +210,11 @@ impl ReviewSource for ExtensionReview {
             .trust
             .find(TrustedResourceKind::Extension, project_id, &key)?;
         let changed = row.is_some_and(|row| row.content_digest != to_trusted_digest(&hash));
-        let sources = dist_files(&folder).await;
+        let sources = if personal::is_personal(&folder) {
+            personal_files(&folder).await
+        } else {
+            dist_files(&folder).await
+        };
         let name = manifest["name"].as_str().unwrap_or(&target.id).to_owned();
         let mut resolved = Resolved::new(
             name,

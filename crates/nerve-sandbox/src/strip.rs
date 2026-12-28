@@ -19,12 +19,20 @@ pub struct StripError {
     /// Node's error code.
     pub code: &'static str,
     pub message: String,
+    /// Line of the source, from 1, when it is known.
+    pub line: Option<usize>,
 }
 
-type Diagnostics = Arc<Mutex<Option<(Option<String>, String)>>>;
+type Diagnostics = Arc<Mutex<Option<Diagnostic>>>;
+
+struct Diagnostic {
+    code: Option<String>,
+    message: String,
+    line: Option<usize>,
+}
 
 /// Keeps the first diagnostic.
-struct Capture(Diagnostics);
+struct Capture(Diagnostics, Lrc<SourceMap>);
 
 impl Emitter for Capture {
     fn emit(&mut self, db: &mut DiagnosticBuilder<'_>) {
@@ -32,8 +40,14 @@ impl Emitter for Capture {
             Some(DiagnosticId::Error(code) | DiagnosticId::Lint(code)) => Some(code.clone()),
             None => None,
         };
+        let span = db.span.primary_span().filter(|span| !span.is_dummy());
+        let line = span.map(|span| self.1.lookup_char_pos(span.lo()).line);
         let mut first = self.0.lock().unwrap();
-        first.get_or_insert_with(|| (code, db.message()));
+        first.get_or_insert_with(|| Diagnostic {
+            code,
+            message: db.message(),
+            line,
+        });
     }
 }
 
@@ -41,7 +55,7 @@ impl Emitter for Capture {
 pub fn strip_types(code: &str) -> Result<String, StripError> {
     let first = Diagnostics::default();
     let cm: Lrc<SourceMap> = Lrc::default();
-    let handler = Handler::with_emitter(true, false, Box::new(Capture(first.clone())));
+    let handler = Handler::with_emitter(true, false, Box::new(Capture(first.clone(), cm.clone())));
     // Deserialised, not `Default`: only this way the parser gets amaro's syntax options.
     let options: Options = serde_json::from_value(serde_json::json!({
         "mode": "strip-only", "deprecatedTsModuleAsError": true
@@ -54,18 +68,23 @@ pub fn strip_types(code: &str) -> Result<String, StripError> {
     });
     let first = first.lock().unwrap().take();
     // As amaro: any diagnostic fails the call, also when `operate` returned code.
-    let (kind, message) = match (result, first) {
+    let found = match (result, first) {
         (Ok(output), None) => return Ok(output.code),
         (_, Some(first)) => first,
-        (Err(error), None) => (None, error.message),
+        (Err(error), None) => Diagnostic {
+            code: None,
+            message: error.message,
+            line: None,
+        },
     };
     Err(StripError {
-        code: if kind.as_deref() == Some("UnsupportedSyntax") {
+        code: if found.code.as_deref() == Some("UnsupportedSyntax") {
             "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX"
         } else {
             "ERR_INVALID_TYPESCRIPT_SYNTAX"
         },
-        message,
+        message: found.message,
+        line: found.line,
     })
 }
 

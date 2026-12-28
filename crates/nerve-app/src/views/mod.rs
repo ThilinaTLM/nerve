@@ -3,6 +3,7 @@ pub mod composer;
 pub mod history;
 pub mod launchpad;
 pub mod log_view;
+pub mod model_field;
 pub mod model_picker;
 pub mod notification_entry;
 pub mod notifications;

@@ -9,6 +9,7 @@ pub mod engine;
 pub mod host;
 pub mod imagegen;
 pub mod mcp;
+pub mod personal;
 pub mod quick;
 pub mod runtime;
 mod scanner;

@@ -15,6 +15,7 @@
 
 mod host;
 mod limited;
+mod modules;
 mod oneshot;
 mod persistent;
 pub mod predicate;
@@ -24,6 +25,7 @@ mod script;
 mod strip;
 
 pub use host::HostCalls;
+pub use modules::ModuleSources;
 pub use replace::{Replaced, regex_replace};
 pub use runtime::{
     InvocationError, InvocationStatus, PersistentOptions, PersistentSandbox, SandboxLimits,

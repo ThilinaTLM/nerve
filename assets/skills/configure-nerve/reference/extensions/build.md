@@ -1,6 +1,8 @@
-# Build or change an extension
+# Build or change an SDK extension
 
-An extension is a folder with a built `dist/`. Nerve loads it only after the user allows it in Settings → Extensions. You can never grant that consent; your own actions on the extension (writing files, running scripts, reloading) go through the normal permission engine.
+An SDK extension gives the agent script calls, direct tools and accounts for a service. For a side panel the user works in, follow `reference/extensions/panels.md` instead: it needs no SDK and no build. One folder is one or the other.
+
+An SDK extension is a folder with a built `dist/`. Nerve loads it only after the user allows it in Settings → Extensions. You can never grant that consent; your own actions on the extension (writing files, running scripts, reloading) go through the normal permission engine.
 
 ## 1. Prerequisites
 
@@ -11,7 +13,7 @@ Node.js 24 or newer and npm (or pnpm). `reference/extensions/scripts/create-exte
 Read `reference/extensions/overview.md` first: it maps the parts, the sandboxes and the sign-in options. A new extension is a design the user lives with (what the agent can do with it, what it may reach, what they must sign in to), so settle it before you scaffold. Ask with one `ask_user` call that batches the open questions, each with options and your recommendation. Skip a question only when the user's words already answer it; a default is not an answer.
 
 - **Scope.** `user`: `${NERVE_HOME:-$HOME/.nerve}/agent/extensions/<id>/`, in every project. `project`: `<project>/.nerve/extensions/<id>/`, shared with the team through the repository as sources (`dist/` stays out of git; teammates build it). Recommend `user` for a personal tool, `project` for one the team should get.
-- **What the agent gets**: a script namespace, direct tools, or both. An extension adds no screens to Nerve; say so when the user asks for a panel, page or file preview, and agree what the agent does for them instead.
+- **What the agent gets**: a script namespace, direct tools, or both. An SDK extension adds no screens. A panel is an extension of its own (`reference/extensions/panels.md`), and it cannot use this one's methods or accounts. Pages and file previews do not exist; when the user asks for one, say so and agree what the agent does for them instead.
 - **Sign-in**, when the service needs an account: typed-in key, standard OAuth, or the extension's own sign-in code (shown to the user as broad access). Ask before reading the user's local credential or tool configuration to find out how they sign in, and recommend the simplest option that works for them.
 - **Reach**, when it is not obvious: read-only, or also changes (writes, deletes) in the service.
 

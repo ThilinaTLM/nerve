@@ -274,6 +274,7 @@ globalThis.counter = (() => { let n = 0; return () => ++n; })();
         let thread = std::thread::spawn(move || {
             persistent::run(
                 vec![("prelude.js".into(), prelude)],
+                Default::default(),
                 limits,
                 receiver,
                 thread_shared,
@@ -529,6 +530,7 @@ globalThis.counter = (() => { let n = 0; return () => ++n; })();
         let thread = std::thread::spawn(move || {
             persistent::run(
                 vec![],
+                Default::default(),
                 limits(),
                 receiver,
                 Arc::new(Shared::default()),

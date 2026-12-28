@@ -1,0 +1,109 @@
+// A project extension waits for approval; then its panel takes text, asks the model and
+// shows the answer.
+{
+  include: ["_setup.json5"],
+  provider: [
+    { when: { system: "Fix the grammar", lastUser: "helo wrld" }, respond: { text: ["Hello ", "world."] } },
+    { when: {}, respond: { text: ["Noted."] } },
+  ],
+  steps: [
+    {
+      rpc: { method: "agentConfiguration.get", params: { scope: { scope: "user" } } },
+      bind: { source: "$.source" },
+    },
+    {
+      rpc: {
+        method: "agentConfiguration.save",
+        params: {
+          expectedRevision: "${source.revision}",
+          expectedDigest: "${source.digest}",
+          changes: { model: { provider: "fake", modelId: "fake-model" } },
+          resets: [],
+          scope: { scope: "user" },
+        },
+      },
+    },
+    {
+      fs: {
+        write: "${project}/.nerve/extensions/rephrase/index.ts",
+        content: "\
+// Fixes the grammar of a text.\n\
+type State = { text: string; result: string };\n\
+export default (nerve: any) => {\n\
+  nerve.panel('main', {\n\
+    title: 'Rephrase',\n\
+    state: { text: '', result: '' },\n\
+    render: (ui: any, s: State) => ui.column([\n\
+      ui.textarea({ bind: 'text' }),\n\
+      ui.button({ label: 'Rephrase', disabled: !s.text, onClick: rephrase }),\n\
+      s.result && ui.markdown(s.result),\n\
+    ]),\n\
+  });\n\
+  async function rephrase(s: State) {\n\
+    s.result = await nerve.model.complete({ system: 'Fix the grammar', prompt: s.text });\n\
+  }\n\
+};\n",
+      },
+    },
+    {
+      rpc: {
+        method: "extensions.reload",
+        params: { target: { scope: "project", projectId: "proj_compare" } },
+      },
+    },
+    {
+      name: "nothing runs before the approval",
+      rpc: {
+        method: "extensions.panels.get",
+        params: { projectId: "proj_compare", extensionId: "rephrase", panelId: "main" },
+      },
+      expect: "CONFLICT",
+    },
+    {
+      rpc: {
+        method: "configuration.review",
+        params: { kind: "extension", scope: "project", projectId: "proj_compare", id: "rephrase" },
+      },
+      bind: { digest: "$.digest" },
+    },
+    {
+      rpc: {
+        method: "configuration.decide",
+        params: {
+          target: { kind: "extension", scope: "project", projectId: "proj_compare", id: "rephrase" },
+          digest: "${digest}",
+          trusted: true,
+        },
+      },
+    },
+    {
+      rpc: { method: "extensions.panels.list", params: { projectId: "proj_compare" } },
+      bind: { title: "$.panels.0.title" },
+    },
+    {
+      rpc: { method: "extensions.panels.get", params: { projectId: "proj_compare", extensionId: "rephrase", panelId: "main" } },
+      bind: { textarea: "$.tree.children.0.key", button: "$.tree.children.1.key" },
+    },
+    {
+      name: "the click carries the typed text",
+      rpc: {
+        method: "extensions.panels.event",
+        params: {
+          panel: { projectId: "proj_compare", extensionId: "rephrase", panelId: "main" },
+          key: "${button}",
+          event: "click",
+          values: { text: "helo wrld" },
+        },
+      },
+      bind: { before: "$.revision" },
+    },
+    // The first change is the typed text, the second the answer.
+    { wait: { event: "extensions.panels.changed" } },
+    { wait: { event: "extensions.panels.changed" } },
+    {
+      rpc: { method: "extensions.panels.get", params: { projectId: "proj_compare", extensionId: "rephrase", panelId: "main" } },
+      bind: { answer: "$.tree.children.2.text" },
+    },
+    { exec: ["test", "${answer}", "=", "Hello world."] },
+  ],
+}

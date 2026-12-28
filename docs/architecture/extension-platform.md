@@ -1,6 +1,6 @@
 # Extension platform
 
-An **extension** is a unit of capability with its own settings, accounts and permissions. It adds `quick_script` namespaces and optionally direct tools. It brings no screens of its own.
+An **extension** is a unit of capability with its own settings, accounts and permissions. It adds `quick_script` namespaces and optionally direct tools. Only a [personal extension](#personal-extensions) brings screens of its own.
 
 Built-in extensions (Web Search, Atlassian, Diagrams, Image generation, Image explanation) live in `crates/nerve-extensions/js/extensions/` and are compiled into the program. Installed extensions are folders the user builds or receives. Both use [`@nervekit/extension-api`](../../packages/extension-api/src/types.ts) and run in QuickJS. The doc comments of that package describe the API; this page covers design and security rules. Related: [code mode](code-mode.md), [permissions](permissions.md), [configuration](configuration.md#extension-settings).
 
@@ -131,6 +131,16 @@ A manifest may still declare `ui` contributions, and the review lists them, but 
 ### Building by conversation
 
 The built-in `configure-nerve` skill (`assets/skills/configure-nerve/`) scaffolds, checks and upgrades extensions with `nerve-ext`. Its scripts run as agent commands under the permission engine. A dev slot points them at this checkout's SDK through `NERVE_EXTENSION_SDK_SPEC`. The scripts `extensions.reload` and `extensions.status` close the loop ([code mode](code-mode.md)).
+
+## Personal extensions
+
+A folder in the same roots with an `index.ts` instead of a manifest is a personal extension: TypeScript that the user's own agent writes and Nerve runs without a build. Today it can show dock panels and ask models; the rest is in [the plan](../../plans/personal-extensions.md).
+
+- **Consent** covers a hash of every file in the folder, and the review opens the source. Hidden files, `node_modules` and links are neither covered nor importable. The approval also covers what buttons do, without further prompts.
+- **Code** runs in QuickJS from the approved files in memory ([`personal/`](../../crates/nerve-extensions/src/personal/mod.rs)). The API it gets is [`runtime.js`](../../crates/nerve-extensions/js/personal/runtime.js); agents read it as [`panel-api.d.ts`](../../assets/skills/configure-nerve/reference/extensions/panel-api.d.ts), so change both together. Code that cannot be parsed is refused before the user is asked. Its runtime stays alive, so the state of a panel survives closing the client, but not a restart of the server.
+- **Panels** are data: `render` returns a tree of components ([`extension_panels.rs`](../../crates/nerve-contracts/src/domains/extension_panels.rs)) and the client draws them with Nerve's own ([`panels/extension.rs`](../../crates/nerve-app/src/panels/extension.rs)). The server holds the state. A notice says that a panel changed, and clients that show it read it again.
+- **Typing** never waits for the server: a field keeps what the user typed until an answer that includes it arrives ([`session.rs`](../../crates/nerve-app/src/extension_panels/session.rs)).
+- **Place:** the layout remembers where the panel of an extension was while it is not there, such as in another project or before a new approval.
 
 ## Change risk
 

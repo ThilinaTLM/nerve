@@ -49,6 +49,7 @@ use crate::background_commands::BackgroundCommands;
 use crate::composer::state::Target;
 use crate::connection::{Connection, ConnectionState, OwnedDaemon};
 use crate::conversation::Conversation;
+use crate::extension_panels::ExtensionPanels;
 use crate::files::FilesModel;
 use crate::git::GitWorkspace;
 use crate::github::PrModel;
@@ -118,6 +119,8 @@ pub struct Hub {
     pub launches: Entity<LaunchModel>,
     /// Each visited project's scratch notes, with drafts (Scratch Notes panel).
     pub notes: Entity<NotesModel>,
+    /// The panels of the selected project's extensions.
+    pub extension_panels: Entity<ExtensionPanels>,
     /// The selected project's directory cache and file operations.
     #[allow(dead_code)] // read by the Files panel
     pub files: Entity<FilesModel>,
@@ -316,6 +319,8 @@ impl Hub {
         let prs = cx.new(|cx| PrModel::new(&hub, (&index, &open), &git, workbench.clone(), cx));
         let launches = cx.new(|cx| LaunchModel::new(&hub, &index, workbench.clone(), cx));
         let notes = cx.new(|cx| NotesModel::new(&hub, &index, workbench.clone(), cx));
+        let extension_panels =
+            cx.new(|cx| ExtensionPanels::new(&hub, &index, workbench.clone(), cx));
         let attention = cx.new(|cx| {
             Attention::new(
                 hub.clone(),
@@ -357,6 +362,7 @@ impl Hub {
             prs,
             launches,
             notes,
+            extension_panels,
             files,
             search,
             attention,

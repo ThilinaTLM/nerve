@@ -78,10 +78,29 @@ pub struct Layout {
     pub bottom: DockState,
     /// Panels the user hid; they come back through a dock's `+`.
     pub hidden: Vec<String>,
+    /// Where the panels of extensions were that are not there now: another
+    /// project is shown, or their list has not arrived.
+    #[serde(default)]
+    pub away: Vec<Away>,
     /// The UI size (rem in px) when zoomed away from the default.
     #[serde(default)]
     pub rem_size: Option<f32>,
 }
+
+/// The place of a panel that is not registered now.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Away {
+    pub id: String,
+    pub side: DockSide,
+    pub index: usize,
+    /// It was the active panel of its dock.
+    pub active: bool,
+}
+
+/// Starts the ids of the panels that extensions bring.
+pub const EXTENSION_PANEL: &str = "ext:";
+/// Places kept for panels that are away.
+const MAX_AWAY: usize = 50;
 
 fn default_bottom() -> DockState {
     DockState::new(DockSide::Bottom, false)
@@ -94,6 +113,7 @@ impl Default for Layout {
             right: DockState::new(DockSide::Right, true),
             bottom: default_bottom(),
             hidden: Vec::new(),
+            away: Vec::new(),
             rem_size: None,
         }
     }
@@ -123,11 +143,21 @@ impl Layout {
     }
 
     /// Makes the layout match the registered panels: drops unknown ids and
-    /// places new panels in their default dock. `registered` is (id, side).
-    pub fn reconcile(&mut self, registered: &[(&'static str, DockSide)]) {
+    /// places new panels in their default dock. An extension's panel goes
+    /// back to where it was. `registered` is (id, side).
+    pub fn reconcile(&mut self, registered: &[(&str, DockSide)]) {
         let known = |id: &String| registered.iter().any(|(r, _)| r == id);
         for side in DockSide::ALL {
             let dock = self.dock_mut(side);
+            let gone: Vec<Away> = (dock.panels.iter().enumerate())
+                .filter(|(_, id)| id.starts_with(EXTENSION_PANEL) && !known(id))
+                .map(|(index, id)| Away {
+                    id: id.clone(),
+                    side,
+                    index,
+                    active: dock.active.as_ref() == Some(id),
+                })
+                .collect();
             dock.panels.retain(known);
             if dock
                 .active
@@ -136,8 +166,27 @@ impl Layout {
             {
                 dock.active = None;
             }
+            self.away.extend(gone);
         }
-        self.hidden.retain(known);
+        self.hidden
+            .retain(|id| known(id) || id.starts_with(EXTENSION_PANEL));
+        let excess = self.away.len().saturating_sub(MAX_AWAY);
+        self.away.drain(..excess);
+        let (back, away): (Vec<Away>, Vec<Away>) = std::mem::take(&mut self.away)
+            .into_iter()
+            .partition(|one| known(&one.id));
+        self.away = away;
+        for one in back {
+            if self.side_of(&one.id).is_some() {
+                continue;
+            }
+            let dock = self.dock_mut(one.side);
+            let index = one.index.min(dock.panels.len());
+            dock.panels.insert(index, one.id.clone());
+            if one.active {
+                dock.active = Some(one.id);
+            }
+        }
         for &(id, side) in registered {
             if self.side_of(id).is_none() && !self.hidden.iter().any(|h| h == id) {
                 self.dock_mut(side).panels.push(id.to_string());

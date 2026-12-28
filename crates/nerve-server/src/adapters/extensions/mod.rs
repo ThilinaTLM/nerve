@@ -6,6 +6,7 @@ mod broker;
 mod couple;
 mod mcp;
 mod models;
+mod panels;
 mod resources;
 mod reviews;
 mod runtimes;
@@ -36,6 +37,7 @@ use nerve_extensions::mcp::hub::{Hub, McpRun};
 use nerve_extensions::mcp::names::ServerNames;
 use nerve_extensions::mcp::secrets::McpSecrets;
 use nerve_extensions::mcp::service::Service;
+use nerve_extensions::personal::Panels;
 use nerve_extensions::quick::{LibrarySources, Registry};
 use nerve_extensions::runtime::ports::RunPorts;
 use nerve_extensions::runtime::{RuntimeServices, WebServices};
@@ -89,6 +91,7 @@ pub struct Extensions {
     pub mcp: Arc<Hub>,
     pub mcp_names: Arc<ServerNames>,
     mcp_service: OnceLock<Arc<Service>>,
+    panels: OnceLock<Arc<Panels>>,
     mcp_catalog: McpCatalog,
     pub(crate) trust: TrustStore,
     home: PathBuf,
@@ -219,6 +222,7 @@ impl Extensions {
             mcp: hub,
             mcp_names,
             mcp_service: OnceLock::new(),
+            panels: OnceLock::new(),
             mcp_catalog,
             trust: parts.files.trust.clone(),
             home: parts.home.to_owned(),
@@ -247,8 +251,16 @@ impl Extensions {
         self.mcp_service.get().cloned()
     }
 
+    /// The panels of personal extensions, once clients can be told about them.
+    pub fn panels(&self) -> Option<Arc<Panels>> {
+        self.panels.get().cloned()
+    }
+
     /// Removes what belongs to a deleted project.
     pub async fn project_deleted(&self, project_id: &str) {
+        if let Some(panels) = self.panels.get() {
+            panels.project_deleted(project_id);
+        }
         if let Err(error) = self.host.store.delete_project(project_id).await {
             tracing::warn!(%error, "a project's extension data was not removed");
         }

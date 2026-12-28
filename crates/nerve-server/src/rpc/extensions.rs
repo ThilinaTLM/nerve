@@ -7,7 +7,8 @@ use nerve_config::store::{Expected, MISSING};
 use nerve_config::trust::{bytes_digest, state_of, to_trusted_digest};
 use nerve_contracts::operations::*;
 use nerve_contracts::{
-    ApiError, ExtensionTarget, ExtensionsReloadParamsTarget, McpTarget, TrustDecision,
+    ApiError, ExtensionPanel, ExtensionPanelRef, ExtensionTarget, ExtensionsPanelsListResult,
+    ExtensionsReloadParamsTarget, McpTarget, TrustDecision,
 };
 use nerve_protocol::ports::{OperationRegistry, Register, RegisterError};
 use serde::Serialize;
@@ -201,6 +202,7 @@ pub fn register(
             typed(reply.await?)
         }
     })?;
+    register_panels(registry, extensions)?;
     // Installed extensions no longer bring UI; clients still ask.
     registry.handle::<ExtensionsUiContributions, _, _>(|_, _| async {
         typed(json!({
@@ -212,6 +214,76 @@ pub fn register(
     })?;
     registry.handle::<ExtensionsUiThemes, _, _>(|_, _| async { typed(json!({ "themes": [] })) })?;
     register_mcp(registry, extensions)
+}
+
+fn register_panels(
+    registry: &mut dyn OperationRegistry,
+    extensions: &Extensions,
+) -> Result<(), RegisterError> {
+    let Some(panels) = extensions.panels() else {
+        return Ok(());
+    };
+    let refused = |message: String| ApiError::new(409, "EXTENSION_UNAVAILABLE", message);
+    let own = panels.clone();
+    registry.handle::<ExtensionsPanelsList, _, _>(move |_, params| {
+        let own = own.clone();
+        async move {
+            let listed = own.list(&params.project_id).await.map_err(refused)?;
+            let panels = listed
+                .into_iter()
+                .map(|(extension_id, panel)| ExtensionPanel {
+                    extension_id,
+                    id: panel.id,
+                    title: panel.title,
+                    icon: panel.icon,
+                });
+            Ok(ExtensionsPanelsListResult {
+                panels: panels.collect(),
+            })
+        }
+    })?;
+    let own = panels.clone();
+    registry.handle::<ExtensionsPanelsGet, _, _>(move |_, params| {
+        let own = own.clone();
+        async move {
+            let ExtensionPanelRef {
+                project_id,
+                extension_id,
+                panel_id,
+            } = params;
+            let view = own.get(&project_id, &extension_id, &panel_id).await;
+            view.map_err(refused)
+        }
+    })?;
+    let own = panels.clone();
+    registry.handle::<ExtensionsPanelsRestart, _, _>(move |_, params| {
+        let own = own.clone();
+        async move {
+            let ExtensionPanelRef {
+                project_id,
+                extension_id,
+                panel_id,
+            } = params;
+            let view = own.restart(&project_id, &extension_id, &panel_id).await;
+            view.map_err(refused)
+        }
+    })?;
+    registry.handle::<ExtensionsPanelsEvent, _, _>(move |_, params| {
+        let own = panels.clone();
+        async move {
+            let view = own
+                .event(
+                    &params.panel.project_id,
+                    &params.panel.extension_id,
+                    &params.panel.panel_id,
+                    &params.key,
+                    params.event,
+                    &params.values,
+                )
+                .await;
+            view.map_err(refused)
+        }
+    })
 }
 
 fn register_mcp(
