@@ -20,7 +20,7 @@ import {
 import { createServer } from "node:http";
 import { createServer as createSocket } from "node:net";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { platformBinaries } from "./platform.js";
@@ -87,11 +87,16 @@ const environment = {
   NO_PROXY: "127.0.0.1",
   no_proxy: "127.0.0.1",
 };
-const npmRoot = (
-  await run("npm", ["root", "--global"], { shell: windows })
-).stdout.trim();
+// npm is a batch file on Windows, which `execFile` cannot start; the program
+// behind it is installed beside Node.
+const [npmProgram, npmArgs] = windows
+  ? [
+      process.execPath,
+      [join(dirname(process.execPath), "node_modules/npm/bin/npm-cli.js")],
+    ]
+  : ["npm", []];
 const npm = (args) =>
-  run(process.execPath, [join(npmRoot, "npm", "bin", "npm-cli.js"), ...args], {
+  run(npmProgram, [...npmArgs, ...args], {
     cwd: work,
     env: environment,
     timeout: 300_000,

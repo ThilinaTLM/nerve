@@ -181,6 +181,8 @@ fn setup(cx: &mut App) {
     // Windows shows no notification for an app without an identity; a no-op
     // elsewhere.
     cx.set_app_identity(desktop_identity::APP_ID, "Nerve");
+    #[cfg(target_os = "macos")]
+    desktop_identity::set_dock_icon();
     cx.on_window_closed(|cx, _| {
         if cx.windows().is_empty() {
             cx.quit();

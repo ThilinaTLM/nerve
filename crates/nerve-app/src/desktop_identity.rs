@@ -86,6 +86,23 @@ pub fn register_desktop_entry() {
     }
 }
 
+/// The icon in the macOS Dock. Without an app bundle to take one from, the
+/// system shows that of a command-line program.
+#[cfg(target_os = "macos")]
+pub fn set_dock_icon() {
+    use objc2::AnyThread as _;
+    let Some(thread) = objc2_foundation::MainThreadMarker::new() else {
+        return;
+    };
+    let data = objc2_foundation::NSData::with_bytes(ICON_PNG);
+    let image = objc2_app_kit::NSImage::initWithData(objc2_app_kit::NSImage::alloc(), &data);
+    if let Some(image) = image {
+        let app = objc2_app_kit::NSApplication::sharedApplication(thread);
+        // SAFETY: the image is not `None`, which the setter might not take.
+        unsafe { app.setApplicationIconImage(Some(&image)) };
+    }
+}
+
 fn data_home() -> Option<PathBuf> {
     std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)

@@ -1,5 +1,6 @@
-//! Gives `nerve-gpui.exe` its icon and version information. Nothing to do on
-//! other targets.
+//! Tells Windows and macOS what the program is: `nerve-gpui.exe` gets its icon
+//! and version information, the Mac binary the `Info.plist` that an app bundle
+//! would have. Nothing to do on other targets.
 
 use std::error::Error;
 use std::path::{Path, PathBuf};
@@ -9,10 +10,51 @@ const ICON: &str = "../../assets/app-icon/256x256.png";
 fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo::rerun-if-changed=build.rs");
     println!("cargo::rerun-if-changed={ICON}");
-    if std::env::var("CARGO_CFG_TARGET_OS")? != "windows" {
-        return Ok(());
-    }
     let out = PathBuf::from(std::env::var_os("OUT_DIR").ok_or("OUT_DIR is not set")?);
+    match std::env::var("CARGO_CFG_TARGET_OS")?.as_str() {
+        "windows" => windows(&out),
+        "macos" => macos(&out),
+        _ => Ok(()),
+    }
+}
+
+/// Puts the property list where macOS looks for it in a program without a
+/// bundle. It has no `CFBundleIdentifier` on purpose: GPUI would take the
+/// program for a bundle and ask for notifications, which macOS then refuses
+/// with an exception.
+fn macos(out: &Path) -> Result<(), Box<dyn Error>> {
+    let version = std::env::var("CARGO_PKG_VERSION")?;
+    let file = out.join("Info.plist");
+    std::fs::write(
+        &file,
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key>
+  <string>Nerve</string>
+  <key>CFBundleDisplayName</key>
+  <string>Nerve</string>
+  <key>CFBundleShortVersionString</key>
+  <string>{version}</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Nerve records your voice while you dictate a message.</string>
+</dict>
+</plist>
+"#
+        ),
+    )?;
+    for arg in ["-sectcreate", "__TEXT", "__info_plist"] {
+        println!("cargo::rustc-link-arg-bins=-Wl,{arg}");
+    }
+    println!("cargo::rustc-link-arg-bins=-Wl,{}", file.display());
+    Ok(())
+}
+
+fn windows(out: &Path) -> Result<(), Box<dyn Error>> {
     let icon = out.join("nerve.ico");
     std::fs::write(&icon, icon_file(&std::fs::read(ICON)?)?)?;
     let script = out.join("nerve.rc");
