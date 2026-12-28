@@ -32,7 +32,7 @@ impl PhoneSettings {
                     Ok(session) => {
                         this.device.name = session["device"]["name"].as_str().map(str::to_string);
                     }
-                    Err(e) => log::warn!("reading the session: {e:#}"),
+                    Err(e) => tracing::warn!("reading the session: {e:#}"),
                 }
                 cx.notify();
             });
@@ -69,7 +69,7 @@ impl PhoneSettings {
             let _ = this.update(cx, |this, cx| match result {
                 Ok(_) => crate::servers::forget_current(cx),
                 Err(e) => {
-                    log::warn!("signing out: {e:#}");
+                    tracing::warn!("signing out: {e:#}");
                     this.device.failed = true;
                     cx.notify();
                 }

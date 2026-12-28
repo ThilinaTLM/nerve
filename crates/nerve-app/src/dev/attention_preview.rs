@@ -398,14 +398,14 @@ async fn script(scenario: String, feed: Feed, cx: &mut AsyncApp) {
                     .update(cx, |hub, cx| hub.open_review(vec![target], 0, cx))
             });
         }
-        other => log::error!("unknown attention preview scenario {other:?}"),
+        other => tracing::error!("unknown attention preview scenario {other:?}"),
     }
 }
 
 pub fn run(scenario: String, theme: ThemeId, window_size: (f32, f32)) -> Result<()> {
     application().with_assets(Assets).run(move |cx: &mut App| {
         if let Err(e) = nerve_ui::load_fonts(cx) {
-            log::error!("loading fonts: {e:#}");
+            tracing::error!("loading fonts: {e:#}");
         }
         super::apply_motion_override(cx);
         let home = std::env::temp_dir().join("nerve-gpui-attention-preview");

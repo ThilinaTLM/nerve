@@ -39,7 +39,7 @@ impl PhoneSettings {
                         this.push.error = None;
                     }
                     Err(e) => {
-                        log::warn!("push state: {e:#}");
+                        tracing::warn!("push state: {e:#}");
                         this.push.error = Some("Could not reach Nerve.");
                     }
                 }
@@ -77,7 +77,7 @@ impl PhoneSettings {
                     // A refusal of the permission leaves it off.
                     Ok(subscribed) => this.push.subscribed = subscribed,
                     Err(e) => {
-                        log::warn!("push subscription: {e:#}");
+                        tracing::warn!("push subscription: {e:#}");
                         this.push.error = Some(if on {
                             "Could not turn off notifications. Try again."
                         } else {
@@ -96,7 +96,7 @@ impl PhoneSettings {
         let target = cx.global::<DaemonAccess>().target.clone();
         cx.spawn(async move |this, cx| {
             if let Err(e) = push::send_test(target).await {
-                log::warn!("test push: {e:#}");
+                tracing::warn!("test push: {e:#}");
                 let _ = this.update(cx, |this, cx| {
                     this.push.error = Some("Could not send the test notification.");
                     cx.notify();

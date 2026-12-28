@@ -17,7 +17,16 @@ fn logging_follows_the_variable_then_the_home() {
 #[test]
 fn records_have_the_server_log_shape() {
     let home = tempfile::tempdir().unwrap();
-    append(home.path(), "warn", "daemon", "slow", None);
+    let mut fields = serde_json::Map::new();
+    fields.insert("conversation_id".into(), "conv_1".into());
+    fields.insert("attempt".into(), 2.into());
+    let record = Record {
+        level: Level::WARN,
+        target: "nerve_client::daemon".into(),
+        message: "slow".into(),
+        fields,
+    };
+    append(home.path(), stored(record));
     let file = std::fs::read_dir(home.path().join("logs"))
         .unwrap()
         .next()
@@ -29,18 +38,15 @@ fn records_have_the_server_log_shape() {
         serde_json::from_str(line.trim()).unwrap();
     assert_eq!(record.component, "daemon");
     assert_eq!(record.message, "slow");
+    assert_eq!(record.source.as_str(), "desktop");
+    assert_eq!(record.conversation_id.as_deref(), Some("conv_1"));
+    assert_eq!(record.context.unwrap()["attempt"], 2);
 }
 
 #[test]
 fn only_nerves_records_are_kept() {
-    assert_eq!(
-        kept(log::Level::Warn, "nerve_app::hub"),
-        Some(("warn", "hub"))
-    );
-    assert_eq!(kept(log::Level::Warn, "blade"), None);
-    assert_eq!(kept(log::Level::Info, "nerve_app::hub"), None);
-    assert_eq!(
-        kept(log::Level::Info, "nerve_client::supervisor"),
-        Some(("info", "supervisor"))
-    );
+    assert!(kept(&Level::WARN, "nerve_app::hub"));
+    assert!(!kept(&Level::WARN, "blade"));
+    assert!(!kept(&Level::INFO, "nerve_app::hub"));
+    assert!(kept(&Level::INFO, "nerve_client::supervisor"));
 }

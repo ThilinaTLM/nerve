@@ -465,7 +465,7 @@ class Session:
         STATE_DIR.mkdir(parents=True, exist_ok=True)
         tmp = Path(tempfile.mkdtemp(prefix=f"nerve-nerve-qa-{name}-"))
         tmp.chmod(0o700)
-        env = {k: v for k, v in os.environ.items() if k in ("PATH", "LANG", "LC_ALL", "TZ", "TERM", "RUST_LOG", "RUST_BACKTRACE", "WGPU_VALIDATION")
+        env = {k: v for k, v in os.environ.items() if k in ("PATH", "LANG", "LC_ALL", "TZ", "TERM", "NERVE_LOG", "RUST_BACKTRACE", "WGPU_VALIDATION")
                or k.startswith(("NERVE_GPUI_", "GPUI_FONTS_"))}
         (tmp / "asound.conf").write_text(ALSA_CONFIG)
         env.update(ALSA_CONFIG_PATH=str(tmp / "asound.conf"))

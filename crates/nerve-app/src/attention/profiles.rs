@@ -244,7 +244,7 @@ impl ProfileUpdates {
                     match found {
                         Ok(update) => this.set(&id, update, cx),
                         // Keep what is known; a later check asks again.
-                        Err(e) => log::warn!("checking a conversation's agent profile: {e}"),
+                        Err(e) => tracing::warn!("checking a conversation's agent profile: {e}"),
                     }
                 }
                 this.next(cx);

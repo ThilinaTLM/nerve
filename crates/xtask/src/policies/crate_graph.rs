@@ -46,18 +46,26 @@ fn extra(name: &str) -> Option<&'static [&'static str]> {
             "nerve-config",
             "nerve-core",
             "nerve-extensions",
+            "nerve-log",
             "nerve-pi",
             "nerve-tools",
             "nerve-workspace",
         ],
         "nerve-client" => &["nerve-contracts", "nerve-protocol"],
-        "nerve-app" => &["nerve-client", "nerve-ui"],
-        "nerve-desktop" => &["nerve-app", "nerve-client", "nerve-compat", "nerve-ui"],
-        "nerve-lab" => &["nerve-ui"],
+        "nerve-app" => &["nerve-client", "nerve-log", "nerve-ui"],
+        "nerve-desktop" => &[
+            "nerve-app",
+            "nerve-client",
+            "nerve-compat",
+            "nerve-log",
+            "nerve-ui",
+        ],
+        "nerve-lab" => &["nerve-log", "nerve-ui"],
         "nerve-web" => &["nerve-app"],
-        "nerve-android" => &["nerve-app", "nerve-client"],
+        "nerve-android" => &["nerve-app", "nerve-client", "nerve-log"],
         "nerve-compat"
         | "nerve-contracts-derive"
+        | "nerve-log"
         | "nerve-ui"
         | "nerve-web-serve"
         | "xtask"
@@ -84,6 +92,7 @@ fn backend(name: &str) -> bool {
             | "nerve-app"
             | "nerve-desktop"
             | "nerve-lab"
+            | "nerve-log"
             | "nerve-ui"
             | "nerve-web"
             | "nerve-web-serve"

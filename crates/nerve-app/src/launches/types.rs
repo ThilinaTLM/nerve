@@ -283,7 +283,7 @@ pub fn parse_launches(result: &serde_json::Value) -> Vec<LaunchRecord> {
                 .filter_map(|launch| match serde_json::from_value(launch.clone()) {
                     Ok(record) => Some(record),
                     Err(e) => {
-                        log::warn!("launch.list: skipped a record: {e}");
+                        tracing::warn!("launch.list: skipped a record: {e}");
                         None
                     }
                 })
@@ -307,7 +307,7 @@ pub fn parse_catalog(result: &serde_json::Value) -> Result<Catalog, String> {
                     .filter_map(|item| match serde_json::from_value(item.clone()) {
                         Ok(item) => Some(item),
                         Err(e) => {
-                            log::warn!("launch catalog: skipped a {what}: {e}");
+                            tracing::warn!("launch catalog: skipped a {what}: {e}");
                             None
                         }
                     })

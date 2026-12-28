@@ -111,7 +111,7 @@ impl ExtensionTools {
                         cx.refresh_windows();
                     }
                     Err(e) => {
-                        log::warn!("tool.list: {e}");
+                        tracing::warn!("tool.list: {e}");
                         catalog.load = Load::Failed(Instant::now());
                     }
                 }

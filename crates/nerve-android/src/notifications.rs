@@ -20,21 +20,21 @@ impl Notifications for System {
         };
         let signature = jni_sig!("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
         if let Err(e) = call(method, signature, &[tag, title, body]) {
-            log::warn!("showing a notification: {e}");
+            tracing::warn!("showing a notification: {e}");
         }
     }
 
     fn withdraw(&self, tag: &str) {
         let signature = jni_sig!("(Ljava/lang/String;)V");
         if let Err(e) = call(jni_str!("withdraw"), signature, &[tag]) {
-            log::warn!("withdrawing a notification: {e}");
+            tracing::warn!("withdrawing a notification: {e}");
         }
     }
 
     fn allowed(&self) -> bool {
         call(jni_str!("notificationsAllowed"), jni_sig!("()Z"), &[])
             .unwrap_or_else(|e| {
-                log::warn!("reading the notification permission: {e}");
+                tracing::warn!("reading the notification permission: {e}");
                 None
             })
             .unwrap_or(false)
@@ -42,13 +42,13 @@ impl Notifications for System {
 
     fn ask(&self) {
         if let Err(e) = call(jni_str!("askForNotifications"), jni_sig!("()V"), &[]) {
-            log::warn!("asking for the notification permission: {e}");
+            tracing::warn!("asking for the notification permission: {e}");
         }
     }
 
     fn manage(&self) {
         if let Err(e) = call(jni_str!("manageNotifications"), jni_sig!("()V"), &[]) {
-            log::warn!("opening the notification settings: {e}");
+            tracing::warn!("opening the notification settings: {e}");
         }
     }
 }

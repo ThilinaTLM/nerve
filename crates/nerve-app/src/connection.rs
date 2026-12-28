@@ -203,14 +203,14 @@ impl ConnectionState {
                     s.status = Some(status);
                     cx.notify();
                 }
-                Err(e) => log::warn!("client-config: {e:#}"),
+                Err(e) => tracing::warn!("client-config: {e:#}"),
             });
         })
         .detach();
     }
 
     fn daemon_state(&mut self, state: DaemonState, cx: &mut Context<Self>) {
-        log::debug!("daemon: {state:?}");
+        tracing::debug!("daemon: {state:?}");
         if state == DaemonState::Adopted {
             // Another process owns the home now; just connect to it.
             self.supervisor = None;

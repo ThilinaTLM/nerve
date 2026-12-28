@@ -272,7 +272,7 @@ impl LaunchModel {
                 .map(|value| types::parse_launches(&value));
             let _ = this.update(cx, |this, cx| match result {
                 Ok(launches) => this.apply_launches(launches, cx),
-                Err(e) => log::debug!("launch.list: {e}"),
+                Err(e) => tracing::debug!("launch.list: {e}"),
             });
         }));
     }
@@ -351,7 +351,7 @@ impl LaunchModel {
                 .await;
             let _ = this.update(cx, |this, cx| match result {
                 Ok(health) => this.apply_health(&health, cx),
-                Err(e) => log::debug!("project.configuration.health: {e}"),
+                Err(e) => tracing::debug!("project.configuration.health: {e}"),
             });
         }));
     }
@@ -802,7 +802,7 @@ impl LaunchModel {
                     match call::<LaunchDelete>(&client, json!({ "launchId": id })).await {
                         Ok(_) => removed.push(id),
                         Err(e) => {
-                            log::debug!("launch.delete: {e}");
+                            tracing::debug!("launch.delete: {e}");
                             failed += 1;
                         }
                     }

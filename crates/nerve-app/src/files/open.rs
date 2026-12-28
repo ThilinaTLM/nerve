@@ -66,13 +66,13 @@ pub fn open_copy(
             Ok((bytes, content_type)) => {
                 if !capabilities().local_files {
                     if let Err(e) = crate::viewer::present(&name, &content_type, &bytes) {
-                        log::error!("showing {name}: {e}");
+                        tracing::error!("showing {name}: {e}");
                     }
                 } else if let Err(e) = crate::files::local::open_copy(&name, &bytes, cx) {
-                    log::error!("opening a copy of {name}: {e}");
+                    tracing::error!("opening a copy of {name}: {e}");
                 }
             }
-            Err(e) => log::error!("downloading {name}: {e:#}"),
+            Err(e) => tracing::error!("downloading {name}: {e:#}"),
         });
     })
     .detach();

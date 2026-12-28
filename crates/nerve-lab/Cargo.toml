@@ -8,11 +8,11 @@ publish.workspace = true
 
 [dependencies]
 nerve-ui = { path = "../nerve-ui" }
+nerve-log.workspace = true
 anyhow.workspace = true
-env_logger = "0.11"
 gpui.workspace = true
 gpui_platform.workspace = true
-log.workspace = true
+tracing.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

@@ -225,7 +225,7 @@ impl AdvancedPage {
                     this.status = Some(status);
                     cx.notify();
                 }
-                Err(error) => log::warn!("status: {error}"),
+                Err(error) => tracing::warn!("status: {error}"),
             });
         })
         .detach();

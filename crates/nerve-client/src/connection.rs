@@ -258,7 +258,7 @@ async fn run(
             SessionEnd::Shutdown => return,
             // Dropping `commands` fails later requests as not connected.
             SessionEnd::SignedOut(reason) => {
-                log::warn!("nerve-client: {reason}");
+                tracing::warn!("{reason}");
                 let _ = events.unbounded_send(ClientEvent::SignedOut { reason });
                 return;
             }
@@ -277,7 +277,7 @@ async fn run(
                     backoff
                 };
                 if reported.as_deref() != Some(reason.as_str()) {
-                    log::warn!("nerve-client: {reason}; retrying in {delay:?}");
+                    tracing::warn!("{reason}; retrying in {delay:?}");
                     let _ = events.unbounded_send(ClientEvent::Disconnected {
                         reason: reason.clone(),
                         retry_in: delay,
@@ -470,7 +470,7 @@ fn deliver(
                             .unwrap_or_default(),
                     }));
                 }
-                None => log::error!("nerve-client: {code}: {message}"),
+                None => tracing::error!("{code}: {message}"),
             }
             return lost;
         }
@@ -496,7 +496,7 @@ fn deliver(
         }
         Incoming::Subscribed(updated) => report(ClientEvent::SubscriptionUpdated(updated)),
         Incoming::Goodbye(reason) => return Some(reason),
-        Incoming::Unreadable(problem) => log::error!("nerve-client: {problem}"),
+        Incoming::Unreadable(problem) => tracing::error!("{problem}"),
     }
     None
 }

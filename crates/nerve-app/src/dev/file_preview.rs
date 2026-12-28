@@ -82,7 +82,7 @@ pub fn run(path: PathBuf, theme: ThemeId, window_size: (f32, f32)) -> Result<()>
         std::fs::canonicalize(&path).with_context(|| format!("opening {}", path.display()))?;
     application().with_assets(Assets).run(move |cx: &mut App| {
         if let Err(e) = nerve_ui::load_fonts(cx) {
-            log::error!("loading fonts: {e:#}");
+            tracing::error!("loading fonts: {e:#}");
         }
         cx.set_global(Theme::new(theme));
         nerve_ui::prelude::bind_modal_keys(cx);
@@ -138,7 +138,7 @@ impl Preview {
                     cx.new(|cx| MarkdownFileView::new(relative.clone(), &text, loader, cx));
                 cx.subscribe(&view, |_, _, event: &MarkdownFileEvent, _| match event {
                     MarkdownFileEvent::OpenFile { path, line } => {
-                        log::warn!("open file {path} at {line:?}");
+                        tracing::warn!("open file {path} at {line:?}");
                     }
                 })
                 .detach();

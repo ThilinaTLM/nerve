@@ -24,7 +24,7 @@ pub fn run(path: PathBuf, theme: ThemeId, window_size: (f32, f32)) -> Result<()>
     application().with_assets(Assets).run(move |cx: &mut App| {
         super::start_perf(cx);
         if let Err(e) = nerve_ui::load_fonts(cx) {
-            log::error!("loading fonts: {e:#}");
+            tracing::error!("loading fonts: {e:#}");
         }
         cx.set_global(Theme::new(theme));
         nerve_ui::text_area::bind_keys(cx);
@@ -93,7 +93,9 @@ fn autoscroll(view: &gpui::Entity<PdfView>, speed: f32, cx: &mut App) {
                 break;
             }
             if second.elapsed() >= Duration::from_secs(1) {
-                log::warn!("pdf autoscroll: {blank_ticks} of {ticks} ticks showed a blank page");
+                tracing::warn!(
+                    "pdf autoscroll: {blank_ticks} of {ticks} ticks showed a blank page"
+                );
                 (second, ticks, blank_ticks) = (Instant::now(), 0, 0);
             }
         }

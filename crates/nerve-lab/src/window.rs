@@ -26,7 +26,7 @@ const TOOLBAR_PHONE: f32 = 93.;
 /// window closes.
 pub fn run(mock: Mock) -> Result<()> {
     nerve_ui::init_text_rendering_env();
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
+    nerve_log::install(vec![nerve_log::printed(nerve_log::Stream::Stderr, "warn")]);
     let args = selection::parse(std::env::args().skip(1), &mock)?;
     if let Some(file) = &args.file {
         selection::write(file, &args.selection);
@@ -35,7 +35,7 @@ pub fn run(mock: Mock) -> Result<()> {
         .with_assets(Assets)
         .run(move |cx: &mut App| {
             if let Err(error) = nerve_ui::load_fonts(cx) {
-                log::error!("loading fonts: {error:#}");
+                tracing::error!("loading fonts: {error:#}");
             }
             cx.set_global(Theme::new(args.selection.theme()));
             bind_keys(cx);

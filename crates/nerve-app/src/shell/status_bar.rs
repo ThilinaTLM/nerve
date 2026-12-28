@@ -165,7 +165,7 @@ impl StatusBar {
                         cx.notify();
                     }
                 }
-                Err(e) => log::debug!("usage.subscription.get: {e}"),
+                Err(e) => tracing::debug!("usage.subscription.get: {e}"),
             });
         }));
     }
@@ -185,7 +185,7 @@ impl StatusBar {
                         cx.notify();
                     }
                 }
-                Err(e) => log::debug!("status.latestRelease.get: {e}"),
+                Err(e) => tracing::debug!("status.latestRelease.get: {e}"),
             });
         }));
     }
@@ -203,7 +203,7 @@ impl StatusBar {
                 self.usage.push(update);
                 cx.notify();
             }
-            Err(e) => log::warn!("usage.subscription.updated: {e}"),
+            Err(e) => tracing::warn!("usage.subscription.updated: {e}"),
         }
     }
 

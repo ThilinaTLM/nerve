@@ -67,7 +67,7 @@ impl Inbox {
                 {
                     match serde_json::from_value::<ActivityUpdatedNotice>(data.clone()) {
                         Ok(notice) => this.apply(notice, cx),
-                        Err(e) => log::warn!("activity.updated: {e}"),
+                        Err(e) => tracing::warn!("activity.updated: {e}"),
                     }
                 }
                 _ => {}
@@ -122,7 +122,7 @@ impl Inbox {
                         cx.notify();
                     }
                 }
-                Err(e) => log::warn!("upgrade reports: {e:#}"),
+                Err(e) => tracing::warn!("upgrade reports: {e:#}"),
             });
         })
         .detach();
@@ -285,7 +285,7 @@ impl Inbox {
                         this.changed(cx);
                     }
                 }
-                Err(e) => log::warn!("activity.list: {e}"),
+                Err(e) => tracing::warn!("activity.list: {e}"),
             });
         })
         .detach();

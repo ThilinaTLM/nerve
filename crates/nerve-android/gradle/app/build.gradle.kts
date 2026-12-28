@@ -7,6 +7,14 @@ plugins {
 fun property(name: String): String =
     providers.gradleProperty(name).orNull ?: error("run `cargo xtask android`, which sets $name")
 
+// The Android plugin does not work with every newer Java, so the one that runs
+// Gradle is not used to compile. Gradle finds an installed JDK 21 by itself.
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
 android {
     namespace = "dev.nerve.android"
     compileSdk = 36

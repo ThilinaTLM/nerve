@@ -10,6 +10,7 @@ default-members = [
   "crates/nerve-extensions",
   "crates/nerve-files",
   "crates/nerve-git",
+  "crates/nerve-log",
   "crates/nerve-media",
   "crates/nerve-net",
   "crates/nerve-pi",
@@ -44,6 +45,7 @@ nerve-process = { path = "crates/nerve-process" }
 nerve-net = { path = "crates/nerve-net" }
 nerve-media = { path = "crates/nerve-media" }
 nerve-git = { path = "crates/nerve-git" }
+nerve-log = { path = "crates/nerve-log" }
 nerve-files = { path = "crates/nerve-files" }
 nerve-workspace = { path = "crates/nerve-workspace" }
 
@@ -70,7 +72,7 @@ thiserror = "2"
 tokio = { version = "1.54", default-features = false }
 tokio-util = "0.7"
 tracing = "0.1"
-tracing-subscriber = "0.3"
+tracing-subscriber = { version = "0.3", default-features = false }
 # `std::time` on the desktop. In a browser std's clocks compile but panic.
 web-time = "1.1"
 

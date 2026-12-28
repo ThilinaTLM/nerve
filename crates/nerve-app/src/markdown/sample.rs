@@ -102,7 +102,7 @@ pub fn run(mode: &str, theme: Option<ThemeId>, window_size: (f32, f32)) {
     let stream = mode == "stream";
     application().with_assets(Assets).run(move |cx: &mut App| {
         if let Err(e) = nerve_ui::load_fonts(cx) {
-            log::error!("loading fonts: {e:#}");
+            tracing::error!("loading fonts: {e:#}");
         }
         cx.set_global(Theme::new(theme.unwrap_or(ThemeId::NerveDark)));
         cx.on_window_closed(|cx, _| {

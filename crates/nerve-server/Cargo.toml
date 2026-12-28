@@ -23,6 +23,7 @@ ipnet.workspace = true
 nerve-compat = { path = "../nerve-compat" }
 nerve-config = { path = "../nerve-config" }
 nerve-git.workspace = true
+nerve-log.workspace = true
 nerve-contracts.workspace = true
 nerve-core = { path = "../nerve-core" }
 nerve-extensions = { path = "../nerve-extensions" }
@@ -51,7 +52,6 @@ tokio = { workspace = true, features = [
 tokio-util = { workspace = true, features = ["rt"] }
 tower = { workspace = true, features = ["util"] }
 tracing.workspace = true
-tracing-subscriber = { workspace = true, features = ["env-filter"] }
 url.workspace = true
 web-push-native.workspace = true
 nerve-net.workspace = true

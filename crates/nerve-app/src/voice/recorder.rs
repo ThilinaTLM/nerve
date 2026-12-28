@@ -154,7 +154,7 @@ fn open_stream(shared: Arc<Shared>) -> Result<(cpal::Stream, u32)> {
                 stream_config,
                 move |data: &[$t], _: &_| push_frames(&data_shared, data, channels, cap),
                 move |error| {
-                    log::warn!("microphone stream error: {error}");
+                    tracing::warn!("microphone stream error: {error}");
                     if let Ok(mut failed) = error_shared.failed.lock() {
                         failed.get_or_insert_with(|| error.to_string());
                     }

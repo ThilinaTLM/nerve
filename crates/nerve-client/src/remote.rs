@@ -121,14 +121,16 @@ pub fn connect_remote(
             Ok(status) if (200..300).contains(&status) => {
                 check_version(&target)?;
                 if pair_code.is_some() {
-                    log::info!(
+                    tracing::info!(
                         "Ignoring --pair-code: this desktop is already paired with the remote daemon"
                     );
                 }
                 return Ok(target);
             }
             Ok(401) => {
-                log::warn!("The stored device credential was rejected; it was revoked or expired");
+                tracing::warn!(
+                    "The stored device credential was rejected; it was revoked or expired"
+                );
                 store.forget(&origin);
             }
             Ok(_) => return Err(unreachable()),

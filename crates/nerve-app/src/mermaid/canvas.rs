@@ -241,7 +241,7 @@ fn download_svg(svg: SharedString, stem: &str, cx: &mut App) {
             return;
         };
         if let Err(error) = std::fs::write(&path, svg.as_bytes()) {
-            log::warn!("could not save {}: {error}", path.display());
+            tracing::warn!("could not save {}: {error}", path.display());
         }
     })
     .detach();

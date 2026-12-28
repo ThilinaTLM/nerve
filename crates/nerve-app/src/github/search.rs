@@ -71,7 +71,7 @@ impl PrModel {
             let params = match params {
                 Ok(params) => params,
                 Err(e) => {
-                    log::warn!("github.pr.list: {e}");
+                    tracing::warn!("github.pr.list: {e}");
                     continue;
                 }
             };
@@ -92,7 +92,7 @@ impl PrModel {
                     search.loading = false;
                     match reply {
                         Ok(reply) => search.prs = reply.prs,
-                        Err(e) => log::warn!("github.pr.list: {e}"),
+                        Err(e) => tracing::warn!("github.pr.list: {e}"),
                     }
                     // What changed while it ran is asked for again.
                     this.search_truncated(cx);
@@ -117,7 +117,7 @@ impl PrModel {
         };
         cx.spawn(async move |_, _| {
             if let Err(e) = workbench.request::<GithubPrExpect>(&params).await {
-                log::debug!("github.pr.expect: {e}");
+                tracing::debug!("github.pr.expect: {e}");
             }
         })
         .detach();

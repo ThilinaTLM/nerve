@@ -56,7 +56,7 @@ fn launch<V: Render + 'static>(
 ) -> Result<()> {
     application().with_assets(Assets).run(move |cx: &mut App| {
         if let Err(e) = nerve_ui::load_fonts(cx) {
-            log::error!("loading fonts: {e:#}");
+            tracing::error!("loading fonts: {e:#}");
         }
         cx.set_global(Theme::new(theme));
         nerve_ui::text_area::bind_keys(cx);

@@ -432,7 +432,7 @@ impl Hub {
     }
 
     fn push_log(&mut self, kind: &'static str, text: impl Into<String>) {
-        log::debug!("{kind}: {}", text.into());
+        tracing::debug!("{kind}: {}", text.into());
     }
 
     /// Opens the application logs tab.
@@ -595,7 +595,7 @@ impl Hub {
     fn handle_notice(&mut self, event_type: &str, data: serde_json::Value, cx: &mut Context<Self>) {
         fn parse<N: Notice>(data: serde_json::Value) -> Option<N> {
             serde_json::from_value(data)
-                .map_err(|e| log::warn!("bad {} notice: {e}", N::TYPE))
+                .map_err(|e| tracing::warn!("bad {} notice: {e}", N::TYPE))
                 .ok()
         }
         match event_type {
@@ -1549,7 +1549,7 @@ impl Hub {
                     this.launches.update(cx, |m, cx| m.refresh_launches(cx));
                     this.open_launch_run(&run, cx);
                 }
-                None => log::debug!("launch.get: no such launch"),
+                None => tracing::debug!("launch.get: no such launch"),
             });
         })
         .detach();

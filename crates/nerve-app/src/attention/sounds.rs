@@ -86,7 +86,7 @@ pub fn play(name: &str) {
         .name("notification-sound".to_string())
         .spawn(move || {
             let Some(tone) = decode(bytes) else {
-                log::warn!("notification sound {name}: not decodable");
+                tracing::warn!("notification sound {name}: not decodable");
                 return;
             };
             let (Some(channels), Some(rate)) =
@@ -96,12 +96,12 @@ pub fn play(name: &str) {
             };
             let mut sink = match DeviceSinkBuilder::open_default_sink() {
                 Ok(sink) => sink,
-                Err(e) => return log::warn!("notification sound: no audio output ({e})"),
+                Err(e) => return tracing::warn!("notification sound: no audio output ({e})"),
             };
             sink.log_on_drop(false);
             let frames = tone.samples.len() / tone.channels as usize;
             let length = std::time::Duration::from_secs_f64(frames as f64 / rate.get() as f64);
-            log::debug!("notification sound: {name}");
+            tracing::debug!("notification sound: {name}");
             sink.mixer().add(SamplesBuffer::new(
                 channels,
                 rate,
@@ -114,7 +114,7 @@ pub fn play(name: &str) {
             std::thread::sleep(length + std::time::Duration::from_millis(300));
         });
     if let Err(e) = spawned {
-        log::warn!("notification sound: {e}");
+        tracing::warn!("notification sound: {e}");
     }
 }
 

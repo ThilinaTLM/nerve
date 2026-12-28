@@ -704,7 +704,7 @@ impl GitPanel {
                 })
                 .await;
             if let Err(e) = result {
-                log::debug!("git.workspace.refresh: {e}");
+                tracing::debug!("git.workspace.refresh: {e}");
             }
             let _ = this.update(cx, |this, cx| {
                 this.git.update(cx, |g, cx| g.refresh(cx));

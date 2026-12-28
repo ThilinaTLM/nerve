@@ -50,7 +50,7 @@ const STATES: [(State, &str); 7] = [
 pub fn run(theme: ThemeId, window_size: (f32, f32)) -> Result<()> {
     application().with_assets(Assets).run(move |cx: &mut App| {
         if let Err(e) = nerve_ui::load_fonts(cx) {
-            log::error!("loading fonts: {e:#}");
+            tracing::error!("loading fonts: {e:#}");
         }
         cx.set_global(Theme::new(theme));
         // Tab, Escape and the popovers' keys as in the workspace.

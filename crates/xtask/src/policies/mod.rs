@@ -5,6 +5,7 @@ mod crate_graph;
 mod extension_naming;
 mod json_writers;
 mod lockstep_versions;
+mod logging;
 mod retired;
 mod source_naming;
 mod test_modules;
@@ -29,6 +30,7 @@ pub fn run_policies() -> Result<(), String> {
             .chain(retired::violations(file, &text))
             .chain(extension_naming::violations(file, &text))
             .chain(lockstep_versions::violation(file, &text))
+            .chain(logging::violations(file, &text))
             .chain(json_writers::violations(file, &text));
         violations.extend(found.map(|message| format!("{file}: {message}")));
     }

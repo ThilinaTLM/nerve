@@ -48,7 +48,7 @@ impl FilePane {
                     crate::viewer::present_link(&name, &format!("{origin}{}", reply.url))
                 });
                 if let Err(e) = shown {
-                    log::error!("previewing {name}: {e}");
+                    tracing::error!("previewing {name}: {e}");
                 }
                 cx.notify();
             });
@@ -63,7 +63,7 @@ impl FilePane {
         let target = self.hub.read(cx).daemon.clone();
         cx.background_spawn(async move {
             if let Err(e) = nerve_client::revoke_html_preview(&target, &id).await {
-                log::debug!("closing an HTML preview: {e:#}");
+                tracing::debug!("closing an HTML preview: {e:#}");
             }
         })
         .detach();

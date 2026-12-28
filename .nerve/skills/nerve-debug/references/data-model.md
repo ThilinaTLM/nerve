@@ -112,7 +112,7 @@ Project side: `<project>/.nerve/config/{agent,permissions,extensions,mcp,convers
 
 `crates/nerve-storage/migrator/migrations.lock.json` is authoritative for stages and release versions.
 
-Application logging is off by default (`diagnostics.loggingEnabled` or `NERVE_LOGGING_ENABLED`); when on, logs keep 14 days at level `info`. Always locate output files through `asset.logical_path` rather than guessing paths. Most lifecycle steps are **not** logged, so a missing log line proves nothing. Errors of the client are not in the server's log. Unreadable conversations log `conversation read failed` with `context.operation` (`recovery`, `status.refresh` …).
+Application logging is off by default (`diagnostics.loggingEnabled` or `NERVE_LOGGING_ENABLED`); when on, logs keep 14 days at level `info`. Always locate output files through `asset.logical_path` rather than guessing paths. Most lifecycle steps are **not** logged, so a missing log line proves nothing. Warnings and errors of the clients are in it too, with `source` `desktop` or `web`. Unreadable conversations log `conversation read failed` with `context.operation` (`recovery`, `status.refresh` …).
 
 ## Source of truth
 

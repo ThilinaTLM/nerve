@@ -11,22 +11,51 @@ mod scanner;
 use std::sync::Arc;
 
 use android_activity::AndroidApp;
+use android_logger::AndroidLogger;
 use gpui_mobile::android::jni as host;
+use nerve_log::{BoxedLayer, records};
+use tracing::Level;
 
-#[unsafe(no_mangle)]
-fn android_main(app: AndroidApp) {
-    android_logger::init_once(
+/// The system's log, which shows the time and the level itself.
+fn logcat() -> BoxedLayer {
+    let logger = AndroidLogger::new(
         android_logger::Config::default()
             .with_max_level(log::LevelFilter::Info)
             .with_tag("nerve"),
     );
+    records(
+        Level::INFO,
+        |_, _| true,
+        move |record| {
+            let level = match record.level {
+                Level::ERROR => log::Level::Error,
+                Level::WARN => log::Level::Warn,
+                _ => log::Level::Info,
+            };
+            log::Log::log(
+                &logger,
+                &log::Record::builder()
+                    .level(level)
+                    .target(&record.target)
+                    // Printed before the message.
+                    .module_path(Some(&record.target))
+                    .args(format_args!("{record}"))
+                    .build(),
+            );
+        },
+    )
+}
+
+#[unsafe(no_mangle)]
+fn android_main(app: AndroidApp) {
+    nerve_log::install(vec![logcat(), nerve_app::client_log::layer()]);
     host::install_panic_hook();
     host::init_platform(&app);
     let Some(platform) = host::shared_platform() else {
-        return log::error!("the Android platform did not start");
+        return tracing::error!("the Android platform did not start");
     };
     let Some(data) = app.internal_data_path() else {
-        return log::error!("Android gave the app no folder");
+        return tracing::error!("Android gave the app no folder");
     };
     // SAFETY: no other thread of the app reads the environment yet. Android
     // sets neither, and the shared code asks for both.
@@ -35,10 +64,10 @@ fn android_main(app: AndroidApp) {
         std::env::set_var("TMPDIR", data.join("tmp"));
     }
     if let Err(e) = std::fs::create_dir_all(data.join("tmp")) {
-        log::warn!("creating the folder for temporary files: {e}");
+        tracing::warn!("creating the folder for temporary files: {e}");
     }
     if let Err(e) = activity::init_tls() {
-        log::error!("HTTPS is unavailable: {e}");
+        tracing::error!("HTTPS is unavailable: {e}");
     }
     nerve_app::android::run(nerve_app::android::Options {
         platform: platform.into_rc(),

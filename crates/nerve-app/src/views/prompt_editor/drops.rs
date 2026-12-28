@@ -31,7 +31,7 @@ fn upload_form(format: ImageFormat, bytes: Vec<u8>) -> (&'static str, Vec<u8>) {
     match converted {
         Ok(()) => (ImageFormat::Png.mime_type(), png.into_inner()),
         Err(error) => {
-            log::warn!("converting a pasted image: {error}");
+            tracing::warn!("converting a pasted image: {error}");
             (format.mime_type(), bytes)
         }
     }

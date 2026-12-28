@@ -187,7 +187,7 @@ pub fn write(file: &Path, selection: &Selection) {
         .map_err(anyhow::Error::from)
         .and_then(|json| Ok(std::fs::write(file, json)?));
     if let Err(error) = written {
-        log::warn!("saving the selection: {error:#}");
+        tracing::warn!("saving the selection: {error:#}");
     }
 }
 

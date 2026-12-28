@@ -110,7 +110,7 @@ impl GitWorkspace {
                 hint: None,
             };
             if let Err(e) = workbench.request::<GitWorkspaceWatchSync>(&params).await {
-                log::debug!("git.workspace.watch.sync: {e}");
+                tracing::debug!("git.workspace.watch.sync: {e}");
             }
             let snapshot = workbench
                 .request::<GitWorkspaceSnapshotGet>(&GitWorkspaceSnapshotGetParams { project_id })
@@ -134,7 +134,7 @@ impl GitWorkspace {
                 hint: Some(repo),
             };
             if let Err(e) = workbench.request::<GitWorkspaceWatchSync>(&params).await {
-                log::debug!("git.workspace.watch.sync (hint): {e}");
+                tracing::debug!("git.workspace.watch.sync (hint): {e}");
             }
         })
         .detach();
@@ -169,7 +169,7 @@ impl GitWorkspace {
                 cx.notify();
             }
             Ok(_) => {}
-            Err(e) => log::debug!("git.workspace.snapshot.get: {e}"),
+            Err(e) => tracing::debug!("git.workspace.snapshot.get: {e}"),
         }
     }
 

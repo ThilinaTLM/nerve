@@ -33,7 +33,7 @@ impl CredentialStore for Keychain {
             Ok(credential) => Some(credential),
             Err(keyring::Error::NoEntry) => None,
             Err(e) => {
-                log::warn!("Stored remote credential could not be read ({origin}): {e}");
+                tracing::warn!("Stored remote credential could not be read ({origin}): {e}");
                 None
             }
         }
@@ -43,7 +43,7 @@ impl CredentialStore for Keychain {
         self.memory()
             .insert(origin.to_string(), credential.to_string());
         if let Err(e) = entry(origin).and_then(|entry| entry.set_password(credential)) {
-            log::warn!(
+            tracing::warn!(
                 "OS credential storage is unavailable; the remote device credential is kept for \
                  this session only ({origin}): {e}"
             );
@@ -54,7 +54,7 @@ impl CredentialStore for Keychain {
         self.memory().remove(origin);
         match entry(origin).and_then(|entry| entry.delete_credential()) {
             Ok(()) | Err(keyring::Error::NoEntry) => {}
-            Err(e) => log::warn!("could not remove the stored credential ({origin}): {e}"),
+            Err(e) => tracing::warn!("could not remove the stored credential ({origin}): {e}"),
         }
     }
 }

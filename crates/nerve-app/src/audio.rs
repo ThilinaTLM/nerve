@@ -194,7 +194,7 @@ impl AudioOutput {
     /// real-time stand-in ([`AudioOutput::has_device`] tells which).
     pub fn open() -> Self {
         Self::open_device().unwrap_or_else(|e| {
-            log::warn!("no audio output ({e}); playing silently on the system clock");
+            tracing::warn!("no audio output ({e}); playing silently on the system clock");
             Self::silent()
         })
     }
