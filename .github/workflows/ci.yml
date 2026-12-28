@@ -2,9 +2,10 @@ name: CI
 
 # Pull requests and pushes run the jobs their changes affect (`cargo xtask
 # ci-plan`): Linux tests everything affected, Windows and macOS only crates whose
-# platform code changed. Everything runs on all three nightly (when the branch
-# moved), on manual dispatch and from Release: Cut, which also checks the npm
-# packages.
+# platform code changed. Pull requests leave out macOS: GitHub is often out of
+# those runners, and a job that gets none fails. Everything runs on all three
+# nightly (when the branch moved), on manual dispatch and from Release: Cut, which
+# also checks the npm packages.
 on:
   pull_request:
   push:
@@ -74,7 +75,7 @@ jobs:
         run: |
           set -euo pipefail
           case "${EVENT}" in
-            pull_request) cargo xtask ci-plan --base "${PR_BASE}" ;;
+            pull_request) cargo xtask ci-plan --base "${PR_BASE}" --no-macos ;;
             push) cargo xtask ci-plan --base "${PUSH_BEFORE}" ;;
             schedule)
               # Nothing to cover when the branch has not moved since last night.

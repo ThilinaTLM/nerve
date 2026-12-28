@@ -231,18 +231,26 @@ pub fn git(args: &[&str]) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// `xtask ci-plan [--base REV]`: `name=value` lines for `$GITHUB_OUTPUT`.
+/// `xtask ci-plan [--base REV [--no-macos]]`: `name=value` lines for `$GITHUB_OUTPUT`.
 ///
 /// With a base (pull requests, pushes), Linux tests what the change affects, and
 /// Windows and macOS only its platform code: those runners are slow and scarce.
 /// Without one (Release: Cut, nightly, by hand), or when the base is unknown,
 /// everything runs on every system.
+///
+/// `--no-macos` is for pull requests: GitHub is often out of those runners, and a
+/// job that never gets one fails the pull request.
 pub fn run_ci_plan(args: &[String]) -> Result<(), String> {
-    let base = match args {
-        [] => None,
-        [flag, rev] if flag == "--base" => Some(rev),
-        _ => return Err("usage: xtask ci-plan [--base REV]".to_owned()),
+    let (base, macos) = match args {
+        [] => (None, true),
+        [flag, rev] if flag == "--base" => (Some(rev), true),
+        [flag, rev, no] if flag == "--base" && no == "--no-macos" => (Some(rev), false),
+        _ => return Err("usage: xtask ci-plan [--base REV [--no-macos]]".to_owned()),
     };
+    let systems: Vec<&str> = SYSTEMS
+        .into_iter()
+        .filter(|os| macos || !os.starts_with("macos"))
+        .collect();
     let graph = graph()?;
     let changed = base.and_then(|base| {
         changed_paths(base)
@@ -268,21 +276,27 @@ pub fn run_ci_plan(args: &[String]) -> Result<(), String> {
     ] {
         println!("{name}={value}");
     }
-    println!("js_systems={}", json!(js_systems(changed.as_deref())));
-    println!("rust_matrix={}", rust_matrix(&plan, platform.as_ref()));
+    println!(
+        "js_systems={}",
+        json!(js_systems(changed.as_deref(), &systems))
+    );
+    println!(
+        "rust_matrix={}",
+        rust_matrix(&plan, platform.as_ref(), &systems)
+    );
     Ok(())
 }
 
 /// The launcher finds and starts each system's programs; the other JavaScript is
 /// the same everywhere.
-fn js_systems(changed: Option<&[String]>) -> &'static [&'static str] {
+fn js_systems<'a>(changed: Option<&[String]>, systems: &'a [&'a str]) -> &'a [&'a str] {
     let everywhere = changed.is_none_or(|paths| {
         paths.iter().any(|path| {
             path.starts_with("packages/launcher/")
                 || EVERYTHING.iter().any(|prefix| path.starts_with(prefix))
         })
     });
-    if everywhere { &SYSTEMS } else { &SYSTEMS[..1] }
+    if everywhere { systems } else { &systems[..1] }
 }
 
 /// The Rust jobs of a plan: `crates` to test, whether to `build` the program
@@ -293,7 +307,7 @@ fn js_systems(changed: Option<&[String]>) -> &'static [&'static str] {
 /// `platform` names the crates to test on Windows and macOS; `None` is
 /// everything. That part has a name of its own because the name keys the cache:
 /// fewer crates build their dependencies with other features.
-fn rust_matrix(plan: &Plan, platform: Option<&BTreeSet<String>>) -> Value {
+fn rust_matrix(plan: &Plan, platform: Option<&BTreeSet<String>>, systems: &[&str]) -> Value {
     let mut jobs = Vec::new();
     for (part, selected) in [("backend", plan.rust), ("clients", plan.desktop)] {
         if !selected {
@@ -309,7 +323,7 @@ fn rust_matrix(plan: &Plan, platform: Option<&BTreeSet<String>>) -> Value {
                 .collect::<Vec<_>>()
                 .join(" ")
         };
-        for os in SYSTEMS {
+        for &os in systems {
             let platform = platform.filter(|_| os != SYSTEMS[0]);
             let crates = of_part(platform.unwrap_or(&plan.crates));
             if platform.is_some() && crates.is_empty() {

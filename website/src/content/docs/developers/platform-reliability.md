@@ -45,7 +45,7 @@ When a hard backend is available, managed policies are `required`: setup or read
 
 ## Validation matrix
 
-For a pull request, CI tests everything the change affects on Linux, and only crates whose platform code changed on macOS and Windows. Before a release, and nightly, all tests and whole scripted conversations run on all three. Release builds compile the server and the desktop client for Linux, Windows and macOS on x64 and ARM64, then smoke-test the npm packages and, on macOS and Windows, open the app.
+For a pull request, CI tests everything the change affects on Linux, and only crates whose platform code changed on Windows. After the merge, it tests those on macOS too. Before a release, and nightly, all tests and whole scripted conversations run on all three. Release builds compile the server and the desktop client for Linux, Windows and macOS on x64 and ARM64, then smoke-test the npm packages and, on macOS and Windows, open the app.
 
 Native runners catch platform behavior. Deterministic failure injection remains necessary for retry limits, cleanup, and non-retriable errors that hosted machines cannot reproduce reliably.
 
