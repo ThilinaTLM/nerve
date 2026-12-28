@@ -46,6 +46,11 @@ mod git_diff;
 mod git_ui;
 mod github;
 mod hub;
+#[cfg(all(
+    debug_assertions,
+    not(any(target_family = "wasm", target_os = "android"))
+))]
+pub mod lab;
 mod launch_output;
 mod launches;
 mod load_timing;

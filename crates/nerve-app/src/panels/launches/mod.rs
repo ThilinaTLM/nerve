@@ -11,7 +11,7 @@
 //! launch into the composer as a mention.
 
 mod dialogs;
-mod status_icon;
+pub mod status_icon;
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};

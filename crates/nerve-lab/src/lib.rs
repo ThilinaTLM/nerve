@@ -1,5 +1,5 @@
 //! A development-only window for comparing UI designs: it runs a [`Mock`] built
-//! from `nerve-ui` with made-up data. Never shipped.
+//! from `nerve-ui` and the app's components with made-up data. Never shipped.
 
 mod frame;
 mod mock;
@@ -17,6 +17,8 @@ pub mod prelude {
         AnyElement, AnyView, App, Context, ElementId, Entity, FontWeight, Render, Role,
         SharedString, Window, div, px, rems,
     };
+    /// The app's own components (`crates/nerve-app/src/lab.rs`).
+    pub use nerve_app::lab as app;
     pub use nerve_ui::prelude::*;
     pub use nerve_ui::style::radius;
 }
