@@ -1,5 +1,5 @@
 // The platform packages a launcher needs. `xtask pack` copies these files into
-// the published `@nervekit/desktop` and `@nervekit/web`.
+// the published `@nervekit/desktop`, `@nervekit/server` and `@nervekit/web`.
 import { join } from "node:path";
 
 const triples = {
@@ -9,8 +9,8 @@ const triples = {
 };
 
 /**
- * The packages and binaries of `entry` (`desktop` or `web`) on a platform, or
- * undefined when it does not run there.
+ * The packages and binaries of `entry` (`desktop`, `server` or `web`) on a
+ * platform, or undefined when it does not run there. `server` has no client.
  */
 export function platformBinaries(entry, platform, arch) {
   const triple = Object.hasOwn(triples, platform)
@@ -22,6 +22,7 @@ export function platformBinaries(entry, platform, arch) {
     name: `@nervekit/server-${triple}`,
     binary: join(`nerve-server${exe}`),
   };
+  if (entry === "server") return { server };
   const client =
     entry === "web"
       ? { name: `@nervekit/web-linux-${arch}`, binary: "nerve-web-serve" }

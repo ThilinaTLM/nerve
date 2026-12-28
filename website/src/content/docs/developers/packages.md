@@ -24,7 +24,7 @@ The server and the clients are Rust crates under `crates/`. JavaScript lives bes
 
 - `packages/extension-api`, `packages/extension-sdk` — published for extension authors.
 - `crates/nerve-pi/sidecar`, `crates/nerve-storage/migrator` — run by the server.
-- `packages/launcher` — `npx @nervekit/desktop` and `web`.
+- `packages/launcher` — `npx @nervekit/desktop`, `server` and `web`.
 - `website/` — the public site.
 
 `cargo xtask check policies` enforces the allowed edges between crates. Backend crates reach each other mostly through traits that `nerve-server` implements. The [codebase architecture](https://github.com/ThilinaTLM/nerve/blob/main/docs/architecture/codebase.md) has the diagram.

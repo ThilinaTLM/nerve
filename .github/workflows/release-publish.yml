@@ -1,9 +1,9 @@
 name: "Release: Publish"
 run-name: Publish ${{ github.ref_name }} to ${{ inputs.channel }}
 
-# Run from a release tag ("Use workflow from"). Publishes the tarballs that
-# Release: Cut tested and attached to the draft GitHub release; nothing is
-# rebuilt. staging -> npm `next`, stable -> npm `latest`. Publishing never moves
+# Run from a release tag ("Use workflow from"). Publishes the npm tarballs
+# that Release: Cut tested and attached to the draft GitHub release, then the
+# release itself with the Android app; nothing is rebuilt. staging -> npm `next`, stable -> npm `latest`. Publishing never moves
 # a dist-tag back: a fix on an older line goes to `staging-X.Y` or `stable-X.Y`.
 on:
   workflow_dispatch:
@@ -67,7 +67,7 @@ jobs:
             exit 1
           fi
           gh release download "${TAG}" --dir release/assets
-      - name: Verify tarballs against SHA256SUMS and the tag
+      - name: Verify the files against SHA256SUMS and the tag
         run: cargo xtask release verify "$PWD/release/assets" "${TAG#v}"
       # The publish job has no checkout of its own to build from.
       - name: Keep the release tool
@@ -123,7 +123,7 @@ jobs:
         with:
           name: release-tool
           path: release/tool
-      - name: Verify tarballs again
+      - name: Verify the files again
         run: |
           chmod +x release/tool/xtask
           release/tool/xtask release verify "$PWD/release/assets" "${TAG#v}"

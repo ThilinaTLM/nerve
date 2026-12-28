@@ -22,7 +22,7 @@ flowchart LR
 ```
 
 - `devices.json` holds device records and only hashes of secrets. A credential expires after 180 days, or 30 days without use, is replaced after a day (the old one works for one more minute) and can be revoked; revocation closes the device's sockets.
-- Pairing codes live in memory, work once and are dropped after five wrong guesses. Links carry the code in the URL fragment, so it reaches no log. Codes come from Settings or `npx @nervekit/web@latest pair`. A server reachable from elsewhere with no paired device prints one at start.
+- Pairing codes live in memory, work once and are dropped after five wrong guesses. Links carry the code in the URL fragment, so it reaches no log. Codes come from Settings or `npx @nervekit/server@latest pair`. A server reachable from elsewhere with no paired device prints one at start.
 - Failures are rate limited. Security events go to `logs/access-audit.jsonl`, rotated at 5 MiB.
 
 Routes are in `crates/nerve-server/src/http/routes/access.rs`; wire shapes in `crates/nerve-contracts/src/domains/access.rs`.

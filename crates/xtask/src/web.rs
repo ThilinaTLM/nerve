@@ -256,6 +256,12 @@ fn build(release: bool) -> Result<PathBuf, String> {
         "data-bytes=\"0\"",
         &format!("data-bytes=\"{wasm_bytes}\""),
     )?;
+    // A staging version is not `latest`.
+    html = fill_in(
+        &html,
+        "@nervekit/server@latest",
+        &format!("@nervekit/server@{}", crate::js::VERSION),
+    )?;
     fs::write(dist.join("index.html"), html).map_err(|e| e.to_string())?;
     // At the root, under one name: a browser looks for it there again.
     copy_file(&page.join("sw.js"), &dist.join("sw.js"))?;

@@ -1,7 +1,7 @@
 //! `xtask release`: what the release workflows do with versions, tags and
-//! tarballs.
+//! files.
 //!
-//! `list <version>` prints `<name> <version> <tarball>` per package in publish
+//! `list <version>` prints `<name> <version> <tarball>` per npm package in publish
 //! order; `checksums <dir> <version>` and `verify <dir> <version>` write and
 //! check `SHA256SUMS`; `dist-tag <version> <tag> <current>` prints the tag to
 //! publish under; `prepare <version> [--dry-run]` bumps the version in the

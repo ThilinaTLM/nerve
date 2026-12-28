@@ -34,6 +34,8 @@ Tailscale needs MagicDNS and HTTPS turned on for your tailnet, and permission fo
 | `--home <dir>`    | Nerve home (default `$NERVE_HOME` or `~/.nerve`)              |
 | `--ttl <seconds>` | With `pair`: how long the code works, 30 to 300 (default 120) |
 
+To run only the server, on Linux, macOS or Windows, use `npx @nervekit/server@latest`. It also serves the browser client itself, on port 3747. `--help` lists its options.
+
 If a Nerve server already runs for the home, for example the desktop app's, the command uses it instead of starting a second one.
 
 ## Good to know

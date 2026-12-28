@@ -22,10 +22,10 @@ Set the public origin and, if the proxy is not on the same host, the proxy's add
 ```sh
 NERVE_PUBLIC_URL=https://nerve.example.com \
 NERVE_TRUST_PROXY_PEERS=127.0.0.1,::1 \
-npx @nervekit/web@latest
+npx @nervekit/server@latest
 ```
 
-This starts the server without a desktop app, on Linux ([Nerve on a Linux server](/operations/linux-server/)). The daemon serves the browser client itself, on port 3747.
+This runs only the server. The daemon serves the browser client itself, on port 3747.
 
 | Setting                                                | Meaning                                                                                                                                                                                                                                                |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -78,10 +78,10 @@ Use `$remote_addr` (not `$proxy_add_x_forwarded_for`) unless another trusted pro
 Other devices get in with a one-time pairing code; requests without a credential are refused. On the first start with no paired device the daemon prints a code (valid 10 minutes):
 
 ```text
-[nerve] Pairing code: ABCD-EFGH (valid 10 minutes). Open https://nerve.example.com/#pair=ABCD-EFGH. More: `npx @nervekit/web@latest pair`.
+[nerve] Pairing code: ABCD-EFGH (valid 10 minutes). Open https://nerve.example.com/#pair=ABCD-EFGH. More: `npx @nervekit/server@latest pair`.
 ```
 
-Open the link and confirm the device name. To pair more devices, or if the code expired, run `npx @nervekit/web@latest pair` on the host while the daemon runs, or use **Settings → Devices** on a paired device. Devices last 180 days or 30 idle days.
+Open the link and confirm the device name. To pair more devices, or if the code expired, run `npx @nervekit/server@latest pair` on the host while the daemon runs, or use **Settings → Devices** on a paired device. Devices last 180 days or 30 idle days.
 
 ## Without `publicUrl`
 

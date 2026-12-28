@@ -2,7 +2,7 @@ name: "Release: Cut"
 run-name: ${{ inputs.dry_run && 'Release dry run' || 'Cut release' }} v${{ inputs.version }} (${{ github.ref_name }})
 
 # Bump commit, full tests and packaging, then fast-forward the branch the cut was
-# started from, tag and create a draft GitHub release holding the tested tarballs. Nothing is tagged until
+# started from, tag and create a draft GitHub release holding the tested files. Nothing is tagged until
 # the release commit has passed everything. Release: Publish takes it from there.
 on:
   workflow_dispatch:
@@ -40,15 +40,12 @@ jobs:
       sha: ${{ steps.commit.outputs.sha }}
 
     steps:
-      # Real cuts start from the HEAD of a release branch: main or
-      # release/0.44 (fixes and rollback for the TypeScript line). Dry runs
-      # may start from any branch, to test a candidate or changes to this workflow.
-      - name: Require a release branch for a real release
-        if: >-
-          ${{ !inputs.dry_run &&
-          !contains(fromJSON('["refs/heads/main", "refs/heads/release/0.44"]'), github.ref) }}
+      # Real cuts start from the HEAD of main. Dry runs may start from any
+      # branch, to test a candidate or changes to this workflow.
+      - name: Require main for a real release
+        if: ${{ !inputs.dry_run && github.ref != 'refs/heads/main' }}
         run: |
-          echo "Releases are cut from main or release/0.44; run from one of them or set dry_run." >&2
+          echo "Releases are cut from main; run from it or set dry_run." >&2
           exit 1
 
       - name: Check out release base
@@ -182,6 +179,45 @@ jobs:
         with:
           name: web-builds
           path: release/web
+          if-no-files-found: error
+          retention-days: 7
+
+  # Unsigned: only finalize, which runs for real cuts, can read the signing key.
+  android:
+    name: Android app
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out release commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable 2026-08-05
+        with:
+          toolchain: 1.100.1
+          targets: aarch64-linux-android
+      - name: Install cargo-about
+        run: cargo install cargo-about --version 0.9.3 --locked --features cli
+      - name: Build the app
+        run: |
+          export JAVA_HOME="${JAVA_HOME_21_X64}"
+          cargo xtask android --package
+      - name: Check its version and collect it
+        run: |
+          set -euo pipefail
+          apk=crates/nerve-android/gradle/app/build/outputs/apk/release/app-release-unsigned.apk
+          tools="$(ls -d "${ANDROID_HOME}"/build-tools/* | sort -V | tail -n1)"
+          "${tools}/aapt2" dump badging "${apk}" > badging.txt
+          head -n1 badging.txt
+          grep -q "versionName='${VERSION}'" badging.txt
+          mkdir -p release/android
+          cp "${apk}" "release/android/nerve-android-${VERSION}.apk"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-app-unsigned
+          path: release/android
           if-no-files-found: error
           retention-days: 7
 
@@ -364,6 +400,7 @@ jobs:
     needs:
       - prepare
       - ci
+      - android
       - build-and-package
       - package-smoke
       - extension-packages
@@ -390,6 +427,27 @@ jobs:
           pattern: npm-*-packages
           path: release/assets
           merge-multiple: true
+      - name: Download the Android app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-app-unsigned
+          path: release/android
+      # Always the same key: Android refuses an update signed with another one.
+      - name: Sign the Android app
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          keystore="${RUNNER_TEMP}/release.keystore"
+          trap 'rm -f "${keystore}"' EXIT
+          base64 -d <<<"${KEYSTORE}" > "${keystore}"
+          tools="$(ls -d "${ANDROID_HOME}"/build-tools/* | sort -V | tail -n1)"
+          apk="nerve-android-${VERSION}.apk"
+          "${tools}/apksigner" sign --ks "${keystore}" --ks-key-alias nerve \
+            --ks-pass env:KEYSTORE_PASSWORD --v4-signing-enabled false \
+            --out "release/assets/${apk}" "release/android/${apk}"
+          "${tools}/apksigner" verify --print-certs "release/assets/${apk}"
       - name: Write and verify SHA256SUMS
         run: |
           cargo xtask release checksums release/assets "${VERSION}"

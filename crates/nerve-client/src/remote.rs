@@ -15,9 +15,12 @@ use crate::version::{accepts_version, refusal as refusal_of_version};
 /// How long the pairing and credential checks wait.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
-const MISSING_CREDENTIAL: &str = "This desktop is not paired with the remote daemon. Create a code \
-in Nerve (Settings \u{2192} Remote access, or `npx @nervekit/web@latest pair` on the \
-host) and start with --connect <url> --pair-code <CODE>.";
+const MISSING_CREDENTIAL: &str = concat!(
+    "This desktop is not paired with the remote daemon. Create a code \
+in Nerve (Settings \u{2192} Remote access, or `npx @nervekit/server@",
+    env!("CARGO_PKG_VERSION"),
+    " pair` on the host) and start with --connect <url> --pair-code <CODE>."
+);
 
 /// Where device credentials are kept between runs.
 pub trait CredentialStore: Send + Sync {

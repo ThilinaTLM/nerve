@@ -31,6 +31,12 @@ On launch, the desktop app starts a local server (the daemon) on `127.0.0.1:3747
 
 Closing the window quits Nerve and stops the daemon it started. Nerve asks first when that would stop a running agent, command or launch. There is no tray icon and no background mode. A daemon that was already running, or a remote one, is left alone.
 
+## Other ways to run Nerve
+
+- `npx @nervekit/server@latest` runs only the server, on the same systems.
+- `npx @nervekit/web@latest` runs the server and the browser client, on Linux: see [Nerve on a Linux server](/operations/linux-server/).
+- The Android app is a file on each [GitHub release](https://github.com/ThilinaTLM/nerve/releases), `nerve-android-<version>.apk`, for arm64 phones with Android 8 or newer. It connects to a server on another machine. Android asks you to allow installing apps from your browser.
+
 ## Update
 
 Quit Nerve, then run the `@latest` command again. **Settings → About** says when a newer release exists and has the command to copy.
