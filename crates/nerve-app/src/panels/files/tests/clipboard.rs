@@ -48,3 +48,13 @@ fn something_copied_elsewhere_wins_over_the_in_app_clipboard() {
     );
     assert_eq!(classify_paste(None, None, &[]), PasteSource::Nothing);
 }
+
+#[test]
+fn a_windows_project_gives_windows_paths() {
+    let c = AppClip::new(
+        ClipMode::Copy,
+        vec![("src/a.rs".into(), false)],
+        Path::new(r"C:\proj"),
+    );
+    assert_eq!(c.text, r"C:\proj\src\a.rs");
+}

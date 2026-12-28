@@ -14,9 +14,18 @@ use super::{Error, GitService, map_git};
 pub const BACKGROUND_FETCH_ENV: &[(&str, &str)] = &[
     ("GIT_TERMINAL_PROMPT", "0"),
     ("GCM_INTERACTIVE", "never"),
+    #[cfg(not(windows))]
     ("SSH_ASKPASS_REQUIRE", "never"),
     #[cfg(not(windows))]
     ("GIT_ASKPASS", "true"),
+    // Windows asks on a hidden console instead, so every askpass is one that
+    // fails, also in place of a configured window.
+    #[cfg(windows)]
+    ("GIT_ASKPASS", "false"),
+    #[cfg(windows)]
+    ("SSH_ASKPASS", "false"),
+    #[cfg(windows)]
+    ("SSH_ASKPASS_REQUIRE", "force"),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

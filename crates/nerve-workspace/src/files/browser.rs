@@ -9,6 +9,7 @@ use nerve_contracts::{
 };
 use serde_json::{Value, json};
 
+use super::names::is_new_segment;
 use super::{blocking, fs_failed, resolve, shaped};
 use crate::ServiceError;
 
@@ -54,6 +55,16 @@ fn names(path: &Path) -> Vec<String> {
     names
 }
 
+/// The `desktop`, `documents` or `downloads` folder of the user.
+fn user_folder(home: &Path, id: &str, label: &str) -> PathBuf {
+    #[cfg(windows)]
+    if let Some(folder) = super::known_folders::known_folder(id) {
+        return folder;
+    }
+    let _ = id;
+    home.join(label)
+}
+
 fn locations(home: &Path, platform: &str) -> Value {
     let mut places = Vec::new();
     let place = |id: &str, label: &str, path: &Path| json!({ "id": id, "label": label, "path": path.to_string_lossy() });
@@ -65,7 +76,7 @@ fn locations(home: &Path, platform: &str) -> Value {
         ("documents", "Documents"),
         ("downloads", "Downloads"),
     ] {
-        let path = home.join(label);
+        let path = user_folder(home, id, label);
         if path.is_dir() {
             places.push(place(id, label, &path));
         }
@@ -146,27 +157,7 @@ pub async fn filesystem_locations() -> Result<FilesystemLocationsGetResult, Serv
 }
 
 pub fn validate_directory_name(name: &str, platform: &str) -> Result<(), ServiceError> {
-    let reserved_on_windows = || {
-        let stem = name.split('.').next().unwrap_or_default().to_lowercase();
-        let numbered = |prefix: &str| {
-            stem.strip_prefix(prefix).is_some_and(|rest| {
-                matches!(
-                    rest,
-                    "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
-                )
-            })
-        };
-        name.contains(['<', '>', ':', '"', '|', '?', '*'])
-            || name.chars().any(|c| (c as u32) < 32)
-            || name.ends_with(['.', ' '])
-            || ["con", "prn", "aux", "nul"].contains(&stem.as_str())
-            || numbered("com")
-            || numbered("lpt")
-    };
-    let invalid = matches!(name, "" | "." | "..")
-        || name.contains(['/', '\\', '\0'])
-        || (platform == "windows" && reserved_on_windows());
-    if invalid {
+    if !is_new_segment(name, platform == "windows") {
         return Err(ServiceError::new(
             422,
             "INVALID_DIRECTORY_NAME",

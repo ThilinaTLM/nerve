@@ -3,9 +3,13 @@
 
 pub mod browser;
 pub mod content;
+#[cfg(windows)]
+mod known_folders;
+mod links;
 pub mod listing;
 pub mod media;
 pub mod mutations;
+mod names;
 mod paths;
 pub mod search;
 

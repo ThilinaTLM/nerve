@@ -7,9 +7,21 @@ use serde_json::json;
 use super::*;
 #[cfg(target_os = "linux")]
 use crate::launches::system::NativeLaunchSystem;
-use crate::launches::system::{SpawnRequest, SpawnedLaunch};
+use crate::launches::system::{LaunchProcess, SpawnRequest, SpawnedLaunch};
 
 struct Listening(Vec<TcpListenerInfo>);
+
+struct Members(Vec<u32>);
+
+impl LaunchProcess for Members {
+    fn terminate(&self, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn process_ids(&self) -> Result<Vec<u32>, String> {
+        Ok(self.0.clone())
+    }
+}
 
 #[async_trait]
 impl LaunchSystem for Listening {
@@ -61,15 +73,26 @@ fn a_launch_owns_the_ports_of_its_group_sorted_and_once() {
         listener(3000, 44, 42),
         listener(4000, 45, 99),
     ]);
-    let ports = runtime_ports(&system, &runtime(42)).expect("ports");
+    let none = Members(Vec::new());
+    let ports = runtime_ports(&system, &none, &runtime(42)).expect("ports");
     let found: Vec<u64> = ports.iter().map(|port| port.port).collect();
     assert_eq!(found, [3000, 5000]);
     assert_eq!(ports[0].process_start_time_ticks, Some(7));
     assert!(
-        runtime_ports(&system, &runtime(0))
+        runtime_ports(&system, &none, &runtime(0))
             .expect("gone")
             .is_empty()
     );
+}
+
+#[test]
+fn without_a_group_a_launch_owns_the_ports_of_its_processes() {
+    let system = Listening(vec![listener(3000, 44, 0), listener(4000, 45, 0)]);
+    let mut runtime = runtime(42);
+    runtime.process_group_id = None;
+    let ports = runtime_ports(&system, &Members(vec![42, 44]), &runtime).expect("ports");
+    let found: Vec<u64> = ports.iter().map(|port| port.port).collect();
+    assert_eq!(found, [3000]);
 }
 
 #[tokio::test]

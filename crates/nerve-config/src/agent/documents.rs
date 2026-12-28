@@ -14,7 +14,9 @@ use serde_json::{Map, Value, json};
 use crate::error::{ConfigError, Result};
 use crate::paths::{ConfigPaths, project_config_dir};
 use crate::ports::ProjectLookup;
-use crate::project::{Classification, Mutation, Project, ProjectMigration, ProjectType, types};
+use crate::project::{
+    Classification, Mutation, Project, ProjectMigration, ProjectType, link_free_path, types,
+};
 use crate::schema;
 use crate::store::{Candidate, DocumentIssue, Documents, Health, Loaded, TrustCommit, issues_of};
 use crate::trust::TrustStore;
@@ -251,13 +253,12 @@ impl Files {
                 ..DocumentIssue::new(code, pointer)
             }]
         };
+        // Anywhere else, the file the store reads is not the one that was loaded.
+        let in_place = link_free_path(&project.directory, Path::new(kind.path()))
+            .await
+            .is_ok_and(|path| path == loaded.path);
         match loaded.classification {
-            Classification::Corrupted
-                if loaded.source_digest.is_some()
-                    && loaded.path == project.directory.join(".nerve").join(kind.path()) =>
-            {
-                Vec::new()
-            }
+            Classification::Corrupted if loaded.source_digest.is_some() && in_place => Vec::new(),
             Classification::Corrupted => unavailable("invalid-value", String::new()),
             Classification::Incompatible => {
                 unavailable("future-version", format!("/{}", kind.version().0))

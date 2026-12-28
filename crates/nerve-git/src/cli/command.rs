@@ -89,6 +89,27 @@ pub(crate) fn policy(wall_time: Duration) -> RequestedPolicy {
     }
 }
 
+/// Windows gives each command a console that nobody sees, so a question asked
+/// there would wait until the timeout. git and ssh are told to fail instead.
+/// Git Credential Manager's window still opens, and so does the user's own
+/// `SSH_ASKPASS` program.
+fn prompt_environment(windows: bool, has: impl Fn(&str) -> bool) -> Vec<(String, String)> {
+    if !windows {
+        return Vec::new();
+    }
+    let mut env = vec![("GIT_TERMINAL_PROMPT", "0")];
+    // ssh then asks only its askpass program, and fails when that one does.
+    if !has("SSH_ASKPASS") {
+        env.push(("SSH_ASKPASS", "false"));
+    }
+    if !has("SSH_ASKPASS_REQUIRE") {
+        env.push(("SSH_ASKPASS_REQUIRE", "force"));
+    }
+    env.into_iter()
+        .map(|(name, value)| (name.to_string(), value.to_string()))
+        .collect()
+}
+
 /// Runs one command to the end: it returns only after the process tree's pipes
 /// closed, also after a timeout or a cancel. stdin is null.
 pub async fn run_command(
@@ -126,7 +147,9 @@ pub async fn run_command(
         }
         timeout = timeout.min((deadline - now).max(Duration::from_millis(1)));
     }
-    let env = (!options.env.is_empty()).then(|| {
+    let mut added = prompt_environment(cfg!(windows), |name| std::env::var_os(name).is_some());
+    added.extend(options.env.iter().cloned());
+    let env = (!added.is_empty()).then(|| {
         std::env::vars_os()
             .map(|(name, value)| {
                 (
@@ -134,7 +157,7 @@ pub async fn run_command(
                     value.to_string_lossy().into_owned(),
                 )
             })
-            .chain(options.env.iter().cloned())
+            .chain(added)
             .collect()
     });
     let process = spawn(SpawnSpec {

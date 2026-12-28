@@ -149,3 +149,15 @@ fn find_matches_names_and_full_paths_in_path_order_with_exact_totals() {
     assert_eq!(find("b.?s", 100).paths, ["src/b.ts"]);
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn line_ends_match_before_crlf() {
+    let root = tempdir("grep-crlf");
+    fs::write(root.join("a.txt"), "one end\r\ntwo end\nend of three\r\n").unwrap();
+    let output = run_grep(&root, std::slice::from_ref(&root), |options| {
+        options.pattern = "end$".into();
+        options.context = 1;
+    });
+    assert_eq!(output.total_matches, 2);
+    assert!(output.lines.iter().all(|line| !line.text.contains('\r')));
+}

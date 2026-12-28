@@ -11,7 +11,9 @@ use std::path::{Path, PathBuf};
 use nerve_contracts::{FilesystemProjectEntriesCreateParams, FilesystemProjectEntry};
 use serde_json::{Value, json};
 
+use super::links::{copy_link, is_directory_link};
 use super::listing::project_relative_directory;
+use super::names::is_new_segment;
 use super::{blocking, fs_failed, is_inside, resolve, shaped};
 use crate::ServiceError;
 use crate::desktop::trash::move_to_trash;
@@ -119,6 +121,11 @@ pub async fn create_entry(
             "Project entry name must be a single path segment.",
         ));
     }
+    if !is_new_segment(&name, cfg!(windows)) {
+        return Err(invalid_path(format!(
+            "{name} is not a valid file name on Windows."
+        )));
+    }
     let file = serde_json::to_value(request.kind).is_ok_and(|kind| kind == "file");
     blocking(move || {
         let root = project_root(&directory)?;
@@ -145,6 +152,9 @@ pub async fn create_entry(
             )));
         }
         let target = real.join(&name);
+        if target.parent() != Some(real.as_path()) {
+            return Err(outside("Path escapes the project root."));
+        }
         if file {
             std::fs::OpenOptions::new()
                 .write(true)
@@ -179,6 +189,14 @@ fn prepare(directory: &Path, from: &str, to: &str) -> Result<Transfer, ServiceEr
     let root = project_root(directory)?;
     let source = resolve_entry(&root, &from)?;
     let target = resolve_entry(&root, &to)?;
+    if !to
+        .split('/')
+        .all(|part| is_new_segment(part, cfg!(windows)))
+    {
+        return Err(invalid_path(format!(
+            "{to} is not a valid file name on Windows."
+        )));
+    }
     if link_info(&source)?.is_none() {
         return Err(not_found(format!("{from} does not exist.")));
     }
@@ -228,16 +246,7 @@ fn copy_tree(source: &Path, target: &Path) -> Result<(), ServiceError> {
         // After the content, so that a read-only folder can still be filled.
         std::fs::set_permissions(target, info.permissions()).map_err(fs_failed("chmod", target))
     } else if kind.is_symlink() {
-        let link = std::fs::read_link(source).map_err(fs_failed("readlink", source))?;
-        #[cfg(unix)]
-        let made = std::os::unix::fs::symlink(&link, target);
-        #[cfg(windows)]
-        let made = if source.is_dir() {
-            std::os::windows::fs::symlink_dir(&link, target)
-        } else {
-            std::os::windows::fs::symlink_file(&link, target)
-        };
-        made.map_err(fs_failed("symlink", target))
+        copy_link(source, &info, target).map_err(fs_failed("symlink", target))
     } else if kind.is_file() {
         std::fs::copy(source, target)
             .map(|_| ())
@@ -299,6 +308,8 @@ pub async fn delete_entries(
             };
             if info.is_dir() {
                 std::fs::remove_dir_all(&absolute).map_err(fs_failed("rm", &absolute))?;
+            } else if is_directory_link(&info) {
+                std::fs::remove_dir(&absolute).map_err(fs_failed("rmdir", &absolute))?;
             } else {
                 std::fs::remove_file(&absolute).map_err(fs_failed("unlink", &absolute))?;
             }
@@ -349,13 +360,13 @@ pub struct Upload {
     pub files: Vec<UploadFile>,
 }
 
-fn upload_segments(raw: &str) -> Result<Vec<String>, ServiceError> {
+fn upload_segments(raw: &str, windows: bool) -> Result<Vec<String>, ServiceError> {
     let name = raw.replace('\\', "/");
     if name.contains('\0')
         || name.starts_with('/')
         || name
             .split('/')
-            .any(|segment| matches!(segment, "" | "." | ".."))
+            .any(|segment| !is_new_segment(segment, windows))
     {
         let shown = if raw.is_empty() { "(empty)" } else { raw };
         return Err(invalid(
@@ -419,8 +430,18 @@ pub async fn upload_files(
         let planned = upload
             .files
             .iter()
-            .map(|file| Ok((file, upload_segments(&file.name)?)))
+            .map(|file| Ok((file, upload_segments(&file.name, cfg!(windows))?)))
             .collect::<Result<Vec<_>, ServiceError>>()?;
+        // Before anything is read or written: every file lands below the folder.
+        for (_, segments) in &planned {
+            let mut target = base.clone();
+            for segment in segments {
+                target.push(segment);
+            }
+            if !is_inside(&base, &target) {
+                return Err(outside("Path escapes the project root."));
+            }
+        }
         let mut seen = HashSet::new();
         let mut conflicts = Vec::new();
         for (_, segments) in &planned {

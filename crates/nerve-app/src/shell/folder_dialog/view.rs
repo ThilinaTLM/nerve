@@ -10,6 +10,7 @@ use gpui::{
     Window, anchored, deferred, div, relative, rems, uniform_list,
 };
 use nerve_ui::phone::{is_phone, touch_sizes, visible};
+use nerve_ui::platform::Platform;
 use nerve_ui::prelude::*;
 use nerve_ui::style::radius;
 
@@ -127,7 +128,11 @@ impl FolderDialog {
                 el.child(
                     IconButton::new("folder-up", IconName::ArrowUp, "Parent folder")
                         .size(size)
-                        .tooltip(Some("Alt+Up".into()))
+                        .tooltip(Some(if Platform::current().is_mac() {
+                            "⌥↑".into()
+                        } else {
+                            "Alt+Up".into()
+                        }))
                         .disabled(self.path().and_then(super::parent).is_none())
                         .on_click(cx.listener(|this, _, window, cx| this.up(window, cx))),
                 )
@@ -831,7 +836,7 @@ fn short(name: &str) -> String {
 }
 
 fn shortcut(key: &str) -> SharedString {
-    if nerve_ui::platform::Platform::current().is_mac() {
+    if Platform::current().is_mac() {
         format!("Cmd+{key}").into()
     } else {
         format!("Ctrl+{key}").into()

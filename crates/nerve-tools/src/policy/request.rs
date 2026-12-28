@@ -1,12 +1,13 @@
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 
 use nerve_contracts::{StaticToolRisk, ToolRisk};
+use nerve_process::shell::Platform;
 use serde_json::{Value, json};
 
 use super::PolicyError;
 use crate::catalog::{Catalog, PermissionMetadata, argument_errors, normalize_arguments};
 use crate::compat_js::PolicyHost;
-use crate::exec::path::{existing_realpath, resolve, resolve_tool_path};
+use crate::exec::path::{existing_realpath, resolve, resolve_read_path, resolve_tool_path};
 
 /// The directories path targets are named after.
 #[derive(Debug, Clone)]
@@ -40,6 +41,8 @@ pub struct PermissionRequest {
     pub metadata: PermissionMetadata,
     /// The risk of this call's arguments, for tools whose rules match on it.
     pub argument_risk: Option<ToolRisk>,
+    /// A path target may name a file that path rules know under another spelling.
+    pub ambiguous_path: bool,
 }
 
 impl PermissionRequest {
@@ -110,7 +113,7 @@ pub fn normalize_request(
         .find_map(|key| args.get(key))
         .cloned();
     let cwd = input.cwd.unwrap_or(&input.roots.project);
-    let targets = targets(name, &args, input.roots, cwd)?;
+    let (targets, ambiguous_path) = targets(name, &args, input.roots, cwd)?;
     let needs_target = metadata
         .target_kinds
         .iter()
@@ -139,6 +142,7 @@ pub fn normalize_request(
         operation: None,
         metadata,
         argument_risk,
+        ambiguous_path,
     })
 }
 
@@ -147,7 +151,7 @@ fn targets(
     args: &Value,
     roots: &PermissionRoots,
     cwd: &Path,
-) -> Result<Vec<Value>, PolicyError> {
+) -> Result<(Vec<Value>, bool), PolicyError> {
     let argument = |key: &str| args.get(key);
     let paths = |values: Option<&Value>, access, scope, cwd: &Path| {
         let values = match values {
@@ -155,10 +159,20 @@ fn targets(
             Some(value) => vec![value],
             None => Vec::new(),
         };
-        path_targets(&values, access, scope, roots, cwd)
+        let written = values
+            .iter()
+            .filter_map(|value| value.as_str())
+            .filter(|path| !nerve_compat::text::trim(path).is_empty())
+            .map(|path| resolve_tool_path(cwd, path))
+            .collect();
+        path_targets(written, access, scope, roots)
     };
     match tool {
-        "read" => paths(argument("path"), "read", "exact", cwd),
+        // `read` opens the first spelling that exists, so the rules judge that one.
+        "read" => match argument("path").and_then(|path| resolve_read_path(cwd, path).ok()) {
+            Some(found) => path_targets(vec![found], "read", "exact", roots),
+            None => paths(argument("path"), "read", "exact", cwd),
+        },
         "edit" | "write" => paths(argument("path"), "write", "exact", cwd),
         "grep" if argument("paths").is_some() => paths(argument("paths"), "read", "tree", cwd),
         "grep" | "find" | "ls" => {
@@ -175,11 +189,10 @@ fn targets(
             let url = args["url"].as_str().unwrap_or_default();
             let url = nerve_net::Url::parse(url)
                 .map_err(|_| PolicyError::Request("Invalid URL".to_owned()))?;
-            Ok(vec![
-                json!({ "kind": "url", "normalizedUrl": url.as_str(), "access": "read" }),
-            ])
+            let target = json!({ "kind": "url", "normalizedUrl": url.as_str(), "access": "read" });
+            Ok((vec![target], false))
         }
-        _ => Ok(vec![json!({ "kind": "whole_tool" })]),
+        _ => Ok((vec![json!({ "kind": "whole_tool" })], false)),
     }
 }
 
@@ -197,20 +210,23 @@ fn real(path: &Path) -> Result<PathBuf, PolicyError> {
     existing_realpath(path).map_err(|error| io_error(path, error))
 }
 
+/// The targets of resolved paths, and whether one of them is ambiguous.
 fn path_targets(
-    values: &[&Value],
+    paths: Vec<PathBuf>,
     access: &str,
     scope: &str,
     roots: &PermissionRoots,
-    cwd: &Path,
-) -> Result<Vec<Value>, PolicyError> {
+) -> Result<(Vec<Value>, bool), PolicyError> {
     let mut targets = Vec::new();
-    for entry in values.iter().filter_map(|value| value.as_str()) {
-        if nerve_compat::text::trim(entry).is_empty() {
-            continue;
-        }
-        let absolute = real(&resolve_tool_path(cwd, entry))?;
-        targets.push(match rooted(&absolute, roots)? {
+    let mut ambiguous = false;
+    for written in paths {
+        let absolute = real(&written)?;
+        let found = rooted(&absolute, roots)?;
+        ambiguous |= [&written, &absolute].iter().any(|path| {
+            let path = path.to_string_lossy();
+            ambiguous_spelling(&path, found.is_some(), Platform::current())
+        });
+        targets.push(match found {
             Some((root, relative)) => json!({
                 "kind": "path", "access": access, "scope": scope,
                 "root": root, "relativePath": relative,
@@ -221,7 +237,48 @@ fn path_targets(
             }),
         });
     }
-    Ok(targets)
+    Ok((targets, ambiguous))
+}
+
+/// Whether the absolute `path` can reach a file under a name that path rules do not see:
+/// an NTFS stream, a name Windows strips, or a second route to the disk outside every
+/// root (`rooted` is false).
+pub(super) fn ambiguous_spelling(path: &str, rooted: bool, platform: Platform) -> bool {
+    match platform {
+        Platform::Linux => false,
+        Platform::MacOs => {
+            let lower = path.to_lowercase();
+            !rooted && (lower.starts_with("/system/volumes/data/") || lower.starts_with("/.vol/"))
+        }
+        Platform::Windows => {
+            let path = path.replace('/', "\\");
+            let (share, rest) = if let Some(rest) = path.strip_prefix(r"\\?\UNC\") {
+                (true, rest)
+            } else if let Some(rest) = path.strip_prefix(r"\\?\") {
+                (false, rest)
+            } else if path.starts_with(r"\\.\") {
+                return true;
+            } else if let Some(rest) = path.strip_prefix(r"\\") {
+                (true, rest)
+            } else {
+                (false, path.as_str())
+            };
+            let rest = if share {
+                rest
+            } else {
+                match rest.as_bytes() {
+                    [drive, b':', ..] if drive.is_ascii_alphabetic() => &rest[2..],
+                    // A volume by its id.
+                    _ => return true,
+                }
+            };
+            // A share can be this machine's own disk (`\\localhost\C$`).
+            (share && !rooted)
+                || rest
+                    .split('\\')
+                    .any(|name| name.contains(':') || name.ends_with(['.', ' ']))
+        }
+    }
 }
 
 /// The most specific root that contains `path`, and the rest of the path with `/`.
@@ -251,15 +308,39 @@ fn strip_root(path: &Path, root: &Path) -> Option<String> {
     let mut rest = path.components();
     for expected in root.components() {
         let found = rest.next()?;
-        // Windows paths compare without case, as `path.win32.relative` does.
-        let same = found == expected
-            || (cfg!(windows)
-                && found.as_os_str().to_string_lossy().to_lowercase()
-                    == expected.as_os_str().to_string_lossy().to_lowercase());
-        if !same {
+        if !same_component(found, expected) {
             return None;
         }
     }
     let parts: Vec<_> = rest.map(|c| c.as_os_str().to_string_lossy()).collect();
     Some(parts.join("/"))
+}
+
+/// Windows paths compare without case, as `path.win32.relative` does, and `\\?\C:` is the
+/// drive `C:`: a path too long for the plain form keeps that prefix.
+fn same_component(found: Component<'_>, expected: Component<'_>) -> bool {
+    if found == expected {
+        return true;
+    }
+    if !cfg!(windows) {
+        return false;
+    }
+    let text = |component: Component<'_>| {
+        let name = match component {
+            Component::Prefix(prefix) => match prefix.kind() {
+                Prefix::Disk(drive) | Prefix::VerbatimDisk(drive) => {
+                    format!("{}:", char::from(drive))
+                }
+                Prefix::UNC(server, share) | Prefix::VerbatimUNC(server, share) => format!(
+                    "\\\\{}\\{}",
+                    server.to_string_lossy(),
+                    share.to_string_lossy()
+                ),
+                _ => component.as_os_str().to_string_lossy().into_owned(),
+            },
+            other => other.as_os_str().to_string_lossy().into_owned(),
+        };
+        name.to_lowercase()
+    };
+    text(found) == text(expected)
 }

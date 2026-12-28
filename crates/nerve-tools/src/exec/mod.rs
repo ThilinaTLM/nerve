@@ -23,6 +23,7 @@ use tokio_util::sync::CancellationToken;
 use crate::ToolError;
 use crate::compat_js::PolicyHost;
 use crate::output::BoundedText;
+pub use atomic::rename as replace_file;
 pub use queue::FileQueue;
 
 /// What the file tools need. One `files` queue and one `libraries` host serve the server.

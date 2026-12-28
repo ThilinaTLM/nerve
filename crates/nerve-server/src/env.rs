@@ -62,6 +62,34 @@ pub unsafe fn prepare_network_environment() {
     }
 }
 
+/// Whether the process was started with `signal` ignored, as `nohup` does with SIGHUP.
+/// Ask before a handler is installed.
+#[cfg(unix)]
+pub fn is_ignored(signal: libc::c_int) -> bool {
+    // SAFETY: with no new action the call only writes the current one into `action`.
+    unsafe {
+        let mut action: libc::sigaction = std::mem::zeroed();
+        libc::sigaction(signal, std::ptr::null(), &mut action) == 0
+            && action.sa_sigaction == libc::SIG_IGN
+    }
+}
+
+/// macOS's `OPEN_MAX`. Its hard limit is often "infinity", which `setrlimit` refuses
+/// as a soft `RLIMIT_NOFILE`.
+#[cfg(unix)]
+const MACOS_OPEN_MAX: u64 = 10_240;
+
+/// The soft open-file limit to ask for, if it is above the current one.
+#[cfg(unix)]
+fn open_file_target(soft: u64, hard: u64, macos: bool) -> Option<u64> {
+    let target = if macos {
+        hard.min(MACOS_OPEN_MAX)
+    } else {
+        hard
+    };
+    (target > soft).then_some(target)
+}
+
 /// Raises the soft open-file limit to the hard one, as Node does.
 pub fn raise_file_limit() {
     #[cfg(unix)]
@@ -71,9 +99,12 @@ pub fn raise_file_limit() {
             rlim_cur: 0,
             rlim_max: 0,
         };
-        if libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) == 0 && limit.rlim_cur < limit.rlim_max
-        {
-            limit.rlim_cur = limit.rlim_max;
+        if libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) != 0 {
+            return;
+        }
+        let macos = cfg!(target_os = "macos");
+        if let Some(target) = open_file_target(limit.rlim_cur, limit.rlim_max, macos) {
+            limit.rlim_cur = target;
             if libc::setrlimit(libc::RLIMIT_NOFILE, &limit) != 0 {
                 tracing::warn!("could not raise the open-file limit");
             }

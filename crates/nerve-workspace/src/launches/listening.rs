@@ -7,7 +7,7 @@ use nerve_contracts::{LaunchListeningPort, LaunchPortConflictListener, LaunchRun
 use nerve_process::process::TcpListenerInfo;
 use serde_json::json;
 
-use super::system::LaunchSystem;
+use super::system::{LaunchProcess, LaunchSystem};
 use crate::ServiceError;
 
 fn listening_port(listener: &TcpListenerInfo, now: &str) -> Option<LaunchListeningPort> {
@@ -31,15 +31,20 @@ fn listening_port(listener: &TcpListenerInfo, now: &str) -> Option<LaunchListeni
     serde_json::from_value(value).ok()
 }
 
-/// The listeners of the launch's process group (or of its root process), sorted and
+/// The listeners of the launch's process group (or of its Windows Job), sorted and
 /// without duplicates. A launch whose shell is gone has none.
 pub(super) fn runtime_ports(
     system: &dyn LaunchSystem,
+    process: &dyn LaunchProcess,
     runtime: &LaunchRuntime,
 ) -> Result<Vec<LaunchListeningPort>, String> {
     if !system.is_alive(runtime)? {
         return Ok(Vec::new());
     }
+    let members = match runtime.process_group_id {
+        Some(_) => Vec::new(),
+        None => process.process_ids()?,
+    };
     let now = super::logs::now_iso();
     let mut seen = HashSet::new();
     let mut ports: Vec<_> = system
@@ -47,7 +52,7 @@ pub(super) fn runtime_ports(
         .iter()
         .filter(|listener| match runtime.process_group_id {
             Some(group) => listener.process_group_id.map(u64::from) == Some(group),
-            None => u64::from(listener.pid) == runtime.child_pid,
+            None => members.contains(&listener.pid),
         })
         .filter_map(|listener| listening_port(listener, &now))
         .filter(|port| {

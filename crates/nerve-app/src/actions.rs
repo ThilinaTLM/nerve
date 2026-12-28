@@ -38,6 +38,15 @@ actions!(
         FocusNext,
         FocusPrevious,
         Dismiss,
+        OpenSettings,
+        OpenAbout,
+        HideApp,
+        HideOtherApps,
+        ShowAllApps,
+        MinimizeWindow,
+        ZoomWindow,
+        ToggleFullScreen,
+        CloseWindow,
     ]
 );
 
@@ -120,6 +129,16 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("tab", FocusNext, Some("Workspace")),
         KeyBinding::new("escape", Dismiss, Some("Workspace")),
     ]);
+    if mac {
+        // What every Mac app answers to; the menu bar shows them.
+        cx.bind_keys([
+            KeyBinding::new("cmd-,", OpenSettings, Some(PAGE)),
+            KeyBinding::new("cmd-h", HideApp, None),
+            KeyBinding::new("cmd-alt-h", HideOtherApps, None),
+            KeyBinding::new("cmd-m", MinimizeWindow, None),
+            KeyBinding::new("cmd-ctrl-f", ToggleFullScreen, None),
+        ]);
+    }
     if platform == Platform::Linux {
         // IBus takes Ctrl+. for its emoji picker. X11 and Wayland report
         // the shifted character: `>` on US keys, `:` on German ones.

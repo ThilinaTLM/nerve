@@ -111,3 +111,19 @@ fn long_lines_are_windowed_around_the_first_match() {
     );
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn line_ends_match_before_crlf() {
+    let root = tempdir("content-crlf");
+    fs::write(root.join("a.txt"), "one end\r\ntwo end\n").unwrap();
+    let output = run(&root, "end$", |options| options.regex = true);
+    let found: Vec<_> = output.files[0]
+        .matches
+        .iter()
+        .map(|line| (line.text.as_str(), line.ranges.clone()))
+        .collect();
+    assert_eq!(
+        found,
+        [("one end", vec![(4, 7)]), ("two end", vec![(4, 7)])]
+    );
+}

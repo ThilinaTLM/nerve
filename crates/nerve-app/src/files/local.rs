@@ -6,21 +6,28 @@
 //! this module: the one place to hide or disable them when the daemon is not
 //! local. Everything else touching project files must use daemon operations.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui::App;
 
+use super::paths::native;
 use crate::capabilities::capabilities;
 
 /// Opens `path` with the system's default application.
 pub fn open_with_default_app(path: &Path, cx: &App) {
-    cx.open_with_system(path);
+    cx.open_with_system(&native_path(path));
 }
 
 /// Shows `path` in the system file manager.
 pub fn show_in_file_manager(path: &Path, cx: &App) {
-    cx.reveal_path(path);
+    cx.reveal_path(&native_path(path));
+}
+
+/// [`native`] for a path of this machine.
+fn native_path(path: &Path) -> PathBuf {
+    path.to_str()
+        .map_or_else(|| path.to_path_buf(), |text| native(text).into())
 }
 
 static REMOTE: AtomicBool = AtomicBool::new(false);
@@ -41,8 +48,8 @@ pub fn daemon_is_local() -> bool {
 }
 
 /// The per-session directory of downloaded copies; removed on quit.
-fn copies_dir() -> &'static std::path::PathBuf {
-    static DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+fn copies_dir() -> &'static PathBuf {
+    static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     DIR.get_or_init(|| std::env::temp_dir().join(format!("nerve-copies-{}", std::process::id())))
 }
 

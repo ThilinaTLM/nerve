@@ -6,6 +6,7 @@ use gpui::{
 };
 
 use super::Workspace;
+use crate::app_window;
 use crate::attention::Clicked;
 
 impl Workspace {
@@ -39,8 +40,7 @@ impl Workspace {
                     this.hub
                         .update(cx, |hub, cx| hub.open_notification(root, target, cx));
                 }
-                window.activate_window();
-                cx.activate(true);
+                app_window::present(window, cx);
             },
         )
         .detach();

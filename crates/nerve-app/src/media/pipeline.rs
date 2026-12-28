@@ -6,10 +6,10 @@
 
 use std::collections::VecDeque;
 use std::io::Read;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::{Arc, Condvar, Mutex};
 
-use super::ffmpeg::FfmpegTools;
+use super::ffmpeg::{FfmpegTools, command};
 use crate::audio::{PcmFeed, pcm_channel};
 
 /// Frames decoded ahead of the clock.
@@ -114,7 +114,7 @@ fn spawn_ffmpeg(
     tools: &FfmpegTools,
     args: &[String],
 ) -> Result<(Child, Arc<Mutex<String>>), String> {
-    let mut child = Command::new(&tools.ffmpeg)
+    let mut child = command(&tools.ffmpeg)
         .args(["-hide_banner", "-loglevel", "error", "-nostdin"])
         .args(args)
         .stdin(Stdio::null())

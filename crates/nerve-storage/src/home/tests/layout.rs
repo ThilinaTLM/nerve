@@ -28,6 +28,10 @@ fn boot_entries_and_temp_files_leave_a_home_fresh() {
         "secrets/devices.json",
         "secrets/.daemon-token.1.2.3.0a1b2c3d.tmp",
         "secrets/.devices.json.1.2.3.0a1b2c3d.tmp",
+        ".DS_Store",
+        "desktop.ini",
+        "Thumbs.db",
+        "secrets/.DS_Store",
     ] {
         put(&home, name, "x");
     }
@@ -38,6 +42,7 @@ fn boot_entries_and_temp_files_leave_a_home_fresh() {
         ".other.1.2.3.0a1b2c3d.tmp",
         ".daemon.json.1.2.0a1b2c3d.tmp",
         "secrets/master.key",
+        "gpui/.DS_Store",
     ] {
         let parent = folder();
         put(parent.path(), foreign, "x");

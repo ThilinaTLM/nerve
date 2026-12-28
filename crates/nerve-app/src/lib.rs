@@ -13,6 +13,9 @@
 mod actions;
 mod activity;
 mod agent_view;
+#[cfg(not(any(target_family = "wasm", target_os = "android")))]
+mod app_menu;
+mod app_window;
 mod attention;
 #[cfg_attr(target_family = "wasm", path = "browser/audio.rs")]
 mod audio;

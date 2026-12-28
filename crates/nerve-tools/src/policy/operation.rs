@@ -98,6 +98,7 @@ pub fn operation_request(
         }),
         metadata: script_metadata.clone(),
         argument_risk: None,
+        ambiguous_path: false,
     }
 }
 

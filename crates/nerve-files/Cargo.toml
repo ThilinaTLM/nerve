@@ -11,6 +11,7 @@ tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
 
 [dependencies]
 globset = { workspace = true }
+gix-index = { version = "0.59", features = ["sha1"] }
 grep-matcher = { workspace = true }
 grep-regex = { workspace = true }
 grep-searcher = { workspace = true }

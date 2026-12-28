@@ -8,6 +8,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use crate::files::paths::join_native;
 use nerve_ui::components::tree::NodeSpec;
 use nerve_ui::theme::Tone;
 
@@ -755,7 +756,7 @@ pub fn copy_text(paths: &[String], directory: &str, relative: bool) -> String {
             if relative {
                 p.clone()
             } else {
-                format!("{}/{p}", directory.trim_end_matches('/'))
+                join_native(directory, p)
             }
         })
         .collect::<Vec<_>>()

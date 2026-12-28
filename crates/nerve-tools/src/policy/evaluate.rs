@@ -1,9 +1,12 @@
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
 use nerve_compat::order::locale_compare;
 use nerve_contracts::{PermissionDecision, PermissionEvaluationResult};
+use nerve_process::shell::Platform;
 use serde_json::{Value, json};
+use unicode_normalization::UnicodeNormalization;
 
 use super::compose::{EffectivePolicy, EffectiveRule, canonical};
 use super::suggest::suggest_rules;
@@ -36,12 +39,35 @@ fn pattern_matches(host: &PolicyHost, value: &str, pattern: &str) -> Result<bool
     host.glob(value, pattern, cfg!(any(target_os = "macos", windows)))
 }
 
+/// A value and the glob it is compared with.
+type Question<'a> = (Cow<'a, str>, Cow<'a, str>);
+
+/// How a path target and a rule's pattern are compared. On Windows `\` separates folders in
+/// a pattern too (suggested rules escape with `[x]`). macOS opens a file by either Unicode
+/// form of its name, so both sides are composed.
+pub(super) fn target_question<'a>(
+    target: &Value,
+    value: &'a str,
+    pattern: &'a str,
+    platform: Platform,
+) -> Question<'a> {
+    let (value, pattern) = (Cow::Borrowed(value), Cow::Borrowed(pattern));
+    if target["kind"] != "path" {
+        return (value, pattern);
+    }
+    match platform {
+        Platform::Linux => (value, pattern),
+        Platform::MacOs => (value.nfc().collect(), pattern.nfc().collect()),
+        Platform::Windows => (value, pattern.replace('\\', "/").into()),
+    }
+}
+
 /// Every `(value, glob)` a rule's filter can compare for this request.
-fn questions<'a>(filter: &'a Value, request: &'a PermissionRequest) -> Vec<(&'a str, &'a str)> {
+fn questions<'a>(filter: &'a Value, request: &'a PermissionRequest) -> Vec<Question<'a>> {
     let mut questions = Vec::new();
     let mut ask = |value: Option<&'a str>, matcher: &'a Value| {
         if let (Some(value), Some(pattern)) = (value, matcher.as_str()) {
-            questions.push((value, pattern));
+            questions.push((value.into(), pattern.into()));
         }
     };
     let glob = |matcher: &'a Value| (matcher["operator"] == "glob").then(|| &matcher["value"]);
@@ -60,15 +86,16 @@ fn questions<'a>(filter: &'a Value, request: &'a PermissionRequest) -> Vec<(&'a 
             );
         }
     }
+    let mut ask_target = |target: &'a Value, matcher: &'a Value| {
+        if let (Some(value), Some(pattern)) = (target_value(target), matcher.as_str()) {
+            questions.push(target_question(target, value, pattern, Platform::current()));
+        }
+    };
     if let Some(target) = request.targets.first() {
-        let matcher = &filter["primaryTarget"];
-        ask(target_value(target), &matcher["pattern"]);
+        ask_target(target, &filter["primaryTarget"]["pattern"]);
     }
     for target in &request.targets {
-        ask(
-            target_value(target),
-            &filter["targets"]["matcher"]["pattern"],
-        );
+        ask_target(target, &filter["targets"]["matcher"]["pattern"]);
     }
     questions
 }
@@ -84,9 +111,9 @@ pub fn prepare(
     for entry in policy.rules.iter().filter(|entry| entry.rule.enabled) {
         for request in requests {
             for (value, pattern) in questions(&entry.filter, request) {
-                let key = (pattern.to_owned(), value.to_owned());
+                let key = (pattern.clone().into_owned(), value.clone().into_owned());
                 if let Entry::Vacant(entry) = matches.entry(key) {
-                    entry.insert(pattern_matches(host, value, pattern)?);
+                    entry.insert(pattern_matches(host, &value, &pattern)?);
                 }
             }
         }
@@ -115,7 +142,7 @@ pub fn evaluate(
             .all(|(value, pattern)| {
                 prepared
                     .matches
-                    .contains_key(&((*pattern).to_owned(), (*value).to_owned()))
+                    .contains_key(&(pattern.to_string(), value.to_string()))
             });
         if !known {
             return Ok(Err(Stale));
@@ -137,14 +164,28 @@ pub fn evaluate(
             .then_with(|| locale_compare(&left.rule.id, &right.rule.id))
     });
     let winner = *matching.first().ok_or(PolicyError::NotTotal)?;
-    let suggested = if winner.rule.decision == PermissionDecision::Prompt {
+    // A rule against some path cannot be checked for a path with another spelling.
+    let unchecked = request.ambiguous_path
+        && winner.rule.decision == PermissionDecision::Allow
+        && policy.rules.iter().any(|entry| {
+            entry.rule.enabled
+                && entry.rule.decision != PermissionDecision::Allow
+                && restricts_paths(&entry.filter)
+        });
+    let decision = if unchecked {
+        PermissionDecision::Prompt
+    } else {
+        winner.rule.decision
+    };
+    // An "allow this again" rule would not stop the next question.
+    let suggested = if decision == PermissionDecision::Prompt && !unchecked {
         suggest_rules(request, base_risk)?
     } else {
         Vec::new()
     };
     let result = json!({
-        "decision": winner.rule.decision,
-        "reason": reason(winner),
+        "decision": decision,
+        "reason": if unchecked { UNCHECKED_PATH.to_owned() } else { reason(winner) },
         "baseRisk": base_risk,
         "normalizedTargets": request.targets,
         "winningRuleId": winner.rule.id,
@@ -160,6 +201,20 @@ pub fn evaluate(
         "suggestedRules": serde_json::to_value(&suggested)?,
     });
     Ok(Ok(serde_json::from_value(result)?))
+}
+
+const UNCHECKED_PATH: &str = "This path can reach a file under another name, so the path rules \
+    cannot be checked. Approve it, or use the file's plain path.";
+
+/// Whether the rule selects targets by where they are.
+fn restricts_paths(filter: &Value) -> bool {
+    [&filter["primaryTarget"], &filter["targets"]["matcher"]]
+        .into_iter()
+        .any(|matcher| {
+            matcher["kind"] == "path"
+                || !matcher["root"].is_null()
+                || (matcher["kind"].is_null() && !matcher["pattern"].is_null())
+        })
 }
 
 fn reason(winner: &EffectiveRule) -> String {
@@ -292,7 +347,10 @@ fn target_matches(target: &Value, matcher: &Value, glob: &dyn Fn(&str, &str) -> 
     }
     match matcher["pattern"].as_str() {
         None => true,
-        Some(pattern) => target_value(target).is_some_and(|value| glob(value, pattern)),
+        Some(pattern) => target_value(target).is_some_and(|value| {
+            let (value, pattern) = target_question(target, value, pattern, Platform::current());
+            glob(&value, &pattern)
+        }),
     }
 }
 

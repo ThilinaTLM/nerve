@@ -666,12 +666,19 @@ fn now_ms() -> i64 {
         .map_or(0, |elapsed| elapsed.as_millis() as i64)
 }
 
-/// SIGINT, SIGTERM, SIGBREAK and, when asked for, the end of stdin.
+/// SIGINT, SIGTERM, SIGHUP, the Windows console's Ctrl+C, Ctrl+Break, close, logoff and
+/// shutdown and, when asked for, the end of stdin. Windows ends the process about five
+/// seconds after a close; [`SHUTDOWN_CAP`] is within that.
 fn watch_stop_requests(stop: Stop, stdin: bool) -> std::io::Result<()> {
     #[cfg(unix)]
     {
         use tokio::signal::unix::{SignalKind, signal};
-        for kind in [SignalKind::interrupt(), SignalKind::terminate()] {
+        let mut kinds = vec![SignalKind::interrupt(), SignalKind::terminate()];
+        // Under `nohup` a closed terminal must not stop the server.
+        if !crate::env::is_ignored(libc::SIGHUP) {
+            kinds.push(SignalKind::hangup());
+        }
+        for kind in kinds {
             let mut signals = signal(kind)?;
             let stop = stop.clone();
             tokio::spawn(async move {
@@ -682,13 +689,20 @@ fn watch_stop_requests(stop: Stop, stdin: bool) -> std::io::Result<()> {
     }
     #[cfg(windows)]
     {
-        let mut interrupt = tokio::signal::windows::ctrl_c()?;
-        let mut terminate = tokio::signal::windows::ctrl_break()?;
+        use tokio::signal::windows::{ctrl_break, ctrl_c, ctrl_close, ctrl_logoff, ctrl_shutdown};
+        let mut interrupt = ctrl_c()?;
+        let mut terminate = ctrl_break()?;
+        let mut close = ctrl_close()?;
+        let mut logoff = ctrl_logoff()?;
+        let mut shutdown = ctrl_shutdown()?;
         let stop = stop.clone();
         tokio::spawn(async move {
             tokio::select! {
                 _ = interrupt.recv() => {}
                 _ = terminate.recv() => {}
+                _ = close.recv() => {}
+                _ = logoff.recv() => {}
+                _ = shutdown.recv() => {}
             }
             stop.request();
         });

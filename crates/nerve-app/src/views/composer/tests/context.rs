@@ -39,7 +39,7 @@ fn conversation_data_path_trims_trailing_separators() {
     );
     assert_eq!(
         conversation_data_path("C:\\data\\", "conv_1"),
-        "C:\\data/conversations/conv_1"
+        "C:\\data\\conversations\\conv_1"
     );
 }
 

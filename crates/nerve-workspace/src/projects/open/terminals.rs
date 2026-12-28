@@ -34,11 +34,24 @@ struct Launcher {
     args: &'static [&'static str],
     /// The directory is an argument as well as the working directory.
     directory_argument: bool,
-    hidden: bool,
+    /// See [`Launch::console`].
+    console: bool,
 }
 
 async fn discover(system: &System) -> Option<Launcher> {
     if system.os == "windows" {
+        // Windows Terminal reads `;` in an argument as the next command, so the
+        // folder is its working directory and never part of the command line.
+        if let Some(path) = system.find("wt".into()).await {
+            return Some(Launcher {
+                source: Source::Path,
+                executable: path.to_string_lossy().into_owned(),
+                program: path,
+                args: &["-d", "."],
+                directory_argument: false,
+                console: false,
+            });
+        }
         let comspec = std::env::var("ComSpec").unwrap_or_else(|_| "cmd.exe".into());
         return Some(Launcher {
             source: Source::System,
@@ -46,7 +59,7 @@ async fn discover(system: &System) -> Option<Launcher> {
             executable: comspec,
             args: &["/K"],
             directory_argument: false,
-            hidden: false,
+            console: true,
         });
     }
     if system.os == "macos" {
@@ -57,7 +70,7 @@ async fn discover(system: &System) -> Option<Launcher> {
             program: path,
             args: &["-a", "Terminal"],
             directory_argument: true,
-            hidden: true,
+            console: false,
         });
     }
     if system.os != "linux" {
@@ -77,7 +90,7 @@ async fn discover(system: &System) -> Option<Launcher> {
             program: path,
             args: &[],
             directory_argument: false,
-            hidden: true,
+            console: false,
         });
     }
     None
@@ -166,7 +179,7 @@ impl ProjectTerminals {
             program: launcher.program,
             args,
             directory: Some(target),
-            hidden: launcher.hidden,
+            console: launcher.console,
         };
         (self.system.start)(launch)
             .map_err(|message| ServiceError::new(500, "TERMINAL_OPEN_FAILED", message))?;

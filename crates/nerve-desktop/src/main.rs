@@ -11,7 +11,12 @@
 //! nerve-gpui --theme graphite
 //! ```
 
+// No console window on Windows (`console`); tests keep theirs for their output.
+#![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
+
 mod args;
+#[cfg(windows)]
+mod console;
 mod instance;
 mod keychain;
 mod logs;
@@ -67,7 +72,13 @@ fn start_daemon(args: &Args, target: &DaemonTarget) -> Result<Option<OwnedDaemon
 
 /// What the device is called in the daemon's list of paired devices.
 fn device_name() -> String {
-    let host = std::process::Command::new("hostname")
+    let mut command = std::process::Command::new("hostname");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    let host = command
         .output()
         .ok()
         .and_then(|out| String::from_utf8(out.stdout).ok())
@@ -90,6 +101,8 @@ fn remote_storage(origin: &str) -> PathBuf {
 }
 
 fn main() -> Result<()> {
+    #[cfg(windows)]
+    console::attach_parent();
     nerve_ui::init_text_rendering_env();
     // The SVG parser warns about every unsupported detail of a rendered diagram.
     let log_filter = "warn,usvg=error,simplecss=error";

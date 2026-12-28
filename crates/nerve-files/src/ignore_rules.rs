@@ -40,6 +40,8 @@ pub(crate) struct IgnoreMatcher {
     global: Gitignore,
     layers: HashMap<PathBuf, Layer>,
     directories: HashMap<PathBuf, bool>,
+    /// Only the rules Git knows: no `.ignore` files.
+    git_only: bool,
 }
 
 impl IgnoreMatcher {
@@ -63,6 +65,15 @@ impl IgnoreMatcher {
             global: Gitignore::global().0,
             layers: HashMap::new(),
             directories: HashMap::new(),
+            git_only: false,
+        }
+    }
+
+    /// What Git ignores, which is what a Git view leaves out.
+    pub(crate) fn git(root: &Path) -> Self {
+        Self {
+            git_only: true,
+            ..Self::new(root)
         }
     }
 
@@ -153,10 +164,11 @@ impl IgnoreMatcher {
     }
 
     fn layer(&mut self, directory: &Path) -> &Layer {
+        let git_only = self.git_only;
         self.layers
             .entry(directory.to_path_buf())
             .or_insert_with(|| Layer {
-                ignore: load(directory, ".ignore"),
+                ignore: (!git_only).then(|| load(directory, ".ignore")).flatten(),
                 gitignore: load(directory, ".gitignore"),
             })
     }

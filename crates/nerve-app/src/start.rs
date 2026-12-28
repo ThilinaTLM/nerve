@@ -16,7 +16,7 @@ use crate::connection::OwnedDaemon;
 use crate::hub::Hub;
 use crate::local_storage::LocalStorage;
 use crate::shell::workspace::Workspace;
-use crate::{actions, panels};
+use crate::{actions, app_window, panels};
 
 /// The theme's key in [`LocalStorage`].
 pub const THEME_KEY: &str = "theme";
@@ -97,8 +97,7 @@ pub fn open(
         };
         while let Some(paths) = requests.next().await {
             let _ = window.update(cx, |workspace, window, cx| {
-                cx.activate(true);
-                window.activate_window();
+                app_window::present(window, cx);
                 workspace.open_requested(paths, window, cx);
             });
         }

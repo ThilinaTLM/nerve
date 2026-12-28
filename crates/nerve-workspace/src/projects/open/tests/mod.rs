@@ -153,7 +153,7 @@ async fn each_platform_has_its_terminal_launch() {
     assert_eq!(opened.unwrap().dir, src.to_string_lossy());
     let launch = launch.unwrap();
     assert_eq!(launch.program, Path::new("/bin").join("konsole"));
-    assert!(launch.args.is_empty() && launch.hidden);
+    assert!(launch.args.is_empty() && !launch.console);
     assert_eq!(launch.directory.as_deref(), Some(src.as_path()));
     assert_eq!(status["source"], "known_path");
 
@@ -168,7 +168,16 @@ async fn each_platform_has_its_terminal_launch() {
     let (_, launch, _) = open("windows", &[]).await;
     let launch = launch.unwrap();
     assert_eq!(launch.args, ["/K"]);
-    assert!(!launch.hidden);
+    assert!(launch.console);
+    assert_eq!(launch.directory.as_deref(), Some(src.as_path()));
+
+    // The folder is never on Windows Terminal's command line.
+    let (_, launch, status) = open("windows", &["wt"]).await;
+    let launch = launch.unwrap();
+    assert_eq!(launch.args, ["-d", "."]);
+    assert!(!launch.console);
+    assert_eq!(launch.directory.as_deref(), Some(src.as_path()));
+    assert_eq!(status["source"], "path");
 
     let (opened, launch, status) = open("linux", &[]).await;
     assert_eq!(opened.unwrap_err().code, "TERMINAL_NOT_AVAILABLE");

@@ -190,9 +190,21 @@ pub struct FfmpegTools {
     pub decoders: Decoders,
 }
 
+/// A command that opens no console window of its own on Windows.
+pub fn command(program: &Path) -> Command {
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut command = Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    command
+}
+
 /// Runs `program args`, returning stdout when it exits 0 in time.
 fn run_with_timeout(program: &Path, args: &[&str], timeout: Duration) -> Option<String> {
-    let mut child = Command::new(program)
+    let mut child = command(program)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

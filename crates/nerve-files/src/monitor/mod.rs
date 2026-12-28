@@ -1,5 +1,6 @@
 mod api;
 mod git;
+mod git_filter;
 mod model;
 mod pipeline;
 mod runtime;

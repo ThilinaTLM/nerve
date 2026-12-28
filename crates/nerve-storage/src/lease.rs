@@ -118,7 +118,9 @@ impl DaemonFile {
 
     pub(crate) fn owner_alive(&self, alive: impl Fn(f64) -> bool) -> bool {
         let recorded = self.last_heartbeat_at.as_ref().unwrap_or(&self.started_at);
-        !process::recorded_before_boot(recorded) && alive(self.pid)
+        !process::recorded_before_boot(recorded)
+            && !process::started_after(self.pid, recorded)
+            && alive(self.pid)
     }
 }
 
@@ -186,7 +188,11 @@ impl DaemonLease {
             // Stricter than the home lock: any signal error means dead, and our own pid
             // is a conflict.
             let alive = |pid| process::signal(pid) == Signal::Delivered;
-            if previous.pid == f64::from(std::process::id()) || previous.owner_alive(alive) {
+            // Our own pid on a record older than this process was used again.
+            let recorded = previous.last_heartbeat_at.as_ref();
+            let ours = previous.pid == f64::from(std::process::id())
+                && !process::started_after(previous.pid, recorded.unwrap_or(&previous.started_at));
+            if ours || previous.owner_alive(alive) {
                 return Err(StorageError::LeaseConflict);
             }
             if previous.crash_reported_at.is_none() {

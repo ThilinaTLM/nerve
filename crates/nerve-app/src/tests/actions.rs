@@ -164,7 +164,11 @@ fn macos_leaves_option_letters_and_system_keys_alone(cx: &mut TestAppContext) {
                 && !m.alt
                 && !m.control
                 && (["m", "`"].contains(&&*key.key) || key.key == "h" && !m.shift);
-            assert!(!system, "{key:?} belongs to macOS");
+            let menu_bar = ["nerve::HideApp", "nerve::MinimizeWindow"];
+            assert!(
+                !system || menu_bar.contains(&binding.action().name()),
+                "{key:?} belongs to macOS"
+            );
         }
     });
 }
@@ -215,5 +219,24 @@ fn linux_keys_go_where_the_focus_is(cx: &mut TestAppContext) {
         assert_eq!(first("ctrl-pagedown", dialog), None);
         assert_eq!(first("ctrl-k", dialog), None);
         assert_eq!(first("ctrl-.", dialog), None);
+    });
+}
+
+#[gpui::test]
+fn macos_menu_bar_shortcuts_run_one_action_each(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        bind_everything(Platform::Mac, cx);
+        let composer: &[&str] = &["Workspace", "Composer", "TextArea"];
+        for (keys, action) in [
+            ("cmd-q", "nerve::Quit"),
+            ("cmd-,", "nerve::OpenSettings"),
+            ("cmd-h", "nerve::HideApp"),
+            ("cmd-alt-h", "nerve::HideOtherApps"),
+            ("cmd-m", "nerve::MinimizeWindow"),
+            ("cmd-ctrl-f", "nerve::ToggleFullScreen"),
+            ("cmd-c", "text_area::Copy"),
+        ] {
+            assert_eq!(runs(keys, composer, cx), [action], "{keys}");
+        }
     });
 }

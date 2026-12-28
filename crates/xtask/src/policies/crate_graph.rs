@@ -52,7 +52,7 @@ fn extra(name: &str) -> Option<&'static [&'static str]> {
         ],
         "nerve-client" => &["nerve-contracts", "nerve-protocol"],
         "nerve-app" => &["nerve-client", "nerve-ui"],
-        "nerve-desktop" => &["nerve-app", "nerve-client", "nerve-ui"],
+        "nerve-desktop" => &["nerve-app", "nerve-client", "nerve-compat", "nerve-ui"],
         "nerve-lab" => &["nerve-ui"],
         "nerve-web" => &["nerve-app"],
         "nerve-android" => &["nerve-app", "nerve-client"],
