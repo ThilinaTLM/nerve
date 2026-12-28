@@ -408,7 +408,6 @@ impl GitPanel {
             .size_full()
             .overflow_y_scroll()
             .track_scroll(&self.list_scroll)
-            .px_1()
             .py_1p5()
             .gap_0p5()
             .children(rows);
@@ -522,6 +521,8 @@ impl GitPanel {
             .repos
             .iter()
             .any(|r| Some(&r.relative_path) == self.selected.as_ref());
+        // With one repository, its closed row has nothing to stand out from.
+        let highlighted = selected_here && (open || self.groups(cx).len() > 1);
         let summary = collapsed_summary(&group.repos, facts);
         let only = (group.repos.len() == 1).then(|| group.repos[0].clone());
         let primary = group.primary().clone();
@@ -546,7 +547,7 @@ impl GitPanel {
             .tooltip(Tooltip::text(primary.abs_dir.clone()))
             .child(group.name.clone());
         let mut row = self
-            .row_base(&id, !open && selected_here, focused, cx)
+            .row_base(&id, !open && highlighted, focused, cx)
             .pl_2()
             .child(
                 // The expand state is a corner chevron badge on the remote icon.
@@ -557,7 +558,7 @@ impl GitPanel {
                     .items_center()
                     .justify_center()
                     .size(px(16.))
-                    .child(remote_icon(&primary, selected_here))
+                    .child(remote_icon(&primary, highlighted))
                     .child(
                         div()
                             .absolute()
