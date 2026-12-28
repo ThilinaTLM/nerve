@@ -36,11 +36,10 @@ for (const file of readdirSync(folder).filter((name) =>
   name.endsWith(".tgz"),
 )) {
   const tarball = join(folder, file);
-  const { stdout } = await run("tar", [
-    "-xOzf",
-    tarball,
-    "package/package.json",
-  ]);
+  // By name: the tar of Git for Windows takes `D:` for a remote host.
+  const { stdout } = await run("tar", ["-xOzf", file, "package/package.json"], {
+    cwd: folder,
+  });
   const manifest = JSON.parse(stdout);
   packages.set(manifest.name, { manifest, bytes: readFileSync(tarball) });
 }
