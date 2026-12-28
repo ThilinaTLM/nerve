@@ -145,16 +145,18 @@ impl Models {
         }))
     }
 
+    /// Takes the context, which can be many megabytes, so that it is not copied.
     /// `warm` replays a request to keep the provider's prompt cache.
     pub async fn stream(
         &self,
         model: &Value,
-        context: &Value,
+        context: Value,
         options: &StreamOptions,
         warm: bool,
         cancel: CancellationToken,
     ) -> Result<ModelStream, CallError> {
-        let mut params = json!({ "model": model, "context": context, "options": options });
+        let mut params = json!({ "model": model, "context": null, "options": options });
+        params["context"] = context;
         if warm {
             params["mode"] = "warm".into();
         }

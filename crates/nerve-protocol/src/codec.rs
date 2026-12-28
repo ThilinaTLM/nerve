@@ -56,10 +56,32 @@ impl DecodeError {
     }
 }
 
-/// The frame of an outgoing message.
+/// The frame of an outgoing message: its `JSON.stringify`, without the copy that
+/// `nerve_compat::json::stringify` makes of the data, which can be megabytes.
 pub fn encode(message: &NerveMessage, max_bytes: usize) -> Result<String, DecodeError> {
-    let frame = nerve_compat::json::stringify(message)
+    const NO_DATA: &str = "null}";
+    let head = NerveMessage {
+        protocol: message.protocol,
+        version: message.version,
+        id: message.id.clone(),
+        kind: message.kind.clone(),
+        ts: message.ts.clone(),
+        source: message.source.clone(),
+        target: message.target.clone(),
+        correlation_id: message.correlation_id.clone(),
+        causation_id: message.causation_id.clone(),
+        trace_id: message.trace_id.clone(),
+        reply_to: message.reply_to.clone(),
+        meta: message.meta.clone(),
+        data: Value::Null,
+    };
+    let mut frame = nerve_compat::json::stringify(&head)
         .map_err(|error| DecodeError::new(NerveErrorCode::InvalidMessage, error.to_string()))?;
+    // `data` is the last member.
+    debug_assert!(frame.ends_with(NO_DATA));
+    frame.truncate(frame.len() - NO_DATA.len());
+    nerve_compat::json::stringify_into(&mut frame, &message.data);
+    frame.push('}');
     if frame.len() > max_bytes {
         return Err(DecodeError::too_large());
     }

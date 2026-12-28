@@ -72,6 +72,12 @@ x509-parser.workspace = true
 libc.workspace = true
 signal-hook = "0.4"
 
+# C code (SQLite, QuickJS) has to use it too, hence no prefix.
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+tikv-jemallocator = { version = "0.8", features = [
+  "unprefixed_malloc_on_supported_platforms",
+] }
+
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = [
   "Win32_Foundation",

@@ -276,16 +276,18 @@ impl Engine {
     pub async fn history_page(&self, id: &str, page: HistoryPage) -> Result<Vec<Event>> {
         let key = id.to_owned();
         let read = self
-            .read_db(move |db| store::events::history_page(db, &key, &page))
-            .await;
+            .read_db(move |db| store::events::history_rows(db, &key, &page))
+            .await
+            .and_then(store::events::transferred);
         self.reported_read(id, read)
     }
 
     pub async fn events_since(&self, id: &str, sequence: u64) -> Result<Vec<Event>> {
         let key = id.to_owned();
         let read = self
-            .read_db(move |db| store::events::since_page(db, &key, sequence))
-            .await;
+            .read_db(move |db| store::events::since_rows(db, &key, sequence))
+            .await
+            .and_then(store::events::transferred);
         self.reported_read(id, read)
     }
 

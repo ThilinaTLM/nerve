@@ -312,6 +312,8 @@ impl Hub {
         let index = cx.new(|cx| ProjectIndex::new(cx));
         let send_state = cx.new(|_| SendState::default());
         let open = cx.new(|_| OpenTabs::default());
+        cx.observe(&open, |hub: &mut Self, _, cx| hub.load_shown(cx))
+            .detach();
         let hub = cx.entity();
         let git = cx.new(|cx| GitWorkspace::new(&hub, &index, workbench.clone(), cx));
         let files = cx.new(|cx| FilesModel::new(&hub, &index, &git, workbench.clone(), cx));
@@ -809,35 +811,41 @@ impl Hub {
                     s.update_tabs(cx, |tabs| tabs.select_project(id));
                 }
             });
-            let mut listed = true;
-            for project in projects {
-                let result = client
-                    .request::<ConversationListOperation>(&ConversationListParams {
-                        project_id: project.id.clone(),
-                        parent_conversation_id: None,
-                    })
-                    .await;
-                let _ = this.update(cx, |s, cx| match result {
-                    Ok(items) => {
-                        s.delivery.update(cx, |d, cx| d.seed(&items.0, cx));
-                        s.conversation_list(&project.id, cx)
-                            .update(cx, |list, cx| list.set(items.0, cx))
-                    }
-                    Err(e) => {
-                        listed = false;
-                        s.fail("Could not load the conversations", e, cx);
-                    }
-                });
-            }
+            let results = futures::future::join_all(projects.iter().map(|project| {
+                let params = ConversationListParams {
+                    project_id: project.id.clone(),
+                    parent_conversation_id: None,
+                };
+                let client = client.clone();
+                async move { client.request::<ConversationListOperation>(&params).await }
+            }))
+            .await;
             let _ = this.update(cx, |s, cx| {
+                let mut listed = true;
+                for (project, result) in projects.iter().zip(results) {
+                    match result {
+                        Ok(items) => {
+                            s.delivery.update(cx, |d, cx| d.seed(&items.0, cx));
+                            s.conversation_list(&project.id, cx)
+                                .update(cx, |list, cx| list.set(items.0, cx))
+                        }
+                        Err(e) => {
+                            listed = false;
+                            s.fail("Could not load the conversations", e, cx);
+                        }
+                    }
+                }
                 // Lists kept from before a reconnect are all replaced now.
                 if listed && s.is_connected(cx) {
                     s.delivery.update(cx, |d, cx| d.listed(cx));
                 }
-                s.restore_tabs(cx);
+                // What was open before a reconnect; restoring loads the rest.
                 for conversation in s.conversations.clone() {
-                    s.load_conversation(conversation, cx);
+                    if conversation.read(cx).is_requested() {
+                        s.load_conversation(conversation, cx);
+                    }
                 }
+                s.restore_tabs(cx);
             });
         })
         .detach();
@@ -856,13 +864,14 @@ impl Hub {
         self.show_session(cx);
     }
 
-    /// After the current session changed: loads its conversations, marks
-    /// the active one seen and saves the sessions.
+    /// After the current session changed: tracks its conversations, loads the
+    /// one on screen, marks it seen and saves the sessions.
     fn show_session(&mut self, cx: &mut Context<Self>) {
         let project = self.selected_project(cx).unwrap_or_default().to_string();
         for id in self.tabs(cx).conversations_of(&project) {
-            self.ensure_conversation(&id, cx);
+            self.track_conversation(&id, cx);
         }
+        self.load_shown(cx);
         self.mark_active_seen(cx);
         self.persist_tabs(cx);
     }
@@ -1451,10 +1460,49 @@ impl Hub {
         }
     }
 
-    fn ensure_conversation(&mut self, conversation_id: &str, cx: &mut Context<Self>) {
-        if self.conversation(conversation_id, cx).is_none() {
+    /// Loads what the active tab shows, unless that has started. The other
+    /// tabs load when they are shown: a long conversation is megabytes, and
+    /// loading them together delays the one on screen.
+    fn load_shown(&mut self, cx: &mut Context<Self>) {
+        let shown: Vec<String> = {
+            let open = self.open.read(cx);
+            let command = open.tabs().active_command();
+            [
+                open.viewed_conversation(),
+                open.viewing_agent(),
+                self.active_history(cx),
+                command.map(|command| command.conversation_id.as_str()),
+            ]
+            .into_iter()
+            .flatten()
+            .map(str::to_string)
+            .collect()
+        };
+        for id in shown {
+            if let Some(conversation) = self.conversation(&id, cx)
+                && !conversation.read(cx).is_requested()
+            {
+                self.load_conversation(conversation, cx);
+            }
+        }
+    }
+
+    /// The open conversation's state, added without loading it.
+    fn track_conversation(
+        &mut self,
+        conversation_id: &str,
+        cx: &mut Context<Self>,
+    ) -> Entity<Conversation> {
+        self.conversation(conversation_id, cx).unwrap_or_else(|| {
             let conversation = cx.new(|cx| Conversation::new(conversation_id.to_string(), cx));
             self.conversations.push(conversation.clone());
+            conversation
+        })
+    }
+
+    fn ensure_conversation(&mut self, conversation_id: &str, cx: &mut Context<Self>) {
+        let conversation = self.track_conversation(conversation_id, cx);
+        if !conversation.read(cx).is_requested() {
             self.load_conversation(conversation, cx);
         }
     }
@@ -2368,3 +2416,7 @@ impl Hub {
         conversation.read(cx).has_stoppable_work()
     }
 }
+
+#[cfg(test)]
+#[path = "tests/hub.rs"]
+mod tests;

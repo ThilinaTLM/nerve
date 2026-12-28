@@ -64,7 +64,7 @@ async fn resolves_and_streams_through_the_real_sidecar() {
     let stream = models
         .stream(
             &faux.model,
-            &context,
+            context,
             &StreamOptions::default(),
             false,
             CancellationToken::new(),

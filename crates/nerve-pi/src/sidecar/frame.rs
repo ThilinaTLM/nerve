@@ -4,6 +4,8 @@
 //! large contexts never pass through the JSON parser. The frame's last member `att` says
 //! where each one belongs; the JSON holds `null` there.
 
+use std::borrow::Cow;
+
 use nerve_compat::json::WholeNumber as _;
 use serde_json::{Map, Value, json};
 use tokio::io::{AsyncRead, AsyncReadExt};
@@ -50,11 +52,11 @@ struct Encoder<'a> {
     binaries: &'a [Binary],
     path: Vec<Step>,
     att: Vec<Value>,
-    bytes: Vec<u8>,
+    attachments: Vec<Cow<'a, [u8]>>,
 }
 
-impl Encoder<'_> {
-    fn detach(&mut self, bytes: &[u8], raw: bool) {
+impl<'a> Encoder<'a> {
+    fn detach(&mut self, bytes: Cow<'a, [u8]>, raw: bool) {
         let at: Vec<Value> = self
             .path
             .iter()
@@ -68,16 +70,16 @@ impl Encoder<'_> {
             entry["raw"] = Value::Bool(true);
         }
         self.att.push(entry);
-        self.bytes.extend_from_slice(bytes);
+        self.attachments.push(bytes);
     }
 
     /// Takes the large values out, in the order the sidecar's encoder visits them.
     fn walk(&mut self, value: &mut Value) {
         match value {
             Value::Null => {
-                let binary = self.binaries.iter().find(|binary| binary.at == self.path);
-                if let Some(binary) = binary {
-                    self.detach(&binary.bytes, true);
+                let binaries = self.binaries;
+                if let Some(binary) = binaries.iter().find(|binary| binary.at == self.path) {
+                    self.detach(Cow::Borrowed(&binary.bytes), true);
                 }
             }
             Value::Array(items) => {
@@ -94,7 +96,7 @@ impl Encoder<'_> {
                     match child {
                         Value::String(data) if image && key == "data" => {
                             let data = std::mem::take(data);
-                            self.detach(data.as_bytes(), false);
+                            self.detach(Cow::Owned(data.into_bytes()), false);
                             *child = Value::Null;
                         }
                         _ => self.walk(child),
@@ -113,7 +115,7 @@ pub fn encode(mut frame: Value, binaries: &[Binary]) -> Result<Vec<u8>, FrameErr
         binaries,
         path: Vec::new(),
         att: Vec::new(),
-        bytes: Vec::new(),
+        attachments: Vec::new(),
     };
     encoder.walk(&mut frame);
     if !encoder.att.is_empty()
@@ -121,15 +123,22 @@ pub fn encode(mut frame: Value, binaries: &[Binary]) -> Result<Vec<u8>, FrameErr
     {
         map.insert("att".into(), Value::Array(std::mem::take(&mut encoder.att)));
     }
-    let json = nerve_compat::json::stringify_value(&frame);
-    if json.len() + encoder.bytes.len() > MAX_FRAME_BYTES {
+    // Contexts are large: the JSON is written behind the header, not copied there.
+    let mut text = String::from("\0\0\0\0\0\0\0\0");
+    nerve_compat::json::stringify_into(&mut text, &frame);
+    drop(frame);
+    let mut out = text.into_bytes();
+    let json = out.len() - 8;
+    let attached: usize = encoder.attachments.iter().map(|bytes| bytes.len()).sum();
+    if json + attached > MAX_FRAME_BYTES {
         return Err(FrameError::TooLarge);
     }
-    let mut out = Vec::with_capacity(8 + json.len() + encoder.bytes.len());
-    out.extend_from_slice(&(json.len() as u32).to_be_bytes());
-    out.extend_from_slice(&(encoder.bytes.len() as u32).to_be_bytes());
-    out.extend_from_slice(json.as_bytes());
-    out.extend_from_slice(&encoder.bytes);
+    out[..4].copy_from_slice(&(json as u32).to_be_bytes());
+    out[4..8].copy_from_slice(&(attached as u32).to_be_bytes());
+    out.reserve_exact(attached);
+    for bytes in encoder.attachments {
+        out.extend_from_slice(&bytes);
+    }
     Ok(out)
 }
 

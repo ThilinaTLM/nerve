@@ -51,6 +51,14 @@ impl Event {
         Some((transition, execution))
     }
 
+    /// Its JSON, without a copy of the payload.
+    pub fn into_json(mut self) -> serde_json::Result<Value> {
+        let payload = self.payload.take();
+        let mut json = serde_json::to_value(self)?;
+        json["payload"] = payload;
+        Ok(json)
+    }
+
     /// The copy sent to clients: without the agent projection and provider signatures.
     pub fn transferred(mut self) -> Event {
         match self.kind {

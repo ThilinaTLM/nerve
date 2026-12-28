@@ -12,7 +12,7 @@ use nerve_pi::images::ImagePreparer;
 use nerve_pi::ports::{HeaderSecrets, PortFuture, ProviderKeys, SecretError};
 use nerve_pi::sidecar::protocol::{StreamEvent as PiEvent, StreamOptions};
 use nerve_storage::secrets::SecretStore;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use tokio::sync::OnceCell;
 use tokio_util::sync::CancellationToken;
 
@@ -114,10 +114,11 @@ fn options(request: &ModelRequest) -> StreamOptions {
     }
 }
 
-fn context(request: &ModelRequest) -> Value {
-    let tools: Vec<Value> = request
+/// Moves the messages: `json!` would copy a context of many megabytes.
+fn context(request: ModelRequest) -> Value {
+    let tools = request
         .tools
-        .iter()
+        .into_iter()
         .map(|tool| {
             json!({
                 "name": tool.name,
@@ -126,11 +127,11 @@ fn context(request: &ModelRequest) -> Value {
             })
         })
         .collect();
-    json!({
-        "systemPrompt": request.system_prompt,
-        "messages": request.messages,
-        "tools": tools,
-    })
+    Value::Object(Map::from_iter([
+        ("systemPrompt".to_owned(), request.system_prompt.into()),
+        ("messages".to_owned(), Value::Array(request.messages)),
+        ("tools".to_owned(), Value::Array(tools)),
+    ]))
 }
 
 #[async_trait]
@@ -166,20 +167,16 @@ impl Models for PiModels {
 
     async fn stream(
         &self,
-        request: ModelRequest,
+        mut request: ModelRequest,
         mut sink: StreamSink,
         cancel: CancellationToken,
     ) -> PortResult<Completion> {
+        let options = options(&request);
+        let model = std::mem::take(&mut request.resolved.model);
         let stream = self
             .catalogue
             .models
-            .stream(
-                &request.resolved.model,
-                &context(&request),
-                &options(&request),
-                false,
-                cancel,
-            )
+            .stream(&model, context(request), &options, false, cancel)
             .await
             .map_err(failed)?;
         let events = stream.events();
@@ -269,19 +266,15 @@ impl Models for PiModels {
 
     async fn warm(
         &self,
-        request: ModelRequest,
+        mut request: ModelRequest,
         cancel: CancellationToken,
     ) -> PortResult<Completion> {
+        let options = options(&request);
+        let model = std::mem::take(&mut request.resolved.model);
         let stream = self
             .catalogue
             .models
-            .stream(
-                &request.resolved.model,
-                &context(&request),
-                &options(&request),
-                true,
-                cancel,
-            )
+            .stream(&model, context(request), &options, true, cancel)
             .await
             .map_err(failed)?;
         // The one token it may answer is of no use; only the usage counts.

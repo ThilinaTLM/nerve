@@ -38,19 +38,32 @@ where
     F: Fn(Ctx, O::Params) -> Fut + Send + Sync + 'static,
     Fut: Future<Output = Result<T, ApiError>> + Send + 'static,
 {
+    on_json::<O, _, _>(registry, move |ctx, params| {
+        let call = handler(ctx, params);
+        async move { serde_json::to_value(call.await?).map_err(unserializable) }
+    })
+}
+
+/// [`on`] for a handler whose result is JSON already: `to_value` would copy it.
+fn on_json<O, F, Fut>(registry: &mut dyn OperationRegistry, handler: F) -> Result<(), RegisterError>
+where
+    O: Operation,
+    O::Params: Contract + DeserializeOwned + Send + 'static,
+    F: Fn(Ctx, O::Params) -> Fut + Send + Sync + 'static,
+    Fut: Future<Output = Result<Value, ApiError>> + Send + 'static,
+{
     registry.add(
         O::METHOD,
         Arc::new(move |ctx, params| {
             let params =
                 serde_json::from_value(read_params::<O>(params)?).map_err(|_| InvalidParams)?;
-            let call = handler(ctx, params);
-            Ok(async move {
-                serde_json::to_value(call.await?)
-                    .map_err(|error| ApiError::internal(error.to_string()))
-            }
-            .boxed())
+            Ok(handler(ctx, params).boxed())
         }),
     )
+}
+
+fn unserializable(error: serde_json::Error) -> ApiError {
+    ApiError::internal(error.to_string())
 }
 
 /// Registers one operation on `$engine` whose params name a conversation.
@@ -216,14 +229,14 @@ pub fn register(
         }
     })?;
     let e = engine.clone();
-    on::<ConversationGetEventsSince, _, _, _>(registry, move |_, params| {
+    on_json::<ConversationGetEventsSince, _, _>(registry, move |_, params| {
         let engine = e.clone();
         async move {
             let events = engine
                 .events_since(&params.conversation_id, params.sequence)
                 .await
                 .map_err(failed)?;
-            Ok(transferred(events))
+            events_json(events)
         }
     })?;
     let e = engine.clone();
@@ -363,18 +376,22 @@ fn register_history(
             })?;
         }};
     }
-    call!(ConversationGetHistory, engine, params, {
-        let page = HistoryPage {
-            head_event_id: None,
-            before_event_id: params.before_event_id,
-            limit: i64::try_from(params.limit).ok(),
-        };
-        let events = engine
-            .history_page(&params.conversation_id, page)
-            .await
-            .map_err(failed)?;
-        Ok(transferred(events))
-    });
+    let e = engine.clone();
+    on_json::<ConversationGetHistory, _, _>(registry, move |_, params| {
+        let engine = e.clone();
+        async move {
+            let page = HistoryPage {
+                head_event_id: None,
+                before_event_id: params.before_event_id,
+                limit: i64::try_from(params.limit).ok(),
+            };
+            let events = engine
+                .history_page(&params.conversation_id, page)
+                .await
+                .map_err(failed)?;
+            events_json(events)
+        }
+    })?;
     call!(ConversationGetTree, engine, params, {
         engine.tree(&params.conversation_id).await.map_err(failed)
     });
@@ -509,9 +526,11 @@ fn register_history(
     Ok(())
 }
 
-fn transferred(events: Vec<nerve_core::Event>) -> Vec<nerve_core::Event> {
+fn events_json(events: Vec<nerve_core::Event>) -> Result<Value, ApiError> {
     events
         .into_iter()
-        .map(nerve_core::Event::transferred)
-        .collect()
+        .map(nerve_core::Event::into_json)
+        .collect::<Result<_, _>>()
+        .map(Value::Array)
+        .map_err(unserializable)
 }

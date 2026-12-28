@@ -136,7 +136,7 @@ async fn a_live_stream_calls_a_tool() {
     let stream = models
         .stream(
             &resolved.model,
-            &context(),
+            context(),
             &options,
             false,
             CancellationToken::new(),
