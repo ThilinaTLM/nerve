@@ -9,7 +9,7 @@ What is left before users are pointed at Nerve on macOS and Windows: a first pas
 
 ## Current state
 
-The code was read once for both systems (December 2026) and the findings were fixed. CI tests platform code on both for pull requests, and everything before a release; Release: Cut also opens the app there and keeps a picture of the screen. Nobody has used Nerve on a real machine of either kind.
+The code was read once for both systems (December 2026) and the findings were fixed. CI tests platform code on Windows for pull requests, on both after a merge, and everything nightly and before a release; Release: Cut also opens the app there and keeps a picture of the screen. Nobody has used Nerve on a real machine of either kind.
 
 **Notifications** (GPUI 0.3.0 source, 2026-12-23)
 
@@ -19,7 +19,7 @@ The code was read once for both systems (December 2026) and the findings were fi
 ## Decisions
 
 - **Closing the window on macOS keeps Nerve running** (user, 2026-12-28): agents go on, and the Dock icon, a later launch or a notification shows the window again. Windows and Linux quit.
-- **Pull requests test only platform code on Windows and macOS** (user, 2026-12-28), because those runners are slow and scarce. Release: Cut tests everything.
+- **Pull requests test only platform code on Windows, and nothing on macOS** (user, 2026-12-28). GitHub is often out of macOS runners, which failed good pull requests. After a merge, platform code is tested on both; Release: Cut and the nightly run test everything.
 - **The real machines come after the first staging release, 1.0.0** (user, 2026-12-28).
 
 ## Non-goals

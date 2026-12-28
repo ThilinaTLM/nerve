@@ -65,7 +65,7 @@ fn build_inputs_select_everything() {
 /// `part system: crates` of each job.
 fn jobs(plan: &Plan, platform: Option<&[&str]>) -> Vec<String> {
     let platform = platform.map(|names| names.iter().map(|n| (*n).to_owned()).collect());
-    rust_matrix(plan, platform.as_ref())["include"]
+    rust_matrix(plan, platform.as_ref(), &SYSTEMS)["include"]
         .as_array()
         .unwrap()
         .iter()
@@ -104,7 +104,18 @@ fn a_run_of_everything_tests_every_crate_on_every_system() {
         assert!(all.contains(&backend), "{all:?}");
         assert!(all.contains(&format!("clients {os}: nerve-client")));
     }
-    assert_eq!(js_systems(None), SYSTEMS);
+    assert_eq!(js_systems(None, &SYSTEMS), SYSTEMS);
+}
+
+#[test]
+fn a_pull_request_waits_for_no_macos_runner() {
+    let systems = ["ubuntu-latest", "windows-latest"];
+    let platform = BTreeSet::from(["nerve-pi".to_owned()]);
+    let plan = Plan::everything(&graph());
+    let matrix = rust_matrix(&plan, Some(&platform), &systems).to_string();
+    assert!(matrix.contains("windows-latest") && !matrix.contains("macos"));
+    let launcher = ["packages/launcher/web.js".to_owned()];
+    assert_eq!(js_systems(Some(&launcher), &systems), systems);
 }
 
 #[test]
