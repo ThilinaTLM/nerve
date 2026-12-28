@@ -68,3 +68,18 @@ fn the_menu_works_while_only_the_action_is_disabled(cx: &mut TestAppContext) {
 fn disabled_covers_the_menu(cx: &mut TestAppContext) {
     assert!(press_twice(true, false, cx).is_empty());
 }
+
+#[gpui::test]
+fn on_a_phone_the_menu_is_one_sheet(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_global(Theme::new(ThemeId::NerveDark)));
+    let host = Host {
+        log: Log::default(),
+        disabled: false,
+        action_disabled: true,
+    };
+    let (_, cx) = cx.add_window_view(|_, _| host);
+    cx.simulate_resize(gpui::size(px(390.), px(800.)));
+    cx.update(|window, cx| window.focus_next(cx));
+    press(cx);
+    assert_eq!(crate::phone::sheets(), 1);
+}

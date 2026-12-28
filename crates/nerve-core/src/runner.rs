@@ -8,7 +8,7 @@ use crate::event::Event;
 use crate::inputs::Boundary;
 use crate::live::{Cancel, Reason};
 use crate::ports::PortError;
-use crate::scheduler::has_rejected_plan;
+use crate::scheduler::ended_by_user;
 use crate::store;
 use crate::turn::{Prepared, TurnError, request_input};
 use crate::unit::Unit;
@@ -210,12 +210,13 @@ impl Engine {
                 let turn = turn_id.clone();
                 let empty = calls.is_empty();
                 self.guarded(cancel, move |unit| {
-                    // A rejected plan ends the run instead of letting the agent revise it.
+                    // A rejected plan or a dismissed question ends the run instead of letting
+                    // the agent go on.
                     let responses: Vec<Event> = store::events::since(unit.db, &key, sequence)?
                         .into_iter()
                         .filter(|event| event.turn_id.as_deref() == Some(&turn))
                         .collect();
-                    if has_rejected_plan(&responses) {
+                    if ended_by_user(&responses) {
                         return Ok(true);
                     }
                     let boundary = Boundary::Turn {

@@ -3,8 +3,9 @@
 
 use super::fakes::{Harness, eventually, response, text, tool_call};
 use crate::ports::PortError;
-use nerve_contracts::ToolCallState;
+use nerve_contracts::{ConversationStatus, ToolCallState};
 use serde_json::{Value, json};
+use std::time::Duration;
 
 /// Submits a prompt whose first answer is one call.
 async fn call(harness: &Harness, tool: &str, arguments: Value) -> String {
@@ -233,6 +234,75 @@ async fn a_dismissal_resolves_with_an_explicit_flag() {
             "dismissed": true,
         })
     );
+}
+
+/// Dismisses the open question and ends the run.
+async fn dismiss_and_stop(h: &Harness, call: &Value) {
+    let resolution =
+        json!({ "kind": "user_input", "answers": {}, "dismissed": true, "stop": true });
+    h.resolve(call["id"].as_str().unwrap(), "request", resolution)
+        .await
+        .unwrap();
+}
+
+async fn sent(h: &Harness) -> usize {
+    // Time for a request that must not come.
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    h.fakes.requests.lock().unwrap().len()
+}
+
+#[tokio::test]
+async fn a_dismissal_with_stop_ends_the_run_until_the_user_writes_again() {
+    for restart in [false, true] {
+        let mut h = Harness::new().await;
+        let (id, call) = asked(&h, json!({ "question": "Which?" })).await;
+        if restart {
+            h.restart().await;
+        }
+        dismiss_and_stop(&h, &call).await;
+        let snapshot = h
+            .until(&id, |s| {
+                s.conversation.status == ConversationStatus::Idle && s.tool_calls.is_empty()
+            })
+            .await;
+        assert!(snapshot.conversation.paused);
+        assert_eq!(sent(&h).await, 1);
+
+        h.respond(text("Something else"));
+        h.prompt(&id, "input_next", "Do something else").await;
+        h.until(&id, |s| {
+            s.conversation.status == ConversationStatus::Idle && !s.conversation.paused
+        })
+        .await;
+        assert_eq!(sent(&h).await, 2);
+    }
+}
+
+#[tokio::test]
+async fn a_dismissal_with_stop_starts_the_prompt_that_was_already_queued() {
+    for restart in [false, true] {
+        let mut h = Harness::new().await;
+        let (id, call) = asked(&h, json!({ "question": "Which?" })).await;
+        if restart {
+            h.restart().await;
+        }
+        h.prompt(&id, "input_queued", "Do something else").await;
+        h.respond(text("Something else"));
+        dismiss_and_stop(&h, &call).await;
+        let snapshot = h
+            .until(&id, |s| {
+                s.conversation.status == ConversationStatus::Idle && s.queue.is_empty()
+            })
+            .await;
+        assert!(!snapshot.conversation.paused);
+        assert_eq!(sent(&h).await, 2);
+        // The dismissed run ended; the prompt has a run of its own.
+        let started = h.payloads(&id, "system_event").await;
+        let started = started
+            .iter()
+            .filter(|event| event["transition"] == "started");
+        assert_eq!(started.count(), 2);
+    }
 }
 
 #[tokio::test]

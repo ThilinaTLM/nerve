@@ -408,6 +408,9 @@ pub struct UserInputResolution {
     pub answers: crate::Record<UserInputResolutionAnswersValue>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub dismissed: ::std::option::Option<crate::lit::True>,
+    /// With `dismissed`: the run ends instead of continuing without answers.
+    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    pub stop: ::std::option::Option<crate::lit::True>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]

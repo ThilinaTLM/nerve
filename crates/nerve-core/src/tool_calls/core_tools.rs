@@ -5,8 +5,9 @@ use crate::engine::Engine;
 use crate::error::{Error, Result};
 use crate::live::Cancel;
 use crate::ports::{PortError, ProfileApply};
+use crate::store;
 use nerve_compat::{json as js, text, utf16};
-use nerve_contracts::{AssetCategory, ToolCall, UserInputRequest};
+use nerve_contracts::{AssetCategory, InputSource, ToolCall, UserInputRequest};
 use serde_json::{Map, Value, json};
 use std::collections::HashSet;
 use std::path::Path;
@@ -315,9 +316,26 @@ impl Engine {
         resolution: &Value,
     ) -> std::result::Result<CoreResolution, PortError> {
         match call.tool_name.as_str() {
-            "ask_user" => answers(call, resolution)
-                .map(CoreResolution::Result)
-                .map_err(to_port),
+            "ask_user" => {
+                let result = answers(call, resolution).map_err(to_port)?;
+                if resolution["dismissed"] == true && resolution["stop"] == true {
+                    let id = call.conversation_id.clone();
+                    self.unit(move |unit| {
+                        // A prompt the user already queued starts the next run. Without one,
+                        // finished background work must not start it.
+                        let prompted = store::inputs::list(unit.db, &id)?
+                            .iter()
+                            .any(|input| input.source == InputSource::User);
+                        if prompted {
+                            return Ok(());
+                        }
+                        unit.set_paused(&id, true)
+                    })
+                    .await
+                    .map_err(to_port)?;
+                }
+                Ok(CoreResolution::Result(result))
+            }
             "plan_present" if resolution["decision"] == "approve" => {
                 let interaction = serde_json::to_value(&call.interaction)
                     .map_err(|error| PortError::new(error.to_string()))?;
