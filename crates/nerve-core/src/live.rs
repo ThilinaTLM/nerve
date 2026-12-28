@@ -7,8 +7,8 @@ use crate::ports::BackgroundProcess;
 use nerve_contracts::{InteractionResolveResult, ToolApprovalBinding};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, OnceLock};
-use tokio::sync::{oneshot, watch};
+use std::sync::{Arc, OnceLock, Weak};
+use tokio::sync::{Semaphore, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
 /// Why work was cancelled. Shutdown and discard write nothing afterwards.
@@ -63,6 +63,8 @@ pub(crate) struct Live {
     /// Tool calls that are being cancelled: no worker picks them up.
     pub stopping_calls: BTreeSet<String>,
     pub workers: BTreeMap<String, Worker>,
+    /// By conversation, while a call holds or awaits a slot.
+    pub tool_slots: BTreeMap<String, Weak<Semaphore>>,
     /// Request capture of open calls, by call id.
     pub captures: BTreeMap<String, String>,
     /// The approval binding the user was shown, by call id.

@@ -37,7 +37,7 @@ mod warming;
 pub use change::{Change, ChangeSink, ToolCallChange};
 pub use clock::{Clock, IdSource, RandomIds, SystemClock};
 pub use conversations::{Configure, NewProject, PreviewTarget, validate_title};
-pub use engine::{Engine, Options, Ports};
+pub use engine::{Engine, Limits, Options, Ports};
 pub use error::{Error, ErrorKind, Result};
 pub use event::Event;
 pub use inputs::{Notice, Submitted};

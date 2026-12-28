@@ -10,7 +10,7 @@ use std::sync::LazyLock;
 use nerve_compat::regex::Regex;
 use nerve_compat::{json as js_json, number, order, text};
 use nerve_contracts::{AgentResultProfileId, ToolExecutionResult};
-use nerve_process::process::{SpawnSpec, spawn};
+use nerve_process::process::{MEMORY_LIMIT_NOTICE, SpawnSpec, spawn};
 use nerve_process::shell::process_environment;
 use serde_json::{Map, Value, json};
 use tokio_util::sync::CancellationToken;
@@ -376,13 +376,17 @@ pub async fn python_exec(
         .collect();
     details.insert("outputLimits".into(), json!({ "artifacts": claims }));
 
+    let mut footer_lines = footer_lines(&artifacts);
+    if closed.memory_limit {
+        footer_lines.push(MEMORY_LIMIT_NOTICE.to_owned());
+    }
     build_result(ProcessResult {
         closed,
         subject: "Python",
         file_prefix: "nerve-python",
         artifact_dir: Some(&artifact_dir),
         details,
-        footer_lines: footer_lines(&artifacts),
+        footer_lines,
         profile: Some(AgentResultProfileId::ScriptOutput),
     })
     .await

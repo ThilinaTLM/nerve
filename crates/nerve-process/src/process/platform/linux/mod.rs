@@ -1,6 +1,8 @@
 mod cgroup;
 
-pub use cgroup::{CgroupGuard, initialize_managed_root, prepare as prepare_cgroup};
+pub use cgroup::{
+    CgroupGuard, has_command_pool, initialize_managed_root, prepare as prepare_cgroup,
+};
 
 use std::collections::{HashMap, HashSet};
 use std::fs;

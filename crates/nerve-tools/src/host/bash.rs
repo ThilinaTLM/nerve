@@ -8,7 +8,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use nerve_compat::regex::BoundedRegex;
 use nerve_compat::text;
-use nerve_contracts::ToolProgress;
+use nerve_contracts::{ToolCallOrigin, ToolProgress};
 use nerve_core::ports::{
     BackgroundProcess, Dispatch, PortError, PortResult, ProcessEnd, ProgressSink, ToolOutcome,
 };
@@ -17,6 +17,7 @@ use nerve_process::shell::PreparedShell;
 use serde_json::{Map, Value, json};
 use tokio_util::sync::CancellationToken;
 
+use super::CommandSlots;
 use super::settings::{BashSettings, Readiness, Ready, ShellCommand, ShellHost, StartShell};
 use crate::catalog::ToolDefinition;
 use crate::exec::process::OutputSink;
@@ -84,6 +85,8 @@ pub fn check_arguments(
 
 pub struct BashDispatch {
     pub shell: Arc<dyn ShellHost>,
+    pub commands: CommandSlots,
+    pub origin: ToolCallOrigin,
     pub prepared: PreparedShell,
     pub settings: BashSettings,
     pub args: Map<String, Value>,
@@ -93,7 +96,7 @@ pub struct BashDispatch {
     pub progress: ProgressSink,
 }
 
-fn aborted() -> PortError {
+pub(super) fn aborted() -> PortError {
     PortError {
         message: "This operation was aborted".to_owned(),
         details: None,
@@ -283,6 +286,8 @@ impl Dispatch for BashDispatch {
         if self.args.get("background") == Some(&Value::Bool(true)) {
             self.background().await
         } else {
+            let slots = self.commands.clone();
+            let _slot = slots.acquire(self.origin, &self.cancel).await?;
             self.foreground().await
         }
     }

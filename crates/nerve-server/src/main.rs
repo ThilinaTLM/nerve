@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use nerve_config::home::resources::{HostFacts, command_memory_bytes};
 use nerve_contracts::DaemonCrashReportKind;
 use nerve_server::daemon::{self, Ended, Options};
 use nerve_server::diagnostics::crash::{self, Crash};
@@ -115,8 +116,10 @@ fn contain_processes() -> anyhow::Result<serde_json::Value> {
     let allow = is("NERVE_ALLOW_UNCONTAINED_PROCESSES")
         || cfg!(target_os = "macos")
         || (cfg!(target_os = "linux") && !promised);
-    let status = nerve_process::capabilities::initialize_managed_process_host(delegated, allow)
-        .map_err(anyhow::Error::msg)?;
+    let memory = command_memory_bytes(HostFacts::detect().total_memory_bytes);
+    let status =
+        nerve_process::capabilities::initialize_managed_process_host(delegated, allow, memory)
+            .map_err(anyhow::Error::msg)?;
     let mut value = serde_json::json!({
         "backend": status.backend,
         "hardLimitsAvailable": status.hard_limits_available,

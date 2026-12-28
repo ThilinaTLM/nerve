@@ -14,8 +14,9 @@ use nerve_storage::db::Db;
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use tokio::runtime::Handle;
+use tokio::sync::Semaphore;
 use tokio_util::task::TaskTracker;
 
 pub struct Options {
@@ -26,6 +27,16 @@ pub struct Options {
     pub data_dir: PathBuf,
     /// File work runs on the calling task instead of a blocking thread (deterministic tests).
     pub inline_files: bool,
+    pub limits: Limits,
+}
+
+/// How much runs at once; more waits in order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limits {
+    /// Turns of conversations without a parent. Sub-agents are not counted.
+    pub model_runs: usize,
+    /// Host tools of one conversation.
+    pub parallel_tools: usize,
 }
 
 use crate::conversations::TitleState;
@@ -48,6 +59,8 @@ pub struct Ports {
 }
 
 struct Inner {
+    /// One slot per turn in progress.
+    model_runs: Arc<Semaphore>,
     options: Options,
     ports: OnceLock<Ports>,
     live: Mutex<Live>,
@@ -71,6 +84,7 @@ impl Engine {
     pub fn new(options: Options) -> Engine {
         Engine {
             inner: Arc::new(Inner {
+                model_runs: Arc::new(Semaphore::new(options.limits.model_runs.max(1))),
                 options,
                 ports: OnceLock::new(),
                 live: Mutex::default(),
@@ -111,6 +125,25 @@ impl Engine {
 
     pub(crate) fn data_dir(&self) -> &Path {
         &self.inner.options.data_dir
+    }
+
+    pub(crate) fn model_runs(&self) -> Arc<Semaphore> {
+        self.inner.model_runs.clone()
+    }
+
+    /// The slots for the host tools of a conversation.
+    pub(crate) fn tool_slots(&self, conversation_id: &str) -> Arc<Semaphore> {
+        let mut live = self.live();
+        if let Some(slots) = live.tool_slots.get(conversation_id).and_then(Weak::upgrade) {
+            return slots;
+        }
+        live.tool_slots.retain(|_, slots| slots.strong_count() > 0);
+        let slots = Arc::new(Semaphore::new(
+            self.inner.options.limits.parallel_tools.max(1),
+        ));
+        live.tool_slots
+            .insert(conversation_id.to_owned(), Arc::downgrade(&slots));
+        slots
     }
 
     pub(crate) fn now(&self) -> String {

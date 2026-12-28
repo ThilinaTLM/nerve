@@ -321,6 +321,8 @@ fn contained_launch(launch: &DaemonLaunch, generation: u32) -> ContainedLaunch {
         "--collect",
         &format!("--unit={unit}"),
         "--property=Delegate=yes",
+        // Under load, other apps get CPU time before what agents run (the default is 100).
+        "--property=CPUWeight=25",
         "--",
     ]
     .iter()

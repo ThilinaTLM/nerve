@@ -36,8 +36,16 @@ pub struct Recommendation {
     pub total_memory_mb: u64,
     pub max_concurrent_model_runs: u64,
     pub max_parallel_tools_per_run: u64,
+    /// Commands may each use many threads, so this stays well below the CPU count.
     pub max_active_processes: u64,
     pub control_work_concurrency: u64,
+}
+
+/// What all agent commands together may use. The rest, 15 % but at least 2 GiB, is kept for
+/// Nerve and the desktop; a small machine splits its memory in half.
+pub fn command_memory_bytes(total: u64) -> u64 {
+    let kept = (total / 100 * 15).max(2 * GIB).min(total / 2);
+    total - kept
 }
 
 pub fn recommend(facts: HostFacts) -> Recommendation {
@@ -59,7 +67,11 @@ pub fn recommend(facts: HostFacts) -> Recommendation {
         total_memory_mb: (bytes / MIB).max(1),
         max_concurrent_model_runs: model_runs,
         max_parallel_tools_per_run: (1 + (cpu as f64).sqrt().floor() as u64).clamp(2, 4),
-        max_active_processes: (cpu * 4).min((usable * 2.0).floor() as u64).clamp(8, 64),
+        max_active_processes: (cpu / 2).min((usable / 2.0).floor() as u64).clamp(2, 16),
         control_work_concurrency: cpu.clamp(2, 8),
     }
 }
+
+#[cfg(test)]
+#[path = "tests/resources.rs"]
+mod tests;

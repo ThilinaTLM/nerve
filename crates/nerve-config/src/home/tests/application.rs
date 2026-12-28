@@ -38,7 +38,7 @@ fn overrides_win_and_block_editing() {
     assert_eq!(resolved.values.public_url, "https://a.example");
     assert_eq!(resolved.values.max_concurrent_model_runs, 10);
     assert_eq!(resolved.values.max_parallel_tools_per_run, 3);
-    assert_eq!(resolved.values.max_active_processes, 24);
+    assert_eq!(resolved.values.max_active_processes, 4);
     let patch = schema::decode(&json!({"network": {"port": 1}})).unwrap();
     let error = assert_application_editable(&resolved.snapshot, &patch, &|_| Ok(())).unwrap_err();
     assert_eq!(

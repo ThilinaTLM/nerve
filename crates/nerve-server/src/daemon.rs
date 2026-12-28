@@ -528,6 +528,8 @@ pub async fn run(options: Options) -> anyhow::Result<Ended> {
                 address: address.clone(),
                 containment: containment.clone(),
                 performance: bootstrap.performance,
+                limits: bootstrap.limits,
+                commands: bootstrap.commands,
             },
         ),
         stop: stop.clone(),

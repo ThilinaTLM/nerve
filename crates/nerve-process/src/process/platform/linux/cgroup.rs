@@ -13,6 +13,11 @@ use crate::process::{EnforcementEntry, ExitReason, ResourcePolicy};
 
 static NEXT_GROUP: AtomicU64 = AtomicU64::new(1);
 static MANAGED_ROOT: OnceLock<PathBuf> = OnceLock::new();
+/// Holds one cgroup per low-priority command. Together they may use all idle CPU, but the
+/// daemon goes first, and their memory limit leaves room for it and the desktop.
+static COMMAND_POOL: OnceLock<PathBuf> = OnceLock::new();
+/// Against the default of 100 of the daemon. `nice` does not count between cgroups.
+const COMMAND_POOL_WEIGHT: &str = "10";
 const REQUIRED_CONTROLLERS: [&str; 3] = ["cpu", "memory", "pids"];
 
 pub struct CgroupGuard {
@@ -39,7 +44,40 @@ impl Drop for CgroupGuard {
     }
 }
 
-pub fn initialize_managed_root(delegated_scope: bool) -> Result<PathBuf, String> {
+pub fn has_command_pool() -> bool {
+    COMMAND_POOL.get().is_some()
+}
+
+fn create_command_pool(root: &Path, memory_bytes: u64) -> Result<PathBuf, String> {
+    let pool = root.join("commands");
+    match fs::create_dir(&pool) {
+        // A given root keeps it from the last daemon.
+        Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => {
+            return Err(format!(
+                "Could not create command cgroup {}: {error}",
+                pool.display()
+            ));
+        }
+        _ => {}
+    }
+    // Without a cpu cap: a lone command may use the whole machine.
+    write_and_verify(pool.join("cpu.weight"), COMMAND_POOL_WEIGHT)?;
+    // The kernel rounds down to whole pages.
+    write_value(pool.join("memory.max"), &memory_bytes.to_string())?;
+    // Swap may be compressed memory (zram), which would use up what the limit spares.
+    let swap = pool.join("memory.swap.max");
+    if swap.exists() {
+        write_and_verify(swap, "0")?;
+    }
+    write_value(pool.join("cgroup.subtree_control"), "+cpu +memory +pids")?;
+    verify_enabled_controllers(&pool, &REQUIRED_CONTROLLERS)?;
+    Ok(pool)
+}
+
+pub fn initialize_managed_root(
+    delegated_scope: bool,
+    command_memory_bytes: u64,
+) -> Result<PathBuf, String> {
     if let Some(root) = MANAGED_ROOT.get() {
         return Ok(root.clone());
     }
@@ -54,6 +92,7 @@ pub fn initialize_managed_root(delegated_scope: bool) -> Result<PathBuf, String>
         return Err("Linux hard resource limits require a delegated cgroup v2 root".to_string());
     };
 
+    let _ = COMMAND_POOL.set(create_command_pool(&root, command_memory_bytes)?);
     let _ = MANAGED_ROOT.set(root.clone());
     Ok(root)
 }
@@ -62,7 +101,10 @@ pub fn prepare(
     process: &mut Command,
     policy: &ResourcePolicy,
 ) -> Result<(CgroupGuard, Vec<EnforcementEntry>), String> {
-    let parent = delegated_parent()?;
+    let parent = match COMMAND_POOL.get() {
+        Some(pool) if policy.low_priority => pool.clone(),
+        _ => delegated_parent()?,
+    };
     verify_requested_controllers(&parent, policy)?;
     let path = parent.join(format!(
         "nerve-{}-{}",

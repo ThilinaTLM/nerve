@@ -102,17 +102,17 @@ const BUFFER: Input = logging(number(
 const MODEL_RUNS: Input = input(
     ("resources", "maxConcurrentModelRuns"),
     "Concurrent model runs",
-    "Maximum primary conversation runs allowed to progress at once.",
+    "Maximum conversations that may progress at once. More wait; sub-agents don't count.",
 );
 const TOOLS: Input = input(
     ("resources", "maxParallelToolsPerRun"),
     "Parallel tools per conversation",
-    "Maximum tools from one model-generated batch that may execute together.",
+    "Maximum tools one conversation may run at once. More wait.",
 );
 const PROCESSES: Input = input(
     ("resources", "maxActiveProcesses"),
-    "Managed processes",
-    "Global ceiling for active shell, Python, and task subprocesses.",
+    "Concurrent commands",
+    "Maximum shell and Python commands agents may run at once. More wait; background commands don't count.",
 );
 const INPUTS: [Input; 4] = [HOST, PORT, RETENTION, BUFFER];
 

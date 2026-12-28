@@ -9,6 +9,7 @@ use nerve_config::home::application::{ResolveOptions, resolve_application_config
 use nerve_config::home::resources::HostFacts;
 use nerve_config::home::{HomeSettings, defaults};
 use nerve_contracts::Settings;
+use nerve_core::Limits;
 use nerve_storage::paths::HomePaths;
 
 use crate::http::client::PeerMatcher;
@@ -33,6 +34,9 @@ pub struct Bootstrap {
     pub public_url: Option<url::Url>,
     /// Checked addresses and ranges of that proxy.
     pub trust_proxy_peers: Vec<String>,
+    pub limits: Limits,
+    /// Agent commands that run at once.
+    pub commands: usize,
 }
 
 /// `name=value` or `name value`, as the old server reads its arguments.
@@ -154,6 +158,11 @@ pub fn resolve(
         mobile_https: values.mobile_https.then_some(values.https_port),
         public_url,
         trust_proxy_peers: values.trust_proxy_peers,
+        limits: Limits {
+            model_runs: values.max_concurrent_model_runs as usize,
+            parallel_tools: values.max_parallel_tools_per_run as usize,
+        },
+        commands: values.max_active_processes as usize,
     })
 }
 

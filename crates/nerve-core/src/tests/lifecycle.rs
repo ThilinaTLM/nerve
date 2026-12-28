@@ -379,3 +379,88 @@ async fn a_tool_stopped_before_a_crash_does_not_run_again() {
         assert!(rows(&h, &id).await.is_empty());
     }
 }
+
+async fn limited(model_runs: usize, parallel_tools: usize) -> Harness {
+    let mut h = Harness::new().await;
+    h.fakes.knobs().limits = crate::Limits {
+        model_runs,
+        parallel_tools,
+    };
+    h.restart().await;
+    h.fakes.knobs().hold = true;
+    h
+}
+
+fn echoes(count: usize) -> Value {
+    let ids: Vec<String> = (0..count).map(|index| format!("call_{index}")).collect();
+    let blocks: Vec<_> = ids
+        .iter()
+        .map(|id| (id.as_str(), "echo", json!({ "text": id })))
+        .collect();
+    calls(&blocks)
+}
+
+#[tokio::test]
+async fn tools_over_the_limit_wait_without_looking_started() {
+    let h = limited(10, 2).await;
+    let id = h.conversation().await;
+    h.respond(echoes(3));
+    h.prompt(&id, "input", "Go").await;
+    eventually!(states(&h, &id).await == ["running", "running", "supervising"]);
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(h.fakes.dispatches(), 2);
+    // Another conversation has its own slots.
+    let other = h.conversation().await;
+    h.respond(echoes(1));
+    h.prompt(&other, "input_other", "Go").await;
+    eventually!(h.fakes.dispatches() == 3);
+    h.respond(text("done"));
+    h.respond(text("done"));
+    h.fakes.knobs().hold = false;
+    h.fakes.finish_executions();
+    eventually!(responses(&h, &id).await.len() == 3);
+    assert_eq!(h.fakes.dispatches(), 4);
+}
+
+#[tokio::test]
+async fn a_waiting_tool_still_asks_for_approval_and_can_be_stopped() {
+    let h = limited(10, 1).await;
+    h.fakes.knobs().tools = vec!["echo", "write"];
+    h.fakes.approval.lock().unwrap().push("write".into());
+    let id = h.conversation().await;
+    h.respond(calls(&[
+        ("first", "echo", json!({ "text": "a" })),
+        ("second", "echo", json!({ "text": "b" })),
+        ("third", "write", json!({ "path": "c" })),
+    ]));
+    h.prompt(&id, "input", "Go").await;
+    eventually!(states(&h, &id).await == ["awaiting_approval", "running", "supervising"]);
+    h.engine.stop(&id).await.unwrap();
+    assert!(rows(&h, &id).await.is_empty());
+    assert_eq!(h.fakes.dispatches(), 1);
+}
+
+#[tokio::test]
+async fn a_run_over_the_limit_waits_until_another_turn_ends_or_waits_for_the_user() {
+    let h = limited(1, 4).await;
+    let first = h.conversation().await;
+    h.respond(echoes(1));
+    h.prompt(&first, "input_1", "Go").await;
+    eventually!(h.fakes.dispatches() == 1);
+    let second = h.conversation().await;
+    h.prompt(&second, "input_2", "Go").await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(h.fakes.requests.lock().unwrap().len(), 1);
+    // The freed slot goes to the run that waited; its question frees it again.
+    h.respond(calls(&[(
+        "question",
+        "ask_user",
+        json!({ "question": "Which?" }),
+    )]));
+    h.respond(text("done"));
+    h.fakes.finish_executions();
+    eventually!(states(&h, &second).await == ["awaiting_input"]);
+    eventually!(
+        h.engine.snapshot(&first).await.unwrap().conversation.status == ConversationStatus::Idle
+    );
+}

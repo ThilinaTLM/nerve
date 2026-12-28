@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nerve_contracts::{ToolExecutionKind, ToolExecutionResult, ToolProgress, ToolRisk, ToolTrait};
+use nerve_contracts::{
+    ToolCallOrigin, ToolExecutionKind, ToolExecutionResult, ToolProgress, ToolRisk, ToolTrait,
+};
 use nerve_core::ports::{
     Dispatch, HostCall, PortError, PortResult, Prepared, ToolHost, ToolOutcome,
 };
@@ -16,6 +18,8 @@ use nerve_net::{NetworkSettings, UrlGuard};
 use nerve_process::process::OutputStream;
 use nerve_process::shell::{PrepareShell, prepare_shell};
 use serde_json::{Map, Value};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio_util::sync::CancellationToken;
 
 use crate::ToolError;
 use crate::catalog::{Catalog, ToolDefinition, normalize_arguments};
@@ -40,6 +44,36 @@ pub struct HostServices {
     pub settings: Arc<dyn HostSettings>,
     pub shell: Arc<dyn ShellHost>,
     pub foreign: Arc<dyn ForeignTools>,
+    pub commands: CommandSlots,
+}
+
+/// How many `bash` and `python_exec` calls run at once in the whole server; more wait in
+/// order. A slot is held until the call returns, so a command that moved to the background
+/// has given its slot back: servers may run for days.
+#[derive(Clone)]
+pub struct CommandSlots(Arc<Semaphore>);
+
+impl CommandSlots {
+    pub fn new(limit: usize) -> Self {
+        Self(Arc::new(Semaphore::new(limit.max(1))))
+    }
+
+    /// Waits before the process starts, so that waiting uses up no time limit. The user's
+    /// own commands do not wait. `Err` when the call is cancelled first.
+    async fn acquire(
+        &self,
+        origin: ToolCallOrigin,
+        cancel: &CancellationToken,
+    ) -> Result<Option<OwnedSemaphorePermit>, PortError> {
+        if origin == ToolCallOrigin::User {
+            return Ok(None);
+        }
+        tokio::select! {
+            biased;
+            () = cancel.cancelled() => Err(bash::aborted()),
+            slot = self.0.clone().acquire_owned() => Ok(slot.ok()),
+        }
+    }
 }
 
 pub struct EngineHost(HostServices);
@@ -173,6 +207,12 @@ fn path_first(result: &mut Value) {
 #[async_trait]
 impl Dispatch for LocalDispatch {
     async fn run(self: Box<Self>, approved_by_user: bool) -> PortResult<ToolOutcome> {
+        let _slot = if self.definition.name.as_str() == "python_exec" {
+            let slots = &self.services.commands;
+            slots.acquire(self.call.origin, &self.call.cancel).await?
+        } else {
+            None
+        };
         match self.execute().await {
             Some(result) => {
                 let result = result.map_err(port_error)?;
@@ -273,6 +313,8 @@ impl ToolHost for EngineHost {
                 target.insert("projectEnvironment".into(), project_environment.into());
                 Box::new(bash::BashDispatch {
                     shell: services.shell.clone(),
+                    commands: services.commands.clone(),
+                    origin: call.origin,
                     prepared,
                     settings,
                     args: object.clone(),

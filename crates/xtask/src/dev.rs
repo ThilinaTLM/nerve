@@ -160,6 +160,33 @@ impl Server {
     }
 }
 
+/// Whether systemd can start the server in a scope of its own, as the desktop app does.
+/// There it can keep agent commands from slowing down Nerve and other apps.
+fn delegated_scope() -> bool {
+    cfg!(target_os = "linux")
+        && std::env::var_os("NERVE_ALLOW_UNCONTAINED_PROCESSES").is_none_or(|value| value != "1")
+        && Command::new("systemd-run")
+            .args(["--user", "--scope", "--quiet", "--collect", "true"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+}
+
+/// `systemd-run --scope` becomes the server, so its process and stdin are the server's.
+fn server_command(server: PathBuf, scoped: bool) -> Command {
+    if !scoped {
+        return Command::new(server);
+    }
+    let mut command = Command::new("systemd-run");
+    command
+        .args(["--user", "--scope", "--quiet", "--collect"])
+        .args(["--property=Delegate=yes", "--property=CPUWeight=25", "--"])
+        .arg(server);
+    command
+}
+
 /// Starts the slot's server and waits until it is ready; `None` when one runs.
 pub fn start(slot: &Slot, profile: Profile) -> Result<Option<Server>, String> {
     if slot.preflight()? {
@@ -169,9 +196,13 @@ pub fn start(slot: &Slot, profile: Profile) -> Result<Option<Server>, String> {
         );
         return Ok(None);
     }
-    let mut command = Command::new(binary(profile, "nerve-server"));
+    let scoped = delegated_scope();
+    let mut command = server_command(binary(profile, "nerve-server"), scoped);
     command.current_dir(repository_root()).stdin(Stdio::piped());
     slot.apply(&mut command);
+    if scoped {
+        command.env("NERVE_LINUX_DELEGATED_CGROUP", "1");
+    }
     command
         .env("NERVE_ASSETS_DIR", crate::js::assets_dir())
         .env("NERVE_SHUTDOWN_ON_STDIN_CLOSE", "1");

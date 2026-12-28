@@ -262,6 +262,10 @@ impl World {
             ids: self.ids.clone(),
             data_dir: self.data_dir.clone(),
             inline_files: true,
+            limits: crate::Limits {
+                model_runs: 10,
+                parallel_tools: 4,
+            },
         });
         self.fakes.bind(&engine);
         let life = Life {

@@ -21,7 +21,7 @@ Direct user-initiated Git/PR/editor actions have their own UI confirmations and 
 
 ## Resource containment
 
-Managed commands have bounded-output, process-admission, and tree-termination controls. Foreground Bash timeout behavior depends on auto-promotion settings; background Bash has no time limit. Linux desktop additionally runs the daemon in a delegated cgroup v2 scope and applies aggregate CPU, memory, and process/thread limits to each execution tree. Windows 11 uses Job Objects with equivalent job-level limits. macOS has no direct equivalent, so hard tree-wide CPU, memory, and process-count limits are reported unsupported.
+Managed commands have bounded-output, concurrency, and tree-termination controls. Foreground Bash timeout behavior depends on auto-promotion settings; background Bash has no time limit. Linux desktop additionally runs the daemon in a delegated cgroup v2 scope and applies aggregate CPU, memory, and process/thread limits to Git and launch trees, and one shared memory limit to all agent commands. Windows 11 uses Job Objects with equivalent job-level limits. macOS has no direct equivalent, so hard tree-wide CPU, memory, and process-count limits are reported unsupported.
 
 Resource containment protects daemon availability; it is not a security sandbox. Commands still run as the same user and retain filesystem, network, credential, and same-user process access. On Linux, `NERVE_ALLOW_UNCONTAINED_PROCESSES=1` explicitly disables the default delegated-scope requirement for compatibility and should be used only when that weaker behavior is understood.
 

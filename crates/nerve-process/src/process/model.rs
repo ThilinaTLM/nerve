@@ -128,7 +128,16 @@ pub enum ExitReason {
     Internal,
 }
 
+/// Model-visible: added to the output of a command that lost a process to the memory limit.
+pub const MEMORY_LIMIT_NOTICE: &str = "[Nerve: the system killed a process of this command because all agent commands together reached their memory limit. Run it again with fewer parallel jobs, or after other commands have ended.]";
+
 impl ExitReason {
+    /// Whether the system killed a process of the tree to free memory. The command itself may
+    /// have ended normally.
+    pub fn is_memory_limit(self) -> bool {
+        self.as_str() == "memory_limit"
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Exited => "exited",

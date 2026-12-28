@@ -41,10 +41,11 @@ pub struct ManagedProcessHostStatus {
 pub fn initialize_managed_process_host(
     delegated_scope: bool,
     allow_uncontained: bool,
+    command_memory_bytes: u64,
 ) -> Result<ManagedProcessHostStatus, String> {
     #[cfg(target_os = "linux")]
     {
-        match linux::initialize_managed_root(delegated_scope) {
+        match linux::initialize_managed_root(delegated_scope, command_memory_bytes) {
             Ok(root) => Ok(ManagedProcessHostStatus {
                 backend: "cgroup_v2".to_string(),
                 hard_limits_available: true,
@@ -63,6 +64,7 @@ pub fn initialize_managed_process_host(
     #[cfg(windows)]
     {
         let _ = (delegated_scope, allow_uncontained);
+        windows::initialize_command_pool(command_memory_bytes)?;
         Ok(ManagedProcessHostStatus {
             backend: "windows_job".to_string(),
             hard_limits_available: true,
@@ -72,7 +74,7 @@ pub fn initialize_managed_process_host(
     }
     #[cfg(target_os = "macos")]
     {
-        let _ = (delegated_scope, allow_uncontained);
+        let _ = (delegated_scope, allow_uncontained, command_memory_bytes);
         Ok(ManagedProcessHostStatus {
             backend: "process_group".to_string(),
             hard_limits_available: false,
@@ -174,6 +176,9 @@ pub fn spawn_contained(
     #[cfg(unix)]
     {
         let resources = prepare_resource_limits(process, policy)?;
+        if policy.low_priority {
+            lower_priority(process);
+        }
         process.as_std_mut().process_group(0);
         let mut child = process.spawn().map_err(|error| error.to_string())?;
         let pid = child
@@ -236,6 +241,22 @@ pub fn spawn_contained(
     }
 }
 
+/// What a low-priority tree adds to the server's own nice value.
+#[cfg(unix)]
+const LOW_PRIORITY_NICE: libc::c_int = 10;
+
+/// Set in the child before it starts, so that everything it starts inherits it.
+#[cfg(unix)]
+fn lower_priority(process: &mut Command) {
+    unsafe {
+        process.as_std_mut().pre_exec(|| {
+            // A refusal leaves the normal priority.
+            let _ = libc::nice(LOW_PRIORITY_NICE);
+            Ok(())
+        });
+    }
+}
+
 #[cfg(unix)]
 struct PreparedResources {
     enforcement: Vec<EnforcementEntry>,
@@ -252,6 +273,7 @@ fn prepare_resource_limits(
     let backend_error = if policy.memory_bytes.is_some()
         || policy.max_cpu_cores.is_some()
         || policy.max_processes.is_some()
+        || (policy.low_priority && linux::has_command_pool())
     {
         match linux::prepare_cgroup(_process, policy) {
             Ok((cgroup, enforcement)) => {
