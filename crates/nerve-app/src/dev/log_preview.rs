@@ -25,20 +25,30 @@ impl Render for Host {
     }
 }
 
+/// Every seventh line is wider than the window, and has a link at its end.
+fn text(line: usize) -> String {
+    let text = format!("line {line}: output of the command");
+    if line % 7 != 3 {
+        return text;
+    }
+    format!(
+        "{text}, {}see https://example.com/{line}",
+        "a long one, ".repeat(20)
+    )
+}
+
 /// `(lines, grows)`: a growing source starts with one line and adds one a second.
 struct Fixed(usize, bool);
 
 impl LogSource for Fixed {
     fn tail(&self, _limit: usize) -> LogFuture<LogPage> {
-        let line = LogLine::new("0", "line 0: output of the command");
+        let line = LogLine::new("0", text(0));
         let (lines, after) = if self.1 {
             (vec![line], "0".to_string())
         } else {
             (
                 (0..self.0)
-                    .map(|i| {
-                        LogLine::new(i.to_string(), format!("line {i}: output of the command"))
-                    })
+                    .map(|i| LogLine::new(i.to_string(), text(i)))
                     .collect(),
                 String::new(),
             )
@@ -67,10 +77,7 @@ impl LogSource for Fixed {
                 ..LogPage::default()
             };
             if next < total {
-                page.lines = vec![LogLine::new(
-                    next.to_string(),
-                    format!("line {next}: output of the command"),
-                )];
+                page.lines = vec![LogLine::new(next.to_string(), text(next))];
                 page.after = next.to_string();
             }
             Ok(LogAfterPage { page, more: false })
@@ -98,6 +105,10 @@ pub fn run(lines: usize, theme: ThemeId, window_size: (f32, f32)) -> Result<()> 
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
+                titlebar: Some(gpui::TitlebarOptions {
+                    title: Some("Nerve".into()),
+                    ..Default::default()
+                }),
                 ..Default::default()
             },
             move |_, cx| {
@@ -109,7 +120,8 @@ pub fn run(lines: usize, theme: ThemeId, window_size: (f32, f32)) -> Result<()> 
                     logs.set_active(true, cx);
                     logs
                 });
-                let view = cx.new(|cx| LogView::new("log-preview", logs, cx).command("make build"));
+                let command = format!("make build {}\nmake check", "--with-an-option ".repeat(12));
+                let view = cx.new(|cx| LogView::new("log-preview", logs, cx).command(command));
                 cx.new(|_| Host(view))
             },
         )

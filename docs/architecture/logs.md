@@ -20,6 +20,10 @@ The window holds a bounded number of lines and drops answers of older reloads. I
 - **Launches** page by event sequence over `launch.logs` and are told of new output.
 - **Background commands** page by byte offset into the single output file over `asyncBash.logs`, and are polled.
 
+## View
+
+Each line is a row of a `list`, as high as the line is when it wraps. Wrapping is on by default; "Wrap lines" in the context menu changes it for the view and for views opened later (`output.wrapLines` in the client's storage), and the lines then scroll sideways. Rows are known to the list by line key, so paging and trimming keep the reader's place and the selection. Rows out of view have an estimated height of one line until they are drawn, so the scrollbar is approximate.
+
 ## Launch output storage
 
 Each run has a folder with the raw stdout and stderr, a combined file and an events file with one line per event and a gapless `seq`. The events file answers queries.
