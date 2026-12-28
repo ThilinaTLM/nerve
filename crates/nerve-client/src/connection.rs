@@ -154,6 +154,28 @@ impl Client {
         Client { commands }
     }
 
+    /// A client whose calls `answer` replies to, given the method and its
+    /// params; `None` fails the call as [`ClientError::NotConnected`]. For
+    /// showing real views with made-up data.
+    pub fn scripted(
+        answer: impl Fn(&'static str, &Value) -> Option<Value> + Send + 'static,
+    ) -> Client {
+        let (commands, mut requests) = mpsc::unbounded_channel();
+        platform::spawn("nerve-client-scripted".into(), move || async move {
+            while let Some(command) = requests.recv().await {
+                if let Command::Request {
+                    method,
+                    params,
+                    reply,
+                } = command
+                {
+                    reply(answer(method, &params).ok_or(ClientError::NotConnected));
+                }
+            }
+        });
+        Client { commands }
+    }
+
     /// Calls an operation and decodes its typed result.
     pub async fn request<O: Operation>(
         &self,

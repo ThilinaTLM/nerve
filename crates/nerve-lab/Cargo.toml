@@ -1,12 +1,13 @@
 [package]
 name = "nerve-lab"
-description = "Development-only window that shows UI mocks built from nerve-ui. Never shipped."
+description = "Development-only window that shows UI mocks built from nerve-ui and nerve-app. Never shipped."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
 [dependencies]
+nerve-app = { path = "../nerve-app" }
 nerve-ui = { path = "../nerve-ui" }
 nerve-log.workspace = true
 anyhow.workspace = true

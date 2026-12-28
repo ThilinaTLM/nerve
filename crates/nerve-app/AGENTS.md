@@ -20,7 +20,7 @@ Rust client on `gpui`. Cost must follow what changed on screen, so state is spli
 
 **Designing**
 
-- Wireframes and layout options are mocks in `crates/nerve-lab/mocks/` (gitignored), not HTML or product code. Use the `gpui-mock` skill.
+- Wireframes and layout options are mocks in `crates/nerve-lab/mocks/` (gitignored), not HTML or product code. Use the `gpui-mock` skill. Mocks import the app's components through `crates/nerve-app/src/lab.rs`.
 
 **Browser build**
 

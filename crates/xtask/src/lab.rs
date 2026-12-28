@@ -1,6 +1,6 @@
 //! `xtask lab [mock] [lab args]`: shows a UI mock from
 //! `crates/nerve-lab/mocks` in a window, without a daemon. Saving the mock, the
-//! lab or `nerve-ui` rebuilds it and reopens it on the same selection.
+//! lab, `nerve-ui` or `nerve-app` rebuilds it and reopens it on the same selection.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -9,10 +9,11 @@ use std::time::{Duration, SystemTime};
 
 use crate::run::{cargo, repository_root, run};
 
-const WATCHED: [&str; 3] = [
+const WATCHED: [&str; 4] = [
     "crates/nerve-lab/mocks",
     "crates/nerve-lab/src",
     "crates/nerve-ui/src",
+    "crates/nerve-app/src",
 ];
 
 pub fn run_lab(args: &[String]) -> Result<(), String> {
@@ -24,15 +25,8 @@ pub fn run_lab(args: &[String]) -> Result<(), String> {
     };
     let root = repository_root();
     let mocks = root.join("crates/nerve-lab/mocks");
-    if !mocks.join(format!("{mock}.rs")).is_file() {
-        let mut names: Vec<String> = fs::read_dir(&mocks)
-            .map_err(|e| e.to_string())?
-            .filter_map(|entry| {
-                let name = entry.ok()?.file_name().into_string().ok()?;
-                name.strip_suffix(".rs").map(str::to_owned)
-            })
-            .collect();
-        names.sort();
+    let names = mock_names(&mocks).map_err(|e| e.to_string())?;
+    if !names.contains(&mock) {
         return Err(format!("no mock `{mock}`; there are: {}", names.join(", ")));
     }
     let selections = root.join("target/lab");
@@ -89,6 +83,24 @@ pub fn run_lab(args: &[String]) -> Result<(), String> {
             window = Some(open(&[])?);
         }
     }
+}
+
+/// The mocks there are: `<name>.rs`, or a folder with a `mod.rs`.
+fn mock_names(mocks: &Path) -> std::io::Result<Vec<String>> {
+    let mut names = Vec::new();
+    for entry in fs::read_dir(mocks)? {
+        let path = entry?.path();
+        let mock = if path.is_dir() {
+            path.join("mod.rs").is_file()
+        } else {
+            path.extension().is_some_and(|end| end == "rs")
+        };
+        if mock && let Some(name) = path.file_stem() {
+            names.push(name.to_string_lossy().into_owned());
+        }
+    }
+    names.sort();
+    Ok(names)
 }
 
 /// The latest change of a watched file.

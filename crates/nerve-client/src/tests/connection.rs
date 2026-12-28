@@ -1,6 +1,7 @@
 use futures::executor::block_on;
 use futures::{SinkExt as _, StreamExt as _};
-use nerve_contracts::operations::ProjectList;
+use nerve_contracts::ProjectListParams;
+use nerve_contracts::operations::{GitWorkspaceSnapshotGet, ProjectList};
 use tokio::net::{TcpListener, TcpStream};
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message;
@@ -166,4 +167,13 @@ fn a_remote_daemon_that_refuses_the_credential_ends_the_connection() {
         assert!(reason.contains("--pair-code"), "{reason}");
         assert!(events.next().await.is_none());
     });
+}
+
+#[test]
+fn a_scripted_client_answers_by_method() {
+    let client = Client::scripted(|method, _| (method == "project.list").then(|| json!([])));
+    let projects = block_on(client.request::<ProjectList>(&ProjectListParams::default()));
+    assert!(projects.unwrap().0.is_empty());
+    let git = block_on(client.request_json::<GitWorkspaceSnapshotGet>(json!({})));
+    assert!(matches!(git, Err(ClientError::NotConnected)));
 }

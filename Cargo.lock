@@ -7172,6 +7172,7 @@ dependencies = [
  "anyhow",
  "gpui",
  "gpui_platform",
+ "nerve-app",
  "nerve-log",
  "nerve-ui",
  "serde",

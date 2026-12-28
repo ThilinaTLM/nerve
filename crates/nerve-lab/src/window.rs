@@ -10,7 +10,7 @@ use gpui::{
 };
 use nerve_ui::prelude::*;
 use nerve_ui::style::{FONT_SANS, radius};
-use nerve_ui::{Assets, Theme, ThemeId, phone, set_theme};
+use nerve_ui::{Assets, ThemeId, phone, set_theme};
 
 use crate::frame::{self, dock_width, narrow_width};
 use crate::selection::{self, ALL, Selection, Size};
@@ -37,7 +37,7 @@ pub fn run(mock: Mock) -> Result<()> {
             if let Err(error) = nerve_ui::load_fonts(cx) {
                 tracing::error!("loading fonts: {error:#}");
             }
-            cx.set_global(Theme::new(args.selection.theme()));
+            nerve_app::lab::init(args.selection.theme(), cx);
             bind_keys(cx);
             cx.on_action(|_: &Quit, cx| cx.quit());
             cx.on_window_closed(|cx, _| {
@@ -66,10 +66,6 @@ pub fn run(mock: Mock) -> Result<()> {
 }
 
 fn bind_keys(cx: &mut App) {
-    nerve_ui::text_area::bind_keys(cx);
-    nerve_ui::prelude::bind_modal_keys(cx);
-    nerve_ui::components::tree::bind_keys(cx);
-    nerve_ui::code_editor::bind_keys(cx);
     cx.bind_keys([
         KeyBinding::new(nerve_ui::secondary!("q"), Quit, None),
         KeyBinding::new("tab", FocusNext, Some("Lab")),
