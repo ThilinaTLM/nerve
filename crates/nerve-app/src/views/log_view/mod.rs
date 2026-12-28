@@ -1,12 +1,11 @@
-//! `LogView`: a terminal-style view of a [`LogWindow`], after the web's
-//! `LogView` (`ui-kit/…/log-view/log-view.svelte`). A `uniform_list` of
-//! one-line rows (lines are clipped, not wrapped: the list needs one row
-//! height) with ANSI colours from the transcript's output parser, clickable
-//! HTTP(S) links, the shared scrollbar, and the web's follow rules:
+//! `LogView`: a terminal-style view of a [`LogWindow`]. A `list` of the
+//! command and one row per line, with ANSI colours from the transcript's
+//! output parser, clickable HTTP(S) links and the shared scrollbar:
 //!
+//! - long lines wrap; with wrapping off (context menu, remembered for the
+//!   next output) the lines scroll sideways;
 //! - it follows new output while the reader is at the end;
-//! - a wheel scroll up (or dragging the scrollbar away) stops following,
-//!   reaching the end again resumes it;
+//! - a scroll up stops following, reaching the end again resumes it;
 //! - near the top it loads earlier output, keeping the reader's place;
 //! - a floating button jumps to the latest output;
 //! - drag-select spans lines (double-click a word, triple-click a line), and
@@ -26,11 +25,11 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, Bounds, ClickEvent, Context, ElementId, Entity, FocusHandle, InteractiveElement,
-    InteractiveText, IntoElement, KeyDownEvent, ParentElement, Pixels, Point, Render, ScrollEvent,
-    ScrollStrategy, SharedString, StatefulInteractiveElement, Styled, StyledText, Subscription,
-    TextRun, UnderlineStyle, UniformListScrollHandle, WeakEntity, Window, div, point, px, rems,
-    uniform_list,
+    AnyElement, Bounds, ClickEvent, Context, ElementId, Entity, FocusHandle, FollowMode,
+    InteractiveElement, InteractiveText, IntoElement, KeyDownEvent, ListAlignment, ListState,
+    ParentElement, Pixels, Point, Render, ScrollHandle, SharedString, StatefulInteractiveElement,
+    Styled, StyledText, Subscription, TextRun, UnderlineStyle, WeakEntity, Window, div, list,
+    point, prelude::FluentBuilder, px, rems,
 };
 use nerve_ui::components::log_window::{LogLevel, LogLine};
 use nerve_ui::components::{
@@ -43,14 +42,19 @@ use nerve_ui::selection::{
     set_current_row,
 };
 
-pub use self::rows::{Row, RowMap};
-pub use self::window::{LogEvent, LogFuture, LogSource, LogWindow};
-use super::transcript::{find_urls, terminal_line};
+pub use self::rows::{Row, RowKey, RowMap};
+pub use self::window::{LogFuture, LogSource, LogWindow};
+use super::transcript::{find_urls, terminal_line, visible_text};
+use crate::local_storage::LocalStorage;
 
 /// Terminal rows (`--terminal-line-height`, as tool output).
 const ROW_HEIGHT: gpui::Rems = rems(1.0625);
-/// How close to the end counts as being at the end.
-const END_THRESHOLD: Pixels = px(24.);
+/// Space beside the lines.
+const SIDE_PADDING: gpui::Rems = rems(0.75);
+/// How far beyond the viewport rows are laid out.
+const OVERDRAW: Pixels = px(200.);
+/// Whether long lines wrap in the next view that opens (`LocalStorage`).
+const WRAP_KEY: &str = "output.wrapLines";
 /// Within this distance of the top, earlier output loads.
 const TOP_THRESHOLD: Pixels = px(48.);
 
@@ -60,22 +64,31 @@ pub struct LogView {
     /// Shown above the first line once the start of the output is loaded.
     command: Option<SharedString>,
     empty_label: SharedString,
-    scroll: UniformListScrollHandle,
+    list: ListState,
+    /// The rows `list` knows, see [`Self::sync_rows`].
+    rows: Vec<RowKey>,
+    /// The window's revision and rows at the last [`Self::sync_rows`].
+    synced: Option<(u64, RowMap)>,
+    /// Rows came since they last got estimated heights.
+    estimate: bool,
+    /// The list's width at its last layout.
+    list_width: Rc<Cell<Pixels>>,
+    /// Long lines wrap instead of scrolling sideways.
+    wrap: bool,
+    side_scroll: ScrollHandle,
+    /// The width of the widest line at a rem size, while lines do not wrap.
+    line_width: Option<(Pixels, Pixels)>,
     focus: FocusHandle,
     /// Text selection across lines (`select.rs`).
-    select: crate::views::row_select::RowSelect<String>,
+    select: crate::views::row_select::RowSelect<RowKey>,
     /// The context menu (`menu.rs`).
     menu: menu::MenuState,
     /// The log list's bounds, to anchor the keyboard-opened menu.
     bounds: Rc<Cell<Bounds<Pixels>>>,
-    /// The reader's intent to follow new output. Only a user scroll away from
-    /// the end clears it.
-    pinned: bool,
     /// The link under the pointer: its line key and index in that line's
     /// links. Only that URL is underlined while the pointer is over it.
     hovered_link: Option<(String, usize)>,
-    seen_revision: u64,
-    _events: Subscription,
+    _logs: Subscription,
 }
 
 impl LogView {
@@ -84,32 +97,31 @@ impl LogView {
         logs: Entity<LogWindow>,
         cx: &mut Context<Self>,
     ) -> Self {
-        let events = cx.subscribe(&logs, |this, _, event: &LogEvent, cx| {
-            if let LogEvent::Prepended { added } = *event
-                && !this.pinned
-            {
-                let start = this.row_map(cx).line_start();
-                this.scroll
-                    .scroll_to_item_strict(start + added, ScrollStrategy::Top);
-            }
-            this.hovered_link = None;
+        let observed = cx.observe(&logs, |this, _, cx| {
+            this.sync_rows(cx);
             cx.notify();
         });
-        cx.observe(&logs, |_, _, cx| cx.notify()).detach();
+        let list = ListState::new(0, ListAlignment::Top, OVERDRAW);
+        list.set_follow_mode(FollowMode::Tail);
         Self {
             id: id.into(),
             logs,
             command: None,
             empty_label: "No output yet.".into(),
-            scroll: UniformListScrollHandle::new(),
+            list,
+            rows: Vec::new(),
+            synced: None,
+            estimate: false,
+            list_width: Rc::default(),
+            wrap: LocalStorage::get(cx, WRAP_KEY).unwrap_or(true),
+            side_scroll: ScrollHandle::new(),
+            line_width: None,
             focus: cx.focus_handle().tab_stop(true),
             select: crate::views::row_select::RowSelect::new(),
             menu: menu::MenuState::new(cx),
             bounds: Rc::new(Cell::new(Bounds::default())),
-            pinned: true,
             hovered_link: None,
-            seen_revision: 0,
-            _events: events,
+            _logs: observed,
         }
     }
 
@@ -122,6 +134,7 @@ impl LogView {
     pub fn set_command(&mut self, command: Option<SharedString>, cx: &mut Context<Self>) {
         if self.command != command {
             self.command = command;
+            self.line_width = None;
             cx.notify();
         }
     }
@@ -142,101 +155,140 @@ impl LogView {
         }
     }
 
-    fn jump_to_latest(&mut self, cx: &mut Context<Self>) {
-        self.pinned = true;
-        self.logs.update(cx, |logs, cx| logs.jump_to_latest(cx));
-        self.scroll.scroll_to_bottom();
+    /// The command as it is shown and selected.
+    fn command_text(&self) -> &str {
+        self.command.as_deref().unwrap_or_default().trim_end()
+    }
+
+    /// Tells the list which rows came and went, so a reader away from the
+    /// end keeps their place.
+    fn sync_rows(&mut self, cx: &gpui::App) {
+        let map = self.row_map(cx);
+        let logs = self.logs.read(cx);
+        let now = (logs.revision(), map);
+        if self.synced == Some(now) {
+            return;
+        }
+        self.synced = Some(now);
+        self.hovered_link = None;
+        self.line_width = None;
+        let mut lines = logs.state().iter();
+        let rows = (0..map.count())
+            .filter_map(|ix| {
+                Some(match map.at(ix) {
+                    Row::Retention => RowKey::Retention,
+                    Row::Command => RowKey::Command,
+                    Row::Empty => RowKey::Empty,
+                    Row::Line(_) => RowKey::Line(lines.next()?.key.clone()),
+                    Row::Error => RowKey::Error,
+                })
+            })
+            .collect::<Vec<_>>();
+        for (range, count) in rows::changes(&self.rows, &rows) {
+            self.list.splice(range, count);
+        }
+        self.rows = rows;
+        self.estimate = true;
+    }
+
+    fn toggle_wrap(&mut self, cx: &mut Context<Self>) {
+        self.wrap = !self.wrap;
+        LocalStorage::set(cx, WRAP_KEY, &self.wrap);
+        self.side_scroll.set_offset(Point::default());
+        self.list.remeasure();
         cx.notify();
     }
 
-    /// Distance of the viewport's end from the content's end.
-    fn distance_from_end(&self) -> Pixels {
-        let state = self.scroll.0.borrow();
-        let max = state.base_handle.max_offset().y;
-        let offset = -state.base_handle.offset().y;
-        (max - offset).max(px(0.))
-    }
-
-    /// Re-reads the scroll position: reaching the end resumes following, a
-    /// scroll away that no wheel reported (the scrollbar) stops it.
-    fn track_scroll(&mut self, cx: &mut Context<Self>) {
-        let revision = self.logs.read(cx).revision();
-        let (laid_out, pending_scroll, max) = {
-            let state = self.scroll.0.borrow();
-            (
-                state.last_item_size.is_some(),
-                state.deferred_scroll_to_item.is_some(),
-                state.base_handle.max_offset().y,
-            )
-        };
-        if revision != self.seen_revision {
-            self.seen_revision = revision;
-            if self.pinned && self.logs.read(cx).state().following {
-                self.scroll.scroll_to_bottom();
-            }
-        } else if laid_out && !pending_scroll {
-            let at_end = max <= px(0.) || self.distance_from_end() <= END_THRESHOLD;
-            if at_end {
-                self.pinned = true;
-            } else if self.pinned && self.logs.read(cx).state().following {
-                self.pinned = false;
-            }
-        }
-        let pinned = self.pinned;
-        self.logs.update(cx, |logs, cx| logs.hold(!pinned, cx));
+    fn jump_to_latest(&mut self, cx: &mut Context<Self>) {
+        self.list.set_follow_mode(FollowMode::Tail);
+        self.logs.update(cx, |logs, cx| logs.jump_to_latest(cx));
+        cx.notify();
     }
 
     /// Loads earlier output while the reader is near the top, or the lines
     /// do not fill the viewport.
     fn load_earlier_if_near_top(&mut self, cx: &mut Context<Self>) {
-        let (laid_out, max, offset) = {
-            let state = self.scroll.0.borrow();
-            (
-                state.last_item_size.is_some(),
-                state.base_handle.max_offset().y,
-                -state.base_handle.offset().y,
-            )
+        let max = self.list.max_offset_for_scrollbar().y;
+        let offset = if self.list.is_following_tail() {
+            max
+        } else {
+            -self.list.scroll_px_offset_for_scrollbar().y
         };
+        let laid_out = self.list.viewport_bounds().size.height > px(0.);
         let logs = self.logs.read(cx);
         let can_load = laid_out
             && logs.state().has_more_before()
             && logs.earlier_error().is_none()
             && !logs.loading_earlier()
             && !logs.loading();
-        if can_load && (max <= TOP_THRESHOLD || offset <= TOP_THRESHOLD) {
+        if can_load && offset <= TOP_THRESHOLD {
             let logs = self.logs.clone();
             cx.defer(move |cx| logs.update(cx, |logs, cx| logs.load_earlier(cx)));
         }
     }
 
-    fn row(&self, row: Row, view: &WeakEntity<Self>, cx: &mut gpui::App) -> AnyElement {
+    /// The width that shows every loaded line whole. Only the line with the
+    /// most columns is measured.
+    fn full_width(&mut self, window: &Window, cx: &gpui::App) -> Pixels {
+        let rem = window.rem_size();
+        if let Some((at, width)) = self.line_width
+            && at == rem
+        {
+            return width;
+        }
+        let command = self.command_text().lines().map(|line| format!("$ {line}"));
+        let lines = self.logs.read(cx).state().iter();
+        let widest = lines
+            .map(|line| visible_text(&line.text))
+            .chain(command)
+            .max_by_key(|line| columns(line))
+            .unwrap_or_default();
+        let run = TextRun {
+            len: widest.len(),
+            font: gpui::font(nerve_ui::style::FONT_MONO),
+            color: gpui::Hsla::default(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let size = TextRole::Code.size().to_pixels(rem);
+        let line = (window.text_system()).shape_line(widest.into(), size, &[run], None);
+        let width = (line.width + SIDE_PADDING.to_pixels(rem) * 2.).ceil();
+        self.line_width = Some((rem, width));
+        width
+    }
+
+    fn row(&self, ix: usize, view: &WeakEntity<Self>, cx: &mut gpui::App) -> AnyElement {
+        let map = self.row_map(cx);
+        if ix >= map.count() {
+            return div().into_any_element();
+        }
         let c = cx.theme().colors.clone();
         let base = div()
-            .h(ROW_HEIGHT)
             .w_full()
-            .px_3()
-            .overflow_hidden()
-            .whitespace_nowrap();
-        match row {
+            .min_h(ROW_HEIGHT)
+            .px(SIDE_PADDING)
+            // Here, because `list` does not pass its text style on.
+            .text_role(TextRole::Code)
+            // Part of the rows, so it scrolls with them.
+            .when(ix == 0, |el| el.pt_3())
+            .when(ix + 1 == map.count(), |el| el.pb_3())
+            .when(!self.wrap, |el| el.whitespace_nowrap());
+        match map.at(ix) {
             Row::Retention => base
                 .text_color(c.text.muted)
                 .font_family(nerve_ui::style::FONT_SANS)
                 .child("Earlier output is no longer retained.")
                 .into_any_element(),
             Row::Command => {
-                let text = self.command.as_deref().unwrap_or_default().to_string();
-                let menu_view = view.clone();
-                base.text_color(c.text.default)
-                    .child(format!("$ {text}"))
-                    .on_menu_gesture(move |at: &Point<Pixels>, window, cx| {
-                        let text = text.clone();
-                        menu_view
-                            .update(cx, |this, cx| {
-                                this.open_menu_at(*at, menu::Target::Command { text }, window, cx)
-                            })
-                            .ok();
-                        cx.stop_propagation();
-                    })
+                let text = SharedString::from(self.command_text().to_string());
+                let styled = StyledText::new(text.clone());
+                let layout = styled.layout().clone();
+                let body = selectable(styled.into_any_element(), layout, text, cx);
+                base.flex()
+                    .text_color(c.text.default)
+                    .child(div().flex_none().whitespace_nowrap().child("$ "))
+                    .child(div().flex_1().min_w_0().child(body))
                     .into_any_element()
             }
             Row::Empty => base
@@ -357,22 +409,39 @@ impl LogView {
                         })
                         .into_any_element()
                 };
-                let body = match TextSlot::current(cx, 0) {
-                    Some(slot) => Selectable::new(
-                        body,
-                        layout,
-                        slot,
-                        TextKind::Code,
-                        text.clone(),
-                        SourceMap::identity(text.len(), 0),
-                    )
-                    .into_any_element(),
-                    None => body,
-                };
+                let body = selectable(body, layout, text, cx);
                 base.child(body).into_any_element()
             }
         }
     }
+}
+
+/// Joins a row's text to the selection.
+fn selectable(
+    body: AnyElement,
+    layout: gpui::TextLayout,
+    text: SharedString,
+    cx: &gpui::App,
+) -> AnyElement {
+    let Some(slot) = TextSlot::current(cx, 0) else {
+        return body;
+    };
+    let map = SourceMap::identity(text.len(), 0);
+    Selectable::new(body, layout, slot, TextKind::Code, text, map).into_any_element()
+}
+
+/// Roughly how many columns `text` takes, to find the widest line: East Asian
+/// characters and emoji take two.
+fn columns(text: &str) -> usize {
+    text.chars()
+        .map(|c| {
+            if c >= '\u{1100}' && !('\u{2000}'..'\u{2e80}').contains(&c) {
+                2
+            } else {
+                1
+            }
+        })
+        .sum()
 }
 
 /// Underlines `range` in `runs`, splitting runs at its edges.
@@ -426,16 +495,21 @@ fn tone(line: &LogLine, c: &nerve_ui::theme::Colors) -> Option<gpui::Hsla> {
 impl Render for LogView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         nerve_ui::perf_rendered!();
-        self.track_scroll(cx);
+        self.sync_rows(cx);
+        let row_height = ROW_HEIGHT * window.rem_size();
+        if std::mem::take(&mut self.estimate) {
+            let _ = self.list.clone().with_uniform_item_height(row_height);
+        }
+        let at_end = self.list.is_following_tail();
+        self.logs.update(cx, |logs, cx| logs.hold(!at_end, cx));
         self.load_earlier_if_near_top(cx);
-        self.prepare_selection(window, cx);
+        self.prepare_selection(window);
+        let full_width = (!self.wrap).then(|| self.full_width(window, cx));
         let c = cx.theme().colors.clone();
-        let map = self.row_map(cx);
         let logs = self.logs.read(cx);
         let following = logs.state().following;
         let loading_earlier = logs.loading_earlier();
         let earlier_error = logs.earlier_error().map(str::to_string);
-        let row_height = ROW_HEIGHT * window.rem_size();
 
         let view = cx.entity().downgrade();
         let pointer_view = cx.weak_entity();
@@ -444,28 +518,31 @@ impl Render for LogView {
                 .update(cx, |this, cx| this.pointer(event, cx))
                 .unwrap_or(false)
         });
-        let list = uniform_list(
-            SharedString::from(format!("{}-rows", self.id)),
-            map.count(),
-            cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
-                range
-                    .map(|ix| {
-                        // Texts built while the row renders join the selection.
-                        let host = this.select.host.clone();
-                        set_current_row(cx, Some(RowScope { host, row: ix }));
-                        let element = this.row(map.at(ix), &view, cx);
-                        set_current_row(cx, None);
-                        element
-                    })
-                    .collect::<Vec<_>>()
+        let rows = list(
+            self.list.clone(),
+            cx.processor(move |this, ix: usize, _, cx| {
+                // Texts built while the row renders join the selection.
+                let host = this.select.host.clone();
+                set_current_row(cx, Some(RowScope { host, row: ix }));
+                let element = this.row(ix, &view, cx);
+                set_current_row(cx, None);
+                element
             }),
         )
-        .track_scroll(&self.scroll)
-        .size_full()
-        .py_3()
-        .text_role(TextRole::Code)
-        .font_mono();
-        let list = PointerLayer::new(list, pointer).host(self.select.host.clone());
+        .size_full();
+        let content = match full_width {
+            None => rows.into_any_element(),
+            Some(width) => div()
+                .id("log-side-scroll")
+                .size_full()
+                .overflow_x_scroll()
+                // Otherwise a vertical wheel scrolls sideways too.
+                .restrict_scroll_to_axis()
+                .track_scroll(&self.side_scroll)
+                .child(div().h_full().min_w_full().w(width).child(rows))
+                .into_any_element(),
+        };
+        let list = PointerLayer::new(content, pointer).host(self.select.host.clone());
 
         let mut layer = FloatingLayer::new();
         if loading_earlier {
@@ -491,7 +568,7 @@ impl Render for LogView {
                 ),
             );
         }
-        if !self.pinned || !following {
+        if !at_end || !following {
             let view = cx.entity();
             layer = layer.bottom_end(
                 FloatingToolbar::new("log-nav", "Output navigation")
@@ -509,10 +586,25 @@ impl Render for LogView {
         }
 
         let bounds = self.bounds.clone();
+        let (state, list_width) = (self.list.clone(), self.list_width.clone());
+        let laid_out = cx.weak_entity();
         div()
-            .on_children_prepainted(move |children, _, _| {
+            .on_children_prepainted(move |children, window, _| {
                 if let Some(first) = children.first() {
                     bounds.set(*first);
+                }
+                // A new width drops the heights of the rows out of view. The
+                // scrollbar needs an estimate until they are drawn again.
+                let width = state.viewport_bounds().size.width;
+                if list_width.replace(width) != width {
+                    let _ = state.clone().with_uniform_item_height(row_height);
+                }
+                // The list notices only now that the reader reached the end.
+                if state.is_following_tail() != at_end {
+                    let view = laid_out.clone();
+                    window.on_next_frame(move |_, cx| {
+                        view.update(cx, |_, cx| cx.notify()).ok();
+                    });
                 }
             })
             .id(self.id.clone())
@@ -537,17 +629,17 @@ impl Render for LogView {
                 this.open_menu_at(*at, target, window, cx);
                 cx.stop_propagation();
             }))
-            .on_scroll(cx.listener(move |this, event: &ScrollEvent, _, cx| {
-                if event.delta.pixel_delta(row_height).y > px(0.) && this.pinned {
-                    this.pinned = false;
-                    cx.notify();
-                }
-            }))
             .child(list)
             .vertical_scrollbar(
                 SharedString::from(format!("{}-scrollbar", self.id)),
-                &self.scroll,
+                &self.list,
             )
+            .when(!self.wrap, |el| {
+                el.horizontal_scrollbar(
+                    SharedString::from(format!("{}-side-scrollbar", self.id)),
+                    &self.side_scroll,
+                )
+            })
             .child(layer)
             .children(self.menu_overlay(cx))
     }

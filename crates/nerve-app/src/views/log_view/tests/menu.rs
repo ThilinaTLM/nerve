@@ -31,7 +31,8 @@ fn a_line_with_a_link_offers_link_and_copy_actions() {
         MenuContext {
             has_selection: true,
             has_output: true,
-            mac: false,
+            wrap: true,
+            ..MenuContext::default()
         },
     );
     assert_eq!(
@@ -42,7 +43,10 @@ fn a_line_with_a_link_offers_link_and_copy_actions() {
             "---",
             "Copy selection",
             "Copy line",
-            "Copy loaded output"
+            "Copy loaded output",
+            "Select all",
+            "---",
+            "Wrap lines"
         ]
     );
     assert_eq!(
@@ -55,6 +59,7 @@ fn a_line_with_a_link_offers_link_and_copy_actions() {
     );
     assert_eq!(item(&lines, "Copy selection").shortcut, Some("Ctrl+C"));
     assert!(!item(&lines, "Copy selection").disabled);
+    assert_eq!(item(&lines, "Wrap lines").checked, Some(true));
 }
 
 #[test]
@@ -62,37 +67,40 @@ fn background_copy_items_disable_without_selection_or_output() {
     let lines = menu_model(
         &Target::Background,
         MenuContext {
-            has_selection: false,
-            has_output: false,
             mac: true,
+            ..MenuContext::default()
         },
     );
-    assert_eq!(labels(&lines), ["Copy selection", "Copy loaded output"]);
+    assert_eq!(
+        labels(&lines),
+        [
+            "Copy selection",
+            "Copy loaded output",
+            "Select all",
+            "---",
+            "Wrap lines"
+        ]
+    );
+    assert!(item(&lines, "Select all").disabled);
+    assert!(!item(&lines, "Wrap lines").disabled);
+    assert_eq!(item(&lines, "Wrap lines").checked, Some(false));
     assert!(item(&lines, "Copy selection").disabled);
     assert!(item(&lines, "Copy loaded output").disabled);
     assert_eq!(item(&lines, "Copy selection").shortcut, Some("⌘C"));
 }
 
 #[test]
-fn the_command_row_copies_the_command_and_not_a_line() {
-    let target = Target::Command {
-        text: "make build".into(),
-    };
+fn a_known_command_can_be_copied_and_selected_before_there_is_output() {
     let lines = menu_model(
-        &target,
+        &Target::Background,
         MenuContext {
-            has_selection: false,
-            has_output: true,
-            mac: false,
+            command: Some("make build".into()),
+            ..MenuContext::default()
         },
-    );
-    assert_eq!(
-        labels(&lines),
-        ["Copy selection", "Copy command", "Copy loaded output"]
     );
     assert_eq!(
         item(&lines, "Copy command").action,
         MenuAction::CopyCommand("make build".into())
     );
-    assert!(!item(&lines, "Copy loaded output").disabled);
+    assert!(!item(&lines, "Select all").disabled);
 }

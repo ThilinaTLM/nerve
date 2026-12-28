@@ -1,5 +1,6 @@
 //! The log view's context menu: Copy selection, Copy line, Copy command,
-//! Copy loaded output, and — on a link — Open link and Copy link. What was
+//! Copy loaded output, Select all, Wrap lines, and — on a link — Open link
+//! and Copy link. What was
 //! right-clicked ([`Target`]) and the view's state decide the items;
 //! [`menu_model`] is pure and this file also holds the open menu and runs
 //! the chosen [`MenuAction`].
@@ -19,10 +20,8 @@ use crate::actions::Dismiss;
 /// What was right-clicked.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Target {
-    /// Empty space or a note row: only the output-wide actions.
+    /// Empty space, a note or the command: only the output-wide actions.
     Background,
-    /// The `$ command` row.
-    Command { text: String },
     /// A log line; `link` is the URL under the pointer, if any.
     Line { text: String, link: Option<String> },
 }
@@ -36,6 +35,8 @@ pub enum MenuAction {
     CopyLoaded,
     OpenLink(String),
     CopyLink(String),
+    SelectAll,
+    ToggleWrap,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -45,6 +46,8 @@ pub struct MenuItem {
     pub action: MenuAction,
     pub disabled: bool,
     pub shortcut: Option<&'static str>,
+    /// The state of an item that is switched on and off.
+    pub checked: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,11 +57,15 @@ pub enum MenuLine {
 }
 
 /// The view's state the menu depends on.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MenuContext {
+    /// The command that wrote the output, when known.
+    pub command: Option<String>,
     pub has_selection: bool,
     pub has_output: bool,
-    /// The platform's copy shortcut is ⌘C rather than Ctrl+C.
+    /// Long lines wrap.
+    pub wrap: bool,
+    /// The platform's shortcuts use ⌘ rather than Ctrl.
     pub mac: bool,
 }
 
@@ -75,6 +82,7 @@ fn item(
         action,
         disabled,
         shortcut,
+        checked: None,
     })
 }
 
@@ -110,22 +118,24 @@ pub fn menu_model(target: &Target, ctx: MenuContext) -> Vec<MenuLine> {
         !ctx.has_selection,
         Some(if ctx.mac { "⌘C" } else { "Ctrl+C" }),
     ));
-    match target {
-        Target::Command { text } => lines.push(item(
-            "Copy command",
-            IconName::Copy,
-            MenuAction::CopyCommand(text.clone()),
-            text.is_empty(),
-            None,
-        )),
-        Target::Line { text, .. } => lines.push(item(
+    if let Target::Line { text, .. } = target {
+        lines.push(item(
             "Copy line",
             IconName::Copy,
             MenuAction::CopyLine(text.clone()),
             false,
             None,
-        )),
-        Target::Background => {}
+        ));
+    }
+    let has_command = ctx.command.is_some();
+    if let Some(command) = ctx.command {
+        lines.push(item(
+            "Copy command",
+            IconName::Copy,
+            MenuAction::CopyCommand(command),
+            false,
+            None,
+        ));
     }
     lines.push(item(
         "Copy loaded output",
@@ -134,6 +144,22 @@ pub fn menu_model(target: &Target, ctx: MenuContext) -> Vec<MenuLine> {
         !ctx.has_output,
         None,
     ));
+    lines.push(item(
+        "Select all",
+        IconName::TextSelect,
+        MenuAction::SelectAll,
+        !ctx.has_output && !has_command,
+        Some(if ctx.mac { "⌘A" } else { "Ctrl+A" }),
+    ));
+    lines.push(MenuLine::Separator);
+    lines.push(MenuLine::Item(MenuItem {
+        label: "Wrap lines",
+        icon: IconName::Menu,
+        action: MenuAction::ToggleWrap,
+        disabled: false,
+        shortcut: None,
+        checked: Some(ctx.wrap),
+    }));
     lines
 }
 
@@ -174,15 +200,11 @@ impl LogView {
         let ctx = MenuContext {
             has_selection: self.selected_text(cx).is_some(),
             has_output: !self.logs.read(cx).state().is_empty(),
+            command: (!self.command_text().is_empty()).then(|| self.command_text().to_string()),
+            wrap: self.wrap,
             mac: cfg!(target_os = "macos"),
         };
         let lines = menu_model(&target, ctx);
-        let any_enabled = lines
-            .iter()
-            .any(|line| matches!(line, MenuLine::Item(item) if !item.disabled));
-        if !any_enabled {
-            return;
-        }
         self.menu.open = Some(Open { lines, position });
         if !self.menu.focus.contains_focused(window, cx) {
             self.menu.previous = window.focused(cx);
@@ -220,6 +242,8 @@ impl LogView {
                 }
             }
             MenuAction::OpenLink(url) => cx.open_url(&url),
+            MenuAction::SelectAll => self.select_all(cx),
+            MenuAction::ToggleWrap => self.toggle_wrap(cx),
         }
     }
 
@@ -243,6 +267,9 @@ impl LogView {
                     .disabled(item.disabled);
                     if let Some(shortcut) = item.shortcut {
                         entry = entry.shortcut(shortcut);
+                    }
+                    if let Some(checked) = item.checked {
+                        entry = entry.checked(checked);
                     }
                     entry
                 }

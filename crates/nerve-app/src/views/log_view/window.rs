@@ -14,7 +14,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use futures::future::LocalBoxFuture;
-use gpui::{Context, EventEmitter, Task};
+use gpui::{Context, Task};
 use nerve_ui::components::log_window::{
     DEFAULT_MAX_LINES, DEFAULT_PAGE_SIZE, LogAfterPage, LogPage, LogState,
 };
@@ -39,18 +39,6 @@ pub trait LogSource {
         false
     }
 }
-
-/// What a view of the window reacts to besides re-rendering.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LogEvent {
-    /// Older lines were added in front: a reader away from the end keeps
-    /// their place by skipping `added` lines.
-    Prepended { added: usize },
-    /// The tail was loaded again: a following view scrolls to the end.
-    Reloaded,
-}
-
-impl EventEmitter<LogEvent> for LogWindow {}
 
 /// Poll interval for live sources that cannot push.
 const POLL: Duration = Duration::from_secs(1);
@@ -252,7 +240,6 @@ impl LogWindow {
             Ok(page) => {
                 self.state.replace_all(page);
                 self.revision += 1;
-                cx.emit(LogEvent::Reloaded);
             }
             Err(e) => self.error = Some(e),
         }
@@ -299,9 +286,6 @@ impl LogWindow {
                             this.poll_task = None;
                         }
                         this.revision += 1;
-                        cx.emit(LogEvent::Prepended {
-                            added: outcome.added,
-                        });
                     }
                     Err(e) => this.earlier_error = Some(e),
                 }

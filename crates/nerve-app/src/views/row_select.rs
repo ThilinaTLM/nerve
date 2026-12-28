@@ -90,7 +90,8 @@ impl<K: Clone + PartialEq> RowSelect<K> {
         self.selection.take().is_some()
     }
 
-    fn set(&mut self, anchor: Pos, head: Pos, rows: &impl SelectRows<Key = K>) {
+    /// Selects from `anchor` to `head`.
+    pub fn set(&mut self, anchor: Pos, head: Pos, rows: &impl SelectRows<Key = K>) {
         let at = |pos: Pos| Some(Anchor::new(rows.key_at(pos.row)?, pos));
         if let (Some(anchor), Some(head)) = (at(anchor), at(head)) {
             self.selection = Some(Selection { anchor, head });
