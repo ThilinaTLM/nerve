@@ -1,0 +1,69 @@
+---
+/* Run it headless: a rack at work, and the one command that starts it. */
+import StoryFibre from "./StoryFibre.astro";
+
+interface Props {
+  layer: "back" | "front";
+}
+
+const { layer } = Astro.props;
+const units = [102, 184, 266];
+---
+
+{
+  layer === "back" ? (
+    <>
+      <path class="moon" d="M574 8a26 26 0 1 0 20 40a22 22 0 0 1-20-40Z" data-part />
+      <path class="dendrite" d="M96 456C40 456 24 440 24 400V372M96 492C20 492 0 470 0 420" data-part />
+    </>
+  ) : (
+    <>
+      <g data-part>
+        <path class="face-top" d="M52 84L112 36H516L456 84Z" />
+        <path class="face-side" d="M456 92L520 40V276L456 350Z" />
+        <path class="slot" d="M160 60H250M148 70H238M280 60H370M268 70H358M400 60H480M388 70H468" />
+        <path class="slot" d="M470 128L506 98M470 146L506 116M470 164L506 134M470 210L506 180M470 228L506 198M470 246L506 216" />
+      </g>
+      {units.map((y, unit) => (
+        <g data-part>
+          {[0, 1, 2, 3].map((bay) => (
+            <>
+              <rect class="bay" x={79 + bay * 29} y={y + 20} width="24" height="30" rx="4" />
+              <path class="bay-pull" d={`M${84 + bay * 29} ${y + 43}h14`} />
+              <circle
+                class:list={["led", (unit + bay) % 3 === 0 ? "violet" : "green"]}
+                cx={91 + bay * 29}
+                cy={y + 28}
+                r="2.8"
+                style={`--at:${-((unit * 5 + bay * 3) % 7) * 0.4}s`}
+              />
+            </>
+          ))}
+          {Array.from({ length: 14 }, (_, i) => (
+            <path class="vent" d={`M${220 + i * 10} ${y + 18}V${y + 52}`} />
+          ))}
+          <circle class="bolt" cx="375" cy={y + 35} r="5" />
+          <path class="activity" d={`M388 ${y + 48}h10M402 ${y + 48}h10M416 ${y + 48}h10`} />
+          {unit > 0 && <circle class="fill-green" cx="418" cy={y + 35} r="6" />}
+        </g>
+      ))}
+      <StoryFibre d="M438 219C500 220 487 300 487 366" tone="violet" at={0.6} />
+      <StoryFibre d="M438 301C510 302 537 312 537 366" at={2} />
+      <g data-part>
+        <path class="rule" d="M96 420H582" />
+        <circle class="fill-coral" cx="120" cy="402" r="6" />
+        <circle class="fill-amber" cx="140" cy="402" r="6" />
+        <circle class="fill-green" cx="160" cy="402" r="6" />
+        <text class="small muted" x="339" y="408" text-anchor="middle">aurora-dev</text>
+      </g>
+      <text class="mono" x="116" y="457" data-part>
+        <tspan class="coral">$</tspan> npx @nervekit/web@latest --tailscale
+      </text>
+      <g data-part>
+        <text class="mono small output muted" x="116" y="488">[nerve] Turning on private access</text>
+        <text class="mono small output muted" x="116" y="511">through Tailscale…</text>
+        <rect class="caret" x="280" y="497" width="9" height="18" rx="1.5" />
+      </g>
+    </>
+  )
+}

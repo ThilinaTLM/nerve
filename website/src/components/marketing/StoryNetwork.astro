@@ -1,0 +1,94 @@
+---
+/* The tailnet around the three phones. Wide screens show it beside and behind
+ * them; narrow ones show it as a strip that feeds down into them. */
+import StoryDevice from "./StoryDevice.astro";
+import StoryFibre from "./StoryFibre.astro";
+import "./story-art.css";
+---
+
+<div class="net" aria-hidden="true" data-remote-net>
+  <svg class="story-art wide" viewBox="0 0 1248 600">
+    <path class="orbit" d="M624 -8C900 -8 1028 130 1028 300S900 608 624 608S220 470 220 300S348 -8 624 -8Z"></path>
+    <StoryFibre d="M202 118C330 118 330 40 480 40S800 118 1106 118" at={0} />
+    <StoryFibre d="M202 146C300 146 280 300 400 300S900 160 1106 140" tone="violet" at={1.1} />
+    <StoryFibre d="M202 420C330 420 330 250 480 250S900 420 1046 420" at={2.2} />
+    <StoryFibre d="M202 452C320 452 360 566 560 566S900 452 1046 452" tone="violet" reverse at={3.1} />
+    <StoryFibre d="M102 236V352" tone="violet" thin at={0.6} />
+    <StoryFibre d="M1146 236V352" tone="violet" thin reverse at={1.8} />
+    <g class="devices">
+      <StoryDevice kind="server" x={2} y={74} label="Server" />
+      <StoryDevice kind="desktop" x={2} y={370} label="Desktop" />
+      <StoryDevice kind="hub" x={1046} y={74} label="Tailscale" />
+      <StoryDevice kind="browser" x={1046} y={370} label="Browser" />
+    </g>
+  </svg>
+  <svg class="story-art strip" viewBox="0 0 360 170">
+    <StoryFibre d="M108 40H156" at={0} />
+    <StoryFibre d="M252 40H204" tone="violet" at={1.4} />
+    <StoryFibre d="M180 74V190" at={0.7} />
+    <StoryFibre d="M180 74C180 150 84 110 70 204" tone="violet" at={2} />
+    <StoryFibre d="M180 74C180 150 276 110 290 204" tone="violet" at={3} />
+    <g class="devices">
+      <StoryDevice kind="server" x={0} y={8} scale={0.54} label="Server" />
+      <StoryDevice kind="hub" x={118} y={6} scale={0.62} label="" />
+      <StoryDevice kind="desktop" x={252} y={8} scale={0.54} label="Desktop" />
+    </g>
+    <text class="net-label" x="192" y="100">Tailscale</text>
+  </svg>
+</div>
+
+<style>
+  .net {
+    width: 100%;
+    max-width: 24rem;
+    margin-bottom: -0.5rem;
+  }
+
+  .net .wide {
+    display: none;
+  }
+
+  /* The fibres grow as the phones fan out (`--fan`, from `stage/remote.ts`). */
+  .net :global([data-draw]) {
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: calc(1 - var(--fan, 1));
+  }
+
+  .net :global(.fibre [data-part]),
+  .orbit {
+    opacity: var(--fan, 1);
+  }
+
+  .net :global(.lines.slim) {
+    stroke-width: 5;
+  }
+
+  .strip :global(text.name) {
+    font-size: 26px;
+  }
+
+  .strip .net-label {
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  @media (min-width: 1180px) {
+    .net {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      align-items: center;
+      max-width: none;
+      margin: 0;
+    }
+
+    .net .wide {
+      display: block;
+      width: 100%;
+    }
+
+    .net .strip {
+      display: none;
+    }
+  }
+</style>

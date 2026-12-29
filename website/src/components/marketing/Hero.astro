@@ -1,18 +1,12 @@
 ---
-/* The hero: the workbench film, full bleed.
- *
- * The whole first screen is the 3D workbench (`HeroWorkbench`) playing
- * example runs, with its chapter caption as the message. It runs up under
- * the transparent site header so the two read as one surface. A small title
- * line says what Nerve is, and a floating install control (`InstallFab`)
- * carries the call to action.
+/* The hero: what Nerve is, how to get it, then the workbench at work
+ * (`HeroWorkbench`, a drawn window that plays example runs).
  *
  * `stage/hero.ts` owns the entrance and the scroll-out.
  */
-
 import DendriteField from "./DendriteField.astro";
 import HeroWorkbench from "./HeroWorkbench.astro";
-import InstallFab from "./InstallFab.astro";
+import InstallChannels from "./InstallChannels.astro";
 ---
 
 <section class="hero" data-hero>
@@ -20,84 +14,95 @@ import InstallFab from "./InstallFab.astro";
   <span class="hero-glow" aria-hidden="true"></span>
   <div class="grain" aria-hidden="true"></div>
 
+  <div class="container-page hero-copy" data-hero-copy>
+    <p class="hero-kicker">Open source · Built in Rust</p>
+    <h1 class="hero-title">
+      Run a team of coding agents.
+      <span class="gradient-text">Stay in charge.</span>
+    </h1>
+    <p class="lede hero-lede">
+      Nerve is a native desktop app for coding with AI agents. Use the Claude,
+      ChatGPT or Copilot plan you already have, or any API key or local model.
+    </p>
+    <InstallChannels name="hero-channel" />
+    <p class="hero-facts">Free · No account · Linux, macOS and Windows 11</p>
+  </div>
+
   <div class="hero-deck" data-hero-deck>
     <HeroWorkbench />
   </div>
-
-  <div class="hero-title-wrap" data-hero-copy>
-    <h1 class="hero-title">
-      <span class="sr-only">Nerve: </span>The open-source AI coding workbench
-    </h1>
-  </div>
 </section>
 
-<InstallFab />
-
 <style>
-  /* Pulled up under the sticky header, which is transparent at the top of
-   * the page, so the scene starts at the very top of the window. */
+  /* Pulled up under the sticky header, which is transparent at the top. */
   .hero {
     position: relative;
     isolation: isolate;
     overflow: clip;
-    height: 100svh;
-    min-height: 34rem;
-    max-height: 70rem;
     margin-top: calc(-1 * var(--nav-height) - 1px);
+    padding-top: calc(var(--nav-height) + clamp(1.75rem, 4.5vh, 4rem));
   }
 
   .hero-dendrites {
     z-index: 0;
-    transform: translateZ(var(--z-back));
-    mask-image: radial-gradient(ellipse 45% 50% at 50% 50%, transparent 40%, black 100%);
-    -webkit-mask-image: radial-gradient(
-      ellipse 45% 50% at 50% 50%,
-      transparent 40%,
-      black 100%
-    );
+    mask-image: radial-gradient(ellipse 50% 50% at 50% 40%, transparent 45%, black 100%);
   }
 
   .hero-glow {
     position: absolute;
     z-index: 0;
-    inset: 20% 15% 15%;
+    inset: 40% 15% 5%;
     background: radial-gradient(circle, var(--primary), transparent 62%);
-    opacity: 0.16;
+    opacity: 0.18;
     filter: blur(90px);
     pointer-events: none;
   }
 
-  :global(:root[data-theme="light"]) .hero-glow {
-    opacity: 0.1;
-  }
-
-  /* The entrance writes --deck-enter-y and the scroll-out --deck-lift. */
-  .hero-deck {
-    position: absolute;
-    inset: var(--nav-height) 0 0;
-    z-index: 1;
-    transform: translateY(calc(var(--deck-lift, 0px) + var(--deck-enter-y, 0px)));
-  }
-
-  .hero-title-wrap {
-    position: absolute;
-    top: calc(var(--nav-height) + clamp(0.75rem, 3vh, 2rem));
-    left: 50%;
+  .hero-copy {
+    position: relative;
     z-index: 2;
-    width: min(calc(100% - 2rem), 40rem);
+    display: grid;
+    justify-items: center;
+    gap: clamp(0.9rem, 2vh, 1.25rem);
     text-align: center;
-    transform: translate(-50%, var(--copy-shift, 0px));
-    pointer-events: none;
   }
 
-  /* The nav already names Nerve; the title says what it is, quietly. */
-  .hero-title {
+  .hero-kicker,
+  .hero-facts {
     margin: 0;
     color: var(--muted-foreground);
-    font-family: var(--font-mono);
-    font-size: clamp(0.72rem, 0.66rem + 0.25vw, 0.85rem);
-    font-weight: 400;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-size: 0.9rem;
+  }
+
+  .hero-kicker {
+    color: var(--primary);
+    font-weight: 600;
+  }
+
+  .hero-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(2.3rem, 1.2rem + 4.2vw, 4.6rem);
+    font-weight: 600;
+    letter-spacing: -0.04em;
+    line-height: 1.04;
+    text-wrap: balance;
+  }
+
+  .hero-title .gradient-text {
+    display: block;
+    padding-bottom: 0.08em;
+  }
+
+  .hero-lede {
+    max-width: 44rem;
+    text-wrap: balance;
+  }
+
+  .hero-deck {
+    position: relative;
+    z-index: 1;
+    margin-top: clamp(0.5rem, 2vh, 1.5rem);
+    padding-bottom: clamp(3rem, 7vh, 5rem);
   }
 </style>

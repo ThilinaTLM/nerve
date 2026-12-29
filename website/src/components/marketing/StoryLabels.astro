@@ -1,0 +1,30 @@
+---
+/* What only one drawing of the story has, behind (`back`) and in front of
+ * (`front`) the shapes that all drawings share. `data-part` marks what settles
+ * in on its own, `data-draw` a line that draws itself; `stage/story.ts` plays
+ * them. Both rest finished. */
+import type { StoryScene } from "../../scripts/marketing/story-shapes";
+import StoryApprove from "./StoryApprove.astro";
+import StoryAsk from "./StoryAsk.astro";
+import StoryHeadless from "./StoryHeadless.astro";
+import StoryPhone from "./StoryPhone.astro";
+import StoryRust from "./StoryRust.astro";
+import StoryTeam from "./StoryTeam.astro";
+
+interface Props {
+  id: StoryScene["id"];
+  layer: "back" | "front";
+}
+
+const { id, layer } = Astro.props;
+const Scene = {
+  ask: StoryAsk,
+  team: StoryTeam,
+  approve: StoryApprove,
+  rust: StoryRust,
+  headless: StoryHeadless,
+  phone: StoryPhone,
+}[id];
+---
+
+<Scene layer={layer} />

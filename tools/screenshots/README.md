@@ -1,6 +1,6 @@
 # Product screenshots
 
-Takes the screenshots of the website and the root `README.md` from the native client. Run it from the repository root:
+Takes the screenshots of the website from the native client. Run it from the repository root:
 
 ```sh
 python3 tools/screenshots                 # every scene, in both themes, into website/src/assets/screenshots
@@ -22,7 +22,8 @@ Take all scenes after a change that shows everywhere, so that the set stays cons
 
 1. Open every new image, light and dark. The tool notices a scene that got stuck and private data in the accessibility tree; it cannot notice an image that is wrong, empty or ugly.
 2. Compare the alt text and the "What to notice" caption with the new image: `git grep -n '<scene>-light.webp' -- website README.md` finds the pages.
-3. Run `cargo xtask check website`.
+3. The picture of the root `README.md` is made from `desktop/conversation`, `desktop/pull-request` and `mobile/conversation`. If one of them changed, run `tools/readme-art/render.py`.
+4. Run `cargo xtask check website`.
 
 A scene that fails stops the publishing of all of them. Its last state is in `target/screenshots`.
 

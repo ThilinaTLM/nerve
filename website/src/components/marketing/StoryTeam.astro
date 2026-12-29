@@ -1,0 +1,77 @@
+---
+/* A team picks it up: one trunk nerve from the Lead, a branch to each agent. */
+import StoryFibre from "./StoryFibre.astro";
+import StoryIcon from "./StoryIcon.astro";
+
+interface Props {
+  layer: "back" | "front";
+}
+
+const { layer } = Astro.props;
+
+/* `done` counts finished tool calls; an agent with `ready` has reported back. */
+const agents = [
+  { x: 10, y: 172, name: "bookings", call: "edit clock.ts", icon: "code", done: 3 },
+  { x: 324, y: 188, name: "venues", call: "pnpm test", icon: "code", done: 4 },
+  { x: 10, y: 300, name: "users", call: "read users.ts", icon: "code", done: 2 },
+  { x: 324, y: 316, name: "payments", call: "done", icon: "code", done: 5, ready: true },
+  { x: 167, y: 438, name: "explore", call: "grep app.get", icon: "search", done: 2 },
+] as const;
+---
+
+{
+  layer === "back" ? (
+    <>
+      <path class="dendrite" d="M300 150C250 158 200 140 150 152M300 410C340 420 380 410 440 428M300 410C250 420 200 410 130 426" data-part />
+      <StoryFibre d="M300 126C300 190 296 221 274 221" tone="violet" at={0.5} />
+      <StoryFibre d="M300 126C300 204 304 237 326 237" tone="violet" at={1.7} />
+      <StoryFibre d="M300 126C300 312 298 349 274 349" tone="violet" at={2.6} />
+      <StoryFibre d="M300 126C300 328 302 365 326 365" tone="green" reverse at={3.3} />
+      <StoryFibre d="M300 126V440" at={0} />
+    </>
+  ) : (
+    <>
+      <g data-part>
+        <StoryIcon name="lead" x={222} y={70} size={34} weight={2.6} class="cream" />
+        <text class="title on-solid" x="272" y="68">Lead</text>
+        <text class="small on-solid" x="272" y="92">Splits the work</text>
+      </g>
+      <circle class="synapse" cx="300" cy="131" r="6" data-part />
+      {agents.map((agent) => (
+        <g data-part>
+          <StoryIcon
+            name={agent.icon}
+            x={agent.x + 46}
+            y={agent.y + 48}
+            size={30}
+            weight={2.4}
+            class="on-solid"
+          />
+          <text class="name" x={agent.x + 90} y={agent.y + 38}>{agent.name}</text>
+          <text class="mono small muted" x={agent.x + 90} y={agent.y + 62}>{agent.call}</text>
+          {[0, 1, 2, 3, 4].map((step) => (
+            <rect
+              class:list={["step", { "is-done": step < agent.done, "is-now": step === agent.done }]}
+              x={agent.x + 90 + step * 25}
+              y={agent.y + 76}
+              width="20"
+              height="5"
+              rx="2.5"
+            />
+          ))}
+          {"ready" in agent ? (
+            <>
+              <circle class="fill-green" cx={agent.x + 240} cy={agent.y + 30} r="11" />
+              <StoryIcon name="check" x={agent.x + 240} y={agent.y + 30} size={14} weight={2.6} class="on-solid" />
+            </>
+          ) : (
+            <g transform={`translate(${agent.x + 240} ${agent.y + 30})`}>
+              <circle class="ring" r="9" />
+              <path class="ring-run" d="M0 -9A9 9 0 0 1 9 0" />
+            </g>
+          )}
+        </g>
+      ))}
+    </>
+  )
+}

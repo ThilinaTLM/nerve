@@ -1,0 +1,122 @@
+---
+/* The questions that stop someone from installing, answered plainly. */
+const questions = [
+  {
+    q: "What does it cost?",
+    a: "Nerve is free under Apache-2.0. You pay your model provider, through a subscription you already have or an API key. Some providers bill extra usage outside the plan, so check yours.",
+  },
+  {
+    q: "What leaves my machine?",
+    a: "Your prompts and the code an agent reads go to the model you choose, and tools you turn on contact their own services. Conversations, settings and keys stay in a folder on your computer. Nerve has no account and no analytics.",
+  },
+  {
+    q: "Can an agent run anything it wants?",
+    a: "You choose. Read-only can't change anything, Supervise asks before commands and edits, and Auto runs without asking except where you have blocked something. These rules are guardrails, not an operating-system sandbox.",
+  },
+  {
+    q: "Is it ready for daily work?",
+    a: "Nerve is in beta. Start on a clean Git working tree with Supervise. Linux gets the most testing; macOS and Windows get much less.",
+  },
+  {
+    q: "Stable or staging?",
+    a: "Stable (@latest) is the release that has had time to show bugs. Staging (@next) gets every release first. Staging may upgrade your data to a format stable can't open, so give it a separate Nerve home.",
+  },
+  {
+    q: "Why does a Rust app need Node.js?",
+    a: "npx installs and starts Nerve, and the server uses Node.js to run the library that talks to model providers. You need version 24 or newer.",
+  },
+];
+---
+
+<div class="faq">
+  {
+    questions.map((item) => (
+      <details name="faq">
+        <summary>{item.q}</summary>
+        <p>{item.a}</p>
+      </details>
+    ))
+  }
+</div>
+
+<style>
+  .faq {
+    width: min(100%, 46rem);
+    margin-inline: auto;
+    border-top: 1px solid var(--hairline);
+  }
+
+  details {
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  summary {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-block: 1.15rem;
+    cursor: pointer;
+    transition: color 200ms ease;
+    font-size: 1.1rem;
+    font-weight: 600;
+    list-style: none;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  summary::after {
+    content: "+";
+    color: var(--primary);
+    font-weight: 400;
+    transition: rotate 360ms var(--ease-out-expo);
+  }
+
+  details[open] summary::after {
+    rotate: 45deg;
+  }
+
+  /* Browsers without `interpolate-size` open the answer at once. */
+  details {
+    interpolate-size: allow-keywords;
+  }
+
+  details::details-content {
+    height: 0;
+    overflow: clip;
+    opacity: 0;
+    transition:
+      height 360ms var(--ease-out-expo),
+      opacity 260ms ease,
+      content-visibility 360ms allow-discrete;
+  }
+
+  details[open]::details-content {
+    height: auto;
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    summary::after,
+    details::details-content {
+      transition: none;
+    }
+  }
+
+  summary:hover {
+    color: var(--primary);
+  }
+
+  summary:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  p {
+    margin: 0;
+    padding-bottom: 1.25rem;
+    color: var(--muted-foreground);
+    line-height: 1.65;
+  }
+</style>

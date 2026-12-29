@@ -1,6 +1,6 @@
 ---
-/* The section after the hero: what Nerve connects to out of the box, then
- * the two ways to bring a model: sign in with a subscription you already
+/* The section after the hero: the two ways to bring a model, then what Nerve
+ * connects to out of the box. Sign in with a subscription you already
  * pay for, or add an API key. Subscription sign-in with usage limits covers
  * Claude, ChatGPT (OpenAI Codex) and GitHub Copilot (docs: models/
  * providers-and-auth); API keys work with every provider pi-ai supports,
@@ -8,6 +8,7 @@
  * a label over a row of marks, unboxed. Marks are monochrome and take the
  * text colour, so they sit quietly in both themes. */
 import BrandIcon from "./BrandIcon.astro";
+import Reveal from "./Reveal.astro";
 import type { BrandIconName } from "./brand-icons";
 
 interface Mark {
@@ -45,50 +46,50 @@ const apiKeys: Mark[] = [
 <section class="strip" aria-labelledby="strip-title">
   <div class="container-page strip-inner">
     <h2 id="strip-title" class="strip-title">
-      Your stack, <span class="gradient-text">your models.</span>
+      Your models. <span class="gradient-text">No lock-in.</span>
     </h2>
     <div class="strip-group">
-      <p class="strip-label">Built in</p>
-      <ul class="strip-marks">
-        {
-          integrations.map((mark) => (
-            <li class="strip-mark">
-              <BrandIcon name={mark.icon} size={24} />
-              <span>{mark.label}</span>
-            </li>
-          ))
-        }
-      </ul>
-    </div>
-    <div class="strip-group">
       <p class="strip-label">Sign in with your subscription</p>
-      <ul class="strip-marks">
+      <Reveal as="ul" class="strip-marks" stagger={45}>
         {
           subscriptions.map((mark) => (
-            <li class="strip-mark">
+            <li class="strip-mark" data-reveal-child>
               <BrandIcon name={mark.icon} size={24} />
               <span>{mark.label}</span>
             </li>
           ))
         }
-      </ul>
+      </Reveal>
     </div>
     <div class="strip-group">
       <p class="strip-label">Or bring your API keys</p>
-      <ul class="strip-marks strip-keys">
+      <Reveal as="ul" class="strip-marks strip-keys" stagger={45}>
         {
           apiKeys.map((mark) => (
-            <li class="strip-mark">
+            <li class="strip-mark" data-reveal-child>
               <BrandIcon name={mark.icon} size={24} />
               <span>{mark.label}</span>
             </li>
           ))
         }
-      </ul>
+      </Reveal>
       <p class="strip-more">
         + Azure, Vertex, Groq, Together and more, or any OpenAI-compatible or
         local endpoint
       </p>
+    </div>
+    <div class="strip-group">
+      <p class="strip-label">Works with your tools</p>
+      <Reveal as="ul" class="strip-marks" stagger={45}>
+        {
+          integrations.map((mark) => (
+            <li class="strip-mark" data-reveal-child>
+              <BrandIcon name={mark.icon} size={24} />
+              <span>{mark.label}</span>
+            </li>
+          ))
+        }
+      </Reveal>
     </div>
   </div>
 </section>
@@ -132,7 +133,7 @@ const apiKeys: Mark[] = [
     text-transform: uppercase;
   }
 
-  .strip-marks {
+  .strip :global(.strip-marks) {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
@@ -157,7 +158,7 @@ const apiKeys: Mark[] = [
   }
 
   /* Nine marks: keep two even lines instead of one long line and a stray. */
-  .strip-keys {
+  .strip :global(.strip-keys) {
     max-width: 50rem;
   }
 

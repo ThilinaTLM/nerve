@@ -1,0 +1,23 @@
+---
+import { storyIcons } from "./story-icons";
+
+interface Props {
+  name: keyof typeof storyIcons;
+  /* The centre of the icon. */
+  x: number;
+  y: number;
+  size?: number;
+  weight?: number;
+  class?: string;
+}
+
+const { name, x, y, size = 20, weight = 2, class: tone = "" } = Astro.props;
+const scale = size / 24;
+---
+
+<path
+  class:list={["icon", tone]}
+  d={storyIcons[name]}
+  stroke-width={weight / scale}
+  transform={`translate(${x - size / 2} ${y - size / 2}) scale(${scale})`}
+/>

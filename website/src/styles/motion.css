@@ -81,62 +81,21 @@
   }
 }
 
-/* Hero workbench: a layer rising from the window plane to its own depth
- * (`--z`, in container units; see HeroWorkbench.astro). */
-@keyframes wb-rise {
-  from {
-    opacity: 0;
-    transform: translateZ(0);
+/* Hero workbench: the window never quite rests between camera moves. */
+@keyframes wb-drift {
+  0%,
+  100% {
+    transform: none;
   }
-  to {
-    opacity: 1;
-    transform: translateZ(calc(var(--z) * 1cqw));
+  50% {
+    transform: translateY(-0.4rem) rotateX(0.8deg) rotateY(1.6deg);
   }
 }
 
-/* Hero workbench: a running tool call's status ring. */
+/* A running tool call's status ring. */
 @keyframes wb-spin {
   to {
     transform: rotate(1turn);
-  }
-}
-
-/* Hero workbench: the impulse from the Forge chip into the docked panel,
- * fired once per Forge prompt. */
-@keyframes wb-impulse {
-  0% {
-    opacity: 0;
-    stroke-dashoffset: 16;
-  }
-  6% {
-    opacity: 1;
-  }
-  60% {
-    opacity: 1;
-    stroke-dashoffset: -100;
-  }
-  66%,
-  100% {
-    opacity: 0;
-    stroke-dashoffset: -100;
-  }
-}
-
-/* Task journey: the spark a lit station hands to the stage, travelling
- * from the station (right) across the gap to the window (see
- * TaskJourney.astro, `.tj-handoff`). */
-@keyframes tj-handoff {
-  0% {
-    opacity: 0;
-    transform: translateX(0) scale(0.6);
-  }
-  20% {
-    opacity: 1;
-    transform: translateX(calc(-0.2 * var(--tj-gap, 4.5rem))) scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: translateX(calc(-1 * var(--tj-gap, 4.5rem))) scale(0.8);
   }
 }
 
@@ -169,26 +128,49 @@
   }
 }
 
-/* Orbit: an impulse travelling from the hub to a service and back. */
-@keyframes orbit-pulse {
-  0% {
-    stroke-dashoffset: 0;
+/* Scroll story and phone network: impulses, lights and gears of the scene on
+ * screen (`components/marketing/story-art.css`). */
+@keyframes story-impulse {
+  from {
+    stroke-dashoffset: 0.12;
   }
-  100% {
-    stroke-dashoffset: -200;
+  70%,
+  to {
+    stroke-dashoffset: -1.1;
   }
 }
 
-/* Hotspot: a pin breathing to invite a hover. */
-@keyframes pin-breathe {
-  0%,
-  100% {
-    transform: scale(1);
-    opacity: 0.55;
+@keyframes story-impulse-head {
+  from {
+    stroke-dashoffset: 0.035;
   }
+  70%,
+  to {
+    stroke-dashoffset: -1.185;
+  }
+}
+
+@keyframes story-blink {
   50% {
-    transform: scale(1.9);
+    opacity: 0.15;
+  }
+}
+
+@keyframes story-ping {
+  from {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  70%,
+  to {
     opacity: 0;
+    transform: scale(2.6);
+  }
+}
+
+@keyframes story-turn {
+  to {
+    transform: rotate(1turn);
   }
 }
 
@@ -325,9 +307,6 @@ html[data-motion-ready] [data-reveal-child].is-revealed {
     --layer-y: 0px !important;
     --layer-scale: 1 !important;
     --layer-lit: 1 !important;
-    --deck-rotate-x: 0deg !important;
-    --deck-lift: 0px !important;
-    --copy-shift: 0px !important;
     --chip-z: 0px !important;
     --arc-open: 1 !important;
     --charge: 1 !important;
@@ -336,9 +315,6 @@ html[data-motion-ready] [data-reveal-child].is-revealed {
     --chip-float: 0px !important;
     --chip-scale: 1 !important;
     --slot-float: 0px !important;
-    --deck-enter-y: 0px !important;
-    --deck-enter-rotate: 0deg !important;
-    --deck-scale: 1 !important;
     --stage-parallax: 0px !important;
     --stage-rotate: 0deg !important;
     --axon-progress: 0 !important;

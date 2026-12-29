@@ -10,7 +10,7 @@
  *   1. The authored DOM is already complete. A stage may only change how it is
  *      presented, never whether it can be read.
  *   2. Elements that compose their own transform from custom properties
- *      (`--tilt-*`, `--deck-*`, `--layer-*`) are animated through those
+ *      (`--tilt-*`, `--layer-*`) are animated through those
  *      properties, never through `transform` directly.
  */
 

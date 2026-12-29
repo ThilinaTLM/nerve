@@ -1,0 +1,74 @@
+---
+/* You make the calls: reads pass the shield, the push waits in front of it. */
+import { SHIELD } from "../../scripts/marketing/story-shapes";
+import StoryFibre from "./StoryFibre.astro";
+import StoryIcon from "./StoryIcon.astro";
+
+interface Props {
+  layer: "back" | "front";
+}
+
+const { layer } = Astro.props;
+---
+
+{
+  layer === "back" ? (
+    <>
+      <path class="orbit" d="M300 -6C352 32 420 48 490 52V254C490 388 414 474 300 526C186 474 110 388 110 254V52C180 48 248 32 300 -6Z" data-part />
+      <StoryFibre d="M108 83H509" tone="green" at={0} />
+      <StoryFibre d="M108 149H509" tone="green" at={1.9} />
+      <StoryFibre d="M551 83H600" tone="green" thin at={2.7} />
+      <StoryFibre d="M551 149H600" tone="green" thin at={0.7} />
+      <path class="wait" d="M0 309H76" data-part />
+    </>
+  ) : (
+    <>
+      <g data-part>
+        <path class="shade" d="M300 14C346 48 404 64 466 66C468 66 470 68 470 72V214H300Z" />
+        <path class="shade" d="M300 422H438C404 456 358 474 300 500Z" />
+        <path
+          class="bevel"
+          d={SHIELD}
+          transform="translate(300 250) scale(.9) translate(-300 -250)"
+          clip-path="url(#story-above-card)"
+        />
+      </g>
+      <g data-part>
+        <circle class="bevel" cx="300" cy="126" r="42" />
+        <StoryIcon name="lock" x={300} y={124} size={48} weight={4.5} class="cream" />
+      </g>
+      <g data-part>
+        <text class="mono" x="38" y="89">read</text>
+        <circle class="fill-green" cx="22" cy="83" r="5" />
+        <text class="mono" x="38" y="155">grep</text>
+        <circle class="fill-green" cx="22" cy="149" r="5" />
+      </g>
+      <g data-part>
+        <StoryIcon name="check" x={530} y={83} size={24} weight={3} class="on-solid" />
+        <StoryIcon name="check" x={530} y={149} size={24} weight={3} class="on-solid" />
+      </g>
+      <circle class="ping" cx="34" cy="309" r="9" />
+      <g data-part>
+        <StoryIcon name="bell" x={118} y={252} size={23} weight={2.2} class="on-solid" />
+        <text class="name" x="150" y="259">Waiting for you</text>
+        <text class="mono small muted" x="502" y="258" text-anchor="end">bash</text>
+      </g>
+      <g data-part>
+        <text class="mono" x="114" y="315">
+          <tspan class="coral">$</tspan> git push origin main
+        </text>
+        <StoryIcon name="branch" x={480} y={309} size={20} weight={1.8} class="quiet" />
+      </g>
+      <g data-part>
+        <StoryIcon name="check" x={122} y={376} size={19} weight={2.6} class="on-solid" />
+        <text class="on-solid" x="139" y="382">Approve</text>
+        <path class="split" d="M232 352V400" />
+        <StoryIcon name="down" x={253} y={376} size={18} class="on-solid" />
+      </g>
+      <text x="335" y="382" text-anchor="middle" data-part>Deny</text>
+      <g data-part>
+        <path class="cursor" d="M0 0L0 27L6.5 21L11 31L16 29L11.5 19L20 18.5Z" transform="translate(206 386)" />
+      </g>
+    </>
+  )
+}

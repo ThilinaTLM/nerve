@@ -1,0 +1,42 @@
+---
+/* The shapes of one scene as slabs: an edge that gives thickness, the face,
+ * and light across it. With `live` each shape also carries its colour in the
+ * other scenes, and `stage/story.ts` morphs it. */
+import {
+  gears,
+  storyScenes,
+  tones,
+  type Drawn,
+} from "../../scripts/marketing/story-shapes";
+
+interface Props {
+  scene: number;
+  live?: boolean;
+}
+
+const { scene, live = false } = Astro.props;
+const isGear = (shape: number) =>
+  storyScenes[scene]!.id === "rust" && shape in gears;
+
+const colours = (shape: number, drawn: Drawn): string =>
+  live
+    ? storyScenes
+        .map((other, i) => `--f${i}:${tones[other.shapes[shape]!.tone]}`)
+        .join(";")
+    : `--tone:${tones[drawn.tone]}`;
+---
+
+{
+  storyScenes[scene]!.shapes.map((drawn, i) => (
+    <g class="slab" style={colours(i, drawn)} data-story-shape={live ? "" : undefined}>
+      <path
+        class="edge"
+        d={drawn.path}
+        stroke-width={drawn.depth * 1.4}
+        transform={`translate(0 ${drawn.depth})`}
+      />
+      <path class="face" d={drawn.path} />
+      <path class="light" d={drawn.path} opacity={isGear(i) ? 0 : 1} />
+    </g>
+  ))
+}

@@ -1,0 +1,56 @@
+---
+/* The gradients of every drawing on the page. They exist once, so copies of a
+ * drawing share them and no id repeats. The SVG must stay rendered: a
+ * gradient inside `display: none` paints nothing in some browsers. */
+---
+
+<svg class="story-defs" width="0" height="0" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="story-sheen" x1="0" y1="0" x2="0.25" y2="1">
+      <stop class="sheen-top" offset="0"></stop>
+      <stop class="sheen-mid" offset="0.45"></stop>
+      <stop class="sheen-low" offset="1"></stop>
+    </linearGradient>
+    <linearGradient id="story-rim" x1="0" y1="0" x2="0.15" y2="1">
+      <stop class="rim-top" offset="0"></stop>
+      <stop class="rim-low" offset="0.7"></stop>
+    </linearGradient>
+    <clipPath id="story-above-card">
+      <rect x="100" y="0" width="400" height="206"></rect>
+    </clipPath>
+    <clipPath id="story-behind-window">
+      <path d="M0 0H600V560H365V324A19 19 0 0 0 346 305H0Z"></path>
+    </clipPath>
+  </defs>
+</svg>
+
+<style>
+  .story-defs {
+    position: absolute;
+  }
+
+  .sheen-top {
+    stop-color: white;
+    stop-opacity: var(--story-sheen);
+  }
+
+  .sheen-mid {
+    stop-color: white;
+    stop-opacity: 0;
+  }
+
+  .sheen-low {
+    stop-color: black;
+    stop-opacity: var(--story-shade);
+  }
+
+  .rim-top {
+    stop-color: white;
+    stop-opacity: var(--story-rim);
+  }
+
+  .rim-low {
+    stop-color: var(--foreground);
+    stop-opacity: 0.1;
+  }
+</style>
