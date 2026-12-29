@@ -80,6 +80,22 @@ pub enum Row {
     },
 }
 
+impl Row {
+    /// The first of the row's lines; it grows from row to row.
+    pub fn first_line(&self) -> usize {
+        match *self {
+            Row::Line(ix) | Row::Fold { from: ix, .. } => ix,
+            Row::Pair(left, right) => left.or(right).unwrap_or(0),
+        }
+    }
+}
+
+/// The row that shows `line`, or the fold it is in.
+pub fn row_at(rows: &[Row], line: usize) -> usize {
+    rows.partition_point(|row| row.first_line() <= line)
+        .saturating_sub(1)
+}
+
 #[derive(Debug)]
 pub struct DiffModel {
     pub original: String,

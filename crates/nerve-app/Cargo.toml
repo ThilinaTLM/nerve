@@ -24,6 +24,7 @@ gpui.workspace = true
 anyhow.workspace = true
 futures.workspace = true
 # Ordered maps for daemon objects whose key order is shown.
+icu_segmenter.workspace = true
 indexmap = { version = "2", features = ["serde"] }
 tracing.workspace = true
 web-time.workspace = true

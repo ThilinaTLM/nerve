@@ -96,3 +96,16 @@ fn line_spans_are_relative_to_the_line() {
     );
     assert!(line_spans(&spans, &(3..5)).is_empty());
 }
+
+#[test]
+fn a_line_is_found_again_in_other_rows() {
+    let old = numbered(30);
+    let m = model(&old, &old.replace("line 15\n", "changed\n"));
+    let folded = m.rows(Layout::Unified, &HashSet::new());
+    // Line 5 is inside the first fold; 15 is the added line.
+    assert_eq!(row_at(&folded, 5), 0);
+    assert_eq!(folded[row_at(&folded, 15)], Row::Line(15));
+    let split = m.rows(Layout::Split, &HashSet::new());
+    assert_eq!(split[row_at(&split, 15)], Row::Pair(Some(14), Some(15)));
+    assert_eq!(row_at(&[], 3), 0);
+}

@@ -14,14 +14,14 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, App, AppContext as _, ClipboardItem, Context, Entity, FocusHandle, Focusable,
     Global, InteractiveElement, IntoElement, KeyDownEvent, ListAlignment, ListOffset, ListState,
-    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
-    Window, div, list, px,
+    ParentElement, Pixels, Render, ScrollEvent, SharedString, StatefulInteractiveElement, Styled,
+    Subscription, Task, Window, div, list, prelude::FluentBuilder, px,
 };
 use nerve_client::contracts::{
     FilesystemFileQuery, ToolCallGetDetailsResult,
     ToolCallGetDetailsResultAgentProjectionItem as Projection,
 };
-use nerve_ui::components::{ScrollbarExt, SyntaxRole};
+use nerve_ui::components::{ScrollbarExt, SideScroll, SyntaxRole, code_width};
 use nerve_ui::prelude::*;
 use nerve_ui::selection::{Pointer, PointerHandler, PointerLayer, RowScope, set_current_row};
 use serde_json::{Value, json};
@@ -117,6 +117,10 @@ pub struct ToolCallPane {
     /// Sections shown open.
     open: Vec<SectionId>,
     wrap: bool,
+    /// Moves the output's lines while they do not wrap.
+    side_scroll: SideScroll,
+    /// The width of the output's widest line at a rem size.
+    line_width: Option<(Pixels, Pixels)>,
     /// Show `quick_script` output's JSON lines indented.
     indent_json: bool,
     /// The agent's text, when some of its lines can be indented.
@@ -168,6 +172,8 @@ impl ToolCallPane {
             hidden: Hidden::Closed,
             open: vec![SectionId::Input, SectionId::Output],
             wrap: true,
+            side_scroll: SideScroll::default(),
+            line_width: None,
             indent_json: true,
             indentable: None,
             result: Value::Null,
@@ -407,6 +413,7 @@ impl ToolCallPane {
     }
 
     fn update_rows(&mut self) {
+        self.line_width = None;
         let rows = self.page_rows();
         let old = std::mem::replace(&mut self.rows, rows);
         if let Some((range, count)) = model::changed(&old, &self.rows) {
@@ -538,6 +545,21 @@ impl ToolCallPane {
         cx.stop_propagation();
     }
 
+    /// Tells the side scroll how wide the output's lines are.
+    fn measure_lines(&mut self, window: &Window) {
+        let rem = window.rem_size();
+        if self.line_width.is_some_and(|(at, _)| at == rem) {
+            return;
+        }
+        let lines = [Part::Before, Part::Hidden, Part::After]
+            .into_iter()
+            .filter_map(|part| self.lines(part))
+            .flat_map(|lines| (0..lines.len()).map(|ix| lines.line(ix)));
+        let width = code_width(lines, window);
+        self.line_width = Some((rem, width));
+        self.side_scroll.set_content_width(width);
+    }
+
     /// Reads the syntax colours of the open texts from the cache.
     fn read_spans(&self, cx: &App) {
         let mut spans = self.spans.borrow_mut();
@@ -606,6 +628,9 @@ impl Render for ToolCallPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         nerve_ui::perf_rendered!();
         self.read_spans(cx);
+        if !self.wrap {
+            self.measure_lines(window);
+        }
         self.select.frame(&PageRows(&self.rows), &self.list, window);
         let view = cx.weak_entity();
         let pointer: PointerHandler = Rc::new(move |event, _, cx| {
@@ -637,8 +662,16 @@ impl Render for ToolCallPane {
             .on_key_down(
                 cx.listener(|this, event: &KeyDownEvent, window, cx| this.key(event, window, cx)),
             )
+            .on_scroll(cx.listener(|this, event: &ScrollEvent, window, cx| {
+                if !this.wrap && this.side_scroll.wheel(event, window) {
+                    cx.notify();
+                }
+            }))
             .child(rows)
             .vertical_scrollbar("tool-call-scrollbar", &self.list)
+            .when(!self.wrap, |el| {
+                el.horizontal_scrollbar("tool-call-side-scrollbar", &self.side_scroll)
+            })
     }
 }
 

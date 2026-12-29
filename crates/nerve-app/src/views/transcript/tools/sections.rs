@@ -397,15 +397,18 @@ fn entries_section(
                     .into_any_element(),
             };
             h_flex()
+                .items_start()
                 .gap_1p5()
                 .child(
                     div()
-                        .size(px(12.))
+                        .flex_none()
+                        .w(px(12.))
+                        .h(rems(1.25))
                         .flex()
                         .items_center()
                         .child(Icon::new(icon).size(IconSize::XSmall)),
                 )
-                .child(name)
+                .child(div().flex_1().min_w_0().child(name))
         }))
         .into_any_element()
 }

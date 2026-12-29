@@ -6,6 +6,7 @@
 //! blank line outside a fence) and of the live tail. Appending re-parses only
 //! from the split; any other change re-parses everything.
 
+mod column_widths;
 mod decor;
 mod env;
 mod frames;

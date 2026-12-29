@@ -91,6 +91,10 @@ unicode-normalization = "0.1"
 unicode-segmentation = "1"
 icu_collator = "2.4"
 icu_normalizer = "2.4"
+# Finds the places where gpui may wrap text.
+icu_segmenter = { version = "2.4", default-features = false, features = [
+  "compiled_data",
+] }
 url = "2.5"
 webpki-root-certs = "1"
 uuid = { version = "1", features = ["v4"] }

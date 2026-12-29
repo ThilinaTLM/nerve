@@ -34,7 +34,7 @@ use gpui::{
 use nerve_ui::components::log_window::{LogLevel, LogLine};
 use nerve_ui::components::{
     Button, ButtonStyle, FloatingLayer, FloatingNotice, FloatingToolbar, FloatingToolbarButton,
-    FloatingToolbarGroup, ScrollbarExt,
+    FloatingToolbarGroup, ScrollbarExt, code_width,
 };
 use nerve_ui::prelude::*;
 use nerve_ui::selection::{
@@ -227,8 +227,7 @@ impl LogView {
         }
     }
 
-    /// The width that shows every loaded line whole. Only the line with the
-    /// most columns is measured.
+    /// The width that shows every loaded line whole.
     fn full_width(&mut self, window: &Window, cx: &gpui::App) -> Pixels {
         let rem = window.rem_size();
         if let Some((at, width)) = self.line_width
@@ -238,22 +237,8 @@ impl LogView {
         }
         let command = self.command_text().lines().map(|line| format!("$ {line}"));
         let lines = self.logs.read(cx).state().iter();
-        let widest = lines
-            .map(|line| visible_text(&line.text))
-            .chain(command)
-            .max_by_key(|line| columns(line))
-            .unwrap_or_default();
-        let run = TextRun {
-            len: widest.len(),
-            font: gpui::font(nerve_ui::style::FONT_MONO),
-            color: gpui::Hsla::default(),
-            background_color: None,
-            underline: None,
-            strikethrough: None,
-        };
-        let size = TextRole::Code.size().to_pixels(rem);
-        let line = (window.text_system()).shape_line(widest.into(), size, &[run], None);
-        let width = (line.width + SIDE_PADDING.to_pixels(rem) * 2.).ceil();
+        let lines = lines.map(|line| visible_text(&line.text)).chain(command);
+        let width = code_width(lines, window) + (SIDE_PADDING.to_pixels(rem) * 2.).ceil();
         self.line_width = Some((rem, width));
         width
     }
@@ -428,20 +413,6 @@ fn selectable(
     };
     let map = SourceMap::identity(text.len(), 0);
     Selectable::new(body, layout, slot, TextKind::Code, text, map).into_any_element()
-}
-
-/// Roughly how many columns `text` takes, to find the widest line: East Asian
-/// characters and emoji take two.
-fn columns(text: &str) -> usize {
-    text.chars()
-        .map(|c| {
-            if c >= '\u{1100}' && !('\u{2000}'..'\u{2e80}').contains(&c) {
-                2
-            } else {
-                1
-            }
-        })
-        .sum()
 }
 
 /// Underlines `range` in `runs`, splitting runs at its edges.
