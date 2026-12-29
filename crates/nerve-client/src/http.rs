@@ -55,7 +55,8 @@ pub const PROJECT_UPLOAD_MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
 pub const PROJECT_UPLOAD_MAX_TOTAL_BYTES: u64 = 128 * 1024 * 1024;
 
 const PROJECT_UPLOAD_TIMEOUT: Duration = Duration::from_secs(600);
-const UPLOAD_TIMEOUT: Duration = Duration::from_secs(60);
+/// The largest attachment takes minutes over a phone's connection.
+const UPLOAD_TIMEOUT: Duration = Duration::from_secs(600);
 const TRANSCRIBE_TIMEOUT: Duration = Duration::from_secs(180);
 
 /// Called with `(bytes read, expected bytes)` as a reply's body arrives.

@@ -20,12 +20,11 @@ pub use self::pickers::CycleValue;
 pub(crate) use conversation_settings::PROFILES as COMPACTION_PROFILES;
 use std::cell::RefCell;
 use std::collections::VecDeque;
-use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, AppContext, ClickEvent, Context, Entity, FocusHandle, Focusable,
-    InteractiveElement, IntoElement, MouseButton, ParentElement, PathPromptOptions, Render,
+    InteractiveElement, IntoElement, MouseButton, ParentElement, Render,
     StatefulInteractiveElement, Styled, Subscription, Task, WeakEntity, Window, div,
     prelude::FluentBuilder, px, rems,
 };
@@ -39,6 +38,7 @@ pub(crate) use self::island::{
 };
 use self::pickers::Pickers;
 use crate::agent_view::ComposerControls;
+use crate::capabilities::capabilities;
 use crate::composer::completion::{SlashCommand, parse_slash, slash_rows};
 use crate::composer::drafts;
 use crate::composer::state::{ComposerState, ComposerStateEvent, Target};
@@ -542,6 +542,10 @@ impl Composer {
 
     /// Sends the composer text, or runs it as a slash command.
     fn submit(&mut self, cx: &mut Context<Self>) {
+        // It would go out without the attachment.
+        if self.editor.read(cx).uploading(cx) {
+            return;
+        }
         if self.submit_edit(cx) {
             return;
         }
@@ -664,30 +668,10 @@ impl Composer {
 
     // --- attachments ---------------------------------------------------------
 
-    fn attach(&mut self, cx: &mut Context<Self>) {
-        let paths = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: true,
-            prompt: Some("Attach".into()),
-        });
-        cx.spawn(async move |this, cx| {
-            if let Ok(Ok(Some(paths))) = paths.await {
-                let _ = this.update(cx, |this, cx| this.insert_paths(&paths, cx));
-            }
-        })
-        .detach();
-    }
-
     /// Inserts `@<path> ` at the cursor (see [`PromptEditor::insert_mention`]).
     pub fn insert_mention(&mut self, path: &str, is_dir: bool, cx: &mut Context<Self>) {
         self.editor
             .update(cx, |editor, cx| editor.insert_mention(path, is_dir, cx));
-    }
-
-    fn insert_paths(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
-        self.editor
-            .update(cx, |editor, cx| editor.insert_paths(paths, cx));
     }
 
     // --- panels --------------------------------------------------------------
@@ -754,7 +738,7 @@ impl Composer {
             && !self.editor_focused(window, cx)
             && !self.editor.read(cx).is_recording()
             && !self.editor.read(cx).is_transcribing()
-            && self.editor.read(cx).uploading() == 0
+            && !self.editor.read(cx).uploading(cx)
             && self.editor.read(cx).text(cx).trim().is_empty();
         if resting == self.resting && self.phone_editor == is_phone_layout() {
             return;
@@ -897,10 +881,11 @@ impl Composer {
         let compact = self.compact;
         let recording = self.editor.read(cx).is_recording();
         let transcribing = self.editor.read(cx).is_transcribing();
-        let uploading = self.editor.read(cx).uploading();
+        let uploading = self.editor.read(cx).uploading(cx);
         // As on the web, Send stays solid while the editor is empty; an
         // empty prompt is simply not sent.
-        let can_send = controls.send && !hub.send_state.read(cx).sending() && !transcribing;
+        let can_send =
+            controls.send && !hub.send_state.read(cx).sending() && !transcribing && !uploading;
         let send_label = if self.edit.is_some() {
             "Send edited message"
         } else if recording {
@@ -911,10 +896,10 @@ impl Composer {
             "Send prompt"
         };
 
-        // Paste and drop still attach when the button is left out. While
-        // files upload a spinner takes its place, so the composer keeps its
+        // A narrow panel of the desktop leaves the button out: paste and drop
+        // still attach there. While files upload a spinner takes its place, so the composer keeps its
         // height.
-        let attach = if uploading > 0 {
+        let attach = if uploading {
             Some(
                 div()
                     .id("composer-attaching")
@@ -931,7 +916,7 @@ impl Composer {
                     )
                     .into_any_element(),
             )
-        } else if compact {
+        } else if compact && !is_phone_layout() && capabilities().local_files {
             None
         } else {
             Some(
@@ -943,7 +928,9 @@ impl Composer {
                 .size(ControlSize::Large)
                 .icon_size(IconSize::Large)
                 .disabled(!controls.editor)
-                .on_click(cx.listener(|this, _, _, cx| this.attach(cx)))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.editor.update(cx, |editor, cx| editor.attach(cx))
+                }))
                 .into_any_element(),
             )
         };

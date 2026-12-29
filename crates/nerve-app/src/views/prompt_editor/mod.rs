@@ -1,6 +1,6 @@
 //! `PromptEditor`: the prompt composer's editor as a reusable entity — a
 //! [`TextArea`] with `@` mention chips and completion, dictation, reference
-//! drops and pasted-image upload. The composer and the `ask_user` answer
+//! drops and attachments. The composer and the `ask_user` answer
 //! field both use it.
 //!
 //! # Using it
@@ -51,7 +51,7 @@
 //!   [`set_placeholder`](PromptEditor::set_placeholder), `Focusable`.
 //!
 //! Files: `completion` (the popup), `drops` (reference drops, inserts and
-//! pasted-image upload), `dictation` (voice).
+//! attachments), `dictation` (voice).
 
 mod completion;
 mod dictation;
@@ -78,6 +78,7 @@ use crate::composer::mentions::{MentionKind, recognize_mentions};
 use crate::composer::state::{ComposerState, Target};
 use crate::hub::Hub;
 use crate::launches::projection::definition_label;
+use crate::local_file::LocalFile;
 pub use dictation::ToolbarState;
 pub(crate) use dictation::bind_keys;
 
@@ -158,8 +159,8 @@ pub struct PromptEditor {
     voice: Voice,
     dictation: Entity<readiness::DictationStatus>,
     disabled: bool,
-    /// Attachments being uploaded.
-    uploading: usize,
+    /// Uploads under way, by the conversation or draft each is for.
+    uploads: Vec<Option<Target>>,
     /// Launch definition id → chip text, filled from the launch catalogs.
     launch_chips: LaunchChips,
     atom_recognizer: AtomRecognizer,
@@ -225,7 +226,7 @@ impl PromptEditor {
             voice: Voice::Idle,
             dictation,
             disabled: false,
-            uploading: 0,
+            uploads: Vec::new(),
             launch_chips,
             atom_recognizer,
             _subscriptions: subscriptions,
@@ -321,9 +322,9 @@ impl PromptEditor {
             .update(cx, |input, cx| input.set_placeholder(placeholder, cx));
     }
 
-    /// Attachments (pasted images) being uploaded.
-    pub fn uploading(&self) -> usize {
-        self.uploading
+    /// Attachments of the conversation on screen are being uploaded.
+    pub fn uploading(&self, cx: &App) -> bool {
+        !self.uploads.is_empty() && self.uploads.contains(&self.context(cx).target)
     }
 
     /// The user's Send: while recording it stops, transcribes and submits
@@ -365,7 +366,10 @@ impl PromptEditor {
             TextAreaEvent::PasteImage { bytes, format } => {
                 self.upload(None, *format, bytes.clone(), cx);
             }
-            TextAreaEvent::DropPaths(paths) => self.insert_paths(paths, cx),
+            TextAreaEvent::DropPaths(paths) => {
+                let files = paths.iter().cloned().map(LocalFile::new).collect();
+                self.attach_files(files, cx);
+            }
         }
     }
 

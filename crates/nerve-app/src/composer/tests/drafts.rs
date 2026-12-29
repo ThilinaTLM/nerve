@@ -26,3 +26,20 @@ fn restores_the_newest_closed_draft_of_the_project() {
     );
     assert_eq!(restorable(&drafts, "p", |_| true), None);
 }
+
+#[gpui::test]
+fn an_attachment_joins_the_draft_it_was_for(cx: &mut gpui::TestAppContext) {
+    let home = std::env::temp_dir().join(format!("nerve-drafts-{}", std::process::id()));
+    cx.update(|cx| {
+        LocalStorage::init(&home, cx);
+        let target = Target::Conversation("a".into());
+        append(&target, "@/images/a.png ", cx);
+        assert_eq!(load(&target, cx).as_deref(), Some("@/images/a.png "));
+        save(&target, "Look at", cx);
+        append(&target, "@/images/b.png ", cx);
+        assert_eq!(
+            load(&target, cx).as_deref(),
+            Some("Look at @/images/b.png ")
+        );
+    });
+}

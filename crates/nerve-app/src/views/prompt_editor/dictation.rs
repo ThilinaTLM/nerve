@@ -42,7 +42,7 @@ pub struct ToolbarState {
     transcribing: bool,
     busy_elsewhere: bool,
     setup: Option<&'static str>,
-    uploading: usize,
+    uploading: bool,
 }
 
 impl ToolbarState {
@@ -107,7 +107,7 @@ impl PromptEditor {
             transcribing: self.is_transcribing(),
             busy_elsewhere: VoiceLock::busy(cx),
             setup: self.setup_title(cx),
-            uploading: self.uploading,
+            uploading: self.uploading(cx),
         }
     }
 

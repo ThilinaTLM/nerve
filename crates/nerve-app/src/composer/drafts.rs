@@ -94,6 +94,16 @@ pub fn save(target: &Target, text: &str, cx: &mut App) {
     LocalStorage::set(cx, STORAGE_KEY, &drafts);
 }
 
+/// Adds `text` to the end of the draft of `target`.
+pub fn append(target: &Target, text: &str, cx: &mut App) {
+    let mut draft = load(target, cx).unwrap_or_default();
+    if !draft.is_empty() && !draft.ends_with(char::is_whitespace) {
+        draft.push(' ');
+    }
+    draft.push_str(text);
+    save(target, &draft, cx);
+}
+
 /// Whether another browser tab just changed the draft of `target`.
 pub fn changed_elsewhere(target: &Target, cx: &App) -> bool {
     cx.try_global::<ChangedElsewhere>()

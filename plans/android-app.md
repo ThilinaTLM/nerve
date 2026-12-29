@@ -28,7 +28,7 @@ The GPUI client as an Android app (`crates/nerve-android`), a client of a Nerve 
 - [ ] Links open in the browser. Done when: tapping a link in a reply opens it.
 - [x] Dictation. Done when: the microphone button asks for the permission and records.
 - [ ] Notifications while the app is in the background for long or closed. Today they arrive while Android lets the app run; it froze the app within 95 seconds of leaving it with the screen off (emulator, Android 16), and nothing arrived. The server sends Web Push; [UnifiedPush](https://unifiedpush.org/developers/intro) can receive it on Android. Done when: a question reaches a locked phone, and tapping it opens the conversation.
-- [ ] Attach photos and files from the phone. Done when: a picture from the gallery is sent with a prompt.
+- [x] Attach photos and files from the phone. Done when: a picture from the gallery is sent with a prompt.
 - [ ] Same-network addresses in the app. They use Nerve's own certificate, and it is not known whether the app accepts it once the phone has installed it. Done when: pairing with such an address was tried, and works or the app says why not.
 - [ ] Files and web pages that the desktop opens with another app. Done when: each such button works or is left out (`capabilities.rs`).
 - [ ] CI checks the Android build. Done when: a change that breaks it fails its pull request.

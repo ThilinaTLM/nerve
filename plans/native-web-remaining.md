@@ -36,4 +36,5 @@ Known risks: an iPhone may hide the keyboard right after a tap opens it ([zed#67
 
 - [ ] PDF previews, and audio and video players (`crates/nerve-app/src/capabilities.rs`, `src/unavailable/`).
 - [ ] Draggable selection handles on touch.
+- [ ] Attach files by dropping them on the page. GPUI gets no event for a drop in a browser; the attach button and pasted images work.
 - [ ] Screen readers, find in page and browser translation. They do not work, because GPUI draws to a canvas; a fix probably depends on GPUI.
