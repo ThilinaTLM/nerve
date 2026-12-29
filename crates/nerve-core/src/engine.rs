@@ -6,8 +6,8 @@ use crate::clock::{Clock, IdSource};
 use crate::error::{Error, Result};
 use crate::live::{Live, Reason};
 use crate::ports::{
-    Configuration, CoreEffects, Delegation, GitRemotes, Models, Permissions, Processes,
-    ProjectCleanup, TitleSettingsSource, ToolCatalog, ToolHost,
+    CheckInSettingsSource, Configuration, CoreEffects, Delegation, GitRemotes, Models, Permissions,
+    Processes, ProjectCleanup, TitleSettingsSource, ToolCatalog, ToolHost,
 };
 use nerve_contracts::LiveDelta;
 use nerve_storage::db::Db;
@@ -15,6 +15,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
+use std::time::Duration;
 use tokio::runtime::Handle;
 use tokio::sync::Semaphore;
 use tokio_util::task::TaskTracker;
@@ -55,6 +56,7 @@ pub struct Ports {
     pub project_cleanup: Arc<dyn ProjectCleanup>,
     pub effects: Arc<dyn CoreEffects>,
     pub titles: Arc<dyn TitleSettingsSource>,
+    pub check_ins: Arc<dyn CheckInSettingsSource>,
     pub changes: Arc<dyn ChangeSink>,
 }
 
@@ -104,6 +106,27 @@ impl Engine {
     pub(crate) fn probe(&self) -> std::sync::Weak<dyn std::any::Any + Send + Sync> {
         let inner: Arc<dyn std::any::Any + Send + Sync> = self.inner.clone();
         Arc::downgrade(&inner)
+    }
+
+    /// Runs `work` every `period` while the engine exists, without keeping it alive.
+    pub(crate) fn every<S: Send + 'static, F: Future<Output = S> + Send>(
+        &self,
+        period: Duration,
+        mut state: S,
+        work: impl Fn(Engine, S) -> F + Send + 'static,
+    ) {
+        let weak = Arc::downgrade(&self.inner);
+        self.spawn_untracked(async move {
+            loop {
+                tokio::time::sleep(period).await;
+                let Some(inner) = weak.upgrade() else { return };
+                let engine = Engine { inner };
+                if engine.closed() {
+                    return;
+                }
+                state = work(engine, state).await;
+            }
+        });
     }
 
     /// Gives the engine its neighbours, once, on the runtime it will run on.

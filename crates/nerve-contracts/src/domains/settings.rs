@@ -662,6 +662,25 @@ pub struct ConversationTitlesSettings {
     pub model: ::std::option::Option<ModelSelection>,
 }
 
+/// When an agent that waits for background work is asked to check on it. The times are
+/// minutes until the first check-in; each further one waits twice as long.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
+pub struct CheckInSettings {
+    pub enabled: bool,
+    /// How long a background command runs.
+    #[contract(int, range(min = 1, max = 1440))]
+    #[serde(rename = "commandMinutes")]
+    pub command_minutes: u64,
+    /// How long a sub-agent goes without completing a step.
+    #[contract(int, range(min = 1, max = 1440))]
+    #[serde(rename = "subagentSilentMinutes")]
+    pub subagent_silent_minutes: u64,
+    /// How long a sub-agent runs in all.
+    #[contract(int, range(min = 1, max = 1440))]
+    #[serde(rename = "subagentRunMinutes")]
+    pub subagent_run_minutes: u64,
+}
+
 string_enum!(TranscriptionModel {
     GptTranscribe = "gpt-transcribe",
     Gpt4oTranscribe = "gpt-4o-transcribe",
@@ -882,6 +901,12 @@ pub struct Settings {
     pub notifications: SettingsNotifications,
     #[serde(rename = "conversationTitles", default = "crate::defaults::d20")]
     pub conversation_titles: ConversationTitlesSettings,
+    #[serde(
+        rename = "checkIns",
+        default,
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub check_ins: ::std::option::Option<CheckInSettings>,
     pub transcription: TranscriptionSettings,
     #[serde(default = "crate::defaults::d22")]
     pub speech: SpeechSettings,
@@ -1215,6 +1240,12 @@ pub struct SettingsUpdateParams {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub conversation_titles: ::std::option::Option<ConversationTitlesSettings>,
+    #[serde(
+        rename = "checkIns",
+        default,
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub check_ins: ::std::option::Option<CheckInSettings>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub application: ::std::option::Option<ApplicationSettingsPatch>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -1762,6 +1793,13 @@ pub struct UiConfig {
     pub notifications: UiConfigNotifications,
     #[serde(rename = "conversationTitles", default = "crate::defaults::d94")]
     pub conversation_titles: ConversationTitlesSettings,
+    /// An older home does not have it and uses the defaults.
+    #[serde(
+        rename = "checkIns",
+        default,
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub check_ins: ::std::option::Option<CheckInSettings>,
     pub transcription: UiConfigTranscription,
     #[serde(default = "crate::defaults::d95")]
     pub speech: SpeechSettings,

@@ -49,6 +49,12 @@
     "enabled": false,
     "model": null
   },
+  "checkIns": {
+    "enabled": true,
+    "commandMinutes": 20,
+    "subagentSilentMinutes": 10,
+    "subagentRunMinutes": 30
+  },
   "transcription": {
     "enabled": false,
     "model": null,

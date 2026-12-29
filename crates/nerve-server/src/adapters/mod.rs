@@ -3,6 +3,7 @@
 
 pub mod accounts;
 pub mod agent;
+pub mod check_ins;
 pub mod configuration;
 pub mod configuration_agent;
 pub mod extensions;

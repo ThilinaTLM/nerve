@@ -7,6 +7,7 @@ pub(crate) mod api;
 mod app_config;
 mod appearance;
 mod badges;
+mod check_ins;
 mod documents;
 mod extensions;
 pub(crate) mod general;

@@ -108,6 +108,30 @@ pub fn parent_id(db: &Connection, id: &str) -> Result<Option<String>> {
     .flatten())
 }
 
+/// The conversations that background commands or sub-agents run for.
+pub fn with_background_work(db: &Connection) -> Result<Vec<String>> {
+    rows(
+        db,
+        "SELECT conversation_id FROM async_bash WHERE status = 'running'
+        UNION SELECT parent_conversation_id FROM conversation
+        WHERE parent_conversation_id IS NOT NULL AND status = 'running' AND paused = 0",
+        [],
+        |row| row.get(0),
+    )
+}
+
+/// Ids and names of the sub-agents at work.
+pub fn running_children(db: &Connection, id: &str) -> Result<Vec<(String, String)>> {
+    rows(
+        db,
+        "SELECT id, title FROM conversation
+        WHERE parent_conversation_id = ? AND status = 'running' AND paused = 0
+        ORDER BY created_at, id",
+        [id],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )
+}
+
 pub fn insert(db: &Connection, row: &Conversation, working_directory: &str) -> Result<()> {
     db.execute(
         "INSERT INTO conversation (id, project_id, parent_conversation_id, parent_tool_call_id, head_event_id, title, status, status_event_sequence, status_cleared_at, paused, next_input_sequence, pinned_at, completed_at, last_user_message_at, created_at, updated_at, working_directory) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",

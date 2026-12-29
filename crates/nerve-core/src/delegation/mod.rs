@@ -5,6 +5,8 @@ mod report;
 mod status;
 mod tools;
 
+pub(crate) use status::{duration, one_line};
+
 use crate::error::Result;
 use crate::inputs::Notice;
 use crate::store;

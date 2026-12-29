@@ -13,6 +13,7 @@
 pub mod assets;
 mod background;
 pub mod change;
+mod check_ins;
 pub mod clock;
 pub mod compaction;
 pub mod context;

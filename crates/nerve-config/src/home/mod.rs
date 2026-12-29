@@ -107,6 +107,10 @@ impl UserDocuments {
         ] {
             settings[name] = ui[name].clone();
         }
+        // Older homes do not have it and keep the default.
+        if ui["checkIns"].is_object() {
+            settings["checkIns"] = ui["checkIns"].clone();
+        }
         settings["logging"] = daemon["logging"].clone();
         settings["permissions"] = json!({"exceptions": []});
         Ok(schema::decode(&settings)?)
@@ -129,7 +133,7 @@ impl UserDocuments {
             "logging": parsed["logging"],
             "electron": application["electron"],
         });
-        let ui = json!({
+        let mut ui = json!({
             "version": 1,
             "appearance": parsed["ui"],
             "desktop": parsed["desktop"],
@@ -138,6 +142,9 @@ impl UserDocuments {
             "transcription": parsed["transcription"],
             "speech": parsed["speech"],
         });
+        if parsed["checkIns"].is_object() {
+            ui["checkIns"] = parsed["checkIns"].clone();
+        }
         let mut next = self.clone();
         for (id, value) in [(HomeDocument::Daemon, daemon), (HomeDocument::Ui, ui)] {
             let merged = merge_preserving_unknown(self.get(id), &value);

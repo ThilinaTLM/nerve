@@ -232,8 +232,9 @@ impl SettingsView {
 
     /// Keeps the entity of the page shown; leaving a page drops its state.
     fn sync_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // Titles is General's one sub-page, with an entity of its own.
-        let id = match (self.page, &self.item) {
+        // General's sub-pages have entities of their own.
+        let id = match (self.page, self.item.as_deref()) {
+            ("general", Some("check-ins")) => "check-ins",
             ("general", Some(_)) => "titles",
             (page, _) => page,
         };

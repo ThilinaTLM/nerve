@@ -8,6 +8,7 @@ use gpui::{
 };
 
 use super::accounts::page::AccountsPage;
+use super::check_ins::CheckInsPage;
 use super::documents::AgentDocuments;
 use super::extensions::page::ExtensionsPage;
 use super::mcp::page::McpPage;
@@ -163,7 +164,7 @@ fn open<P: SettingsPage>(
     }
 }
 
-/// The entity of a page, or of a sub-page with its own (`titles`). `None` for
+/// The entity of a page, or of a sub-page with its own (`titles`, `check-ins`). `None` for
 /// General and Appearance, which the view draws itself.
 pub fn build(
     id: &'static str,
@@ -263,6 +264,12 @@ pub fn build(
         "models" => open(
             id,
             |window, cx| ModelsPage::new(ctx, window, cx),
+            window,
+            cx,
+        ),
+        "check-ins" => open(
+            id,
+            |window, cx| CheckInsPage::new(ctx, window, cx),
             window,
             cx,
         ),

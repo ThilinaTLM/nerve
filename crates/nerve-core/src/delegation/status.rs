@@ -24,7 +24,7 @@ pub(crate) struct ChildStatus {
     pub running_since: Option<String>,
 }
 
-fn duration(ms: i64) -> String {
+pub(crate) fn duration(ms: i64) -> String {
     let seconds = (ms as f64 / 1000.0).round().max(0.0) as i64;
     if seconds < 60 {
         return format!("{seconds}s");
@@ -54,7 +54,7 @@ fn clip(line: String, limit: usize) -> String {
     }
 }
 
-fn one_line(value: &str, limit: usize) -> String {
+pub(crate) fn one_line(value: &str, limit: usize) -> String {
     clip(text::trim(&collapse_space(value)).to_owned(), limit)
 }
 

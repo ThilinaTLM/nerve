@@ -43,6 +43,8 @@ In a sub-agent's view you see the same transcript and controls as the lead. You 
 
 Each time a sub-agent finishes, the lead receives its final response or error. If it is very long, the lead gets the first part and a path to the full text. Stopping a sub-agent from its own view tells the lead; stopping it through the lead, or stopping the lead, does not.
 
+If a sub-agent goes quiet or runs unusually long, the lead is [woken to check on it](/guides/background-tasks/#when-something-gets-stuck).
+
 ## Write your own teammate profile
 
 1. Open **Settings → Sub-agents** and choose **New profile**.

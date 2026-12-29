@@ -198,6 +198,7 @@ pub struct Knobs {
     pub initialized: Vec<(String, Option<String>, Option<Value>)>,
     /// The process references reattachment was tried for.
     pub reattached: Vec<String>,
+    pub check_in_times: Option<CheckInTimes>,
 }
 
 impl Default for Knobs {
@@ -282,6 +283,7 @@ impl Default for Knobs {
             mute: None,
             initialized: Vec::new(),
             reattached: Vec::new(),
+            check_in_times: None,
         }
     }
 }
@@ -386,6 +388,7 @@ impl Fakes {
             project_cleanup: self.clone(),
             effects: self.clone(),
             titles: self.clone(),
+            check_ins: self.clone(),
             changes: self.clone(),
         });
     }
@@ -1029,6 +1032,12 @@ impl TitleSettingsSource for Fakes {
             return answer.await.map_err(|_| PortError::new("dropped"));
         }
         Ok(self.title.lock().unwrap().clone().unwrap_or_default())
+    }
+}
+
+impl CheckInSettingsSource for Fakes {
+    fn check_in_times(&self) -> Option<CheckInTimes> {
+        self.knobs().check_in_times
     }
 }
 
