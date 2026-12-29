@@ -1,0 +1,114 @@
+---
+/* Written in Rust: meshed gears drive a native window and the GPUI chip. */
+import { gears } from "../../scripts/marketing/story-shapes";
+import StoryFibre from "./StoryFibre.astro";
+import StoryIcon from "./StoryIcon.astro";
+
+interface Props {
+  layer: "back" | "front";
+}
+
+const { layer } = Astro.props;
+const small = gears[0]!;
+const big = gears[1]!;
+const pins = [0, 1, 2, 3, 4];
+const around = (count: number) =>
+  Array.from({ length: count }, (_, i) => (i * 360) / count);
+---
+
+{
+  layer === "back" ? (
+    <g data-part>
+      {pins.map((i) => (
+        <>
+          <path class="pin" d={`M${435 + i * 27} 392V536`} />
+          <path class="pin" d={`M404 ${422 + i * 21}H574`} />
+        </>
+      ))}
+      <path class="dendrite" d="M574 443H600M574 485H588V560M462 536V560M516 536V552H540" />
+    </g>
+  ) : (
+    <>
+      <g data-part clip-path="url(#story-behind-window)">
+        <circle class="shine" cx={big.x} cy={big.y} r="150" />
+        <g data-gear="1">
+          <circle class="groove" cx={big.x} cy={big.y} r="137" />
+          <circle class="groove light" cx={big.x} cy={big.y} r="133" />
+          {around(6).map((angle) => (
+            <g transform={`rotate(${angle} ${big.x} ${big.y})`}>
+              <path
+                class="hole"
+                d={`M${big.x - 37} ${big.y - 121}A126.5 126.5 0 0 1 ${big.x + 37} ${big.y - 121}Q${big.x + 45} ${big.y - 118} ${big.x + 41} ${big.y - 110}L${big.x + 33} ${big.y - 97}A102 102 0 0 0 ${big.x - 33} ${big.y - 97}L${big.x - 41} ${big.y - 110}Q${big.x - 45} ${big.y - 118} ${big.x - 37} ${big.y - 121}Z`}
+              />
+            </g>
+          ))}
+          {around(6).map((angle) => (
+            <g transform={`rotate(${angle + 30} ${big.x} ${big.y})`}>
+              <circle class="bolt" cx={big.x} cy={big.y - 112} r="8" />
+              <path class="bolt-slot" d={`M${big.x - 4} ${big.y - 112}h8`} />
+            </g>
+          ))}
+        </g>
+      </g>
+      <g data-part>
+        <circle class="groove" cx={big.x} cy={big.y} r="76" />
+        <circle class="speed" cx={big.x} cy={big.y} r="69" />
+        <text class="hero" x={big.x} y={big.y + 16} text-anchor="middle">Rust</text>
+      </g>
+      <g data-part>
+        <circle class="shine" cx={small.x} cy={small.y} r="60" />
+        <g data-gear="0">
+          <circle class="groove" cx={small.x} cy={small.y} r="51" />
+          {around(5).map((angle) => (
+            <circle
+              class="hole"
+              cx={small.x}
+              cy={small.y - 36}
+              r="9"
+              transform={`rotate(${angle} ${small.x} ${small.y})`}
+            />
+          ))}
+        </g>
+        <circle class="hub" cx={small.x} cy={small.y} r="17" />
+        <circle class="hub-pin" cx={small.x} cy={small.y} r="6" />
+      </g>
+
+      <g data-part>
+        <path class="rule" d="M20 340H364M112 340V524" />
+        <StoryIcon name="nerve" x={42} y={323} size={18} weight={2.2} class="ink" />
+        <rect class="tab" x="62" y="312" width="88" height="28" rx="7" />
+        <text class="small" x="74" y="331">aurora</text>
+        <path class="window-key" d="M302 323h9M322 318.5h9v9h-9zM342 318.5l9 9m0-9l-9 9" />
+      </g>
+      <g data-part>
+        <rect class="tab" x="28" y="350" width="76" height="28" rx="7" />
+        {[364, 396, 424, 452, 480].map((y, i) => (
+          <>
+            <circle class={i === 0 ? "fill-coral" : "fill-quiet"} cx="40" cy={y} r="4" />
+            <rect class="fill-quiet" x="51" y={y - 3} width={[40, 46, 30, 42, 26][i]} height="6" rx="3" />
+          </>
+        ))}
+      </g>
+      <g data-part>
+        {[362, 390, 418].map((y, i) => (
+          <>
+            <StoryIcon name="check" x={138} y={y} size={15} weight={2.4} class="green" />
+            <rect class="fill-ink" x="152" y={y - 4} width={[62, 48, 74][i]} height="7" rx="3.5" />
+            <rect class="fill-quiet" x={[222, 208, 234][i]} y={y - 4} width={[104, 84, 66][i]} height="7" rx="3.5" />
+          </>
+        ))}
+        <rect class="fill-quiet" x="131" y="443" width="196" height="7" rx="3.5" />
+        <rect class="fill-quiet" x="144" y="484" width="92" height="7" rx="3.5" />
+        <StoryIcon name="up" x={328} y={488} size={16} weight={2.4} class="on-solid" />
+      </g>
+
+      <g data-part>
+        <rect class="die" x="441" y="429" width="96" height="68" rx="8" />
+        <text class="title" x="489" y="473" text-anchor="middle">GPUI</text>
+        <circle class="fill-coral" cx="427" cy="415" r="3.5" />
+      </g>
+      <StoryFibre d="M364 414C384 414 384 443 404 443" at={0} thin />
+      <StoryFibre d="M404 485C384 485 384 506 364 506" tone="violet" at={1.5} thin />
+    </>
+  )
+}

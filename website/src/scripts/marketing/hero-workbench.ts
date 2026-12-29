@@ -1,407 +1,505 @@
-/* Hero workbench art: a short film played on the drawn workbench.
+/* Plays the hero film on the drawn window (`HeroWorkbench.astro`).
  *
- * Each chapter is one example run (`hero-prompts.ts`). A camera, a translate
- * plus a resize of the scene's container, moves through it: in on the
- * composer while the prompt types, along the transcript while tool calls run
- * (sub-agents fill the Agents tray, a plan to review appears inline), onto
- * whatever the run produced, then back out. The app reacts as it would: the
- * conversation's ring spins while the agent works, the side panel switches
- * to Launches for a launch, the dock shows the panel Forge built, and the
- * bell collects the finished run. The chapter buttons jump straight to a run.
+ * The markup holds every chapter in its finished state. Each chapter has one
+ * GSAP timeline that plays the way there, so one clock drives the camera, the
+ * typing, the steps and the chapter bar, and pausing stops all of them. The
+ * film waits for the window to be in view and stops when it leaves.
  *
- * The markup shows the first run finished in the overview, so the art reads
- * the same without script. With reduced motion nothing plays on its own and
- * a chapter button shows its run finished, without camera moves. The film
- * pauses while the art is off screen or the tab is hidden.
+ * With reduced motion GSAP is not loaded, and a chapter button shows that
+ * chapter finished.
  */
 
-import {
-  type HeroAgent,
-  type HeroPrompt,
-  type HeroStep,
-  heroPrompts,
-} from "./hero-prompts";
+import type { gsap as Gsap } from "gsap";
+import { heroPrompts } from "./hero-prompts";
 
-const START_MS = 1400;
-const RISEN_MS = 2000;
-const MOVE_MS = 750;
-const TYPE_MS = 10;
-const TYPE_JITTER_MS = 10;
-const READ_MS = 1000;
-const STEP_MS = 400;
-const AGENT_MS = 260;
-const ASK_MS = 900;
-const EFFECT_MS = 1800;
-const OVERVIEW_MS = 800;
-const LIT_MS = 2000;
-const NOTIFY_MS = 2200;
-const NOTIF_ROWS = 3;
+/* A shot: the point of the window at the centre of the frame, as a fraction
+ * of its size from the middle, then zoom and angles. */
+type Shot = {
+  x: number;
+  y: number;
+  zoom: number;
+  rx: number;
+  ry: number;
+  rz: number;
+};
 
-type Camera = { x: number; y: number; s: number };
+const MOVE = 2.8;
+const ENTER = 0.8;
+const TYPE = 0.036;
+const RUN = 1.1;
+const FINAL_HOLD = 3.2;
+/* A little longer than the cross-fade of the chapter parts in CSS. */
+const FADE = 0.75;
+/* How much of the art must show before the film starts, and to keep it going. */
+const START_AT = 0.5;
+const STOP_AT = 0.12;
 
-const OVERVIEW: Camera = { x: 0, y: 0, s: 1 };
+const art = document.querySelector<HTMLElement>("[data-hero-workbench]");
+if (art) void start(art);
 
-type ToolStep = Extract<HeroStep, { tool: string }>;
-
-function element(tag: string, className: string, text?: string): HTMLElement {
-  const node = document.createElement(tag);
-  node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-/* Appends with the settled class one frame late so the row eases in. */
-function enter(parent: HTMLElement, node: HTMLElement, instant = false): void {
-  if (!instant) node.classList.add("is-entering");
-  parent.append(node);
-  if (instant) return;
-  requestAnimationFrame(() =>
-    requestAnimationFrame(() => node.classList.remove("is-entering")),
-  );
-}
-
-function stepRow(step: ToolStep, done = false) {
-  const row = element("div", `wb-step ${done ? "is-done" : "is-running"}`);
-  row.append(element("span", "wb-status"), element("code", "", step.tool));
-  row.append(element("span", "wb-step-detail", step.detail));
-  return row;
-}
-
-function agentRow(agent: HeroAgent, done = false) {
-  const row = element("span", `wb-agent ${done ? "is-done" : "is-running"}`);
-  row.append(
-    element("span", "wb-status"),
-    element("span", "", agent.name),
-    element("span", "wb-agent-profile", agent.profile),
-  );
-  return row;
-}
-
-function askCard(step: Extract<HeroStep, { ask: string }>) {
-  const card = element("div", "wb-ask", step.ask);
-  card.append(element("span", "wb-ask-action", step.action));
-  return card;
-}
-
-const easeInOut = (t: number) =>
-  t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
-
-function start(): void {
-  const art = document.querySelector<HTMLElement>("[data-hero-workbench]");
-  if (!art) return;
-  const one = (selector: string) => art.querySelector<HTMLElement>(selector);
-
-  const nodes = {
-    camera: one("[data-wb-camera]"),
-    transcript: one("[data-wb-transcript]"),
-    composer: one("[data-wb-composer]"),
-    input: one("[data-wb-input]"),
-    profile: one("[data-wb-profile]"),
-    tray: one("[data-wb-tray]"),
-    trayRows: one("[data-wb-tray-rows]"),
-    trayCount: one("[data-wb-tray-count]"),
-    convTitle: one("[data-wb-conv-title]"),
-    chatTitle: one("[data-wb-chat-title]"),
-    launch: one("[data-wb-launch]"),
-    prNumber: one("[data-wb-pr-number]"),
-    prTitle: one("[data-wb-pr-title]"),
-    badge: one("[data-wb-badge]"),
-    notifs: one("[data-wb-notifs]"),
-    phoneTitle: one("[data-wb-phone-title]"),
-    phoneBody: one("[data-wb-phone-body]"),
-    caption: one("[data-wb-caption]"),
-    num: one("[data-wb-num]"),
-  };
-  if (Object.values(nodes).some((node) => !node)) return;
-  const n = nodes as { [K in keyof typeof nodes]: HTMLElement };
+async function start(art: HTMLElement): Promise<void> {
   const chapters = [
     ...art.querySelectorAll<HTMLButtonElement>("[data-wb-chapter]"),
   ];
-
-  const cards: Record<HeroPrompt["effect"], HTMLElement | null> = {
-    dock: one("[data-wb-card='dock']"),
-    pr: one("[data-wb-card='pr']"),
-    agents: one("[data-wb-card='agents']"),
-    jira: one("[data-wb-card='jira']"),
-    mcp: one("[data-wb-card='mcp']"),
-    launches: one("[data-wb-card='launches']"),
-    phone: one("[data-wb-card='phone']"),
-  };
-
-  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-  /* Release the rise animation once every layer has landed (see the
-   * `.is-risen` rule). */
-  setTimeout(() => art.classList.add("is-risen"), RISEN_MS);
-
-  let visible = true;
-  new IntersectionObserver(([entry]) => {
-    visible = entry?.isIntersecting ?? true;
-  }).observe(art);
-
-  /* Every film run has a token; starting another chapter retires the old one,
-   * and its pending waits resolve false so it stops where it is. */
-  let token = 0;
-
-  /* Waits `ms` of time the art is actually on screen. */
-  const wait = async (ms: number, mine: number) => {
-    let left = ms;
-    while (left > 0 && mine === token) {
-      const step = Math.min(left, 40);
-      await new Promise((resolve) => setTimeout(resolve, step));
-      if (visible && !document.hidden) left -= step;
-    }
-    return mine === token;
-  };
-
-  /* Camera ------------------------------------------------------------- */
-
-  const cam: Camera = { ...OVERVIEW };
-  let move = 0;
-
-  /* Zoom resizes the camera container (see `.wb-camera`), so the scene is
-   * laid out at its zoomed size instead of being scaled as a bitmap. */
-  const applyCamera = () => {
-    const frame = n.camera.parentElement!;
-    n.camera.style.width = `${(frame.clientWidth * cam.s).toFixed(2)}px`;
-    n.camera.style.height = `${(frame.clientHeight * cam.s).toFixed(2)}px`;
-    n.camera.style.transform = `translate(${cam.x.toFixed(2)}px, ${cam.y.toFixed(2)}px)`;
-  };
-
-  const moveTo = (to: Camera, ms = MOVE_MS) =>
-    new Promise<void>((resolve) => {
-      const id = ++move;
-      const from = { ...cam };
-      const began = performance.now();
-      const frame = (now: number) => {
-        if (id !== move) return resolve();
-        const t = Math.min(1, (now - began) / ms);
-        const k = easeInOut(t);
-        cam.x = from.x + (to.x - from.x) * k;
-        cam.y = from.y + (to.y - from.y) * k;
-        cam.s = from.s + (to.s - from.s) * k;
-        applyCamera();
-        if (t < 1) requestAnimationFrame(frame);
-        else resolve();
-      };
-      requestAnimationFrame(frame);
-    });
-
-  /* The camera that centres `target` and zooms until it fills most of the
-   * frame, capped at `zoom`. Measured through the current camera. */
-  const framing = (target: HTMLElement, zoom: number): Camera => {
-    const stage = art.getBoundingClientRect();
-    const box = target.getBoundingClientRect();
-    const width = box.width / cam.s;
-    const height = box.height / cam.s;
-    const x = (box.left + box.width / 2 - stage.left - cam.x) / cam.s;
-    const y = (box.top + box.height / 2 - stage.top - cam.y) / cam.s;
-    const s = Math.max(
-      1,
-      Math.min(
-        zoom,
-        (stage.width * 0.8) / width,
-        (stage.height * 0.6) / height,
-      ),
-    );
-    return { s, x: stage.width / 2 - x * s, y: stage.height * 0.42 - y * s };
-  };
-
-  const focus = (target: HTMLElement | null, zoom: number) =>
-    target ? moveTo(framing(target, zoom)) : Promise.resolve();
-
-  window.addEventListener("resize", () => {
-    move += 1;
-    Object.assign(cam, OVERVIEW);
-    for (const property of ["width", "height", "transform"]) {
-      n.camera.style.removeProperty(property);
-    }
-  });
-
-  /* Pieces of a run ----------------------------------------------------- */
-
-  /* The current chapter's segment fills to `value` (0 to 1). */
-  let current = 0;
-  const progress = (value: number) =>
-    chapters[current]?.style.setProperty("--p", String(value));
-
-  const setChapter = (index: number, prompt: HeroPrompt) => {
-    current = index;
-    for (const [at, button] of chapters.entries()) {
+  const select = (index: number) => {
+    art.dataset.chapter = String(index);
+    for (const [at, button] of chapters.entries())
       button.setAttribute("aria-pressed", String(at === index));
-      button.style.setProperty("--p", at < index ? "1" : "0");
-    }
-    n.caption.textContent = prompt.caption;
-    n.num.textContent = String(index + 1).padStart(2, "0");
-    art.dataset.profile = prompt.profile;
-    art.dataset.side = "conversations";
-    art.dataset.dock = "git";
-    n.profile.textContent = prompt.label;
-    n.convTitle.textContent = prompt.title;
-    n.chatTitle.textContent = prompt.title;
-    n.launch.dataset.wbLaunch = "ok";
-    art.classList.remove("has-agents", "is-firing", "is-notifying");
-    n.trayRows.replaceChildren();
-    n.trayCount.textContent = "0";
   };
 
-  const light = (card: HTMLElement | null) => {
-    if (!card) return;
-    card.classList.remove("is-lit");
-    void card.offsetWidth;
-    card.classList.add("is-lit");
-    setTimeout(() => card.classList.remove("is-lit"), LIT_MS);
-  };
-
-  const addAgents = (agents: readonly HeroAgent[], done: boolean) => {
-    art.classList.add("has-agents");
-    const rows = agents.map((agent) => agentRow(agent, done));
-    n.trayRows.append(...rows);
-    n.trayCount.textContent = String(n.trayRows.children.length);
-    return rows;
-  };
-
-  const notify = (prompt: HeroPrompt, instant: boolean) => {
-    const row = element("div", "wb-notif-row");
-    row.append(element("span", "wb-check"), element("span", "", prompt.title));
-    n.notifs.prepend(row);
-    while (n.notifs.children.length > NOTIF_ROWS)
-      n.notifs.lastElementChild?.remove();
-    n.badge.textContent = String(Number(n.badge.textContent) + 1);
-    n.phoneTitle.textContent = prompt.push;
-    n.phoneBody.textContent = `aurora · ${prompt.title}`;
-    if (instant) return;
-    art.classList.add("is-notifying");
-    setTimeout(() => art.classList.remove("is-notifying"), NOTIFY_MS);
-  };
-
-  /* What a run's end changes in the app, before the camera arrives. */
-  const land = (prompt: HeroPrompt, instant: boolean) => {
-    enter(n.transcript, element("p", "wb-reply", prompt.reply), instant);
-    if (prompt.effect === "dock") art.dataset.dock = "env";
-    if (prompt.effect === "launches") n.launch.dataset.wbLaunch = "ok";
-    if (prompt.effect === "pr") {
-      n.prNumber.textContent = "#57";
-      n.prTitle.textContent = prompt.title;
-    }
-    notify(prompt, instant);
-    if (instant) return;
-    if (prompt.effect === "dock") {
-      void art.offsetWidth;
-      art.classList.add("is-firing");
-    }
-    light(cards[prompt.effect]);
-  };
-
-  /* A chapter's end state at once: for reduced motion. */
-  const show = (index: number) => {
-    const prompt = heroPrompts[index]!;
-    setChapter(index, prompt);
-    if (prompt.effect === "launches") art.dataset.side = "launches";
-    n.transcript.replaceChildren(element("div", "wb-bubble", prompt.text));
-    for (const step of prompt.steps) {
-      if ("tool" in step) n.transcript.append(stepRow(step, true));
-      else if ("agents" in step) addAgents(step.agents, true);
-      else n.transcript.append(askCard(step));
-    }
-    land(prompt, true);
-    progress(1);
-  };
-
-  const play = async (index: number, mine: number) => {
-    const prompt = heroPrompts[index]!;
-    setChapter(index, prompt);
-    progress(0.05);
-
-    /* In on the composer; the prompt types. */
-    await focus(n.composer, 2.1);
-    if (mine !== token) return false;
-    n.composer.classList.add("is-typing");
-    for (let length = 1; length <= prompt.text.length; length += 1) {
-      n.input.textContent = prompt.text.slice(0, length);
-      if (!(await wait(TYPE_MS + Math.random() * TYPE_JITTER_MS, mine))) {
-        return false;
-      }
-    }
-    progress(0.3);
-    if (!(await wait(READ_MS, mine))) return false;
-
-    /* Sent: the composer clears and the run starts. */
-    n.composer.classList.remove("is-typing");
-    n.composer.classList.add("is-sent");
-    n.input.textContent = "";
-    n.transcript.replaceChildren();
-    enter(n.transcript, element("div", "wb-bubble", prompt.text));
-    art.classList.add("is-running");
-    if (prompt.effect === "launches") {
-      art.dataset.side = "launches";
-      n.launch.dataset.wbLaunch = "crashed";
-    }
-    void focus(
-      prompt.effect === "launches" ? cards.launches : n.transcript,
-      1.9,
-    );
-    if (!(await wait(300, mine))) return false;
-    n.composer.classList.remove("is-sent");
-
-    for (const [at, step] of prompt.steps.entries()) {
-      progress(0.35 + (0.45 * (at + 1)) / prompt.steps.length);
-      if ("agents" in step) {
-        const rows = addAgents(step.agents, false);
-        void focus(n.tray, 2.2);
-        for (const row of rows) {
-          if (!(await wait(AGENT_MS, mine))) return false;
-          row.classList.replace("is-running", "is-done");
-        }
-        continue;
-      }
-      if ("ask" in step) {
-        enter(n.transcript, askCard(step));
-        if (!(await wait(ASK_MS, mine))) return false;
-        continue;
-      }
-      const row = stepRow(step);
-      enter(n.transcript, row);
-      if (!(await wait(STEP_MS, mine))) return false;
-      row.classList.replace("is-running", "is-done");
-    }
-
-    /* The result: the app reacts and the camera flies to it. */
-    art.classList.remove("is-running");
-    land(prompt, false);
-    progress(0.9);
-    await focus(cards[prompt.effect], 2.6);
-    if (!(await wait(EFFECT_MS, mine))) return false;
-
-    progress(1);
-    await moveTo(OVERVIEW);
-    return wait(OVERVIEW_MS, mine);
-  };
-
-  const film = (from: number, delay = 0) => {
-    const mine = ++token;
-    void (async () => {
-      if (!(await wait(delay, mine))) return;
-      for (let index = from; ; index = (index + 1) % heroPrompts.length) {
-        if (!(await play(index, mine))) return;
-      }
-    })();
-  };
-
-  for (const [index, button] of chapters.entries()) {
-    button.addEventListener("click", () => {
-      if (reducedMotion) {
-        show(index);
-        return;
-      }
-      n.composer.classList.remove("is-typing", "is-sent");
-      art.classList.remove("is-running");
-      n.input.textContent = "";
-      film(index);
-    });
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    for (const [index, button] of chapters.entries())
+      button.addEventListener("click", () => select(index));
+    art.classList.add("is-ready");
+    return;
   }
 
-  if (!reducedMotion) film(0, START_MS);
+  const { gsap } = await import("gsap");
+  film(art, chapters, select, gsap);
+  art.classList.add("is-ready");
 }
 
-start();
+function film(
+  art: HTMLElement,
+  chapters: HTMLButtonElement[],
+  select: (index: number) => void,
+  gsap: typeof Gsap,
+): void {
+  const all = (name: string, root: ParentNode = art) => [
+    ...root.querySelectorAll<HTMLElement>(`[data-wb-${name}]`),
+  ];
+  const one = (name: string, root: ParentNode = art) => all(name, root)[0]!;
+
+  const camera = one("camera");
+  const frame = art.querySelector<HTMLElement>(".wb-frame")!;
+  const composer = one("composer");
+  const input = one("input");
+  const caret = one("caret");
+  const placeholder = one("placeholder");
+  const pause = one("pause");
+  const fills = all("fill");
+  const narrow = matchMedia("(max-width: 60rem)");
+  const restScale = Number(getComputedStyle(art).getPropertyValue("--rest"));
+
+  /* Camera ---------------------------------------------------------------- */
+
+  const wide = (): Shot =>
+    narrow.matches
+      ? { x: 0, y: 0, zoom: 1, rx: 9, ry: -5, rz: 1 }
+      : { x: 0, y: 0, zoom: 1, rx: 10, ry: -10, rz: 1.5 };
+
+  /* On a wide screen the camera only leans towards `target`. On a narrow one
+   * it centres it and fits its width. Layout offsets ignore transforms, so
+   * this reads the same during a move. */
+  const towards = (target: HTMLElement, zoom: number, ry: number): Shot => {
+    let left = target.offsetWidth / 2;
+    let top = target.offsetHeight / 2;
+    for (
+      let node: HTMLElement | null = target;
+      node && node !== camera;
+      node = node.offsetParent as HTMLElement | null
+    ) {
+      left += node.offsetLeft;
+      top += node.offsetTop;
+    }
+    const x = left / camera.offsetWidth - 0.5;
+    const y = top / camera.offsetHeight - 0.5;
+    if (!narrow.matches)
+      return { x: x * 0.2, y: y * 0.12, zoom, rx: 8, ry, rz: 1 };
+    const fit = (frame.clientWidth * 0.9) / (target.offsetWidth * restScale);
+    return {
+      x,
+      y: y * 0.7,
+      zoom: Math.min(1.2, Math.max(0.8, fit)),
+      rx: 7,
+      ry: ry / 2,
+      rz: 0.6,
+    };
+  };
+
+  const shot = wide();
+  const aim = () => {
+    camera.style.transform =
+      `scale(${(shot.zoom * restScale).toFixed(4)}) ` +
+      `rotateX(${shot.rx.toFixed(3)}deg) rotateY(${shot.ry.toFixed(3)}deg) ` +
+      `rotateZ(${shot.rz.toFixed(3)}deg) ` +
+      `translate(${(-50 - shot.x * 100).toFixed(3)}%, ${(-50 - shot.y * 100).toFixed(3)}%)`;
+  };
+
+  /* Script ---------------------------------------------------------------- */
+
+  /* Writes a chapter as a sequence: `now` is where the next thing goes, so
+   * one thing happens at a time unless a step says otherwise. */
+  const write = (index: number) => {
+    const tl = gsap.timeline({
+      paused: true,
+      defaults: { ease: "power2.out", force3D: false },
+      onUpdate: () => gsap.set(fills[index]!, { scaleX: tl.progress() }),
+      onComplete: () => play((index + 1) % chapters.length),
+    });
+    /* Apart from `tl`, because a chapter is rewound and the camera is not. */
+    const lens = gsap.timeline({ paused: true });
+    const scene = art.querySelector<HTMLElement>(`[data-wb-scene="${index}"]`)!;
+    let now = 0.5;
+    let cameraFree = 0;
+
+    const hold = (seconds: number) => {
+      now += seconds;
+    };
+    const look = (to: () => Shot) => {
+      const at = Math.max(now, cameraFree);
+      let target: Shot | undefined;
+      const value = (key: keyof Shot) => () => (target ??= to())[key];
+      lens.to(
+        shot,
+        {
+          x: value("x"),
+          y: value("y"),
+          zoom: value("zoom"),
+          rx: value("rx"),
+          ry: value("ry"),
+          rz: value("rz"),
+          duration: MOVE,
+          ease: "sine.inOut",
+          onUpdate: aim,
+        },
+        at,
+      );
+      cameraFree = at + MOVE;
+    };
+    /* Let the camera arrive before the next thing happens. */
+    const arrive = () => {
+      now = Math.max(now, cameraFree - 0.5);
+    };
+    const enter = (target: HTMLElement, y = 12) => {
+      tl.from(target, { opacity: 0, y, duration: ENTER }, now);
+      now += ENTER;
+    };
+    /* A status ring turning until its check takes over. */
+    const run = (root: HTMLElement, from: number, seconds: number) => {
+      const ring = one("ring", root);
+      tl.fromTo(
+        ring,
+        { opacity: 1, rotation: 0 },
+        { rotation: 300 * seconds, duration: seconds, ease: "none" },
+        from,
+      );
+      tl.to(ring, { opacity: 0, duration: 0.3 }, from + seconds - 0.15);
+      tl.from(
+        one("check", root),
+        { opacity: 0, scale: 0.6, transformOrigin: "50% 50%", duration: 0.5 },
+        from + seconds,
+      );
+    };
+    const step = (row: HTMLElement) => {
+      run(row, now, RUN + 0.4);
+      enter(row);
+      hold(RUN);
+    };
+    const draw = (path: HTMLElement, at: number, seconds: number) =>
+      tl.from(
+        path,
+        {
+          strokeDashoffset: 1,
+          opacity: 0,
+          duration: seconds,
+          ease: "sine.inOut",
+        },
+        at,
+      );
+
+    const prompt = () => {
+      const { text } = heroPrompts[index]!;
+      const typed = { length: 0 };
+      look(() => towards(composer, 1.06, -7));
+      hold(1.2);
+      tl.to(placeholder, { opacity: 0, duration: 0.3 }, now);
+      tl.set(input, { opacity: 1 }, now + 0.3);
+      tl.to(caret, { opacity: 1, duration: 0.3 }, now);
+      tl.to(
+        typed,
+        {
+          length: text.length,
+          duration: text.length * TYPE,
+          ease: "none",
+          inherit: false,
+          onUpdate: () => {
+            input.textContent = text.slice(0, Math.round(typed.length));
+          },
+        },
+        now + 0.3,
+      );
+      hold(0.3 + text.length * TYPE + 0.7);
+      tl.to(
+        one("send"),
+        { scale: 0.9, duration: 0.18, yoyo: true, repeat: 1 },
+        now,
+      );
+      tl.to([input, caret], { opacity: 0, duration: 0.35 }, now + 0.2);
+      tl.to(placeholder, { opacity: 1, duration: 0.5 }, now + 0.5);
+      hold(0.5);
+      look(() => towards(scene, 1.04, -8));
+      enter(one("bubble", scene));
+      hold(0.5);
+    };
+
+    const finish = () => {
+      look(wide);
+      now = Math.max(now, cameraFree) + FINAL_HOLD;
+      tl.set({}, {}, now);
+    };
+
+    return {
+      tl,
+      lens,
+      scene,
+      look,
+      arrive,
+      hold,
+      enter,
+      step,
+      run,
+      draw,
+      prompt,
+      finish,
+      at: () => now,
+    };
+  };
+
+  /* Chapters -------------------------------------------------------------- */
+
+  const scripts: ((s: ReturnType<typeof write>) => void)[] = [
+    (s) => {
+      const [split, contract] = all("step", s.scene);
+      const team = one("team");
+      const agents = all("agent");
+      s.prompt();
+      s.step(split!);
+      s.look(() => towards(team, 1.1, -5));
+      s.tl.from(one("island"), { opacity: 0, duration: ENTER }, s.at() + 0.8);
+      s.enter(one("lead"));
+      s.hold(0.4);
+      const wires = all("wire");
+      const reports = all("report");
+      for (const [index, agent] of agents.entries()) {
+        const at = s.at() + index * 0.45;
+        s.draw(wires[index]!, at, 0.9);
+        s.tl.from(agent, { opacity: 0, x: -8, duration: 0.7 }, at + 0.6);
+        const done = 3 + index * 0.55;
+        s.run(agent, at + 0.6, done);
+        s.tl.fromTo(
+          reports[index]!,
+          { strokeDashoffset: 0.15, opacity: 1 },
+          {
+            strokeDashoffset: -1,
+            duration: 1.1,
+            ease: "sine.inOut",
+            immediateRender: false,
+          },
+          at + 0.8 + done,
+        );
+      }
+      s.hold(7);
+      s.look(() => towards(s.scene, 1.05, -8));
+      s.step(contract!);
+      s.enter(one("reply", s.scene));
+      s.finish();
+    },
+    (s) => {
+      const [reproduce, edit, verify, open] = all("step", s.scene);
+      s.prompt();
+      s.step(reproduce!);
+      s.step(edit!);
+      s.enter(one("diff", s.scene));
+      s.hold(1.4);
+      s.step(verify!);
+      s.step(open!);
+      s.look(() => towards(one("pr"), 1.09, -12));
+      s.hold(1);
+      const older = one("older-pr");
+      s.tl.from(
+        older,
+        {
+          y: () => -Number.parseFloat(getComputedStyle(older).marginTop),
+          duration: 1.2,
+          ease: "sine.inOut",
+        },
+        s.at(),
+      );
+      s.hold(0.7);
+      s.enter(one("pr"), 18);
+      s.hold(0.5);
+      s.enter(one("pr-checks"), 0);
+      s.hold(1.2);
+      s.enter(one("reply", s.scene));
+      s.finish();
+    },
+    (s) => {
+      const [read, ...creates] = all("step", s.scene);
+      s.prompt();
+      s.step(read!);
+      s.look(() => towards(one("launches"), 1.08, -4));
+      for (const [index, create] of creates.entries()) {
+        s.step(create);
+        if (index === 0) {
+          s.arrive();
+          s.draw(one("forge-link"), s.at(), 1);
+          s.hold(0.7);
+        }
+        s.enter(all("launch")[index]!, 16);
+        s.hold(0.6);
+      }
+      s.hold(0.8);
+      s.enter(one("reply", s.scene));
+      s.finish();
+    },
+    (s) => {
+      const [pick, send] = all("tap");
+      const tap = (target: HTMLElement) => {
+        s.tl.fromTo(
+          target,
+          { opacity: 0, scale: 1.5 },
+          { opacity: 1, scale: 1, duration: 0.5 },
+          s.at(),
+        );
+        s.tl.to(
+          target,
+          { opacity: 0, scale: 1.7, duration: 0.7 },
+          s.at() + 0.6,
+        );
+        s.hold(0.6);
+      };
+      s.prompt();
+      s.enter(one("intro", s.scene));
+      s.hold(0.4);
+      s.enter(one("ask"));
+      s.hold(1.2);
+      s.look(() => towards(one("phone"), 1.08, -12));
+      s.hold(0.5);
+      s.tl.from(
+        one("phone"),
+        { opacity: 0, y: 70, duration: 1.6, ease: "power3.out" },
+        s.at(),
+      );
+      s.hold(3);
+      tap(pick!);
+      s.enter(one("picked"), 0);
+      s.hold(0.6);
+      tap(send!);
+      s.hold(0.6);
+      s.look(wide);
+      s.arrive();
+      s.enter(one("answered"), 0);
+      s.hold(0.3);
+      s.enter(one("reply", s.scene));
+      s.finish();
+    },
+  ];
+
+  /* Playback -------------------------------------------------------------- */
+
+  type Run = {
+    index: number;
+    tl: gsap.core.Timeline;
+    lens: gsap.core.Timeline;
+  };
+  let current: Run | undefined;
+  let leaving: Run | undefined;
+  let restart: gsap.core.Tween | undefined;
+  let shown = 0;
+  let started = false;
+  let paused = false;
+  let ratio = 0;
+
+  const sync = () => {
+    const moving = started && ratio >= STOP_AT && !paused;
+    current?.tl.paused(!moving);
+    current?.lens.paused(!moving);
+    restart?.paused(!moving);
+    art.classList.toggle("is-moving", moving);
+    art.classList.toggle("is-paused", paused);
+    pause.setAttribute(
+      "aria-label",
+      paused ? "Play the animation" : "Pause the animation",
+    );
+  };
+
+  /* Puts a chapter's parts back to their finished state in the markup. */
+  const putBack = () => {
+    if (!leaving) return;
+    leaving.tl.revert();
+    leaving = undefined;
+    input.textContent = "";
+  };
+
+  const begin = (index: number) => {
+    putBack();
+    leaving = current;
+    current = undefined;
+    if (leaving) {
+      leaving.tl.pause();
+      leaving.lens.kill();
+      gsap.to([input, caret], { opacity: 0, duration: 0.3 });
+      gsap.to(placeholder, { opacity: 1, duration: 0.5 });
+      /* Its parts are faded out by then, or are about to be written again. */
+      if (leaving.index === index) putBack();
+      else gsap.delayedCall(FADE, putBack);
+    }
+    shown = index;
+    select(index);
+    const script = write(index);
+    scripts[index]!(script);
+    current = { index, tl: script.tl, lens: script.lens };
+    gsap.set(fills[index]!, { scaleX: 0 });
+    sync();
+  };
+
+  const partsOf = (index: number) =>
+    camera.querySelectorAll<HTMLElement>(`[data-in="${index}"]`);
+
+  /* A chapter that is already on screen fades out before it starts over. */
+  const play = (index: number) => {
+    const clear = () => {
+      for (const part of partsOf(shown)) part.style.opacity = "";
+    };
+    restart?.kill();
+    restart = undefined;
+    if (index !== shown) {
+      clear();
+      begin(index);
+      return;
+    }
+    current?.tl.pause();
+    for (const part of partsOf(index)) part.style.opacity = "0";
+    restart = gsap.delayedCall(FADE, () => {
+      restart = undefined;
+      clear();
+      begin(index);
+    });
+    sync();
+  };
+
+  for (const [index, button] of chapters.entries())
+    button.addEventListener("click", () => {
+      started = true;
+      paused = false;
+      play(index);
+    });
+
+  pause.addEventListener("click", () => {
+    paused = !paused;
+    sync();
+  });
+
+  new IntersectionObserver(
+    ([entry]) => {
+      ratio = entry?.intersectionRatio ?? 0;
+      if (ratio >= START_AT && !started) {
+        started = true;
+        play(0);
+      }
+      sync();
+    },
+    { threshold: [0, STOP_AT, START_AT] },
+  ).observe(frame);
+}

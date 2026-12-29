@@ -1,0 +1,106 @@
+---
+/* Take it with you: the phone, the server and a browser on one tailnet. */
+import StoryFibre from "./StoryFibre.astro";
+import StoryIcon from "./StoryIcon.astro";
+
+interface Props {
+  layer: "back" | "front";
+}
+
+const { layer } = Astro.props;
+const racks = [52, 122];
+---
+
+{
+  layer === "back" ? (
+    <>
+      <path class="orbit" d="M158 186C296 196 296 336 158 346C100 344 84 316 70 296M70 236C84 210 108 188 158 186" data-part />
+      <StoryFibre d="M158 182V224" tone="violet" at={0} />
+      <StoryFibre d="M158 312V368" tone="violet" reverse at={1.2} />
+      <StoryFibre d="M200 264C250 264 262 220 324 220" at={0.5} />
+      <StoryFibre d="M200 264C250 264 262 310 324 310" reverse at={2.3} />
+      <StoryFibre d="M246 92C290 92 290 130 324 130" tone="violet" thin at={1.7} />
+      <StoryFibre d="M264 440C296 440 296 420 324 420" tone="violet" thin reverse at={3} />
+    </>
+  ) : (
+    <>
+      <g data-part>
+        <text class="name" x="8" y="36">Server</text>
+        {racks.map((y, unit) => (
+          <>
+            {[0, 1, 2].map((bay) => (
+              <>
+                <rect class="bay" x={22 + bay * 30} y={y + 14} width="25" height="32" rx="4" />
+                <circle class="led green" cx={34.5 + bay * 30} cy={y + 23} r="3" style={`--at:${-(unit + bay) * 0.7}s`} />
+              </>
+            ))}
+            {Array.from({ length: 8 }, (_, i) => (
+              <path class="vent" d={`M${124 + i * 10} ${y + 16}V${y + 44}`} />
+            ))}
+          </>
+        ))}
+        <circle class="fill-green" cx="222" cy="152" r="6" />
+      </g>
+      <g data-part>
+        {[0, 1, 2].map((row) =>
+          [0, 1, 2].map((column) => (
+            <circle
+              class:list={["mesh-dot", { "is-lit": row === 1 || (row === 2 && column === 1) }]}
+              cx={138 + column * 20}
+              cy={244 + row * 20}
+              r="6"
+            />
+          )),
+        )}
+        <text class="name" x="8" y="271">Tailscale</text>
+      </g>
+      <g data-part>
+        <path class="rule" d="M8 402H264" />
+        <circle class="fill-quiet" cx="26" cy="384" r="4.5" />
+        <circle class="fill-quiet" cx="41" cy="384" r="4.5" />
+        <circle class="fill-quiet" cx="56" cy="384" r="4.5" />
+        <rect class="well" x="72" y="373" width="178" height="22" rx="8" />
+        <StoryIcon name="lock" x={86} y={384} size={12} weight={1.8} class="green" />
+        <text class="tiny muted minor" x="98" y="389">aurora-dev.ts.net</text>
+        <path class="rule" d="M76 402V524" />
+        <path class="lines" d="M22 420H60M22 438H50M22 456H62M22 474H46" />
+        <path class="lines" d="M94 422H188M94 440H226M94 458H164" />
+        <rect class="well" x="92" y="478" width="156" height="30" rx="9" />
+        <circle class="fill-coral" cx="234" cy="493" r="8" />
+        <text class="name" x="8" y="555">Browser</text>
+      </g>
+
+      <rect class="bezel" x="327" y="15" width="242" height="522" rx="39" data-part />
+      <g data-part>
+        <rect class="island" x="418" y="28" width="60" height="13" rx="6.5" />
+        <StoryIcon name="back" x={350} y={70} size={20} class="ink" />
+        <text class="small strong" x="366" y="68">Migrate the API</text>
+        <text class="tiny muted minor" x="366" y="86">Aurora · main</text>
+        <StoryIcon name="more" x={546} y={70} size={20} weight={2.6} class="quiet" />
+        <path class="rule" d="M332 97H564" />
+      </g>
+      <text class="small" x="486" y="133" text-anchor="middle" data-part>Ship the branch</text>
+      <g data-part>
+        {["venues", "payments", "bookings"].map((name, i) => (
+          <>
+            <StoryIcon name="check" x={352} y={171 + i * 26} size={17} weight={2.6} class="green" />
+            <text class="mono small" x="368" y={176 + i * 26}>{name}</text>
+            <path class="lines" d={`M${446} ${171 + i * 26}H${[532, 514, 546][i]}`} />
+          </>
+        ))}
+      </g>
+      <g data-part>
+        <StoryIcon name="bell" x={364} y={281} size={21} weight={2.2} class="amber" />
+        <text class="strong" x="383" y="287">Waiting for you</text>
+        <text class="mono" x="366" y="339"><tspan class="coral">$</tspan> git push</text>
+        <text class="on-solid" x="409" y="400" text-anchor="middle">Approve</text>
+        <text x="509" y="400" text-anchor="middle">Deny</text>
+      </g>
+      <g data-part>
+        <text class="small muted" x="354" y="492">Ask the agent</text>
+        <StoryIcon name="mic" x={536} y={487} size={20} weight={1.8} class="ink" />
+        <path class="home" d="M412 527H484" />
+      </g>
+    </>
+  )
+}

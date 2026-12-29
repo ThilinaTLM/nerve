@@ -1,0 +1,527 @@
+/* The look of the drawings in the scroll story and in the remote section.
+ * Everything here rests still. Loops run only inside `[data-awake]`, which
+ * the stage sets on the drawing that is on screen. */
+
+:root,
+:root[data-theme="dark"] {
+  --story-sunk: color-mix(in oklab, var(--background) 62%, black);
+  --story-sheen: 0.13;
+  --story-shade: 0.14;
+  --story-rim: 0.38;
+  --story-halo: oklch(0 0 0 / 0.16);
+  --story-edge: 58%;
+}
+
+:root[data-theme="light"] {
+  --story-sunk: color-mix(in oklab, var(--foreground) 11%, var(--background));
+  --story-sheen: 0.3;
+  --story-shade: 0.05;
+  --story-rim: 0.85;
+  --story-halo: oklch(0.35 0.03 96 / 0.09);
+  --story-edge: 80%;
+}
+
+.story-art {
+  display: block;
+  overflow: visible;
+}
+
+/* Slabs -------------------------------------------------------------------- */
+
+.story-art .face {
+  fill: var(--tone);
+  stroke: color-mix(in oklab, var(--foreground) 16%, transparent);
+  stroke-width: 1;
+  transition: fill 500ms ease;
+}
+
+.story-art .edge {
+  fill: color-mix(in oklab, var(--tone) var(--story-edge), black);
+  stroke: var(--story-halo);
+  stroke-linejoin: round;
+  paint-order: stroke;
+  transition: fill 500ms ease;
+}
+
+.story-art .light {
+  fill: url(#story-sheen);
+  stroke: url(#story-rim);
+  stroke-width: 1.25;
+}
+
+/* Words -------------------------------------------------------------------- */
+
+.story-art text {
+  fill: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+}
+
+.story-art text.hero {
+  font-size: 58px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.story-art text.title {
+  font-size: 29px;
+  font-weight: 600;
+}
+
+.story-art text.big {
+  font-size: 25px;
+}
+
+.story-art text.name {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.story-art text.strong {
+  font-weight: 600;
+}
+
+.story-art text.small {
+  font-size: 17px;
+}
+
+.story-art text.tiny {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.story-art text.mono {
+  font-family: var(--font-mono);
+  font-size: 19px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.story-art text.mono.small {
+  font-size: 17px;
+}
+
+.story-art text.muted {
+  fill: var(--muted-foreground);
+  font-weight: 400;
+}
+
+.story-art text.on-solid {
+  fill: var(--on-solid);
+}
+
+.story-art tspan.coral {
+  fill: var(--primary);
+}
+
+/* Line work ---------------------------------------------------------------- */
+
+.story-art .icon {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.story-art .ink {
+  color: var(--foreground);
+}
+.story-art .quiet {
+  color: var(--muted-foreground);
+}
+.story-art .cream {
+  color: oklch(0.97 0.02 80);
+}
+.story-art .on-solid {
+  color: var(--on-solid);
+}
+.story-art .coral {
+  color: var(--primary);
+}
+.story-art .violet {
+  color: var(--signal);
+}
+.story-art .green {
+  color: var(--success);
+}
+.story-art .amber {
+  color: var(--warning);
+}
+
+.story-art .fill-coral {
+  fill: var(--primary);
+}
+.story-art .fill-green {
+  fill: var(--success);
+}
+.story-art .fill-amber {
+  fill: var(--warning);
+}
+.story-art .fill-ink {
+  fill: color-mix(in oklab, var(--foreground) 62%, transparent);
+}
+.story-art .fill-quiet {
+  fill: color-mix(in oklab, var(--foreground) 24%, transparent);
+}
+
+.story-art .rule,
+.story-art .lines {
+  fill: none;
+  stroke: color-mix(in oklab, var(--foreground) 15%, transparent);
+  stroke-width: 1.25;
+}
+
+.story-art .rule[stroke-width] {
+  stroke-width: 7;
+}
+
+.story-art .lines {
+  stroke: color-mix(in oklab, var(--foreground) 24%, transparent);
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+
+.story-art .tab {
+  fill: color-mix(in oklab, var(--foreground) 9%, transparent);
+}
+
+.story-art .well {
+  fill: var(--story-sunk);
+  stroke: color-mix(in oklab, var(--foreground) 14%, transparent);
+}
+
+.story-art .dendrite,
+.story-art .orbit,
+.story-art .wait {
+  fill: none;
+  stroke: var(--myelin);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.story-art .orbit {
+  stroke-dasharray: 1.5 8;
+  stroke-width: 2;
+}
+
+/* Fibres ------------------------------------------------------------------- */
+
+.fibre {
+  color: var(--primary);
+  fill: none;
+  stroke-linecap: round;
+}
+
+.fibre.violet {
+  color: var(--signal);
+}
+.fibre.green {
+  color: var(--success);
+}
+.fibre.amber {
+  color: var(--warning);
+}
+
+.fibre-sheath {
+  stroke: color-mix(in oklab, currentColor 20%, var(--background));
+  stroke-width: 9;
+}
+
+.fibre-core {
+  stroke: color-mix(in oklab, currentColor 58%, var(--background));
+  stroke-width: 1.75;
+}
+
+.impulse-tail,
+.impulse-head {
+  stroke: currentColor;
+  stroke-dasharray: 0.12 2;
+  stroke-dashoffset: -0.5;
+  stroke-width: 4;
+}
+
+.impulse-tail {
+  opacity: 0.45;
+}
+
+.impulse-head {
+  stroke: color-mix(in oklab, currentColor 45%, white);
+  stroke-dasharray: 0.035 2;
+  stroke-dashoffset: -0.585;
+  stroke-width: 5;
+}
+
+.fibre.thin .fibre-sheath {
+  stroke-width: 6;
+}
+.fibre.thin .impulse-tail {
+  stroke-width: 2.5;
+}
+.fibre.thin .impulse-head {
+  stroke-width: 3.5;
+}
+
+/* Scene details ------------------------------------------------------------ */
+
+.story-art .focus {
+  fill: none;
+  stroke: color-mix(in oklab, var(--primary) 60%, transparent);
+  stroke-width: 1.5;
+}
+
+.story-art .caret {
+  fill: var(--primary);
+}
+
+.story-art .spark {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+.story-art .synapse {
+  fill: var(--background);
+  stroke: var(--primary);
+  stroke-width: 3;
+}
+
+.story-art .step {
+  fill: color-mix(in oklab, var(--foreground) 16%, transparent);
+}
+
+.story-art .step.is-done {
+  fill: var(--success);
+}
+.story-art .step.is-now {
+  fill: var(--signal);
+}
+
+.story-art .ring,
+.story-art .ring-run {
+  fill: none;
+  stroke: color-mix(in oklab, var(--signal) 28%, transparent);
+  stroke-width: 3;
+}
+
+.story-art .ring-run {
+  stroke: var(--signal);
+  stroke-linecap: round;
+}
+
+.story-art .shade {
+  fill: oklch(0 0 0 / 0.1);
+}
+
+.story-art .bevel {
+  fill: none;
+  stroke: oklch(1 0 0 / 0.28);
+  stroke-width: 2;
+}
+
+.story-art .wait {
+  stroke: var(--warning);
+  stroke-width: 2.5;
+  stroke-dasharray: 2 8;
+}
+
+.story-art .ping {
+  fill: none;
+  stroke: var(--warning);
+  stroke-width: 2;
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0.5;
+  transform: scale(1.7);
+}
+
+.story-art .split {
+  stroke: color-mix(in oklab, var(--on-solid) 30%, transparent);
+  stroke-width: 1.5;
+}
+
+.story-art .cursor {
+  fill: oklch(0.99 0 0);
+  stroke: oklch(0.2 0.01 60);
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+}
+
+.story-art .groove {
+  fill: none;
+  stroke: oklch(0 0 0 / 0.24);
+  stroke-width: 2.5;
+}
+
+.story-art .groove.light {
+  fill: none;
+  stroke: oklch(1 0 0 / 0.24);
+  stroke-width: 1.5;
+}
+
+.story-art .shine {
+  fill: url(#story-sheen);
+}
+
+.story-art .hole {
+  fill: color-mix(in oklab, var(--background) 82%, black);
+  stroke: oklch(0 0 0 / 0.3);
+  stroke-width: 1.5;
+}
+
+:root[data-theme="light"] .story-art .hole {
+  fill: color-mix(in oklab, var(--primary) 12%, var(--background));
+}
+
+.story-art .bolt {
+  fill: color-mix(in oklab, var(--foreground) 34%, var(--background));
+  stroke: oklch(0 0 0 / 0.35);
+  stroke-width: 1.5;
+}
+
+.story-art .bolt-slot {
+  stroke: oklch(0 0 0 / 0.5);
+  stroke-width: 2;
+}
+
+.story-art .hub {
+  fill: color-mix(in oklab, var(--signal) 60%, black);
+  stroke: oklch(1 0 0 / 0.25);
+}
+
+.story-art .hub-pin {
+  fill: color-mix(in oklab, var(--signal) 30%, white);
+}
+
+.story-art .speed {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 96 48.5;
+  opacity: 0.8;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.story-art .window-key {
+  fill: none;
+  stroke: var(--muted-foreground);
+  stroke-width: 1.4;
+}
+
+.story-art .pin {
+  stroke: color-mix(in oklab, var(--foreground) 46%, var(--background));
+  stroke-width: 6;
+  stroke-linecap: round;
+}
+
+.story-art .die {
+  fill: none;
+  stroke: color-mix(in oklab, var(--primary) 55%, transparent);
+  stroke-dasharray: 3 5;
+}
+
+.story-art .moon {
+  fill: color-mix(in oklab, var(--foreground) 16%, var(--background));
+}
+.story-art .face-top {
+  fill: oklch(1 0 0 / 0.1);
+}
+.story-art .face-side {
+  fill: oklch(0 0 0 / 0.2);
+}
+
+.story-art .slot,
+.story-art .vent {
+  fill: none;
+  stroke: oklch(0 0 0 / 0.36);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+}
+
+:root[data-theme="light"] .story-art :is(.slot, .vent) {
+  stroke: oklch(0 0 0 / 0.2);
+}
+
+.story-art .bay {
+  fill: color-mix(in oklab, var(--foreground) 15%, var(--background));
+  stroke: color-mix(in oklab, var(--foreground) 22%, transparent);
+}
+
+.story-art .bay-pull {
+  stroke: color-mix(in oklab, var(--foreground) 42%, transparent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.story-art .led {
+  fill: currentColor;
+}
+
+.story-art .activity {
+  stroke: color-mix(in oklab, var(--signal) 75%, transparent);
+  stroke-width: 3;
+}
+
+.story-art .mesh-dot {
+  fill: oklch(1 0 0 / 0.3);
+}
+.story-art .mesh-dot.is-lit {
+  fill: oklch(0.98 0.01 80);
+}
+
+.story-art .bezel {
+  fill: none;
+  stroke: color-mix(in oklab, var(--foreground) 30%, var(--background));
+  stroke-width: 7;
+}
+
+.story-art .island {
+  fill: color-mix(in oklab, var(--foreground) 34%, var(--background));
+}
+
+.story-art .home {
+  stroke: color-mix(in oklab, var(--foreground) 50%, transparent);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+@media (max-width: 700px) {
+  .story-art .minor {
+    display: none;
+  }
+  .story-art text.small,
+  .story-art text.mono.small:not(.output) {
+    font-size: 18.5px;
+  }
+}
+
+/* Loops -------------------------------------------------------------------- */
+
+[data-awake] .impulse-tail {
+  animation: story-impulse 4.2s linear var(--at) infinite;
+}
+[data-awake] .impulse-head {
+  animation: story-impulse-head 4.2s linear var(--at) infinite;
+}
+[data-awake] .reverse {
+  animation-direction: reverse;
+}
+[data-awake] .caret {
+  animation: story-blink 1.1s steps(1) infinite;
+}
+[data-awake] .led {
+  animation: story-blink 2.8s ease-in-out var(--at) infinite;
+}
+[data-awake] .ping {
+  animation: story-ping 2.4s ease-out infinite;
+}
+[data-awake] .ring-run {
+  animation: story-turn 1.8s linear infinite;
+}
+[data-awake] .speed {
+  animation: story-turn 14s linear infinite;
+}

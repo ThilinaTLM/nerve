@@ -1,0 +1,190 @@
+---
+/* The install command for either release channel. Two radio buttons switch
+ * the command, with CSS only, so it works without script. The channels are
+ * npm dist-tags: see "Release channels" in the install guide. */
+import InstallCommand from "./InstallCommand.astro";
+
+interface Props {
+  /* Separates the radio groups when the page shows the control twice. */
+  name: string;
+  class?: string;
+}
+
+const { name, class: className = "" } = Astro.props;
+
+const channels = [
+  {
+    id: "stable",
+    label: "Stable",
+    tag: "latest",
+    note: "Recommended. Node.js 24 or newer.",
+  },
+  {
+    id: "staging",
+    label: "Staging",
+    tag: "next",
+    note: "Newest first, and may upgrade your data.",
+  },
+] as const;
+---
+
+<div class:list={["channels", className]}>
+  <fieldset class="channels-switch">
+    <legend class="visually-hidden">Release channel</legend>
+    {
+      channels.map((channel, index) => (
+        <label class="channel">
+          <input
+            class="visually-hidden"
+            type="radio"
+            name={name}
+            value={channel.id}
+            checked={index === 0}
+          />
+          {channel.label} <code>@{channel.tag}</code>
+        </label>
+      ))
+    }
+  </fieldset>
+  <div class="channel-panels">
+  {
+    channels.map((channel) => (
+      <div class={`channel-panel is-${channel.id}`}>
+        <InstallCommand
+          command={`npx @nervekit/desktop@${channel.tag}`}
+          hint=""
+          class="channel-command"
+        />
+        <p class="channel-note">
+          {channel.note}{" "}
+          {channel.id === "staging" && (
+            <a href="/start/install/#release-channels">Details</a>
+          )}
+        </p>
+      </div>
+    ))
+  }
+  </div>
+</div>
+
+<style>
+  .channels {
+    display: grid;
+    justify-items: center;
+    gap: 0.7rem;
+    width: min(100%, 27rem);
+  }
+
+  /* Two equal halves, so the thumb moves by exactly its own width. */
+  .channels-switch {
+    position: relative;
+    display: inline-grid;
+    grid-template-columns: 1fr 1fr;
+    margin: 0;
+    padding: 0.2rem;
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-pill);
+  }
+
+  .channels-switch::before {
+    content: "";
+    position: absolute;
+    inset: 0.2rem auto 0.2rem 0.2rem;
+    width: calc(50% - 0.2rem);
+    border-radius: var(--radius-pill);
+    background: color-mix(in oklab, var(--primary) 22%, transparent);
+    transition: transform 360ms var(--ease-out-expo);
+  }
+
+  .channels:has([value="staging"]:checked) .channels-switch::before {
+    transform: translateX(100%);
+  }
+
+  .channel {
+    position: relative;
+    padding: 0.3rem 0.85rem;
+    text-align: center;
+    transition: color 240ms ease;
+    border-radius: var(--radius-pill);
+    color: var(--muted-foreground);
+    cursor: pointer;
+    font-size: 0.85rem;
+    font-weight: 500;
+  }
+
+  .channel code {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+  }
+
+  .channel:has(:checked) {
+    color: var(--foreground);
+  }
+
+  .channel:has(:focus-visible) {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  /* Both panels share one cell: the height never changes with the channel. */
+  .channel-panels {
+    display: grid;
+    width: 100%;
+  }
+
+  .channel-panel {
+    display: grid;
+    grid-area: 1 / 1;
+    align-content: start;
+    min-width: 0;
+    justify-items: center;
+    gap: 0.6rem;
+    width: 100%;
+    transition:
+      opacity 240ms ease,
+      transform 360ms var(--ease-out-expo),
+      visibility 360ms;
+  }
+
+  .channels:has([value="stable"]:checked) .is-staging {
+    visibility: hidden;
+    opacity: 0;
+    transform: translateX(0.75rem);
+  }
+
+  .channels:has([value="staging"]:checked) .is-stable {
+    visibility: hidden;
+    opacity: 0;
+    transform: translateX(-0.75rem);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .channels-switch::before,
+    .channel,
+    .channel-panel {
+      transition: none;
+    }
+  }
+
+  .channel-panel :global(.channel-command) {
+    max-width: none;
+    padding-block: 0.75rem;
+    font-size: clamp(0.8rem, 0.7rem + 0.4vw, 0.95rem);
+  }
+
+  .channel-panel :global(.channel-command .copy) {
+    margin-left: auto;
+  }
+
+  .channel-note {
+    margin: 0;
+    color: var(--muted-foreground);
+    font-size: 0.85rem;
+    text-align: center;
+    text-wrap: balance;
+  }
+
+  .channel-note a {
+    color: var(--foreground);
+  }
+</style>

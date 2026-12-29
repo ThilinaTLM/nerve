@@ -1,0 +1,260 @@
+---
+/* The story of the page in one drawing that changes as you scroll.
+ *
+ * `stage/story.ts` keeps the drawing on screen beside the steps and morphs it
+ * from scene to scene. Without script, or with reduced motion, every step
+ * shows its own finished drawing instead. Data: `story-shapes.ts`; the look:
+ * `story-art.css`.
+ */
+import { storyScenes } from "../../scripts/marketing/story-shapes";
+import StoryDefs from "./StoryDefs.astro";
+import StoryLabels from "./StoryLabels.astro";
+import StoryShapes from "./StoryShapes.astro";
+import "./story-art.css";
+---
+
+<StoryDefs />
+<section class="story container-page" data-story aria-label="How Nerve works">
+  <div class="story-stage" aria-hidden="true" data-story-stage data-scene="0">
+    <div class="story-canvas">
+      <svg class="story-art" viewBox="0 0 600 560">
+        {storyScenes.map((scene) => (
+          <g data-story-back>
+            <StoryLabels id={scene.id} layer="back" />
+          </g>
+        ))}
+        <StoryShapes scene={0} live />
+        {storyScenes.map((scene) => (
+          <g data-story-front>
+            <StoryLabels id={scene.id} layer="front" />
+          </g>
+        ))}
+      </svg>
+    </div>
+    <div class="story-dots">
+      {storyScenes.map(() => <span />)}
+    </div>
+  </div>
+
+  <ol class="story-steps" data-story-steps>
+    {
+      storyScenes.map((scene, i) => (
+        <li class="story-step">
+          <div class="story-canvas story-still" aria-hidden="true">
+            <svg class="story-art" viewBox="0 0 600 560">
+              <StoryLabels id={scene.id} layer="back" />
+              <StoryShapes scene={i} />
+              <StoryLabels id={scene.id} layer="front" />
+            </svg>
+          </div>
+          <div class="story-copy" data-story-copy>
+            <h2 class="section-title">{scene.title}</h2>
+            <p class="lede">{scene.text}</p>
+          </div>
+        </li>
+      ))
+    }
+  </ol>
+</section>
+
+<style>
+  .story {
+    padding-block: var(--section-pad);
+  }
+
+  .story-stage {
+    display: none;
+  }
+
+  .story-steps {
+    display: grid;
+    gap: clamp(4rem, 9vw, 8rem);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .story-step {
+    display: grid;
+    gap: 2rem;
+    align-items: center;
+  }
+
+  .story-copy {
+    display: grid;
+    gap: 1rem;
+  }
+
+  /* A lit patch of dotted paper behind the drawing. */
+  .story-canvas {
+    position: relative;
+    isolation: isolate;
+    width: 100%;
+    max-width: 42rem;
+    margin-inline: auto;
+  }
+
+  .story-canvas::before,
+  .story-canvas::after {
+    position: absolute;
+    z-index: -1;
+    content: "";
+    pointer-events: none;
+  }
+
+  .story-canvas::before {
+    inset: -8%;
+    background-image: radial-gradient(
+      color-mix(in oklab, var(--foreground) 20%, transparent) 1px,
+      transparent 1.5px
+    );
+    background-size: 1.5rem 1.5rem;
+    mask-image: radial-gradient(closest-side, black 30%, transparent);
+  }
+
+  .story-canvas::after {
+    inset: -4%;
+    background:
+      radial-gradient(
+        closest-side,
+        color-mix(in oklab, var(--primary) 15%, transparent),
+        transparent
+      ),
+      radial-gradient(
+        28% 28% at 70% 70%,
+        color-mix(in oklab, var(--signal) 13%, transparent),
+        transparent
+      );
+  }
+
+  .story-canvas svg {
+    width: 100%;
+  }
+
+  @media (min-width: 860px) {
+    .story-step {
+      grid-template-columns: 1.25fr 1fr;
+      gap: 4rem;
+    }
+  }
+
+  /* Live: one drawing stays, the steps pass by. Both fill the same grid cell
+   * on narrow screens, so the drawing can stay for all of it. */
+  .story[data-live] {
+    --stage-height: 52svh;
+    --copy-top: calc(var(--nav-height) + var(--stage-height) + 1rem);
+    --copy-room: 9rem;
+
+    display: grid;
+    padding-block: 0;
+  }
+
+  .story[data-live] .story-still {
+    display: none;
+  }
+
+  .story[data-live] .story-stage {
+    position: sticky;
+    z-index: 1;
+    top: var(--nav-height);
+    grid-area: 1 / 1;
+    display: grid;
+    align-content: center;
+    align-self: start;
+    height: var(--stage-height);
+    /* Leaves with the last step's words, not after them. */
+    margin-bottom: calc(1rem + var(--copy-room));
+    background: var(--background);
+  }
+
+  .story[data-live] .story-stage svg {
+    max-height: 45svh;
+  }
+
+  .story[data-live] .story-steps {
+    grid-area: 1 / 1;
+    gap: 0;
+    padding-top: var(--stage-height);
+  }
+
+  .story[data-live] .story-step {
+    grid-template-columns: 1fr;
+    align-items: start;
+    min-height: 105svh;
+    text-align: center;
+  }
+
+  .story[data-live] .story-copy {
+    position: sticky;
+    top: var(--copy-top);
+    min-height: var(--copy-room);
+    align-content: start;
+  }
+
+  .story-stage[data-scene="0"] :global(.slab) { --tone: var(--f0); }
+  .story-stage[data-scene="1"] :global(.slab) { --tone: var(--f1); }
+  .story-stage[data-scene="2"] :global(.slab) { --tone: var(--f2); }
+  .story-stage[data-scene="3"] :global(.slab) { --tone: var(--f3); }
+  .story-stage[data-scene="4"] :global(.slab) { --tone: var(--f4); }
+  .story-stage[data-scene="5"] :global(.slab) { --tone: var(--f5); }
+
+  .story-dots {
+    display: flex;
+    justify-content: center;
+    gap: 0.5rem;
+    margin-top: 1rem;
+  }
+
+  .story-dots span {
+    width: 1.75rem;
+    height: 0.5rem;
+    background: var(--border);
+    clip-path: inset(0 0.625rem round 999px);
+    transition:
+      clip-path 500ms var(--ease-out-expo),
+      background-color 500ms ease;
+  }
+
+  .story-dots :global(span[data-on]) {
+    background: var(--primary);
+    clip-path: inset(0 round 999px);
+  }
+
+  @media (min-width: 860px) {
+    .story[data-live] {
+      --copy-top: 43svh;
+
+      grid-template-columns: 1.25fr 1fr;
+      gap: 4rem;
+    }
+
+    .story[data-live] .story-stage {
+      height: calc(100svh - var(--nav-height));
+      margin-bottom: 0;
+      background: none;
+    }
+
+    .story[data-live] .story-stage svg {
+      max-height: 70svh;
+    }
+
+    .story[data-live] .story-steps {
+      grid-area: 1 / 2;
+      padding-top: 0;
+    }
+
+    .story[data-live] .story-step {
+      min-height: 135svh;
+      text-align: left;
+    }
+
+    /* The words of the last step leave together with the drawing. */
+    .story[data-live] .story-step:last-child {
+      padding-bottom: calc(57svh - var(--copy-room));
+    }
+
+    .story[data-live] .story-step:first-child {
+      padding-top: 34svh;
+    }
+  }
+</style>

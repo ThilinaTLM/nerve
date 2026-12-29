@@ -1,0 +1,98 @@
+---
+/* One machine on the tailnet, 200 x 116, with its name below. */
+import { box, tones } from "../../scripts/marketing/story-shapes";
+import StoryIcon from "./StoryIcon.astro";
+
+interface Props {
+  kind: "server" | "desktop" | "browser" | "hub";
+  x: number;
+  y: number;
+  label: string;
+  scale?: number;
+}
+
+const { kind, x, y, label, scale = 1 } = Astro.props;
+
+const slabs = {
+  server: [
+    { d: box(0, 0, 200, 52, 12), tone: tones.steel, depth: 6 },
+    { d: box(0, 62, 200, 52, 12), tone: tones.steel, depth: 6 },
+  ],
+  desktop: [{ d: box(0, 0, 200, 114, 13), tone: tones.card, depth: 7 }],
+  browser: [{ d: box(0, 0, 200, 114, 13), tone: tones.card, depth: 7 }],
+  hub: [{ d: box(56, 12, 88, 88, 25), tone: tones.ember, depth: 7 }],
+}[kind];
+---
+
+<g transform={`translate(${x} ${y}) scale(${scale})`}>
+  {
+    slabs.map(({ d, tone, depth }) => (
+      <g class="slab" style={`--tone:${tone}`}>
+        <path class="edge" d={d} stroke-width={depth * 1.4} transform={`translate(0 ${depth})`} />
+        <path class="face" d={d} />
+        <path class="light" d={d} />
+      </g>
+    ))
+  }
+  {
+    kind === "server" &&
+      [0, 62].map((top, unit) => (
+        <>
+          {[0, 1, 2].map((bay) => (
+            <>
+              <rect class="bay" x={13 + bay * 27} y={top + 12} width="22" height="28" rx="4" />
+              <circle class="led green" cx={24 + bay * 27} cy={top + 20} r="2.8" style={`--at:${-(unit * 2 + bay) * 0.6}s`} />
+            </>
+          ))}
+          {Array.from({ length: 7 }, (_, i) => (
+            <path class="vent" d={`M${106 + i * 9} ${top + 15}V${top + 37}`} />
+          ))}
+          <circle class="fill-green" cx="182" cy={top + 26} r="5" />
+        </>
+      ))
+  }
+  {
+    kind === "desktop" && (
+      <>
+        <path class="rule" d="M0 27H200M52 27V114M150 27V114" />
+        <StoryIcon name="nerve" x={15} y={14} size={14} class="ink" />
+        <rect class="tab" x="30" y="6" width="50" height="21" rx="5" />
+        <rect class="fill-ink" x="38" y="14" width="26" height="5" rx="2.5" />
+        <circle class="fill-coral" cx="73" cy="16.5" r="2.5" />
+        <path class="lines slim" d="M12 41H38M12 54H32M12 67H40M12 80H28M64 41H112M64 54H134M64 67H98M162 41H186M162 54H180M162 67H188" />
+        <rect class="well" x="61" y="84" width="80" height="21" rx="6" />
+        <circle class="fill-coral" cx="130" cy="94.5" r="6" />
+      </>
+    )
+  }
+  {
+    kind === "browser" && (
+      <>
+        <path class="rule" d="M0 27H200" />
+        <circle class="fill-quiet" cx="14" cy="14" r="3.5" />
+        <circle class="fill-quiet" cx="26" cy="14" r="3.5" />
+        <circle class="fill-quiet" cx="38" cy="14" r="3.5" />
+        <rect class="well" x="52" y="6" width="134" height="16" rx="6" />
+        <StoryIcon name="lock" x={62} y={14} size={9} weight={1.4} class="green" />
+        <path class="lines slim" d="M72 14H130M16 44H88M16 57H128M16 70H66" />
+        <rect class="well" x="14" y="84" width="172" height="21" rx="6" />
+        <circle class="fill-coral" cx="175" cy="94.5" r="6" />
+        <StoryIcon name="check" x={176} y={46} size={14} weight={2.2} class="green" />
+      </>
+    )
+  }
+  {
+    kind === "hub" &&
+      [0, 1, 2].map((row) =>
+        [0, 1, 2].map((column) => (
+          <circle
+            class:list={["mesh-dot", { "is-lit": row === 1 || (row === 2 && column === 1) }]}
+            cx={79 + column * 21}
+            cy={35 + row * 21}
+            r="6.2"
+          />
+        )),
+      )
+  }
+  <text class="name" x="100" y="150" text-anchor="middle">{label}</text>
+</g>

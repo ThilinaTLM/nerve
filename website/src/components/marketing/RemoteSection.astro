@@ -1,0 +1,151 @@
+---
+/* Remote control: the phone client's own screens, fanned out by the scroll
+ * (`stage/remote.ts`) in front of the network that connects them, and the two ways to connect. The captures are of the
+ * phone layout, which the Android app and a phone's browser share. The page
+ * promises no push for the app: see `plans/android-app.md`. */
+import composerDark from "../../assets/screenshots/mobile/composer-sheet-dark.webp";
+import composerLight from "../../assets/screenshots/mobile/composer-sheet-light.webp";
+import areasDark from "../../assets/screenshots/mobile/right-sheet-dark.webp";
+import areasLight from "../../assets/screenshots/mobile/right-sheet-light.webp";
+import InstallCommand from "./InstallCommand.astro";
+import PhoneFrame from "./PhoneFrame.astro";
+import Reveal from "./Reveal.astro";
+import StoryIcon from "./StoryIcon.astro";
+import StoryNetwork from "./StoryNetwork.astro";
+import ThemeScreenshot from "./ThemeScreenshot.astro";
+import { screens } from "./screens";
+
+const phones = [
+  { light: composerLight, dark: composerDark, alt: "The phone's composer sheet, with settings in reach of the thumb" },
+  { ...screens.mobile },
+  { light: areasLight, dark: areasDark, alt: "The phone's sheet with the areas of a project" },
+];
+---
+
+<div class="remote">
+  <div class="remote-phones" data-remote-phones>
+    <StoryNetwork />
+    {
+      phones.map((phone, i) => (
+        <div class="remote-phone" style={`--side:${i - 1}`}>
+          <PhoneFrame>
+            <ThemeScreenshot
+              light={phone.light}
+              dark={phone.dark}
+              alt={phone.alt}
+              widths={[390, 780]}
+              sizes="(max-width: 700px) 46vw, 270px"
+            />
+          </PhoneFrame>
+        </div>
+      ))
+    }
+  </div>
+
+  <Reveal class="remote-ways" stagger={90}>
+    <div class="remote-way" data-reveal-child>
+      <svg class="story-art way-art" viewBox="0 0 24 24" aria-hidden="true">
+        <StoryIcon name="phone" x={12} y={12} size={24} weight={1.6} />
+      </svg>
+      <h3>Android app</h3>
+      <p>The APK is on every GitHub release.</p>
+      <a class="btn btn-primary" href="https://github.com/ThilinaTLM/nerve/releases">
+        Get the APK
+      </a>
+    </div>
+    <div class="remote-way" data-reveal-child>
+      <svg class="story-art way-art" viewBox="0 0 24 24" aria-hidden="true">
+        <StoryIcon name="terminal" x={12} y={12} size={24} weight={1.6} />
+      </svg>
+      <h3>Headless, with a web client</h3>
+      <p>For a Linux machine without a desktop.</p>
+      <InstallCommand command="npx @nervekit/web@latest --tailscale" hint="" />
+    </div>
+  </Reveal>
+  <a class="link-arrow" href="/operations/lan-mobile/">
+    Connect your devices <span aria-hidden="true">→</span>
+  </a>
+</div>
+
+<style>
+  .remote {
+    display: grid;
+    justify-items: center;
+    gap: clamp(2.5rem, 5vw, 4rem);
+  }
+
+  /* `--fan` goes from 0 (stacked) to 1 (spread). It rests spread. */
+  .remote-phones {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    width: 100%;
+    perspective: 1400px;
+  }
+
+  .remote-phone {
+    z-index: 1;
+    grid-area: 2 / 1;
+    width: min(46vw, 17rem);
+    transform: translateX(calc(var(--side) * var(--fan, 1) * 88%))
+      translateY(calc(var(--side) * var(--side) * var(--fan, 1) * 6%))
+      rotateY(calc(var(--side) * var(--fan, 1) * -22deg))
+      rotateZ(calc(var(--side) * var(--fan, 1) * 4deg));
+  }
+
+  .remote-phone:nth-child(3) {
+    z-index: 2;
+  }
+
+  .remote :global(.remote-ways) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+    gap: 2.5rem;
+    width: min(100%, 52rem);
+  }
+
+  .remote-way {
+    display: grid;
+    align-content: start;
+    justify-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+    text-align: center;
+  }
+
+  .way-art {
+    width: 3.25rem;
+    padding: 0.8rem;
+    border: 1px solid var(--myelin);
+    border-radius: 1rem;
+    background: linear-gradient(
+      160deg,
+      color-mix(in oklab, var(--primary) 16%, var(--surface-elevated)),
+      var(--surface-elevated)
+    );
+    box-shadow: var(--depth-1);
+    color: var(--primary);
+  }
+
+  .remote-way h3,
+  .remote-way p {
+    margin: 0;
+  }
+
+  .remote-way h3 {
+    font-size: 1.3rem;
+    font-weight: 600;
+  }
+
+  .remote-way p {
+    color: var(--muted-foreground);
+  }
+
+  @media (max-width: 700px) {
+    .remote-phone {
+      transform: translateX(calc(var(--side) * var(--fan, 1) * 52%))
+        translateY(calc(var(--side) * var(--side) * var(--fan, 1) * 6%))
+        rotateZ(calc(var(--side) * var(--fan, 1) * 7deg));
+    }
+  }
+</style>

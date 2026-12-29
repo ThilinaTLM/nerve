@@ -1,0 +1,32 @@
+---
+/* A nerve fibre: a sheath, its core, and the impulse that runs along it. */
+interface Props {
+  d: string;
+  tone?: "coral" | "violet" | "green" | "amber";
+  /* Seconds into the loop at which the impulse starts. */
+  at?: number;
+  reverse?: boolean;
+  thin?: boolean;
+}
+
+const { d, tone = "coral", at = 0, reverse = false, thin = false } = Astro.props;
+---
+
+<g class:list={["fibre", tone, { thin }]}>
+  <path class="fibre-sheath" d={d} pathLength="1" data-draw />
+  <path class="fibre-core" d={d} pathLength="1" data-draw />
+  <g data-part>
+    <path
+      class:list={["impulse-tail", { reverse }]}
+      d={d}
+      pathLength="1"
+      style={`--at:${-at}s`}
+    />
+    <path
+      class:list={["impulse-head", { reverse }]}
+      d={d}
+      pathLength="1"
+      style={`--at:${-at}s`}
+    />
+  </g>
+</g>

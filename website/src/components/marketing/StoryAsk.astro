@@ -1,0 +1,68 @@
+---
+/* Give it a task: the composer in front of its conversation. */
+import StoryFibre from "./StoryFibre.astro";
+import StoryIcon from "./StoryIcon.astro";
+
+interface Props {
+  layer: "back" | "front";
+}
+
+const { layer } = Astro.props;
+---
+
+{
+  layer === "back" ? (
+    <>
+      <StoryFibre d="M535 440C540 500 470 486 430 510C400 528 402 548 398 560" at={0} />
+      <StoryFibre d="M535 440C540 506 380 470 300 502C262 518 266 544 262 560" tone="violet" at={1.3} />
+      <StoryFibre d="M535 440C540 512 280 452 170 500C132 516 134 542 128 560" at={2.4} />
+      <StoryFibre d="M535 440C538 492 552 506 548 560" tone="violet" at={3.1} />
+    </>
+  ) : (
+    <>
+      <g data-part>
+        <path class="rule" d="M66 80H534" />
+        <rect class="tab" x="112" y="46" width="112" height="34" rx="8" />
+        <StoryIcon name="nerve" x={90} y={59} size={20} weight={2.2} class="ink" />
+        <text x="126" y="69">aurora</text>
+        <circle class="fill-green" cx="208" cy="63" r="4.5" />
+        <path class="rule minor" d="M246 63H306M322 63H372" stroke-width="7" stroke-linecap="round" />
+        <StoryIcon name="bell" x={512} y={59} size={18} class="quiet" />
+      </g>
+      <text class="start small" x="230" y="133" data-part>Which routes are left?</text>
+      <g data-part>
+        <StoryIcon name="check" x={458} y={167} size={16} weight={2.4} class="green" />
+        <StoryIcon name="check" x={458} y={187} size={16} weight={2.4} class="green" />
+        <path class="rule" d="M352 167H436M288 187H436" stroke-width="7" stroke-linecap="round" />
+      </g>
+
+      <rect class="focus" x="24.5" y="206.5" width="551" height="245" rx="27.5" data-part />
+      <g data-part>
+        <text class="big" x="50" y="252">Migrate every API route to</text>
+        <text class="big" x="50" y="286">Fastify. Use sub-agents.</text>
+        <rect class="caret" x="319" y="266" width="3" height="25" rx="1.5" />
+      </g>
+      <g data-part>
+        <text class="tiny on-solid" x="70" y="345" text-anchor="middle">TS</text>
+        <text class="mono small" x="92" y="346">routes.ts</text>
+      </g>
+      <StoryIcon name="clip" x={56} y={407} size={22} weight={1.8} class="quiet" />
+      <g data-part>
+        <StoryIcon name="lead" x={105} y={407} size={18} class="on-solid" />
+        <text class="on-solid" x="121" y="413">Lead</text>
+      </g>
+      <g data-part>
+        <path class="spark" d="M206 398V416M197 407H215M199.6 400.6L212.4 413.4M212.4 400.6L199.6 413.4" />
+        <text x="222" y="413">Opus 5.5</text>
+      </g>
+      <g data-part>
+        <StoryIcon name="shield" x={348} y={407} size={19} weight={1.8} class="ink" />
+        <text x="364" y="413">Supervise</text>
+      </g>
+      <StoryIcon name="mic" x={486} y={407} size={21} weight={1.8} class="quiet" />
+      <g data-part>
+        <StoryIcon name="up" x={535} y={407} size={25} weight={2.6} class="on-solid" />
+      </g>
+    </>
+  )
+}

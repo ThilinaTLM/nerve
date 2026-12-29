@@ -8,6 +8,8 @@
 
 import { closingStage } from "./closing";
 import { heroStage } from "./hero";
+import { remoteStage } from "./remote";
+import { storyStage } from "./story";
 import { revealLines, settleIn } from "./primitives";
 import {
   fontsReady,
@@ -72,6 +74,8 @@ export function initStage(): void {
 
   void fontsReady().then(() => {
     heroStage();
+    storyStage();
+    remoteStage();
     revealPass();
     closingStage();
     axonRail();
