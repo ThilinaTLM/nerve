@@ -1,7 +1,8 @@
 //! The centre's empty states: a hero (project avatar with the Nerve badge,
 //! name, headline) over a faint dot field. The launchpad (no tab open) adds
 //! "New conversation" and the project's recent conversations; a draft tab
-//! shows the shorter "The cursor is yours." hero above its composer.
+//! shows the shorter "The cursor is yours." hero above its composer. Both
+//! remind of configuration that waits for the user's review.
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -21,13 +22,12 @@ use nerve_ui::style::radius;
 
 use crate::actions::OpenFolder;
 use crate::activity::Indicator;
-use crate::attention::entries::{project_review, review_reminder};
+use crate::attention::entries::review_reminder;
 use crate::conversation_item::{glyph, state_label, tooltip_lines};
 use crate::conversation_list::{last_prompt_at, plain_title, recent, relative_time};
 use crate::hub::{DaemonAccess, Hub};
 use crate::model::assign;
 use crate::project_index::ConversationsChanged;
-use crate::settings_target::SettingsTarget;
 
 /// How many recent conversations the launchpad shows.
 const RECENT: usize = 5;
@@ -180,8 +180,9 @@ impl Launchpad {
             .into_any_element()
     }
 
-    /// Under the launchpad's hero: the one thing to do, and what is recent.
-    fn actions(&self, has_project: bool, cx: &App) -> AnyElement {
+    /// Under the launchpad's hero: the one thing to do, what waits for the
+    /// user's review, and what is recent.
+    fn actions(&self, has_project: bool, reminder: Option<AnyElement>, cx: &App) -> AnyElement {
         let button = if has_project {
             let on_start = self.on_start.clone();
             Button::new("launchpad-new", "New conversation")
@@ -208,6 +209,7 @@ impl Launchpad {
                         .full_width(),
                 ),
             )
+            .children(reminder.map(|reminder| div().mt_5().child(reminder)))
             .when(!cards.is_empty(), |el| {
                 el.child(
                     v_flex()
@@ -256,15 +258,9 @@ impl Render for Launchpad {
                 ),
             ),
         };
-        let actions = launchpad.then(|| self.actions(project.is_some(), cx));
+        let mut reminder = self.review_reminder(project_id.as_deref(), cx);
+        let actions = launchpad.then(|| self.actions(project.is_some(), reminder.take(), cx));
         let c = cx.theme().colors.clone();
-        let reminder = (!launchpad)
-            .then(|| {
-                project_id
-                    .as_deref()
-                    .and_then(|id| self.review_reminder(id, cx))
-            })
-            .flatten();
         let dots = c.border.default;
 
         div()
@@ -301,8 +297,8 @@ impl Render for Launchpad {
                                     .max_w(rems(42.))
                                     .items_center()
                                     .child(hero(project, launchpad, headline, message, &c))
-                                    // Hangs below, outside the flow: it loads
-                                    // late and must not move the content.
+                                    // A draft's hangs below, outside the flow:
+                                    // it loads late and must not move the hero.
                                     .children(reminder.map(|reminder| {
                                         div()
                                             .absolute()
@@ -322,23 +318,20 @@ impl Render for Launchpad {
 }
 
 impl Launchpad {
-    /// "N project files need your review · Review": one line while items of
-    /// the draft's project wait, opening the first one's settings page.
-    fn review_reminder(&self, project_id: &str, cx: &App) -> Option<AnyElement> {
-        let attention = self.hub.read(cx).attention.read(cx);
-        if attention.project_id() != Some(project_id) {
+    /// "N items need your review · Review": one line while configuration of
+    /// the user or the shown project waits. It opens the review dialog, as
+    /// the marker over a conversation does.
+    fn review_reminder(&self, project_id: Option<&str>, cx: &App) -> Option<AnyElement> {
+        let hub = self.hub.read(cx);
+        if hub.attention.read(cx).project_id() != project_id {
             return None;
         }
-        let entries = attention.entries();
-        let waiting: Vec<_> = project_review(&entries).collect();
-        let first = waiting.first()?.target.clone()?;
-        let text = review_reminder(waiting.len());
-        let target = SettingsTarget {
-            project_id: Some(project_id.to_string()),
-            item: first.item,
-            ..SettingsTarget::page(first.page)
-        };
-        let hub = self.hub.clone();
+        let island = hub.island.clone();
+        let count = island.read(cx).trust_count(cx);
+        if count == 0 {
+            return None;
+        }
+        let text = review_reminder(count);
         let c = cx.theme().colors.clone();
         let warning = cx.theme().status(Tone::Warning);
         Some(
@@ -376,10 +369,7 @@ impl Launchpad {
                                 .color(TextColor::Accent),
                         ),
                 )
-                .on_click(move |_, _, cx| {
-                    let target = target.clone();
-                    hub.update(cx, |hub, cx| hub.open_settings(target, cx));
-                })
+                .on_click(move |_, _, cx| island.update(cx, |m, cx| m.review(None, cx)))
                 .into_any_element(),
         )
     }

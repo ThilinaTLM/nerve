@@ -456,8 +456,8 @@ impl Notifications {
         entry.into_any_element()
     }
 
-    /// Configuration that waits (one summary entry, which opens the island's
-    /// list) or does not work (one entry each).
+    /// Configuration that waits (one summary entry, which opens the review
+    /// dialog) or does not work (one entry each).
     fn configuration(&self, entries: &[Entry], cx: &mut Context<Self>) -> Option<AnyElement> {
         let view = cx.weak_entity();
         let waiting = entries.iter().filter(|e| e.group == Group::Review).count();
@@ -485,9 +485,9 @@ impl Notifications {
             )
             .icon(Some(IconName::FileCog))
             .context("Not used until you trust them")
-            .action(EntryAction::new("Show", move |_, cx| {
+            .action(EntryAction::new("Review", move |_, cx| {
                 let _ = view.update(cx, |this, cx| this.set_open(false, cx));
-                island.update(cx, |island, cx| island.expand(cx));
+                island.update(cx, |island, cx| island.review(None, cx));
             }))
         });
         let count = broken.len();

@@ -216,18 +216,7 @@ fn the_agent_prompt_names_the_item_and_grants_nothing() {
 }
 
 #[test]
-fn the_welcome_reminds_of_waiting_project_items_only() {
-    let found = list(
-        &[
-            json!({ "state": "needs_review" }),
-            json!({ "id": "other", "state": "declined" }),
-            json!({ "id": "mine", "scope": "user", "state": "needs_review" }),
-            json!({ "id": "broken", "state": "invalid", "diagnostics": [error("x")] }),
-        ],
-        &[],
-    );
-    let ids: Vec<_> = project_review(&found).map(|e| e.id.as_str()).collect();
-    assert_eq!(ids, ["release-notes"]);
-    assert_eq!(review_reminder(1), "1 project file needs your review");
-    assert_eq!(review_reminder(3), "3 project files need your review");
+fn the_reminder_counts_in_words() {
+    assert_eq!(review_reminder(1), "1 item needs your review");
+    assert_eq!(review_reminder(3), "3 items need your review");
 }

@@ -151,7 +151,8 @@ impl ReviewDialog {
         .detach();
     }
 
-    fn details(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Leaves the dialog for the item's page in Settings.
+    fn show_in_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(target) = self.queue.current() else {
             return;
         };
@@ -343,6 +344,19 @@ impl Render for ReviewDialog {
                     ),
             );
         }
+        // Launch definitions have no page.
+        let has_page = self
+            .queue
+            .current()
+            .is_some_and(|t| settings_page(t, |_| None).is_some());
+        if has_page {
+            shell = shell.header_action(
+                IconButton::new("review-settings", IconName::Settings, "Open in Settings")
+                    .size(ControlSize::Small)
+                    .disabled(busy)
+                    .on_click(cx.listener(|this, _, window, cx| this.show_in_settings(window, cx))),
+            );
+        }
         if let Some(notice) = &self.queue.notice {
             shell = shell.child(
                 Callout::new("review-notice", Tone::Warning, notice.clone())
@@ -388,10 +402,6 @@ impl Render for ReviewDialog {
         }
         match &review {
             Some(review) => {
-                let details = self
-                    .queue
-                    .current()
-                    .is_some_and(|t| settings_page(t, |_| None).is_some());
                 let this = cx.weak_entity();
                 let act = move |f: fn(&mut Self, &mut Window, &mut Context<Self>)| {
                     let this = this.clone();
@@ -399,13 +409,6 @@ impl Render for ReviewDialog {
                         let _ = this.update(cx, |this, cx| f(this, window, cx));
                     }
                 };
-                if details {
-                    shell = shell.footer(
-                        Button::new("review-details", "Details")
-                            .style(ButtonStyle::Outlined)
-                            .on_click(cx.listener(|this, _, window, cx| this.details(window, cx))),
-                    );
-                }
                 shell = shell.footer(div().flex_1());
                 if review.state == TrustState::Trusted {
                     // Not now is only offered while there is something to decide.
