@@ -1,7 +1,7 @@
 //! The prompt composer, as in the web app: a card with the editor and a
 //! toolbar (attach · profile · model · permissions · skills · sub-agents ·
 //! context · mic · stop · send), prompt suggestions and the activity chips
-//! above it, queued prompts, slash commands and `@` mention completion.
+//! above it, queued prompts, prompt templates and `@` mention completion.
 //! A narrow composer keeps the model, context, mic, stop and send, and puts
 //! the other pickers behind one settings button.
 
@@ -39,7 +39,6 @@ pub(crate) use self::island::{
 use self::pickers::Pickers;
 use crate::agent_view::ComposerControls;
 use crate::capabilities::capabilities;
-use crate::composer::completion::{SlashCommand, parse_slash, slash_rows};
 use crate::composer::drafts;
 use crate::composer::state::{ComposerState, ComposerStateEvent, Target};
 use crate::hub::{Hub, HubEvent};
@@ -48,7 +47,7 @@ use crate::model::assign;
 use crate::project_index::ConversationsChanged;
 use crate::tabs::{PreviewSection, TabKey};
 use crate::views::prompt_editor::{
-    EditorStyle, PromptContext, PromptEditor, PromptEditorEvent, ToolbarState,
+    EditorStyle, PromptContext, PromptEditor, PromptEditorEvent, TemplateNotice, ToolbarState,
 };
 use crate::views::transcript::LatestLink;
 
@@ -112,6 +111,8 @@ pub struct Composer {
     /// The editor had the focus when the open panel took it.
     return_focus: bool,
     error: Option<String>,
+    /// What happened to a template, and the text it is shown for.
+    notice: Option<(TemplateNotice, String)>,
     target: Option<Target>,
     was_busy: bool,
     /// The active transcript's "Jump to latest" state, set by the workspace.
@@ -156,37 +157,13 @@ impl Composer {
         }));
         let editor = cx.new(|cx| {
             let provider = context.clone();
-            let slash_state = state.clone();
-            let slash_hub = hub.clone();
-            let slash_context = context.clone();
             PromptEditor::new(
                 hub.clone(),
                 "Ask the local Nerve agent",
                 Rc::new(move |_| provider.borrow().clone()),
                 cx,
             )
-            .with_slash_commands(Rc::new(move |query, cx| {
-                let state = slash_state.read(cx);
-                let commands: Vec<(String, Option<String>)> = state
-                    .slash
-                    .iter()
-                    .map(|item| (item.label.clone(), item.detail.clone()))
-                    .collect();
-                let project = slash_context
-                    .borrow()
-                    .project_id
-                    .clone()
-                    .unwrap_or_default();
-                let profiles: Vec<(String, String)> = state
-                    .profiles(&project)
-                    .iter()
-                    .filter(|p| p.usable_by_lead && p.applicable && p.error.is_none())
-                    .map(|p| (p.name.clone(), p.label.clone()))
-                    .collect();
-                // `/abort` whenever Stop would show.
-                let running = slash_hub.read(cx).has_stoppable_work(cx);
-                slash_rows(&commands, &profiles, running, query)
-            }))
+            .with_templates(cx)
         });
         let pickers = Pickers::new(cx.entity().downgrade(), window, cx);
         let index = hub.read(cx).index.clone();
@@ -262,6 +239,7 @@ impl Composer {
             phone_editor: false,
             return_focus: false,
             error: None,
+            notice: None,
             target: None,
             was_busy: false,
             latest: None,
@@ -393,6 +371,7 @@ impl Composer {
             self.edit = None;
             self.panel = None;
             self.error = None;
+            self.notice = None;
             self.session_copied = false;
             self.preview_generation = self.preview_generation.wrapping_add(1);
             self.preview_busy = None;
@@ -442,6 +421,11 @@ impl Composer {
         match event {
             PromptEditorEvent::Submit => self.submit(cx),
             PromptEditorEvent::Changed => {
+                let text = self.editor.read(cx).text(cx);
+                if self.notice.as_ref().is_some_and(|(_, about)| about != text) {
+                    self.notice = None;
+                    cx.notify();
+                }
                 if let Some(target) = self.target.clone()
                     && self.edit.is_none()
                 {
@@ -454,7 +438,10 @@ impl Composer {
                     }
                 }
             }
-            PromptEditorEvent::Slash(command) => self.run_slash(command.clone(), cx),
+            PromptEditorEvent::Template(notice) => {
+                self.notice = Some((notice.clone(), self.editor.read(cx).text(cx).to_string()));
+                cx.notify();
+            }
             PromptEditorEvent::Error(text) => {
                 self.error = Some(text.clone());
                 cx.notify();
@@ -540,7 +527,7 @@ impl Composer {
             .update(cx, |editor, cx| editor.request_submit(cx));
     }
 
-    /// Sends the composer text, or runs it as a slash command.
+    /// Sends the composer text.
     fn submit(&mut self, cx: &mut Context<Self>) {
         // It would go out without the attachment.
         if self.editor.read(cx).uploading(cx) {
@@ -551,11 +538,6 @@ impl Composer {
         }
         let text = self.editor.read(cx).text(cx).trim().to_string();
         if text.is_empty() || !self.controls(cx).send {
-            return;
-        }
-        if let Some(command) = parse_slash(&text) {
-            self.run_slash(command, cx);
-            self.editor.update(cx, |editor, cx| editor.clear(cx));
             return;
         }
         let (launch, from_draft) = match &self.target {
@@ -587,27 +569,6 @@ impl Composer {
             _ => None,
         };
         self.hub.update(cx, |hub, cx| hub.submit(text, launch, cx));
-    }
-
-    fn run_slash(&mut self, command: SlashCommand, cx: &mut Context<Self>) {
-        let Some(target) = self.target.clone() else {
-            return;
-        };
-        match command {
-            SlashCommand::Plan => self
-                .state
-                .update(cx, |s, cx| s.set_profile(&target, "planning", cx)),
-            SlashCommand::Profile(name) => self
-                .state
-                .update(cx, |s, cx| s.set_profile(&target, &name, cx)),
-            SlashCommand::Compact => {
-                if let Some(id) = self.conversation_id().map(str::to_string) {
-                    self.hub.update(cx, |s, cx| s.compact(id, cx));
-                }
-            }
-            SlashCommand::Abort => self.hub.update(cx, |s, cx| s.stop(cx)),
-            SlashCommand::New => self.hub.update(cx, |s, cx| s.new_draft(None, cx)),
-        }
     }
 
     fn stop(&mut self, cx: &mut Context<Self>) {
@@ -997,6 +958,52 @@ impl Composer {
             .into_any_element()
     }
 
+    /// What happened to a template, with Undo after a delete.
+    fn render_notice(&self, docked: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (notice, _) = self.notice.as_ref()?;
+        let undo = notice.deleted.as_ref().map(|_| {
+            Button::new("template-undo", "Undo")
+                .size(ControlSize::Small)
+                .on_click(cx.listener(|this, _, window, cx| {
+                    window.focus(&this.editor.focus_handle(cx), cx);
+                    this.undo_delete(cx)
+                }))
+        });
+        Some(
+            h_flex()
+                .id("composer-notice")
+                .role(gpui::Role::Status)
+                .gap_1()
+                .min_h(ControlSize::Small.height())
+                .when(docked, |el| el.px(CONTENT_INSET))
+                .child(
+                    Label::new(notice.text.clone())
+                        .role(TextRole::Caption)
+                        .color(TextColor::Muted),
+                )
+                .children(undo)
+                .into_any_element(),
+        )
+    }
+
+    fn undo_delete(&mut self, cx: &mut Context<Self>) {
+        let Some((template, project)) = self.notice.take().and_then(|(n, _)| n.deleted) else {
+            return;
+        };
+        let templates = self.hub.read(cx).templates.clone();
+        let restoring = templates.update(cx, |t, cx| t.restore(&template, project.as_deref(), cx));
+        cx.spawn(async move |this, cx| {
+            if let Err(error) = restoring.await {
+                let _ = this.update(cx, |this, cx| {
+                    this.error = Some(error);
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+        cx.notify();
+    }
+
     fn header_region(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let suggestions = self.controls(cx).suggestions && !self.resting;
         self.render_header(suggestions, window, cx)
@@ -1174,6 +1181,7 @@ impl Render for Composer {
                                 ),
                         )
                     })
+                    .children(self.render_notice(docked, cx))
                     .children(self.render_branch_strip(cx))
                     .child(
                         v_flex()

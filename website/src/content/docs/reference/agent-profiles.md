@@ -16,7 +16,7 @@ Agent profiles contribute instructions and settings for model, thinking, permiss
 - **Explore** (`explore`, subagent): read-only research.
 - **Developer** (`developer`, subagent): autonomous implementation.
 
-Select a lead/both profile in the composer or use `/profile <name>`. `/plan` selects Planning. Agents cannot switch profiles. New conversations use `defaultAgentProfile`, resolved project → user → built-in Coding. There is no remember-last-selection option.
+Select a lead/both profile in the composer. Agents cannot switch profiles. New conversations use `defaultAgentProfile`, resolved project → user → built-in Coding. There is no remember-last-selection option.
 
 Plan approval previews the target profile's requirements and commits accepted model/thinking choices with the profile switch. Incompatible choices are blocked; a changed or unavailable target requires refreshed confirmation. Leaving Planning reveals underlying choices: Coding does not grant write permission or force Plan Present off.
 

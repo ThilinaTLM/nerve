@@ -8,4 +8,4 @@
 {"in":"skill","ok":true}
 {"in":"prompt-suggestion","ok":true}
 {"in":"extension","ok":true}
-{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["agent-preferences","agent-profile","rule-set","permission-overlay","launch-catalog","mcp-servers","skill","prompt-suggestion","extension"],"path":[],"message":"Invalid option: expected one of \"agent-preferences\"|\"agent-profile\"|\"rule-set\"|\"permission-overlay\"|\"launch-catalog\"|\"mcp-servers\"|\"skill\"|\"prompt-suggestion\"|\"extension\""}]}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["agent-preferences","agent-profile","rule-set","permission-overlay","launch-catalog","mcp-servers","skill","prompt-suggestion","prompt-template","extension"],"path":[],"message":"Invalid option: expected one of \"agent-preferences\"|\"agent-profile\"|\"rule-set\"|\"permission-overlay\"|\"launch-catalog\"|\"mcp-servers\"|\"skill\"|\"prompt-suggestion\"|\"prompt-template\"|\"extension\""}]}

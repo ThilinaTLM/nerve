@@ -26,6 +26,7 @@ mod project_page_diffs;
 mod providers;
 mod remote;
 pub(crate) use remote::model::phone_tunnel_summary;
+mod prompt_templates;
 mod sign_in;
 mod skills;
 mod speech;

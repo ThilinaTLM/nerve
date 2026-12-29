@@ -6,6 +6,7 @@
 //! takes the focus and gives it back when it closes.
 
 use std::cell::Cell;
+use std::rc::Rc;
 
 use gpui::{
     Anchor, AnyElement, Bounds, Context, Edges, Entity, LongPressEvent, MouseButton,
@@ -56,6 +57,9 @@ impl Drop for Menu {
     }
 }
 
+/// Entries that the owner of a field adds after Select all, for its text at the time.
+pub type OwnerEntries = Rc<dyn Fn(&TextArea) -> Vec<MenuEntry>>;
+
 /// Which commands of the menu can be used.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Available {
@@ -87,6 +91,11 @@ pub trait EditingMenu: InteractiveElement + ParentElement + Sized {
 impl<T: InteractiveElement + ParentElement> EditingMenu for T {}
 
 impl TextArea {
+    /// Adds the owner's entries to the editing menu.
+    pub fn set_menu_entries(&mut self, entries: OwnerEntries) {
+        self.menu_entries = Some(entries);
+    }
+
     pub(super) fn available(&self) -> Available {
         let editable = !self.disabled;
         let copy = !self.selected_range.is_empty() && !self.masked;
@@ -274,6 +283,10 @@ impl TextArea {
                 |t, w, cx| t.select_all(&SelectAll, w, cx),
             ),
         ];
+        if let Some(owner) = &self.menu_entries {
+            entries.push(MenuEntry::Separator);
+            entries.extend(owner(self));
+        }
         if touch_sizes() {
             // Undo, Redo and the separators do not fit above a keyboard.
             entries.drain(..3);

@@ -66,6 +66,7 @@ use crate::settings_target::SettingsTarget;
 use crate::tabs::{
     CommandTab, DraftId, DraftTab, PreviewSection, RequestPreviewTab, SavedTabs, TabKey, Tabs,
 };
+use crate::templates::Templates;
 use crate::transcript::older_than;
 
 /// The tab sessions' key in [`LocalStorage`].
@@ -117,6 +118,8 @@ pub struct Hub {
     pub prs: Entity<PrModel>,
     /// Runs and saved launches (status bar, Launches panel, launch output).
     pub launches: Entity<LaunchModel>,
+    /// Each visited project's prompt templates (composer, Settings).
+    pub templates: Entity<Templates>,
     /// Each visited project's scratch notes, with drafts (Scratch Notes panel).
     pub notes: Entity<NotesModel>,
     /// The panels of the selected project's extensions.
@@ -320,6 +323,7 @@ impl Hub {
         let search = cx.new(|cx| SearchModel::new(&index, workbench.clone(), cx));
         let prs = cx.new(|cx| PrModel::new(&hub, (&index, &open), &git, workbench.clone(), cx));
         let launches = cx.new(|cx| LaunchModel::new(&hub, &index, workbench.clone(), cx));
+        let templates = cx.new(|cx| Templates::new(&hub, workbench.clone(), cx));
         let notes = cx.new(|cx| NotesModel::new(&hub, &index, workbench.clone(), cx));
         let extension_panels =
             cx.new(|cx| ExtensionPanels::new(&hub, &index, workbench.clone(), cx));
@@ -363,6 +367,7 @@ impl Hub {
             git,
             prs,
             launches,
+            templates,
             notes,
             extension_panels,
             files,

@@ -16,16 +16,14 @@ use gpui::{Context, Entity, EventEmitter, Subscription};
 use nerve_client::Client;
 use nerve_client::contracts::operations::{
     AgentConfigurationGet, AgentConfigurationGetEffective, AgentConfigurationResolveProject,
-    AgentConfigurationSave, AgentProfilesList, AuthProvidersList, CompletionSlashList,
-    ConversationDefaultsGet, ConversationGetUsage, ConversationPreviewAgentProfile,
-    ConversationSetAgentProfile, ModelList, PermissionRuleSetList, PromptSuggestionListForProject,
-    SkillList,
+    AgentConfigurationSave, AgentProfilesList, AuthProvidersList, ConversationDefaultsGet,
+    ConversationGetUsage, ConversationPreviewAgentProfile, ConversationSetAgentProfile, ModelList,
+    PermissionRuleSetList, PromptSuggestionListForProject, SkillList,
 };
 use nerve_client::contracts::{
-    AgentConfigurationChangedNoticeScope, AuthProvidersListParams, CompletionSlashListParams,
-    CompletionSlashListResultItemsItem, ConfigurationReviewTarget, ConfigurationReviewTargetKind,
-    ConfigurationReviewTargetScope, ConversationGetSnapshotParams, ConversationGetUsageResult,
-    ModelInfo, ModelListParams, PermissionRuleSetListParams,
+    AgentConfigurationChangedNoticeScope, AuthProvidersListParams, ConfigurationReviewTarget,
+    ConfigurationReviewTargetKind, ConfigurationReviewTargetScope, ConversationGetSnapshotParams,
+    ConversationGetUsageResult, ModelInfo, ModelListParams, PermissionRuleSetListParams,
     PermissionRuleSetListResultRuleSetsItem, PromptSuggestionListForProjectParams,
     PromptSuggestionListForProjectResultSuggestionsItem,
     PromptSuggestionListForProjectResultTrustRequestsItem as TrustRequest,
@@ -43,7 +41,6 @@ use crate::hub::{Hub, HubEvent};
 use crate::tabs::DraftId;
 
 pub type Suggestion = PromptSuggestionListForProjectResultSuggestionsItem;
-pub type SlashItem = CompletionSlashListResultItemsItem;
 pub type RuleSet = PermissionRuleSetListResultRuleSetsItem;
 pub type Skill = SkillListResultSkillsItem;
 pub type Usage = ConversationGetUsageResult;
@@ -184,7 +181,6 @@ pub struct ComposerState {
     models: Vec<ModelInfo>,
     configured_providers: Option<HashSet<String>>,
     pub rule_sets: Vec<RuleSet>,
-    pub slash: Vec<SlashItem>,
     skills: HashMap<String, Vec<Skill>>,
     profiles: HashMap<String, Vec<Profile>>,
     defaults: HashMap<String, ProjectDefaults>,
@@ -269,7 +265,6 @@ impl ComposerState {
             models: Vec::new(),
             configured_providers: None,
             rule_sets: Vec::new(),
-            slash: Vec::new(),
             skills: HashMap::new(),
             profiles: HashMap::new(),
             defaults: HashMap::new(),
@@ -311,9 +306,6 @@ impl ComposerState {
             let rule_sets = client
                 .request::<PermissionRuleSetList>(&PermissionRuleSetListParams::default())
                 .await;
-            let slash = client
-                .request::<CompletionSlashList>(&CompletionSlashListParams::default())
-                .await;
             let _ = this.update(cx, |this, cx| {
                 match models {
                     Ok(result) => this.models = result.models,
@@ -322,10 +314,6 @@ impl ComposerState {
                 match rule_sets {
                     Ok(result) => this.rule_sets = result.rule_sets,
                     Err(e) => tracing::warn!("permissionRuleSet.list: {e}"),
-                }
-                match slash {
-                    Ok(result) => this.slash = result.items,
-                    Err(e) => tracing::warn!("completion.slash.list: {e}"),
                 }
                 cx.notify();
             });

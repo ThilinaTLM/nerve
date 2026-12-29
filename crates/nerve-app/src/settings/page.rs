@@ -16,6 +16,7 @@ use super::models::page::ModelsPage;
 use super::notifications_page::NotificationsPage;
 use super::permissions::page::PermissionsPage;
 use super::profiles::{Kind, ProfilesPage};
+use super::prompt_templates::PromptTemplatesPage;
 use super::providers::page::ProvidersPage;
 use super::remote::page::RemoteAccessPage;
 use super::skills::SkillsPage;
@@ -183,6 +184,12 @@ pub fn build(
         "suggestions" => open(
             id,
             |window, cx| SuggestionsPage::new(ctx, window, cx),
+            window,
+            cx,
+        ),
+        "prompt-templates" => open(
+            id,
+            |window, cx| PromptTemplatesPage::new(ctx, window, cx),
             window,
             cx,
         ),

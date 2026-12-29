@@ -12,6 +12,7 @@ string_enum!(ConfigurationResourceKind {
     McpServers = "mcp-servers",
     Skill = "skill",
     PromptSuggestion = "prompt-suggestion",
+    PromptTemplate = "prompt-template",
     Extension = "extension",
 });
 

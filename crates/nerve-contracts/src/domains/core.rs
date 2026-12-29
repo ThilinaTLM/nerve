@@ -2585,6 +2585,7 @@ pub struct ConfigurationReviewSnapshot {
 
 string_enum!(TrustedResourceKind {
     PromptSuggestion = "prompt_suggestion",
+    PromptTemplate = "prompt_template",
     Permissions = "permissions",
     Capabilities = "capabilities",
     PermissionRuleSet = "permission_rule_set",

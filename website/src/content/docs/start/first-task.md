@@ -13,7 +13,7 @@ Open **Git Changes** and confirm the working tree is clean. Commit or stash anyt
 
 ## 2. Plan if the change is unclear
 
-Switch to the **Planning** profile (type `/plan`, or press `Shift+Tab`) and describe the outcome you want. The agent researches and presents a plan in the transcript. When you accept it, you can implement in the same conversation, compact the context first, or start a new conversation for the implementation.
+Switch to the **Planning** profile (use the profile control in the composer, or press `Shift+Tab`) and describe the outcome you want. The agent researches and presents a plan in the transcript. When you accept it, you can implement in the same conversation, compact the context first, or start a new conversation for the implementation.
 
 Planning is a guardrail, not a sandbox. Use Supervise permission when you implement in an unfamiliar repository.
 

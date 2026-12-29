@@ -35,8 +35,8 @@ use crate::text_atoms::{self, Atom, AtomRecognizer, DisplayMap, ICON_SLOT};
 use crate::text_units::{line_end, line_start, sentence_range_at, word_range_at};
 use crate::theme::ActiveTheme;
 
-pub use self::menu::EditingMenu;
 pub(crate) use self::menu::menu_contains;
+pub use self::menu::{EditingMenu, OwnerEntries};
 
 actions!(
     text_area,
@@ -298,6 +298,7 @@ pub struct TextArea {
     /// The caret moved since the last paint; paint then emits `RevealCaret`.
     reveal_pending: bool,
     menu: Option<menu::Menu>,
+    menu_entries: Option<menu::OwnerEntries>,
     menu_focus: FocusHandle,
 }
 
@@ -333,6 +334,7 @@ impl TextArea {
             inline_chip: None,
             reveal_pending: false,
             menu: None,
+            menu_entries: None,
             menu_focus: cx.focus_handle(),
         }
     }

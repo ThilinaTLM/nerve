@@ -1,6 +1,6 @@
 ---
 name: configure-nerve
-description: Use when creating, editing or explaining Nerve configuration files (skills, AGENTS.md, prompt suggestions, agent profiles, launches, MCP servers, permission rules, extensions), whatever their content is about, or when the user wants to change how the agent behaves in Nerve or wants a panel in Nerve for a small tool of their own. Not for the project's application source code.
+description: Use when creating, editing or explaining Nerve configuration files (skills, AGENTS.md, prompt suggestions and templates, agent profiles, launches, MCP servers, permission rules, extensions), whatever their content is about, or when the user wants to change how the agent behaves in Nerve or wants a panel in Nerve for a small tool of their own. Not for the project's application source code.
 ---
 
 # Configure Nerve
@@ -31,7 +31,7 @@ Candidates are listed cheapest first. Take the first that solves the problem.
 | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | "It keeps forgetting our conventions"              | `AGENTS.md`, a skill, profile instructions                                                           | A skill: the guidance is long or applies to one kind of task. Profile: it applies to one way of working only.                                            |
 | "It keeps asking before X"                         | An overlay rule                                                                                      | —                                                                                                                                                        |
-| "I keep typing the same request"                   | A prompt suggestion, a skill                                                                         | A skill: the request needs steps or files, not one prompt.                                                                                               |
+| "I keep typing the same request"                   | A prompt template, a prompt suggestion, a skill                                                      | Suggestion: it is a whole prompt that should appear when it applies. Skill: the request needs steps or files, not one prompt.                            |
 | "I want it to work with service X"                 | An allow rule for a CLI that exists, a skill around the CLI, an MCP server, an integration extension | MCP server: the service publishes one. Extension: there is no CLI or MCP server, or calls need accounts, typed operations or their own permission rules. |
 | "I want a second opinion on changes"               | A sub-agent profile, a lead profile                                                                  | Lead profile: the user wants to talk to the reviewer directly.                                                                                           |
 | "It should work differently for this kind of work" | A lead profile, a rule set                                                                           | Rule set: the difference is what may run without asking.                                                                                                 |
@@ -45,6 +45,7 @@ Candidates are listed cheapest first. Take the first that solves the problem.
 | Project instructions | none (a user-level `AGENTS.md` is not read) | `<project>/AGENTS.md` and folders below                       | project                                           | `reference/agents-md.md`          |
 | Skills               | `<home>/agent/skills/<name>/`               | `<project>/.nerve/skills/<name>/` (user approves)             | user for a personal skill, project for a team one | `reference/skills.md`             |
 | Prompt suggestions   | `<home>/agent/suggestions/<name>.md`        | `<project>/.nerve/suggestions/<name>.md`                      | project                                           | `reference/prompt-suggestions.md` |
+| Prompt templates     | `<home>/agent/templates/<name>.md`          | `<project>/.nerve/templates/<name>.md` (user approves)        | user for personal text, project for a team one    | `reference/prompt-templates.md`   |
 | Launch definitions   | none                                        | `launches.*` calls                                            | project                                           | `reference/launches.md`           |
 | Agent profiles       | `<home>/agent/agent-profiles/<name>.json`   | `<project>/.nerve/agent-profiles/<name>.json` (user approves) | user for a personal one                           | `reference/agent-profiles.md`     |
 | Permission rule sets | `<home>/config/rule-sets/<id>.json`         | none                                                          | user                                              | `reference/permissions.md`        |
@@ -55,7 +56,7 @@ Candidates are listed cheapest first. Take the first that solves the problem.
 
 Choose project scope for what the team should share, and name in your hand-over the approval the user must give. Choose user scope for what is personal: it works without approval (MCP servers excepted: the user approves every entry).
 
-For text an agent will read (a skill, `AGENTS.md`, profile instructions, prompt suggestions, an extension's summaries, doc comments, tool descriptions and errors), follow the built-in `prompt-engineering` skill in the folder beside this one, starting at `../prompt-engineering/SKILL.md`.
+For text an agent will read (a skill, `AGENTS.md`, profile instructions, prompt suggestions and templates, an extension's summaries, doc comments, tool descriptions and errors), follow the built-in `prompt-engineering` skill in the folder beside this one, starting at `../prompt-engineering/SKILL.md`.
 
 Model providers, accounts and credentials, extension settings, conversation defaults and appearance are the user's in Settings. Point them to the page instead of editing those files. A conversation's own files under `<home>/data/conversations/` are managed by Nerve; do not edit them.
 
@@ -63,9 +64,9 @@ Model providers, accounts and credentials, extension settings, conversation defa
 
 - Same name: project wins over user, user over built-in. A project profile or skill replaces the lower one whole; nothing is merged.
 - Agent preferences: built-in, then user, then project, then the conversation's own choices; a later layer overrides single fields. A profile's requirements win over all of them.
-- Nothing you write is used until the user approves its exact content, in the user's files and the project's alike: `agent.json` in Settings → General; permission overlays and rule sets in Settings → Permissions; agent profiles in Settings → Agents or Sub-agents; skills in Settings → Skills; prompt suggestion files in Settings → Suggestions; extensions in Settings → Extensions; MCP entries in Settings → MCP servers. Only what the user changes in Nerve's own Settings stays approved.
+- Nothing you write is used until the user approves its exact content, in the user's files and the project's alike (a prompt template in the user's files is the exception: it works at once): `agent.json` in Settings → General; permission overlays and rule sets in Settings → Permissions; agent profiles in Settings → Agents or Sub-agents; skills in Settings → Skills; prompt suggestion files in Settings → Suggestions; project prompt templates in Settings → Prompt templates; extensions in Settings → Extensions; MCP entries in Settings → MCP servers. Only what the user changes in Nerve's own Settings stays approved.
 - Any edit outside Settings, including yours, asks again. You cannot approve, consent or add credentials.
-- While a changed user permission file or `agent.json` waits, the version the user last approved stays in effect. Until the user approves, a new rule set, profile, skill or suggestion is not selectable, offered or shown.
+- While a changed user permission file or `agent.json` waits, the version the user last approved stays in effect. Until the user approves, a new rule set, profile, skill, suggestion or project template is not selectable, offered or shown.
 
 ## The loop
 

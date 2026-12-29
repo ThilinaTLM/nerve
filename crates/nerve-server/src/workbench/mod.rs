@@ -1,4 +1,5 @@
-//! The workbench services: launches, completions, prompt suggestions, voice,
+//! The workbench services: launches, completions, prompt suggestions and
+//! templates, voice,
 //! packs and maintenance. How they are built, what connects them to the rest of the
 //! server and what stops with it.
 
@@ -7,10 +8,12 @@ mod launches;
 mod maintenance;
 mod projects;
 mod suggestions;
+mod templates;
 mod voice;
 pub use projects::CachedProjects;
 
 pub use self::suggestions::SuggestionResources;
+pub use self::templates::TemplateResources;
 pub use launches::LaunchResources;
 
 use std::path::PathBuf;
@@ -161,6 +164,7 @@ pub struct Dependencies<'a> {
     pub projects: Arc<dyn Projects>,
     pub maintenance: Maintenance,
     pub suggestion_resources: SuggestionResources,
+    pub template_resources: TemplateResources,
     pub launch_resources: LaunchResources,
 }
 
@@ -183,6 +187,7 @@ impl Workbench {
         let completions = completions::start(registry, &dependencies, &launches)?;
         let _ = dependencies.causes.completions.set(completions.clone());
         suggestions::register(registry, &dependencies)?;
+        templates::register(registry, &dependencies)?;
         let voice = voice::start(registry, &dependencies)?;
         maintenance::register(registry, &dependencies.maintenance)?;
         couple(&dependencies, &completions, &voice);

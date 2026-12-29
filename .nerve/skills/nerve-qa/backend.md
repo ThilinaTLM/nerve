@@ -13,6 +13,8 @@ cargo xtask qa ask "qa:write" --rules supervised      # rule set of a new conver
 cargo xtask qa rpc conversation.getSnapshot '{conversationId: "conv_…"}'
 ```
 
+The live agent runs commands with the user's own logins (`gh`, cloud CLIs), and the QA project has no remote: asked for a pull request, it searches the user's GitHub account for a repository. Do not send prompts that open, push or publish something unless the user named a repository for it.
+
 `ask` returns once the conversation and its sub-agents rest. Its exit code says how: 0 idle, 1 failed or interrupted, 3 waiting for an answer (it prints what for, and the commands that approve and deny), 2 the command itself failed, also when `--timeout` (180 s) passed while the agent still ran. A background command does not keep it waiting; its report arrives later in the same conversation.
 
 `rpc` sends any protocol operation. `conversation.getSnapshot` gives the state (status, open calls, queue, sub-agents) and `conversation.getHistory '{conversationId: "conv_…", limit: 50}'` the messages. Names are in `crates/nerve-contracts/src/catalog.rs`, parameters in `crates/nerve-contracts/src/domains/`. For HTTP routes use `curl` with `Authorization: Bearer $(cat local/slots/N/home/secrets/daemon-token)` on the port `qa serve` printed.

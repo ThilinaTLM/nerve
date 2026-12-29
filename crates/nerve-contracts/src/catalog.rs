@@ -38,7 +38,6 @@ operations! {
     BackgroundJobsRunNow = "backgroundJobs.runNow", Mutation, Stateless, false, false, BackgroundJobsRunNowParams, BackgroundJobsRunNowResult;
     CompletionSearch = "completion.search", Read, Stateless, false, false, CompletionSearchParams, CompletionSearchResult;
     CompletionSelect = "completion.select", Mutation, Stateless, false, false, CompletionSelectParams, CompletionSelectResult;
-    CompletionSlashList = "completion.slash.list", Read, Stateless, false, true, CompletionSlashListParams, CompletionSlashListResult;
     ConfigurationAttention = "configuration.attention", Read, Stateless, false, false, ConfigurationAttentionParams, ConfigurationAttentionResult;
     ConfigurationDecide = "configuration.decide", Mutation, Stateless, false, false, ConfigurationDecideParams, ConfigurationDecideResult;
     ConfigurationReview = "configuration.review", Read, Stateless, false, false, ConfigurationReviewParams, ConfigurationReviewResult;
@@ -184,6 +183,9 @@ operations! {
     PromptSuggestionListForProject = "promptSuggestion.listForProject", Read, Stateless, false, false, PromptSuggestionListForProjectParams, PromptSuggestionListForProjectResult;
     PromptSuggestionProjectFileTrust = "promptSuggestion.projectFile.trust", Mutation, Stateless, false, false, PromptSuggestionProjectFileTrustParams, PromptSuggestionProjectFileTrustResult;
     PromptSuggestionStatusesList = "promptSuggestion.statuses.list", Read, Stateless, false, true, PromptSuggestionStatusesListParams, PromptSuggestionStatusesListResult;
+    PromptTemplateDelete = "promptTemplate.delete", Mutation, Stateless, false, false, PromptTemplateDeleteParams, PromptTemplateDeleteResult;
+    PromptTemplateList = "promptTemplate.list", Read, Stateless, false, false, PromptTemplateListParams, PromptTemplateListResult;
+    PromptTemplateSave = "promptTemplate.save", Mutation, Stateless, false, false, PromptTemplateSaveParams, PromptTemplateSaveResult;
     ProviderCatalogCustomDelete = "providerCatalog.custom.delete", Mutation, Stateless, false, false, ProviderCatalogCustomDeleteParams, ProviderCatalogCustomDeleteResult;
     ProviderCatalogCustomUpsert = "providerCatalog.custom.upsert", Mutation, Stateless, false, false, ProviderCatalogCustomUpsertParams, ProviderCatalogCustomUpsertResult;
     ProviderCatalogGet = "providerCatalog.get", Read, Stateless, false, true, ProviderCatalogGetParams, ProviderCatalogGetResult;
@@ -263,5 +265,4 @@ pub const CONVERSATION_METHODS: &[&str] = &[
     "configuration.decide",
     "skill.review",
     "tool.list",
-    "completion.slash.list",
 ];

@@ -46,5 +46,6 @@ Open the suggestion under **Settings → Suggestions** to review, trust, decline
 
 ## Next steps
 
+- [Prompt templates](/guides/prompt-templates/), for text you add to a prompt yourself
 - [Prompt suggestion format](/reference/prompt-suggestions/)
 - [Skills and project resources](/guides/skills-and-resources/)

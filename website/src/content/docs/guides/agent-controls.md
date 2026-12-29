@@ -18,7 +18,7 @@ A profile sets the agent's instructions and can also set its model, thinking lev
 
 A new conversation starts with your default profile. You can add your own profiles, and set them for all projects or just one.
 
-To switch, use the profile control in the composer, type `/plan` or `/profile <name>`, or press `Shift+Tab` to cycle. The agent can't switch its own profile.
+To switch, use the profile control in the composer or press `Shift+Tab` to cycle. The agent can't switch its own profile.
 
 Accepting a plan switches to your default profile for the implementation, and rejecting it keeps Planning. See [Approvals, questions, and plans](/guides/reviews/#review-a-plan).
 
