@@ -11,7 +11,7 @@ You don't have to learn Nerve's configuration files. Start a conversation with t
 
 ## Start a Forge conversation
 
-Start a new conversation and select the **Forge** profile in the composer, or type `/profile forge`.
+Start a new conversation and select the **Forge** profile in the composer.
 
 Forge is a built-in lead profile. It requires the built-in **configure-nerve** skill, so the skill is on for that conversation without any change to your skill settings. In another profile, the agent only uses it when you turn it on in **Settings → Skills** and ask to configure or extend Nerve. Forge also turns on **prompt-engineering**, which guides how the agent words the skills, instructions, and tool descriptions it writes for you. See [Agent profiles](/reference/agent-profiles/).
 
@@ -21,7 +21,7 @@ Forge is a built-in lead profile. It requires the built-in **configure-nerve** s
 | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | Nerve to follow your conventions                | Project instructions (`AGENTS.md`), a [skill](/guides/skills-and-resources/), or profile instructions |
 | Fewer approval prompts for a known-safe command | A [permission rule](/guides/agent-controls/) in an overlay or rule set                                |
-| A request you keep retyping                     | A [prompt suggestion](/guides/prompt-suggestions/)                                                    |
+| A request you keep retyping                     | A [prompt template](/guides/prompt-templates/) or [suggestion](/guides/prompt-suggestions/)           |
 | A second opinion, or a different way of working | A sub-agent or lead [profile](/reference/agent-profiles/)                                             |
 | Your dev server or watcher one click away       | A [launch](/guides/background-tasks/), written with `launches.*`                                      |
 | A service Nerve doesn't cover                   | An [MCP server](/integrations/mcp/) entry, or an [extension](/guides/build-extensions/)               |
@@ -52,6 +52,7 @@ The agent can't approve, trust, consent, or add credentials. It writes the files
 | Permission rule sets and your permission overlay | **Settings → Permissions**              |
 | An agent or sub-agent profile (user or project)  | **Settings → Agents** or **Sub-agents** |
 | A prompt suggestions file (user or project)      | **Settings → Suggestions**              |
+| A prompt template (project)                      | **Settings → Prompt templates**         |
 | A new extension, or one that gained a permission | **Settings → Extensions**               |
 | An MCP server entry (user or project)            | **Settings → MCP servers**              |
 

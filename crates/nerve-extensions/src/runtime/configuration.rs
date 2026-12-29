@@ -23,6 +23,7 @@ const FILTERS: [(&str, &[&str]); 3] = [
             "mcp-servers",
             "skill",
             "prompt-suggestion",
+            "prompt-template",
             "extension",
         ],
     ),

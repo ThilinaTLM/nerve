@@ -38,8 +38,8 @@
 //!   drag-over tint and drop handlers (Files, Pull Requests, Launches and Git
 //!   panels' items become mention chips) to any element.
 //! * Events: [`PromptEditorEvent::Changed`], `Submit` (Enter with the popup
-//!   closed, or after "transcribe, then send"), `Slash` (only with
-//!   [`PromptEditor::with_slash_commands`]), `Error(String)` to show and
+//!   closed, or after "transcribe, then send"), `Template` (only with
+//!   [`PromptEditor::with_templates`]), `Error(String)` to show and
 //!   `Recording`, which clears it.
 //! * Send buttons call [`PromptEditor::request_submit`]: while recording it
 //!   stops, transcribes, inserts the text and only then emits `Submit`;
@@ -50,13 +50,14 @@
 //!   [`set_disabled`](PromptEditor::set_disabled),
 //!   [`set_placeholder`](PromptEditor::set_placeholder), `Focusable`.
 //!
-//! Files: `completion` (the popup), `drops` (reference drops, inserts and
+//! Files: `completion` (the popup), `templates` (the `/` list), `drops` (reference drops, inserts and
 //! attachments), `dictation` (voice).
 
 mod completion;
 mod dictation;
 mod drops;
 mod readiness;
+mod templates;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -67,13 +68,15 @@ use gpui::{
     InteractiveElement, IntoElement, ParentElement, Render, ScrollHandle,
     StatefulInteractiveElement, Styled, Subscription, Task, Window, actions, div, px, rems,
 };
+use nerve_client::contracts::PromptTemplate;
 use nerve_ui::prelude::*;
 use nerve_ui::text_area::{EditingMenu, Escape};
 use nerve_ui::{Atom, AtomRecognizer};
 
 use self::completion::CompletionPopup;
 use self::dictation::Voice;
-use crate::composer::completion::{Row, SlashCommand, highlight_ranges, quote_ranges};
+use self::templates::{Offered, TemplateList};
+use crate::composer::completion::{highlight_ranges, quote_ranges};
 use crate::composer::mentions::{MentionKind, recognize_mentions};
 use crate::composer::state::{ComposerState, Target};
 use crate::hub::Hub;
@@ -100,9 +103,6 @@ pub struct PromptContext {
 /// Looked up when the editor needs it, so one editor can follow the active
 /// tab and another stay on a fixed conversation.
 pub type ContextProvider = Rc<dyn Fn(&App) -> PromptContext>;
-
-/// Rows for the `/command` popup at the start of the text, given the query.
-pub type SlashSource = Rc<dyn Fn(&str, &App) -> Vec<Row>>;
 
 /// Sizes of the scrolling editor area. Heights are in rems.
 #[derive(Clone, Copy, Debug)]
@@ -135,20 +135,28 @@ pub enum PromptEditorEvent {
     Changed,
     /// The user submitted (Enter, or transcription finished for "send").
     Submit,
-    /// A completed `/command` (only with slash commands enabled); the editor
-    /// has cleared itself.
-    Slash(SlashCommand),
+    /// What happened to a template, to show until the text changes.
+    Template(TemplateNotice),
     /// Something to tell the user (microphone, upload, skills).
     Error(String),
     /// Recording started: an earlier error no longer holds.
     Recording,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TemplateNotice {
+    pub text: String,
+    /// The template just deleted and its project, for Undo.
+    pub deleted: Option<(PromptTemplate, Option<String>)>,
+}
+
 pub struct PromptEditor {
     pub(crate) hub: Entity<Hub>,
     input: Entity<TextArea>,
     context: ContextProvider,
-    slash: Option<SlashSource>,
+    /// Set where `/command` inserts a prompt template.
+    templates: Option<Offered>,
+    template_list: Option<TemplateList>,
     style: EditorStyle,
     completion: Option<CompletionPopup>,
     /// Token start the user dismissed with Escape; stays closed until it changes.
@@ -216,7 +224,8 @@ impl PromptEditor {
             hub,
             input,
             context,
-            slash: None,
+            templates: None,
+            template_list: None,
             style: EditorStyle::default(),
             completion: None,
             completion_dismissed: None,
@@ -262,12 +271,6 @@ impl PromptEditor {
         self.input
             .update(cx, |input, cx| input.set_atom_recognizer(recognizer, cx));
         cx.notify();
-    }
-
-    /// Enables `/commands` at the start of the text (the composer only).
-    pub fn with_slash_commands(mut self, source: SlashSource) -> Self {
-        self.slash = Some(source);
-        self
     }
 
     pub fn with_style(mut self, style: EditorStyle) -> Self {
@@ -334,7 +337,7 @@ impl PromptEditor {
         if self.mark_send_after_transcription(cx) {
             return;
         }
-        if self.completion.is_some() {
+        if self.completion.is_some() || self.template_list.is_some() {
             return self.completion_navigate(NavKey::Enter, cx);
         }
         cx.emit(PromptEditorEvent::Submit);
@@ -361,7 +364,13 @@ impl PromptEditor {
                 cx.notify();
             }
             TextAreaEvent::CursorMoved => self.update_completion(cx),
-            TextAreaEvent::RevealCaret => self.reveal_caret(cx),
+            TextAreaEvent::RevealCaret => {
+                self.reveal_caret(cx);
+                // Only now is it known where the caret is after typing.
+                if self.template_list.is_some() {
+                    cx.notify();
+                }
+            }
             TextAreaEvent::Navigate(key) => self.completion_navigate(*key, cx),
             TextAreaEvent::PasteImage { bytes, format } => {
                 self.upload(None, *format, bytes.clone(), cx);
@@ -431,6 +440,7 @@ impl Render for PromptEditor {
             max_height = max_height.min(window.viewport_size().height * fraction);
         }
         div()
+            .on_children_prepainted(self.track_area())
             .id("prompt-editor")
             .relative()
             .w_full()
@@ -481,6 +491,7 @@ impl Render for PromptEditor {
                 self.input_scroll.clone(),
             ))
             .children(self.render_completion(cx))
+            .children(self.render_templates(window, cx))
     }
 }
 

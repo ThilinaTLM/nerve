@@ -107,6 +107,7 @@ fn target_kind(kind: Kind) -> TargetKind {
         Kind::McpServers => TargetKind::McpServers,
         Kind::Skill => TargetKind::Skill,
         Kind::PromptSuggestion => TargetKind::PromptSuggestion,
+        Kind::PromptTemplate => TargetKind::PromptTemplate,
         Kind::Extension => TargetKind::Extension,
     }
 }
@@ -121,6 +122,7 @@ pub fn kind_label(kind: Kind) -> &'static str {
         Kind::McpServers => "MCP servers",
         Kind::Skill => "Skill",
         Kind::PromptSuggestion => "Suggestion",
+        Kind::PromptTemplate => "Prompt template",
         Kind::Extension => "Extension",
     }
 }
@@ -183,6 +185,7 @@ fn target_of(
         Kind::Skill => item("skills", waiting.then(scoped).flatten()),
         Kind::Extension => item("extensions", Some(id.clone())),
         Kind::PromptSuggestion => item("suggestions", None),
+        Kind::PromptTemplate => item("prompt-templates", None),
         // Launches are edited in the Launches panel; the entry offers the file.
         Kind::LaunchCatalog => None,
         Kind::McpServers => item(

@@ -37,7 +37,7 @@ fn every_configuration_notice_parses_its_public_schema() {
 
 /// Trust rule 3 (docs/architecture/trust.md): only the user decides. These operations of the
 /// signed-in user's app record, withdraw or advance a decision.
-const TRUST_MOVING: [&str; 16] = [
+const TRUST_MOVING: [&str; 18] = [
     "extensions.trustProject",
     "promptSuggestion.projectFile.trust",
     "configuration.decide",
@@ -52,6 +52,8 @@ const TRUST_MOVING: [&str; 16] = [
     "extensions.reset",
     "promptSuggestion.enabled.update",
     "promptSuggestion.create",
+    "promptTemplate.save",
+    "promptTemplate.delete",
     "mcp.servers.save",
     "mcp.servers.remove",
 ];

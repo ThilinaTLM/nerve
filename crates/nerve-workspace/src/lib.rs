@@ -23,6 +23,7 @@ pub mod process_host;
 pub mod projects;
 pub mod storage;
 pub mod suggestions;
+pub mod templates;
 pub mod voice;
 
 pub use error::ServiceError;

@@ -164,6 +164,10 @@ export default defineConfig({
               slug: "guides/prompt-suggestions",
             },
             {
+              label: "Prompt templates",
+              slug: "guides/prompt-templates",
+            },
+            {
               label: "Skills and project resources",
               slug: "guides/skills-and-resources",
             },

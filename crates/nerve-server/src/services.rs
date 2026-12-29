@@ -251,6 +251,7 @@ impl Services {
         rpc::conversations::register(&mut registry, &engine, &hub, &effects)?;
         rpc::conversations::register_previews(&mut registry, &engine, &titles)?;
         let suggestion_resources = workbench::SuggestionResources::new(home);
+        let template_resources = workbench::TemplateResources::default();
         let launch_resources = workbench::LaunchResources::default();
         rpc::configuration::start(
             &mut registry,
@@ -267,8 +268,14 @@ impl Services {
                 models: catalogue.clone(),
                 providers: providers.clone(),
                 launch_resources: Box::new(launch_resources.clone()),
-                more_resources: vec![Box::new(suggestion_resources.clone())],
-                more_reviews: vec![Arc::new(suggestion_resources.clone())],
+                more_resources: vec![
+                    Box::new(suggestion_resources.clone()),
+                    Box::new(template_resources.clone()),
+                ],
+                more_reviews: vec![
+                    Arc::new(suggestion_resources.clone()),
+                    Arc::new(template_resources.clone()),
+                ],
             },
         )?;
         // What completions depend on hears of a change before clients do.
@@ -373,6 +380,7 @@ impl Services {
                 credentials: accounts.credentials.clone(),
                 maintenance: maintenance.clone(),
                 suggestion_resources,
+                template_resources,
                 launch_resources,
             },
         )?;

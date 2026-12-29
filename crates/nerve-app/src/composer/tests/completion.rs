@@ -1,37 +1,30 @@
 use super::*;
 
 #[test]
-fn finds_mention_and_slash_tokens() {
-    let t = token_at("look at @src/ma", 15).unwrap();
-    assert_eq!(
-        (t.kind, t.range, t.query.as_str()),
-        (TokenKind::Mention, 8..15, "src/ma")
-    );
-    assert!(token_at("mail me@host", 12).is_none());
-    assert!(token_at("a @b c", 6).is_none());
-    let t = token_at("/pro", 4).unwrap();
-    assert_eq!((t.kind, t.query.as_str()), (TokenKind::Slash, "pro"));
-    assert!(token_at("x /pro", 6).is_none());
-    assert!(token_at("/a\n/b", 5).is_none());
-    assert_eq!(token_at("@", 1).unwrap().query, "");
+fn finds_mention_tokens() {
+    let t = mention_at("look at @src/ma", 15).unwrap();
+    assert_eq!((t.range, t.query.as_str()), (8..15, "src/ma"));
+    assert!(mention_at("mail me@host", 12).is_none());
+    assert!(mention_at("a @b c", 6).is_none());
+    assert_eq!(mention_at("@", 1).unwrap().query, "");
 }
 
 #[test]
-fn parses_slash_commands() {
-    assert_eq!(parse_slash(" /plan "), Some(SlashCommand::Plan));
-    assert_eq!(
-        parse_slash("/profile coding"),
-        Some(SlashCommand::Profile("coding".into()))
-    );
-    assert_eq!(parse_slash("/plan now"), None);
-    assert_eq!(parse_slash("/unknown"), None);
-    assert_eq!(parse_slash("plan"), None);
+fn finds_commands_at_the_start_of_a_word_but_no_paths() {
+    let t = command_at("fix it /pro", 11).unwrap();
+    assert_eq!((t.range, t.query.as_str()), (7..11, "pro"));
+    // The caret inside the command: the whole one is replaced.
+    let t = command_at("a\n/pr now", 4).unwrap();
+    assert_eq!((t.range, t.query.as_str()), (2..5, "p"));
+    assert_eq!(command_at("/", 1).unwrap().query, "");
+    assert!(command_at("and/or", 6).is_none());
+    assert!(command_at("/usr/bin", 8).is_none());
+    assert!(command_at("/usr/bin", 4).is_none());
+    assert!(command_at("/pr now", 7).is_none());
 }
 
 #[test]
 fn highlights_tokens() {
-    let text = "/compact";
-    assert_eq!(highlight_ranges(text), vec![0..8]);
     let text = "see @a.rs and \"@b c\" or me@x @";
     let ranges = highlight_ranges(text);
     let words: Vec<&str> = ranges.iter().map(|r| &text[r.clone()]).collect();
@@ -39,22 +32,7 @@ fn highlights_tokens() {
 }
 
 #[test]
-fn expands_slash_rows() {
-    let commands = vec![
-        ("/plan".to_string(), None),
-        ("/profile <name>".to_string(), None),
-        ("/abort".to_string(), None),
-    ];
-    let profiles = vec![("coding".to_string(), "Coding".to_string())];
-    let labels = |rows: Vec<Row>| rows.into_iter().map(|r| r.label).collect::<Vec<_>>();
-    assert_eq!(
-        labels(slash_rows(&commands, &profiles, false, "")),
-        ["/plan", "/profile coding"]
-    );
-    assert_eq!(
-        labels(slash_rows(&commands, &profiles, true, "ab")),
-        ["/abort"]
-    );
+fn quotes_paths_with_spaces() {
     assert_eq!(path_reference("a b/c"), "\"@a b/c\"");
 }
 
