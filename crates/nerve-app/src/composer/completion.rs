@@ -47,7 +47,8 @@ pub fn command_at(text: &str, cursor: usize) -> Option<Token> {
     })
 }
 
-/// Ranges to highlight: `@tokens` that start a word.
+/// Ranges to highlight: `@tokens` that start a word, without the sentence
+/// punctuation after them.
 pub fn highlight_ranges(text: &str) -> Vec<Range<usize>> {
     let mut ranges = Vec::new();
     let mut word_start = None;
@@ -71,6 +72,10 @@ pub fn highlight_ranges(text: &str) -> Vec<Range<usize>> {
         && text.len() > start + 1
     {
         ranges.push(start..text.len());
+    }
+    for range in &mut ranges {
+        let token = text[range.clone()].trim_end_matches(|c| ".,;:!?)]}'".contains(c));
+        range.end = range.start + token.len();
     }
     ranges
 }

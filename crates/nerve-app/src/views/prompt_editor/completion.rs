@@ -55,7 +55,11 @@ impl PromptEditor {
             let input = self.input.read(cx);
             (input.text().to_string(), input.cursor_offset())
         };
-        let mention = mention_at(&text, cursor);
+        // A mention that shows as a chip is complete.
+        let mention = mention_at(&text, cursor).filter(|token| {
+            let atoms = self.input.read(cx).atoms();
+            !(atoms.iter()).any(|a| a.range.start == token.range.start && cursor <= a.range.end)
+        });
         let command = command_at(&text, cursor).filter(|_| self.templates.is_some());
         let start = mention.as_ref().or(command.as_ref()).map(|t| t.range.start);
         if start.is_none() || self.completion_dismissed != start {

@@ -4,7 +4,8 @@
 //! selection and deletion treat an atom as one unit.
 //!
 //! The text area lays out a display string in which every atom's range is
-//! replaced by its chip text; [`DisplayMap`] converts offsets both ways.
+//! replaced by no-break spaces as wide as its chip; [`DisplayMap`] converts
+//! offsets both ways.
 
 use std::ops::Range;
 
@@ -20,29 +21,16 @@ pub struct Atom {
     pub label: SharedString,
     pub icon: IconName,
     pub icon_color: TextColor,
-    /// Shown on hover in the web; kept for accessibility labels.
+    /// Shown on hover: the full path or link.
     pub title: Option<SharedString>,
 }
 
 /// Finds atoms in a piece of text; ranges are relative to that text.
 pub type AtomRecognizer = std::rc::Rc<dyn Fn(&str) -> Vec<Atom>>;
 
-/// No-break space: chip padding and the icon slot never wrap.
-const NBSP: char = '\u{a0}';
-/// Leading padding, the icon's slot, and the gap after it.
-pub(crate) const CHIP_LEAD: &str = "\u{a0}\u{a0}\u{a0}\u{a0}\u{a0}\u{a0}";
-/// The icon is drawn over these characters of [`CHIP_LEAD`] (the 2nd to 5th).
-pub(crate) const ICON_SLOT: Range<usize> = 2..10;
-const CHIP_TRAIL: &str = "\u{a0}";
-
-/// A chip's text in the display string.
-fn chip_text(label: &str) -> String {
-    let label: String = label
-        .chars()
-        .map(|c| if c.is_whitespace() { NBSP } else { c })
-        .collect();
-    format!("{CHIP_LEAD}{label}{CHIP_TRAIL}")
-}
+/// A chip's room in the display string: these never wrap, and the label is
+/// painted over them in its own size.
+pub(crate) const NBSP: char = '\u{a0}';
 
 /// Sorted, non-overlapping, non-empty atoms on character boundaries of `text`.
 pub(crate) fn sanitize(text: &str, mut atoms: Vec<Atom>) -> Vec<Atom> {
@@ -126,6 +114,21 @@ pub(crate) fn next_stop(atoms: &[Atom], offset: usize, next: usize) -> usize {
         .map_or(next, |a| a.range.end)
 }
 
+/// `label` with at most `keep` characters, without its middle: both ends say
+/// more than the start alone, such as a file's extension.
+pub(crate) fn shorten(label: &str, keep: usize) -> SharedString {
+    let chars: Vec<char> = label.chars().collect();
+    if chars.len() <= keep {
+        return label.to_string().into();
+    }
+    let tail = keep / 2;
+    let head = keep - tail;
+    let mut short: String = chars[..head].iter().collect();
+    short.push('…');
+    short.extend(&chars[chars.len() - tail..]);
+    short.into()
+}
+
 /// `range` widened so it cuts no atom.
 pub(crate) fn snap_out(atoms: &[Atom], mut range: Range<usize>) -> Range<usize> {
     for atom in atoms {
@@ -163,14 +166,15 @@ pub(crate) struct DisplayMap {
 
 impl DisplayMap {
     /// The display string for `text` with `atoms` (sanitized) and its map.
-    pub fn build(text: &str, atoms: &[Atom]) -> (String, Self) {
+    /// `spaces` has the number of no-break spaces each chip takes.
+    pub fn build(text: &str, atoms: &[Atom], spaces: &[usize]) -> (String, Self) {
         let mut display = String::with_capacity(text.len());
         let mut mapped = Vec::with_capacity(atoms.len());
         let mut pos = 0;
-        for (ix, atom) in atoms.iter().enumerate() {
+        for (ix, (atom, spaces)) in atoms.iter().zip(spaces).enumerate() {
             display.push_str(&text[pos..atom.range.start]);
             let start = display.len();
-            display.push_str(&chip_text(&atom.label));
+            display.extend(std::iter::repeat_n(NBSP, *spaces));
             mapped.push(Mapped {
                 buffer: atom.range.clone(),
                 display: start..display.len(),

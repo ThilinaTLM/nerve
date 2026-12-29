@@ -30,6 +30,8 @@
 //!   scrolling editor area with its scrollbar, plus the completion popup
 //!   (a deferred overlay), the Escape (cancels dictation) and Alt+V (toggle
 //!   dictation) handlers. Size it with [`EditorStyle`].
+//! * Mention chips: a double-click or F2 opens one as its text, and a mention
+//!   becomes a chip once the caret leaves it (`nerve_ui`'s `text_area/chips.rs`).
 //! * Mic: `editor.update(cx, |e, cx| e.render_mic("my-mic", ControlSize::Large, enabled, cx))`
 //!   returns the button (right-click cancels); place it anywhere. It is
 //!   disabled, with the tooltip "Voice recording is active elsewhere", while
@@ -205,7 +207,8 @@ impl PromptEditor {
         let input = cx.new(|cx| {
             let mut input = TextArea::new(cx)
                 .placeholder(placeholder)
-                .submit_on_enter(true);
+                .submit_on_enter(true)
+                .edit_chips_as_text();
             input.set_atom_recognizer(recognizer, cx);
             input
         });
