@@ -180,11 +180,11 @@ impl Transcript {
     }
 
     /// Calls on this path whose external outcome is unknown.
-    pub fn unknown_outcomes(&self) -> usize {
+    pub fn unknown_outcomes(&self) -> impl Iterator<Item = &RowKey> {
         self.rows
             .iter()
             .filter(|row| matches!(&row.kind, rows::RowKind::Tool(tool) if tool.outcome_unknown))
-            .count()
+            .map(|row| &row.key)
     }
 
     pub fn rows(&self) -> &[Rc<Row>] {
