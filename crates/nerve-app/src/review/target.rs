@@ -19,8 +19,8 @@ pub fn same(a: &Target, b: &Target) -> bool {
         && (a.scope == Scope::User || a.project_id == b.project_id)
 }
 
-/// Where an item is listed and decided in Settings ("Details" in the review
-/// dialog). `profile_page` says which of the two profile pages lists a
+/// Where an item is listed and decided in Settings (the review dialog's
+/// settings button). `profile_page` says which of the two profile pages lists a
 /// profile; `None` means Agents.
 pub fn settings_page(
     target: &Target,

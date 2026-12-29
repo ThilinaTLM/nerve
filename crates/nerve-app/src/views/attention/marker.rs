@@ -1,6 +1,6 @@
 //! The floating marker at the top of a conversation while configuration waits
 //! for the user's trust (the web's `ReviewMarker.svelte`): "N waiting for
-//! your review" and Later. It opens the island's list.
+//! your review" and Later. It opens the review dialog on all of them.
 
 use gpui::{
     Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, Role,
@@ -56,50 +56,49 @@ impl Render for ReviewMarker {
                 linear_color_stop(base, 0.5),
                 linear_color_stop(base.opacity(0.), 1.),
             ));
-        let pill =
-            h_flex()
-                .id("review-marker")
-                .role(Role::Status)
-                .aria_label(SharedString::from(label.clone()))
-                .occlude()
-                .h(ControlSize::Large.height())
-                .min_w_0()
-                .overflow_hidden()
-                .rounded_full()
-                .border_1()
-                .border_color(warning.border)
-                // Opaque base under the warning tint, so text never shows through.
-                .bg(c.surface.elevated)
-                .child(
-                    h_flex()
-                        .h_full()
-                        .min_w_0()
-                        .gap_0p5()
-                        .pr_0p5()
-                        .bg(warning.background)
-                        .child(
-                            ButtonLike::new(
-                                "review-marker-open",
-                                SharedString::from(format!("{label}, show the list")),
-                            )
-                            .child(
-                                Icon::new(IconName::BellDot)
-                                    .size(IconSize::Small)
-                                    .color(Tone::Warning),
-                            )
-                            .child(div().font_weight(FontWeight::MEDIUM).child(label.clone()))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.model.update(cx, |m, cx| m.expand(cx))
-                            })),
+        let pill = h_flex()
+            .id("review-marker")
+            .role(Role::Status)
+            .aria_label(SharedString::from(label.clone()))
+            .occlude()
+            .h(ControlSize::Large.height())
+            .min_w_0()
+            .overflow_hidden()
+            .rounded_full()
+            .border_1()
+            .border_color(warning.border)
+            // Opaque base under the warning tint, so text never shows through.
+            .bg(c.surface.elevated)
+            .child(
+                h_flex()
+                    .h_full()
+                    .min_w_0()
+                    .gap_0p5()
+                    .pr_0p5()
+                    .bg(warning.background)
+                    .child(
+                        ButtonLike::new(
+                            "review-marker-open",
+                            SharedString::from(format!("{label}, open the review")),
                         )
                         .child(
-                            IconButton::new("review-marker-later", IconName::X, "Later")
-                                .size(ControlSize::Small)
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.model.update(cx, |m, cx| m.later(cx))
-                                })),
-                        ),
-                );
+                            Icon::new(IconName::BellDot)
+                                .size(IconSize::Small)
+                                .color(Tone::Warning),
+                        )
+                        .child(div().font_weight(FontWeight::MEDIUM).child(label.clone()))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.model.update(cx, |m, cx| m.review(None, cx))
+                        })),
+                    )
+                    .child(
+                        IconButton::new("review-marker-later", IconName::X, "Later")
+                            .size(ControlSize::Small)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.model.update(cx, |m, cx| m.later(cx))
+                            })),
+                    ),
+            );
         div()
             .relative()
             .w_full()

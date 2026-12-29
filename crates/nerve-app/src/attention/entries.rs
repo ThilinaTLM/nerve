@@ -69,7 +69,7 @@ pub struct Entry {
     pub origin: &'static str,
     /// The first diagnostic's own words, or what waits for the user.
     pub detail: String,
-    /// Where "Review" (waiting) or "Details" (not working) lands.
+    /// The settings page that lists it; "Details" (not working) lands there.
     pub target: Option<Target>,
     /// The agent can repair it; it never approves anything.
     pub ask_agent: Option<AskAgent>,
@@ -304,19 +304,12 @@ pub fn entries(
         .collect()
 }
 
-/// Project items that wait for a decision and have a page to decide them on.
-pub fn project_review(entries: &[Entry]) -> impl Iterator<Item = &Entry> {
-    entries
-        .iter()
-        .filter(|e| e.group == Group::Review && e.scope == Scope::Project && e.target.is_some())
-}
-
-/// The welcome's one-line reminder of a project's undecided items.
+/// The start page's and a draft's one-line reminder of what waits.
 pub fn review_reminder(count: usize) -> String {
     if count == 1 {
-        "1 project file needs your review".into()
+        "1 item needs your review".into()
     } else {
-        format!("{count} project files need your review")
+        format!("{count} items need your review")
     }
 }
 

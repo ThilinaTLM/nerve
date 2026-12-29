@@ -45,7 +45,7 @@ fn name(queue: &Queue) -> Option<&str> {
 #[test]
 fn keeps_the_order_drops_duplicates_and_starts_where_asked() {
     let mut queue = open(&["a", "b", "a", "c"], 1);
-    let ids: Vec<_> = queue.targets.iter().map(|t| t.id.as_str()).collect();
+    let ids: Vec<_> = queue.entries.iter().map(|e| e.target.id.as_str()).collect();
     assert_eq!(ids, ["a", "b", "c"]);
     assert_eq!(name(&queue), Some("b"));
     let load = queue.previous();
@@ -134,4 +134,48 @@ fn answers_after_closing_or_moving_on_are_ignored() {
     queue.close();
     queue.loaded(second.request, Ok(review("b", "x")));
     assert!(!queue.is_open() && queue.review.is_none());
+}
+
+#[test]
+fn the_previous_item_stays_until_the_next_arrives_and_cannot_be_decided() {
+    let mut queue = open(&["a", "b"], 0);
+    let load = queue.select(1);
+    assert!(queue.loading);
+    assert_eq!(name(&queue), Some("a"));
+    assert_eq!(queue.decide(true), None);
+    answer(&mut queue, load);
+    assert_eq!(queue.decide(true).unwrap().params.target, target("b"));
+    // Nor can the user leave while the decision is saved.
+    assert_eq!(queue.select(0), None);
+    assert_eq!(queue.previous(), None);
+    assert_eq!(queue.skip(), None);
+    assert!(queue.is_open() && queue.busy);
+}
+
+#[test]
+fn it_goes_round_to_untouched_items_and_not_to_skipped_ones() {
+    let mut queue = open(&["a", "b", "c"], 1);
+    let load = queue.skip();
+    answer(&mut queue, load);
+    assert_eq!(name(&queue), Some("c"));
+    let decision = queue.decide(false).unwrap();
+    let load = queue.decided(decision.request, Outcome::Decided);
+    answer(&mut queue, load);
+    assert_eq!(name(&queue), Some("a"));
+    let decided: Vec<_> = queue.entries.iter().map(|e| e.trusted).collect();
+    assert_eq!(decided, [None, None, Some(false)]);
+    assert_eq!(queue.undecided(), 2);
+    let decision = queue.decide(true).unwrap();
+    queue.decided(decision.request, Outcome::Decided);
+    assert!(!queue.is_open());
+}
+
+#[test]
+fn describing_an_item_names_it_in_the_list_only() {
+    let mut queue = open(&["a", "b"], 0);
+    queue.describe(review("b", "sha256:b"));
+    queue.describe(review("a", "sha256:newer"));
+    queue.describe(review("gone", "sha256:gone"));
+    assert!(queue.entries.iter().all(|e| e.review.is_some()));
+    assert_eq!(queue.decide(true).unwrap().params.digest, "sha256:a");
 }
