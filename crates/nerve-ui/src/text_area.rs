@@ -14,7 +14,10 @@
 //! sets an [`AtomRecognizer`], which runs over pasted, inserted and loaded
 //! text (not over typing, so a half-typed mention stays text). Atoms follow
 //! edits, come back with undo, and the caret and deletion skip them whole.
+//! With [`TextArea::edit_chips_as_text`] a chip can be opened as its text, and
+//! mentions become chips once the caret leaves them (`chips.rs`).
 
+mod chips;
 mod menu;
 
 use std::ops::Range;
@@ -22,16 +25,18 @@ use std::path::PathBuf;
 
 use crate::platform::Platform;
 use gpui::{
-    App, AvailableSpace, Bounds, ClipboardEntry, ClipboardItem, Context, CursorStyle, ElementId,
-    ElementInputHandler, Entity, EntityInputHandler, EventEmitter, ExternalPaths, FocusHandle,
-    Focusable, GlobalElementId, HighlightStyle, Hsla, ImageFormat, KeyBinding, LayoutId,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, Role,
-    SharedString, Style, TextAlign, TextRun, TransformationMatrix, UTF16Selection, UnderlineStyle,
-    Window, WrappedLine, actions, div, fill, point, prelude::*, px, quad, relative, size,
+    AnyElement, App, AvailableSpace, Bounds, ClipboardEntry, ClipboardItem, Context, CursorStyle,
+    ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter, ExternalPaths,
+    FocusHandle, Focusable, GlobalElementId, HighlightStyle, Hsla, ImageFormat, KeyBinding,
+    LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point,
+    Role, ShapedLine, SharedString, Style, Subscription, TextAlign, TextRun, TextStyle,
+    TransformationMatrix, UTF16Selection, UnderlineStyle, Window, WrappedLine, actions, div, fill,
+    point, prelude::*, px, relative, size,
 };
 use unicode_segmentation::UnicodeSegmentation;
 
-use crate::text_atoms::{self, Atom, AtomRecognizer, DisplayMap, ICON_SLOT};
+use self::chips::{ChipIcon, ChipLabel};
+use crate::text_atoms::{self, Atom, AtomRecognizer, DisplayMap};
 use crate::text_units::{line_end, line_start, sentence_range_at, word_range_at};
 use crate::theme::ActiveTheme;
 
@@ -83,6 +88,8 @@ actions!(
         Redo,
         /// Shift+F10 or the Menu key: opens the editing menu.
         OpenMenu,
+        /// F2: a chip at the caret as its text, or a mention as a chip.
+        ToggleChip,
     ]
 );
 
@@ -162,6 +169,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(crate::secondary!("z"), Undo, ctx),
         KeyBinding::new(crate::secondary!("shift-z"), Redo, ctx),
         KeyBinding::new("ctrl-y", Redo, ctx),
+        KeyBinding::new("f2", ToggleChip, ctx),
         KeyBinding::new("shift-f10", OpenMenu, ctx),
         // The Menu key, as the desktop and a browser call it.
         KeyBinding::new("menu", OpenMenu, ctx),
@@ -256,6 +264,8 @@ struct Layout {
     line_height: Pixels,
     bounds: Bounds<Pixels>,
     map: DisplayMap,
+    /// Where each atom's chip is in the window, one line high.
+    chips: Vec<(Range<usize>, Bounds<Pixels>)>,
 }
 
 pub struct TextArea {
@@ -274,6 +284,10 @@ pub struct TextArea {
     /// Chips, sorted and non-overlapping.
     atoms: Vec<Atom>,
     recognizer: Option<AtomRecognizer>,
+    /// See [`TextArea::edit_chips_as_text`].
+    chips_as_text: bool,
+    /// Ends the edit of a mention when the field loses the focus.
+    focus_out: Option<Subscription>,
     /// The caret offset last reported, for [`TextAreaEvent::CursorMoved`].
     reported_cursor: usize,
     disabled: bool,
@@ -320,6 +334,8 @@ impl TextArea {
             highlights: Vec::new(),
             atoms: Vec::new(),
             recognizer: None,
+            chips_as_text: false,
+            focus_out: None,
             reported_cursor: 0,
             disabled: false,
             masked: false,
@@ -440,10 +456,12 @@ impl TextArea {
     }
 
     /// Finds chips in pasted, inserted and loaded text; the current text is
-    /// recognised again.
+    /// recognised again, except a mention that is being edited.
     pub fn set_atom_recognizer(&mut self, recognizer: AtomRecognizer, cx: &mut Context<Self>) {
+        let editing = self.mention_at_caret().map(|m| m.range);
         self.recognizer = Some(recognizer);
         self.atoms = self.recognize(&self.content, 0);
+        self.atoms.retain(|a| Some(&a.range) != editing.as_ref());
         cx.notify();
     }
 
@@ -661,6 +679,7 @@ impl TextArea {
             self.reported_cursor = cursor;
             cx.emit(TextAreaEvent::CursorMoved);
         }
+        self.settle_mentions(false, cx);
     }
 
     /// Emits `Navigate(key)` and returns true while navigation is intercepted.
@@ -879,7 +898,7 @@ impl TextArea {
         if self.close_menu(window, cx) {
             return;
         }
-        if !self.intercept(NavKey::Escape, cx) {
+        if !self.intercept(NavKey::Escape, cx) && !self.mention_to_chip(cx) {
             cx.propagate();
         }
     }
@@ -1161,6 +1180,9 @@ impl TextArea {
             crate::phone::open_keyboard(window);
         }
         self.goal_x = None;
+        if self.click_chip(event, cx) {
+            return;
+        }
         let offset = self.offset_for_mouse(event.position);
         self.is_selecting = true;
         SELECTING.set(true);
@@ -1216,20 +1238,26 @@ impl TextArea {
 
 impl TextArea {
     /// The displayed text (the placeholder when empty, atoms as chips), its
-    /// styled runs and the map back to the text.
+    /// styled runs and the map back to the text, and the chips' labels for a
+    /// field `width` wide.
     fn display_runs(
         &self,
-        window: &Window,
+        style: &TextStyle,
+        width: Option<Pixels>,
         placeholder_color: Hsla,
-    ) -> (String, Vec<TextRun>, DisplayMap) {
-        let style = window.text_style();
+        window: &Window,
+    ) -> (String, Vec<TextRun>, DisplayMap, Vec<ChipLabel>) {
+        let mut labels = Vec::new();
         let is_placeholder = self.shows_placeholder();
         let (text, map) = if is_placeholder {
             (self.placeholder.to_string(), DisplayMap::default())
         } else if self.masked {
             DisplayMap::masked(&self.content)
         } else {
-            DisplayMap::build(&self.content, &self.display_atoms())
+            let atoms = self.display_atoms();
+            labels = chips::labels(&atoms, style, width, window);
+            let spaces: Vec<usize> = labels.iter().map(|l| l.spaces).collect();
+            DisplayMap::build(&self.content, &atoms, &spaces)
         };
         let color = if is_placeholder {
             placeholder_color
@@ -1245,7 +1273,7 @@ impl TextArea {
             strikethrough: None,
         };
         if is_placeholder {
-            return (text, vec![base], map);
+            return (text, vec![base], map, labels);
         }
         // Highlights and the IME range never style a chip.
         let highlights: Vec<_> = self
@@ -1262,7 +1290,7 @@ impl TextArea {
             .as_ref()
             .map(|r| map.to_display(r.start)..map.to_display(r.end));
         let runs = build_runs(&text, &base, &highlights, marked.as_ref());
-        (text, runs, map)
+        (text, runs, map, labels)
     }
 }
 
@@ -1469,6 +1497,7 @@ impl Focusable for TextArea {
 impl Render for TextArea {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::perf_rendered!();
+        self.watch_focus(window, cx);
         let drop_target = cx.theme().colors.drop_target;
         let menu = self.render_menu(window, cx);
         let field = div()
@@ -1533,6 +1562,7 @@ impl Render for TextArea {
             .on_action(cx.listener(Self::undo))
             .on_action(cx.listener(Self::redo))
             .on_action(cx.listener(Self::open_menu))
+            .on_action(cx.listener(Self::toggle_chip))
             .editing_menu(&cx.entity())
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
@@ -1557,6 +1587,10 @@ struct Prepaint {
     map: DisplayMap,
     chips: Vec<PaintQuad>,
     icons: Vec<ChipIcon>,
+    labels: Vec<(Point<Pixels>, ShapedLine)>,
+    chip_bounds: Vec<(Range<usize>, Bounds<Pixels>)>,
+    /// Over each chip: its full path on hover.
+    hovers: Vec<AnyElement>,
     selection: Vec<PaintQuad>,
     cursor: Option<PaintQuad>,
 }
@@ -1641,19 +1675,20 @@ impl Element for TextAreaElement {
         cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
         let placeholder_color = cx.theme().colors.text.placeholder;
-        let input = self.input.read(cx);
-        let (text, runs, _) = input.display_runs(window, placeholder_color);
+        let input = self.input.clone();
         let style = window.text_style();
         let font_size = style.font_size.to_pixels(window.rem_size());
         let line_height = window.line_height();
         let mut layout_style = Style::default();
         layout_style.size.width = relative(1.).into();
         let layout_id =
-            window.request_measured_layout(layout_style, move |known, available, window, _cx| {
+            window.request_measured_layout(layout_style, move |known, available, window, cx| {
                 let width = known.width.or(match available.width {
                     AvailableSpace::Definite(w) => Some(w),
                     _ => None,
                 });
+                let (text, runs, ..) =
+                    (input.read(cx)).display_runs(&style, width, placeholder_color, window);
                 let lines = shape(&text, &runs, font_size, line_height, width, window);
                 let height = lines
                     .last()
@@ -1679,7 +1714,12 @@ impl Element for TextAreaElement {
         let font_size = style.font_size.to_pixels(window.rem_size());
         let line_height = window.line_height();
         let is_placeholder = input.shows_placeholder();
-        let (text, runs, map) = input.display_runs(window, theme_colors.text.placeholder);
+        let (text, runs, map, labels) = input.display_runs(
+            &style,
+            Some(bounds.size.width),
+            theme_colors.text.placeholder,
+            window,
+        );
         let lines = shape(
             &text,
             &runs,
@@ -1693,8 +1733,10 @@ impl Element for TextAreaElement {
             line_height,
             bounds,
             map,
+            chips: Vec::new(),
         };
-        let (chips, icons) = chip_quads(&layout, &input.display_atoms(), font_size, bounds, cx);
+        let painted = chips::paint_chips(&layout, &input.display_atoms(), labels, cx);
+        let titles = input.chip_titles(&painted.bounds);
 
         let focused = input.focus_handle.is_focused(window);
         let mut selection = Vec::new();
@@ -1742,12 +1784,17 @@ impl Element for TextAreaElement {
                 ));
             }
         }
+        let editable = input.chips_as_text;
+        let hovers = chips::hovers(titles, editable, window, cx);
         Prepaint {
             lines: layout.lines,
             line_height,
             map: layout.map,
-            chips,
-            icons,
+            chips: painted.boxes,
+            icons: painted.icons,
+            labels: painted.labels,
+            chip_bounds: painted.bounds,
+            hovers,
             selection,
             cursor,
         }
@@ -1795,6 +1842,19 @@ impl Element for TextAreaElement {
                 cx,
             );
         }
+        for (origin, label) in prepaint.labels.drain(..) {
+            let _ = label.paint(
+                origin,
+                prepaint.line_height,
+                TextAlign::Left,
+                None,
+                window,
+                cx,
+            );
+        }
+        for hover in &mut prepaint.hovers {
+            hover.paint(window, cx);
+        }
         for (icon_bounds, path, color) in prepaint.icons.drain(..) {
             let _ = window.paint_svg(
                 icon_bounds,
@@ -1810,6 +1870,7 @@ impl Element for TextAreaElement {
         }
         let lines = std::mem::take(&mut prepaint.lines);
         let map = std::mem::take(&mut prepaint.map);
+        let chips = std::mem::take(&mut prepaint.chip_bounds);
         let line_height = prepaint.line_height;
         self.input.update(cx, |input, cx| {
             input.layout = Some(Layout {
@@ -1817,87 +1878,13 @@ impl Element for TextAreaElement {
                 line_height,
                 bounds,
                 map,
+                chips,
             });
             if std::mem::take(&mut input.reveal_pending) {
                 cx.emit(TextAreaEvent::RevealCaret);
             }
         });
     }
-}
-
-/// A chip icon: bounds, asset path and colour.
-type ChipIcon = (Bounds<Pixels>, SharedString, Hsla);
-
-/// The chips' backgrounds (one per visual row a chip spans) and icons, in
-/// window coordinates.
-fn chip_quads(
-    layout: &Layout,
-    atoms: &[Atom],
-    font_size: Pixels,
-    bounds: Bounds<Pixels>,
-    cx: &App,
-) -> (Vec<PaintQuad>, Vec<ChipIcon>) {
-    let colors = &cx.theme().colors;
-    let line_height = layout.line_height;
-    // The web chip: 1.25rem tall in a 1.45rem line, 1px from its neighbours.
-    let height = (line_height - px(4.)).max(font_size);
-    let inset = (line_height - height) / 2.;
-    let icon_size = font_size * 0.8;
-    let mut chips = Vec::new();
-    let mut icons = Vec::new();
-    for mapped in &layout.map.atoms {
-        let Some(atom) = atoms.get(mapped.ix) else {
-            continue;
-        };
-        let (Some(mut a), Some(b)) = (
-            layout.position_for_display(mapped.display.start),
-            layout.position_for_display(mapped.display.end),
-        ) else {
-            continue;
-        };
-        // A chip that starts a wrapped row reports the previous row's end.
-        let first = mapped.display.start + '\u{a0}'.len_utf8();
-        if let Some(next) = layout.position_for_display(first)
-            && next.y > a.y
-        {
-            a = point(Pixels::ZERO, next.y);
-        }
-        let mut row = |x0: Pixels, x1: Pixels, y: Pixels| {
-            chips.push(quad(
-                Bounds::from_corners(
-                    bounds.origin + point(x0 + px(1.), y + inset),
-                    bounds.origin + point(x1 - px(1.), y + inset + height),
-                ),
-                px(5.),
-                colors.element.background,
-                px(1.),
-                colors.border.default,
-                Default::default(),
-            ));
-        };
-        if a.y == b.y {
-            row(a.x, b.x, a.y);
-        } else {
-            // A chip wider than the editor wraps: one piece per row.
-            row(a.x, bounds.size.width, a.y);
-            row(Pixels::ZERO, b.x, b.y);
-        }
-        let slot = mapped.display.start + ICON_SLOT.start..mapped.display.start + ICON_SLOT.end;
-        if let (Some(s0), Some(s1)) = (
-            layout.position_for_display(slot.start),
-            layout.position_for_display(slot.end),
-        ) && s0.y == s1.y
-        {
-            let x = s0.x + (s1.x - s0.x - icon_size) / 2.;
-            let y = s0.y + (line_height - icon_size) / 2.;
-            icons.push((
-                Bounds::new(bounds.origin + point(x, y), size(icon_size, icon_size)),
-                SharedString::from(atom.icon.path()),
-                atom.icon_color.hsla(cx),
-            ));
-        }
-    }
-    (chips, icons)
 }
 
 /// Splits `text` into runs of `base` with `highlights` applied (later ones

@@ -14,7 +14,7 @@ use gpui::{
     point, prelude::*, px, rems,
 };
 
-use super::{Copy, Cut, OpenMenu, Redo, SelectAll, TextArea, Undo};
+use super::{Copy, Cut, OpenMenu, Redo, SelectAll, TextArea, ToggleChip, Undo};
 use crate::components::modal::{Cancel, POPOVER_KEY_CONTEXT};
 use crate::components::{ContextMenu, MenuEntry};
 use crate::icon::IconName;
@@ -226,6 +226,7 @@ impl TextArea {
     fn menu_entries(&self, cx: &Context<Self>) -> Vec<MenuEntry> {
         type Run = fn(&mut TextArea, &mut Window, &mut Context<TextArea>);
         let can = self.available();
+        let editable = !self.disabled;
         let this = cx.entity().downgrade();
         let entry = |label: &'static str, icon, hint: SharedString, enabled: bool, run: Run| {
             let this = this.clone();
@@ -283,8 +284,24 @@ impl TextArea {
                 |t, w, cx| t.select_all(&SelectAll, w, cx),
             ),
         ];
-        if let Some(owner) = &self.menu_entries {
+        let chip = match (self.chip_at_caret(), self.mention_at_caret()) {
+            (Some(_), _) if self.chips_as_text => Some("Edit as text"),
+            (None, Some(_)) => Some("Show as chip"),
+            _ => None,
+        };
+        if chip.is_some() || self.menu_entries.is_some() {
             entries.push(MenuEntry::Separator);
+        }
+        if let Some(label) = chip {
+            entries.push(entry(
+                label,
+                IconName::AtSign,
+                "F2".into(),
+                editable,
+                |t, w, cx| t.toggle_chip(&ToggleChip, w, cx),
+            ));
+        }
+        if let Some(owner) = &self.menu_entries {
             entries.extend(owner(self));
         }
         if touch_sizes() {

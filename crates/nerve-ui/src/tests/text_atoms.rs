@@ -14,8 +14,8 @@ fn atom(range: Range<usize>, label: &str) -> Atom {
 fn display_replaces_atoms_with_chip_text_and_maps_offsets_both_ways() {
     let text = "see @/tmp/a.png now";
     let atoms = vec![atom(4..15, "a.png")];
-    let (display, map) = DisplayMap::build(text, &atoms);
-    let chip = chip_text("a.png");
+    let (display, map) = DisplayMap::build(text, &atoms, &[9]);
+    let chip = NBSP.to_string().repeat(9);
     assert_eq!(display, format!("see {chip} now"));
     // Before, at the edges of and after the atom.
     assert_eq!(map.to_display(2), 2);
@@ -29,8 +29,9 @@ fn display_replaces_atoms_with_chip_text_and_maps_offsets_both_ways() {
 }
 
 #[test]
-fn chip_text_never_breaks() {
-    assert!(!chip_text("my shot.png").contains(' '));
+fn a_long_label_loses_its_middle() {
+    assert_eq!(shorten("shot.png", 8), "shot.png");
+    assert_eq!(shorten("a-very-long-name.png", 8), "a-ve….png");
 }
 
 #[test]
@@ -76,9 +77,9 @@ fn token_span_widens_to_whitespace() {
 fn highlights_skip_atoms() {
     let text = "ab @x.rs cd";
     let atoms = vec![atom(3..8, "x.rs")];
-    let (_, map) = DisplayMap::build(text, &atoms);
+    let (_, map) = DisplayMap::build(text, &atoms, &[4]);
     let parts = map.ranges_outside_atoms(&(0..11));
-    let chip = chip_text("x.rs").len();
+    let chip = 4 * NBSP.len_utf8();
     assert_eq!(parts, vec![0..3, 3 + chip..3 + chip + 3]);
 }
 
@@ -113,7 +114,7 @@ fn empty_atom_is_a_chip_between_characters() {
         icon_color: TextColor::Default,
         title: None,
     };
-    let (display, map) = DisplayMap::build("abcd", &[chip]);
+    let (display, map) = DisplayMap::build("abcd", &[chip], &[6]);
     let width = display.len() - 4;
     assert_eq!(&display[..2], "ab");
     assert!(display.ends_with("cd"));
