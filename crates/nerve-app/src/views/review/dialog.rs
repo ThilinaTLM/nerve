@@ -403,7 +403,7 @@ impl Render for ReviewDialog {
             .size(if list {
                 DialogSize::Default
             } else {
-                DialogSize::Small
+                DialogSize::Medium
             })
             .scroll(&self.body_scroll)
             .close_label("Close review");
