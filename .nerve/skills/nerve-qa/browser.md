@@ -18,4 +18,8 @@ The browser client is the native client compiled to WebAssembly. Check layout an
 
 After pairing, the app is one canvas: `snapshot` shows a lone text box, so look at screenshots and click by coordinates (`agent-browser mouse move X Y`, `mouse down`, `mouse up`). For phones, set the viewport before opening the page (`agent-browser set viewport 390 844`). The browser renders in software, so do not measure speed there.
 
+Headless Chrome cancels file dialogs at once. To choose files, first run `agent-browser eval 'HTMLInputElement.prototype.click = () => {}'`, click the attach button, then `agent-browser upload 'input[type=file]' FILE…`.
+
+For the Android app, start the emulator with `-gpu host`: with `swiftshader_indirect` the window stays white.
+
 Stop `cargo xtask web` when you finish; it leaves the QA server running.

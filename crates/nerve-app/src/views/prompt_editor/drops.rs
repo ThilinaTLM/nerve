@@ -2,18 +2,22 @@
 //! (each becomes a mention chip, like the web's reference drops), attached
 //! files and pasted images.
 
-use std::path::PathBuf;
+use std::path::Path;
 
-use gpui::{Context, Entity, ImageFormat, InteractiveElement, Styled};
+use gpui::{AsyncApp, Context, Entity, ImageFormat, InteractiveElement, Styled};
+use nerve_client::ATTACHMENT_MAX_BYTES;
 use nerve_ui::components::tree::DraggedTreeItems;
 use nerve_ui::prelude::*;
 
 use super::{PromptEditor, PromptEditorEvent};
 use crate::composer::completion::path_reference;
+use crate::composer::drafts;
 use crate::composer::mentions::project_relative;
+use crate::composer::state::Target;
 use crate::files::FilePath;
 use crate::git_ui::pr_card::DraggedPullRequest;
 use crate::launches::types::{EntryKind, EntryRef};
+use crate::local_file::{self, LocalFile};
 use crate::panels::git::GitKey;
 
 /// The type and bytes a pasted image is saved with. Windows puts a bitmap on
@@ -79,13 +83,60 @@ impl PromptEditor {
         self.insert_reference(&format!("{} ", path_reference(&path)), cx);
     }
 
-    /// The daemon is local, so files are referenced where they are.
-    pub fn insert_paths(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
-        let text: String = paths
-            .iter()
-            .map(|p| format!("{} ", path_reference(&p.to_string_lossy())))
-            .collect();
-        self.insert_reference(&text, cx);
+    /// Lets the user choose files to attach.
+    pub fn attach(&mut self, cx: &mut Context<Self>) {
+        let picked = local_file::pick(cx);
+        cx.spawn(async move |this, cx| {
+            let picked = picked.await;
+            let _ = this.update(cx, |this, cx| match picked {
+                Ok(files) => this.attach_files(files, cx),
+                Err(e) => cx.emit(PromptEditorEvent::Error(format!(
+                    "Could not choose files: {e:#}"
+                ))),
+            });
+        })
+        .detach();
+    }
+
+    /// Attaches files of this machine. A daemon on this machine reads them
+    /// where they are; another one gets a copy.
+    pub(super) fn attach_files(&mut self, files: Vec<LocalFile>, cx: &mut Context<Self>) {
+        let (mut local, mut uploads) = (String::new(), Vec::new());
+        for file in files {
+            match file.daemon_path() {
+                Some(path) => local.push_str(&reference(&path)),
+                None => uploads.push(file),
+            }
+        }
+        if !local.is_empty() {
+            self.insert_reference(&local, cx);
+        }
+        if uploads.is_empty() {
+            return;
+        }
+        let daemon = self.hub.read(cx).daemon.clone();
+        self.track_upload(cx, async move |cx| {
+            let (mut references, mut errors) = (String::new(), Vec::new());
+            // One at a time: each is held in memory.
+            for file in uploads {
+                let name = file.name();
+                let stored = async {
+                    let (mime, bytes) = file.read(ATTACHMENT_MAX_BYTES, cx).await?;
+                    let (daemon, name) = (daemon.clone(), name.clone());
+                    cx.background_executor()
+                        .spawn(async move {
+                            nerve_client::upload_attachment(&daemon, Some(&name), &mime, &bytes)
+                                .await
+                        })
+                        .await
+                };
+                match stored.await {
+                    Ok(path) => references.push_str(&reference(&path)),
+                    Err(e) => errors.push(format!("Could not attach {name}: {e:#}")),
+                }
+            }
+            (references, errors)
+        });
     }
 
     /// Inserts `text` at the cursor, a space after a word.
@@ -159,30 +210,64 @@ impl PromptEditor {
         cx: &mut Context<Self>,
     ) {
         let daemon = self.hub.read(cx).daemon.clone();
-        self.uploading += 1;
-        cx.notify();
-        let task = cx.background_executor().spawn(async move {
-            let (mime, bytes) = upload_form(format, bytes);
-            nerve_client::upload_attachment(&daemon, name.as_deref(), mime, &bytes).await
+        self.track_upload(cx, async move |cx| {
+            let task = cx.background_executor().spawn(async move {
+                let (mime, bytes) = upload_form(format, bytes);
+                nerve_client::upload_attachment(&daemon, name.as_deref(), mime, &bytes).await
+            });
+            match task.await {
+                Ok(path) => (reference(&path), Vec::new()),
+                Err(e) => (
+                    String::new(),
+                    vec![format!("Could not attach the image: {e:#}")],
+                ),
+            }
         });
+    }
+
+    /// Runs `upload`, then inserts the references it returns and reports its
+    /// errors. They belong to the conversation it started in: if the editor
+    /// shows another one by then, they go to the draft of the first.
+    fn track_upload(
+        &mut self,
+        cx: &mut Context<Self>,
+        upload: impl AsyncFnOnce(&AsyncApp) -> (String, Vec<String>) + 'static,
+    ) {
+        let target = self.context(cx).target;
+        self.uploads.push(target.clone());
+        cx.notify();
         cx.spawn(async move |this, cx| {
-            let result = task.await;
+            let (references, errors) = upload(cx).await;
             let _ = this.update(cx, |this, cx| {
-                this.uploading -= 1;
-                match result {
-                    Ok(path) => {
-                        let text = format!("{} ", path_reference(&path.to_string_lossy()));
-                        this.insert_reference(&text, cx);
+                if let Some(at) = this.uploads.iter().position(|t| *t == target) {
+                    this.uploads.remove(at);
+                }
+                let shown = this.context(cx).target == target;
+                if !references.is_empty() {
+                    match &target {
+                        Some(target) if !shown => {
+                            drafts::append(target, &references, cx);
+                            if let Target::Draft { id, .. } = target {
+                                this.hub
+                                    .update(cx, |hub, cx| hub.set_draft_has_text(id, true, cx));
+                            }
+                        }
+                        _ => this.insert_reference(&references, cx),
                     }
-                    Err(e) => cx.emit(PromptEditorEvent::Error(format!(
-                        "Could not attach the image: {e:#}"
-                    ))),
+                }
+                if !errors.is_empty() {
+                    cx.emit(PromptEditorEvent::Error(errors.join("\n")));
                 }
                 cx.notify();
             });
         })
         .detach();
     }
+}
+
+/// `@<path> `, as [`PromptEditor::insert_reference`] takes it.
+fn reference(path: &Path) -> String {
+    format!("{} ", path_reference(&path.to_string_lossy()))
 }
 
 #[cfg(test)]

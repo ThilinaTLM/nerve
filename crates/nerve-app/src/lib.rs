@@ -54,6 +54,8 @@ pub mod lab;
 mod launch_output;
 mod launches;
 mod load_timing;
+#[cfg_attr(target_family = "wasm", path = "browser/local_file.rs")]
+mod local_file;
 mod local_storage;
 mod logs;
 mod markdown;
