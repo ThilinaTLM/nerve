@@ -205,7 +205,16 @@ impl DiffView {
                 },
             )
             .icon(fold_icon),
+            self.wrap_entry(view),
         ]
+    }
+
+    fn wrap_entry(&self, view: &Entity<DiffView>) -> MenuEntry {
+        let view = view.clone();
+        MenuEntry::item("Wrap lines", move |_, cx| {
+            view.update(cx, |this, cx| this.toggle_wrap(cx))
+        })
+        .checked(self.wrap)
     }
 
     fn context_entries(&self, view: &Entity<DiffView>) -> Vec<MenuEntry> {
@@ -303,6 +312,7 @@ impl DiffView {
             .icon(fold_icon)
             .disabled(!has_folds),
         );
+        actions.push(self.wrap_entry(view));
         entries.push(MenuEntry::Separator);
         entries.extend(actions);
         entries

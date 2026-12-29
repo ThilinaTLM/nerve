@@ -251,6 +251,7 @@ impl ToolCallPane {
                             .selected(self.wrap)
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.wrap = !this.wrap;
+                                this.side_scroll.reset();
                                 this.list.remeasure();
                                 cx.notify();
                             })),
@@ -310,15 +311,14 @@ impl ToolCallPane {
             None => self.runs(part, lines, ix, cx),
         };
         let wrap = self.wrap || matches!(part, Part::Input | Part::Raw);
+        let text = selectable(text, runs, cx);
         code_row(self.gutter(part), lines.numbers[ix], cx)
             .when_some(background, |el, background| el.bg(background))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .when(!wrap, |el| el.overflow_hidden().whitespace_nowrap())
-                    .child(selectable(text, runs, cx)),
-            )
+            .child(if wrap {
+                div().flex_1().min_w_0().child(text)
+            } else {
+                self.side_scroll.clip(text)
+            })
             .into_any_element()
     }
 

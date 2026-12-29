@@ -1,5 +1,5 @@
-//! A code block: a language label, a [`CopyButton`], horizontal scrolling for
-//! long lines, and syntax colours supplied by the caller (Markdown and tool views compute them with
+//! A code block: a language label, a [`CopyButton`], long lines that wrap, and
+//! syntax colours supplied by the caller (Markdown and tool views compute them with
 //! `markdown::highlight`; this crate only knows the roles).
 
 use std::ops::Range;
@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use gpui::{
     App, Font, FontStyle, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
-    RenderOnce, SharedString, StatefulInteractiveElement, Styled, StyledText, TextRun, Window, div,
+    RenderOnce, SharedString, Styled, StyledText, TextRun, Window, div,
 };
 
 use crate::components::CopyButton;
@@ -233,24 +233,13 @@ impl RenderOnce for CodeBlock {
             })
             .child(
                 div()
-                    .id((self.id, "scroll"))
-                    .overflow_x_scroll()
-                    // Otherwise a vertical wheel over the code scrolls it
-                    // sideways.
-                    .restrict_scroll_to_axis()
-                    // A row, so the code keeps its one-line width and
-                    // overflows instead of being sized to the block.
-                    .flex()
+                    .w_full()
+                    .min_w_0()
                     .px_2p5()
                     .py_1p5()
-                    .child(
-                        div()
-                            .flex_none()
-                            .whitespace_nowrap()
-                            .text_role(TextRole::Code)
-                            .text_color(c.syntax.plain)
-                            .child(text),
-                    ),
+                    .text_role(TextRole::Code)
+                    .text_color(c.syntax.plain)
+                    .child(text),
             )
     }
 }

@@ -2,32 +2,35 @@
 //! diffs (`git.file.diff.get`) and the PR Files tab (`github.pr.file.diff.get`)
 //! both hand it an original and a modified text via [`DiffState`]; the view
 //! diffs them by line ([`model`]), folds unchanged stretches, and draws the
-//! rows in a fixed-height `uniform_list` in the code editor's look: mono
-//! font, line height, muted line numbers, status tints, word-level changes
-//! ([`words`]) and the editor's unbudgeted syntax highlighter
+//! rows in a `list` in the code editor's look: mono font, line height, muted
+//! line numbers, status tints, word-level changes ([`words`]) and the editor's unbudgeted syntax highlighter
 //! (`code_syntax.rs`, parsed once per side).
 //!
 //! Its controls float over the rows ([`chrome`]): previous/next change,
 //! Unified/Split, Find, Open file and More at the top end, mirrored in a
-//! right-click menu. Text selects per row and side ([`select`]).
+//! right-click menu. Long lines scroll sideways beside their line numbers, both
+//! split columns together, or wrap (Wrap lines, remembered for the next diff). Text selects per row and side ([`select`]).
 
 mod chrome;
 pub mod model;
 mod select;
 mod words;
 
+use std::cell::Cell;
 use std::collections::HashSet;
 use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, Point, Render,
-    ScrollStrategy, SharedString, StatefulInteractiveElement, Styled, StyledText, Subscription,
-    Task, UniformListScrollHandle, Window, canvas, div, prelude::FluentBuilder, rems, uniform_list,
+    AnyElement, App, AppContext as _, Context, Div, Entity, EventEmitter, FocusHandle, Focusable,
+    InteractiveElement, IntoElement, KeyDownEvent, ListAlignment, ListOffset, ListState,
+    ParentElement, Pixels, Point, Render, ScrollEvent, SharedString, StatefulInteractiveElement,
+    Styled, StyledText, Subscription, Task, Window, canvas, div, list, prelude::FluentBuilder, px,
+    rems,
 };
 use nerve_ui::components::{
-    EmptyState, FloatingLayer, FloatingNotice, ScrollbarExt, SyntaxSpans, code_runs,
+    EmptyState, FloatingLayer, FloatingNotice, ScrollbarExt, SideScroll, SyntaxSpans, code_runs,
+    code_width,
 };
 use nerve_ui::icon::IconName;
 use nerve_ui::prelude::*;
@@ -42,10 +45,16 @@ use crate::local_storage::LocalStorage;
 use crate::markdown::highlight;
 
 pub use self::model::{DiffContent, Layout};
-use self::model::{DiffModel, LineKind, Row, Side, line_spans};
+use self::model::{DiffModel, LineKind, Row, Side, line_spans, row_at};
 use self::select::SelectState;
 
 const LAYOUT_KEY: &str = "diff.layout";
+/// Whether long lines wrap in the next diff that opens.
+const WRAP_KEY: &str = "diff.wrapLines";
+/// How far beyond the viewport rows are laid out.
+const OVERDRAW: Pixels = px(200.);
+/// Space after the text of a line.
+const TEXT_END: gpui::Rems = rems(0.75);
 /// The code editor's line height.
 const LINE_HEIGHT: gpui::Rems = rems(1.25);
 
@@ -100,8 +109,8 @@ struct Loaded {
     rows: Vec<Row>,
     /// Row indices where a run of changes starts.
     changes: Vec<usize>,
-    /// The row with the longest text, to size the unified width.
-    widest: usize,
+    /// The width of the widest line at a rem size, while lines do not wrap.
+    line_width: Option<(Pixels, Pixels)>,
     number_width: usize,
     /// Syntax spans of the original and modified texts, once parsed.
     spans: [Option<SyntaxSpans>; 2],
@@ -133,7 +142,14 @@ pub struct DiffView {
     cursor: Option<usize>,
     /// A refresh failed while the old diff stays up.
     refresh_error: Option<SharedString>,
-    scroll: UniformListScrollHandle,
+    list: ListState,
+    /// The rows are new to `list` and have no estimated heights yet.
+    estimate: bool,
+    /// The list's width at its last layout.
+    list_width: Rc<Cell<Pixels>>,
+    /// Long lines wrap instead of scrolling sideways.
+    wrap: bool,
+    side_scroll: SideScroll,
     task: Option<Task<()>>,
     highlight_task: Option<Task<()>>,
     select: SelectState,
@@ -172,7 +188,11 @@ impl DiffView {
             expanded: HashSet::new(),
             cursor: None,
             refresh_error: None,
-            scroll: UniformListScrollHandle::new(),
+            list: ListState::new(0, ListAlignment::Top, OVERDRAW),
+            estimate: false,
+            list_width: Rc::default(),
+            wrap: LocalStorage::get(cx, WRAP_KEY).unwrap_or(false),
+            side_scroll: SideScroll::default(),
             task: None,
             highlight_task: None,
             select: SelectState::new(),
@@ -286,18 +306,24 @@ impl DiffView {
             Some(model) => {
                 let lang = highlight::language_for_path(&path);
                 let (original, modified) = (model.original.clone(), model.modified.clone());
+                // A refresh keeps the reader's place, see `relayout`.
+                let rows = match &mut self.shown {
+                    Shown::Diff(old) if same_file => std::mem::take(&mut old.rows),
+                    _ => Vec::new(),
+                };
                 self.shown = Shown::Diff(Box::new(Loaded {
                     path,
                     number_width: model.number_width(),
                     model,
-                    rows: Vec::new(),
+                    rows,
                     changes: Vec::new(),
-                    widest: 0,
+                    line_width: None,
                     spans: [None, None],
                 }));
                 if !same_file {
                     self.expanded.clear();
                     self.cursor = None;
+                    self.side_scroll.reset();
                 }
                 self.select.clear();
                 self.relayout();
@@ -352,26 +378,61 @@ impl DiffView {
         cx.notify();
     }
 
-    /// Rebuilds the rows after the layout or the unfolded set changed.
+    fn toggle_wrap(&mut self, cx: &mut Context<Self>) {
+        self.wrap = !self.wrap;
+        LocalStorage::set(cx, WRAP_KEY, &self.wrap);
+        self.side_scroll.reset();
+        self.list.remeasure();
+        cx.notify();
+    }
+
+    /// Rebuilds the rows after the text, the layout or the unfolded set
+    /// changed. The line at the top stays there.
     fn relayout(&mut self) {
         self.select.clear();
         let Shown::Diff(loaded) = &mut self.shown else {
             return;
         };
         let model = &loaded.model;
+        let top = self.list.logical_scroll_top();
+        let old = loaded.rows.get(top.item_ix).copied();
         loaded.rows = model.rows(self.layout, &self.expanded);
         loaded.changes = model.change_rows(&loaded.rows);
-        let len = |ix: &Option<usize>| ix.map_or(0, |i| model.lines[i].range.len());
-        loaded.widest = loaded
-            .rows
-            .iter()
-            .enumerate()
-            .max_by_key(|(_, row)| match row {
-                Row::Line(i) => len(&Some(*i)),
-                Row::Pair(l, r) => len(l).max(len(r)),
-                Row::Fold { .. } => 0,
-            })
-            .map_or(0, |(ix, _)| ix);
+        self.list.reset(loaded.rows.len());
+        self.estimate = true;
+        if let Some(old) = old {
+            let item_ix = row_at(&loaded.rows, old.first_line());
+            let same = loaded.rows.get(item_ix) == Some(&old);
+            self.list.scroll_to(ListOffset {
+                item_ix,
+                offset_in_item: if same { top.offset_in_item } else { px(0.) },
+            });
+        }
+    }
+
+    /// Scrolls to `row` with a few rows before it, clear of the floating
+    /// chrome.
+    fn scroll_to_row(&self, row: usize) {
+        self.list.scroll_to(ListOffset {
+            item_ix: row.saturating_sub(3),
+            offset_in_item: px(0.),
+        });
+    }
+
+    /// Tells the side scroll how wide the lines are.
+    fn measure_lines(&mut self, window: &Window) {
+        let rem = window.rem_size();
+        let Shown::Diff(loaded) = &mut self.shown else {
+            return;
+        };
+        if loaded.line_width.is_some_and(|(at, _)| at == rem) {
+            return;
+        }
+        let model = &loaded.model;
+        let lines = model.lines.iter().map(|line| model.text(line));
+        let width = code_width(lines, window) + TEXT_END.to_pixels(rem);
+        loaded.line_width = Some((rem, width));
+        self.side_scroll.set_content_width(width);
     }
 
     fn unfold(&mut self, from: usize, cx: &mut Context<Self>) {
@@ -414,8 +475,7 @@ impl DiffView {
             (Some(c), false) => (c + count - 1) % count,
         };
         self.cursor = Some(next);
-        self.scroll
-            .scroll_to_item(loaded.changes[next].saturating_sub(2), ScrollStrategy::Top);
+        self.scroll_to_row(loaded.changes[next]);
         cx.notify();
     }
 
@@ -521,8 +581,7 @@ impl DiffView {
             Row::Fold { .. } => false,
         });
         if let Some(row) = row {
-            self.scroll
-                .scroll_to_item(row.saturating_sub(3), ScrollStrategy::Top);
+            self.scroll_to_row(row);
         }
     }
 
@@ -660,9 +719,22 @@ impl DiffView {
         }
     }
 
-    fn rows(&mut self, range: Range<usize>, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    /// The text column of a row: wrapped, or at the shared sideways offset.
+    fn text_column(&self, text: AnyElement) -> Div {
+        let text = div().pr(TEXT_END).child(text);
+        if self.wrap {
+            div().flex_1().min_w_0().child(text)
+        } else {
+            self.side_scroll.clip(text)
+        }
+    }
+
+    fn row(&self, ix: usize, cx: &mut Context<Self>) -> AnyElement {
         let Shown::Diff(loaded) = &self.shown else {
-            return Vec::new();
+            return div().into_any_element();
+        };
+        let Some(row) = loaded.rows.get(ix) else {
+            return div().into_any_element();
         };
         let c = cx.theme().colors.clone();
         let digits = loaded.number_width;
@@ -686,86 +758,85 @@ impl DiffView {
             LineKind::Removed => ("\u{2212}", c.destructive.fg),
             LineKind::Context => (" ", c.text.muted),
         };
-        range
-            .map(|ix| {
-                let base = h_flex()
-                    .id(SharedString::from(format!("{}-row-{ix}", self.id)))
-                    .h(LINE_HEIGHT)
-                    .min_w_full()
-                    .items_center()
-                    .when(cursor_row == Some(ix), |d| d.bg(c.ghost.hover));
-                match loaded.rows[ix] {
-                    Row::Fold { from, to } => base
-                        .w_full()
-                        .px_3()
-                        .bg(c.surface.well)
-                        .text_color(c.text.muted)
-                        .font_family(nerve_ui::style::FONT_SANS)
-                        .cursor_pointer()
-                        .hover(|s| s.bg(c.element.hover))
-                        .on_click(cx.listener(move |this, _, _, cx| this.unfold(from, cx)))
-                        .child(format!("{} unchanged lines", to - from))
-                        .into_any_element(),
-                    Row::Line(i) => {
-                        let line = &loaded.model.lines[i];
-                        let (mark, mark_color) = marker(line.kind);
-                        base.when_some(tint(line.kind), |d, bg| d.bg(bg))
-                            .child(number(line.old))
-                            .child(number(line.new))
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .w(rems(1.))
-                                    .text_color(mark_color)
-                                    .child(mark),
-                            )
-                            .child(div().whitespace_nowrap().pr_3().child(self.text_of(
-                                loaded,
-                                i,
-                                Some((0, ix)),
-                                cx,
-                            )))
-                            .into_any_element()
+        let base = div()
+            .id(SharedString::from(format!("{}-row-{ix}", self.id)))
+            .flex()
+            .w_full()
+            .min_h(LINE_HEIGHT)
+            .when(cursor_row == Some(ix), |d| d.bg(c.ghost.hover));
+        let row = match *row {
+            Row::Fold { from, to } => base
+                .items_center()
+                .px_3()
+                .bg(c.surface.well)
+                .text_color(c.text.muted)
+                .font_family(nerve_ui::style::FONT_SANS)
+                .cursor_pointer()
+                .hover(|s| s.bg(c.element.hover))
+                .on_click(cx.listener(move |this, _, _, cx| this.unfold(from, cx)))
+                .child(format!("{} unchanged lines", to - from)),
+            Row::Line(i) => {
+                let line = &loaded.model.lines[i];
+                let (mark, mark_color) = marker(line.kind);
+                base.when_some(tint(line.kind), |d, bg| d.bg(bg))
+                    .child(number(line.old))
+                    .child(number(line.new))
+                    .child(
+                        div()
+                            .flex_none()
+                            .w(rems(1.))
+                            .text_color(mark_color)
+                            .child(mark),
+                    )
+                    .child(self.text_column(self.text_of(loaded, i, Some((0, ix)), cx)))
+            }
+            Row::Pair(l, r) => {
+                // As high as the row, whose lines may wrap differently.
+                let half = |side: Option<usize>, left: bool| {
+                    let el = div().flex().flex_1().min_w_0().overflow_hidden();
+                    let el = if left {
+                        el.border_r_1().border_color(c.border.default)
+                    } else {
+                        el
+                    };
+                    match side {
+                        None => el.bg(c.surface.well),
+                        Some(i) => {
+                            let line = &loaded.model.lines[i];
+                            let at = Some((usize::from(!left), ix));
+                            el.when_some(tint(line.kind), |d, bg| d.bg(bg))
+                                .child(number(if left { line.old } else { line.new }))
+                                .child(self.text_column(self.text_of(loaded, i, at, cx)))
+                        }
                     }
-                    Row::Pair(l, r) => {
-                        let half = |side: Option<usize>, left: bool| {
-                            let el = h_flex().flex_1().min_w_0().h_full().overflow_hidden();
-                            let el = if left {
-                                el.border_r_1().border_color(c.border.default)
-                            } else {
-                                el
-                            };
-                            match side {
-                                None => el.bg(c.surface.well),
-                                Some(i) => {
-                                    let line = &loaded.model.lines[i];
-                                    el.when_some(tint(line.kind), |d, bg| d.bg(bg))
-                                        .child(number(if left { line.old } else { line.new }))
-                                        .child(div().whitespace_nowrap().pr_2().child(
-                                            self.text_of(
-                                                loaded,
-                                                i,
-                                                Some((usize::from(!left), ix)),
-                                                cx,
-                                            ),
-                                        ))
-                                }
-                            }
-                        };
-                        base.w_full()
-                            .child(half(l, true))
-                            .child(half(r, false))
-                            .into_any_element()
-                    }
-                }
-            })
-            .collect()
+                };
+                base.child(half(l, true)).child(half(r, false))
+            }
+        };
+        div()
+            .w_full()
+            // Here, because `list` does not pass its text style on.
+            .text_role(TextRole::Code)
+            .font_mono()
+            .line_height(LINE_HEIGHT)
+            // Clear of the floating chrome, and of the sideways scrollbar.
+            .when(ix == 0, |el| el.pt(rems(3.)))
+            .when(ix + 1 == loaded.rows.len(), |el| el.pb_2())
+            .child(row)
+            .into_any_element()
     }
 }
 
 impl Render for DiffView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         nerve_ui::perf_rendered!();
+        let row_height = LINE_HEIGHT.to_pixels(window.rem_size());
+        if std::mem::take(&mut self.estimate) {
+            let _ = self.list.clone().with_uniform_item_height(row_height);
+        }
+        if !self.wrap {
+            self.measure_lines(window);
+        }
         let c = cx.theme().colors.clone();
         let root = div()
             .id(self.id.clone())
@@ -804,25 +875,11 @@ impl Render for DiffView {
             Shown::Diff(loaded) => {
                 layer = self.chrome(loaded, layer, cx);
                 self.select.sync_hosts();
-                let mut list = uniform_list(
-                    SharedString::from(format!("{}-rows", self.id)),
-                    loaded.rows.len(),
-                    cx.processor(|this, range, _, cx| this.rows(range, cx)),
+                let rows = list(
+                    self.list.clone(),
+                    cx.processor(|this, ix: usize, _, cx| this.row(ix, cx)),
                 )
-                .track_scroll(&self.scroll)
-                .size_full()
-                .text_role(TextRole::Code)
-                .font_mono()
-                .line_height(LINE_HEIGHT)
-                // Clear of the floating chrome.
-                .pt(rems(3.));
-                if self.layout == Layout::Unified {
-                    list = list
-                        .with_horizontal_sizing_behavior(
-                            gpui::ListHorizontalSizingBehavior::Unconstrained,
-                        )
-                        .with_width_from_item(Some(loaded.widest));
-                }
+                .size_full();
                 let handler: PointerHandler = {
                     let view = cx.entity().downgrade();
                     Rc::new(move |event, _, cx| {
@@ -831,8 +888,17 @@ impl Render for DiffView {
                     })
                 };
                 let (bounds, second) = (self.select.bounds.clone(), self.select.hosts[1].clone());
+                let (state, list_width) = (self.list.clone(), self.list_width.clone());
                 let rows = div()
                     .size_full()
+                    // A new width drops the heights of the rows out of view.
+                    // The scrollbar needs an estimate until they are drawn.
+                    .on_children_prepainted(move |_, _, _| {
+                        let width = state.viewport_bounds().size.width;
+                        if list_width.replace(width) != width {
+                            let _ = state.clone().with_uniform_item_height(row_height);
+                        }
+                    })
                     .child(
                         canvas(
                             move |b, _, _| bounds.set(b),
@@ -841,7 +907,7 @@ impl Render for DiffView {
                         .absolute()
                         .size_full(),
                     )
-                    .child(list);
+                    .child(rows);
                 div()
                     .id(SharedString::from(format!("{}-body", self.id)))
                     .relative()
@@ -850,11 +916,22 @@ impl Render for DiffView {
                         gpui::MouseButton::Left,
                         cx.listener(|this, _, window, cx| window.focus(&this.focus, cx)),
                     )
+                    .on_scroll(cx.listener(|this, event: &ScrollEvent, window, cx| {
+                        if !this.wrap && this.side_scroll.wheel(event, window) {
+                            cx.notify();
+                        }
+                    }))
                     .child(PointerLayer::new(rows, handler).host(self.select.hosts[0].clone()))
                     .vertical_scrollbar(
                         SharedString::from(format!("{}-scrollbar", self.id)),
-                        &self.scroll,
+                        &self.list,
                     )
+                    .when(!self.wrap, |el| {
+                        el.horizontal_scrollbar(
+                            SharedString::from(format!("{}-side-scrollbar", self.id)),
+                            &self.side_scroll,
+                        )
+                    })
                     .into_any_element()
             }
         };

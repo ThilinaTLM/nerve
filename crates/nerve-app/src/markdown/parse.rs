@@ -8,6 +8,8 @@ use std::ops::Range;
 use nerve_ui::selection::{SourceMap, SourceMapBuilder};
 use pulldown_cmark::{Alignment, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
+use super::table::TableLayout;
+
 /// What a run of inline text looks like. A set of flags, because spans nest
 /// (a link inside strong text).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -85,21 +87,8 @@ pub struct Table {
     pub aligns: Vec<Align>,
     pub header: Vec<Inline>,
     pub rows: Vec<Vec<Inline>>,
-    pub widths: ColumnWidths,
+    pub layout: TableLayout,
 }
-
-/// Each column's natural and narrowest width, measured by the first render
-/// of the table. Derived from the cells, so it takes no part in comparisons.
-#[derive(Clone, Debug, Default)]
-pub struct ColumnWidths(pub std::cell::OnceCell<Vec<(f32, f32)>>);
-
-impl PartialEq for ColumnWidths {
-    fn eq(&self, _: &Self) -> bool {
-        true
-    }
-}
-
-impl Eq for ColumnWidths {}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Item {
@@ -608,7 +597,7 @@ impl Builder {
                             aligns: table.aligns,
                             header: table.header,
                             rows: table.rows,
-                            widths: Default::default(),
+                            layout: Default::default(),
                         }),
                     });
                 }

@@ -269,7 +269,9 @@ fn call_row(
             .whitespace_nowrap()
             .text_color(c.text.muted)
             .children(parts.into_iter().enumerate().map(|(p, part)| match part {
-                SummaryPart::Text(text) => div().flex_none().child(text).into_any_element(),
+                SummaryPart::Text(text) => {
+                    div().min_w_0().truncate().child(text).into_any_element()
+                }
                 SummaryPart::Artifact(ix) => {
                     artifacts::link(key(&format!("artifact{p}")), &artifacts[ix], cx)
                 }

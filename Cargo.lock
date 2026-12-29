@@ -6906,6 +6906,7 @@ dependencies = [
  "gpui_platform",
  "gpui_platform_web",
  "hayro",
+ "icu_segmenter",
  "image",
  "indexmap",
  "js-sys",
