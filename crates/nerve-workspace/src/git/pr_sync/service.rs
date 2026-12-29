@@ -11,7 +11,6 @@ use nerve_contracts::{
 use tokio::task::AbortHandle;
 use tokio_util::sync::CancellationToken;
 
-use super::budget::RateBudget;
 use super::checks::{CommitStatus, RestCheckRun};
 use super::policy::{
     PrDemand, PrDiff, ProbeInput, ProbePolicy, WatchRegistry, diff_prs, next_pr_probe, retain_prs,
@@ -19,6 +18,7 @@ use super::policy::{
 };
 use super::source::PrSource;
 use crate::git::sync::BranchChange;
+use crate::github::budget::Budgets;
 use crate::ports::Notices;
 
 /// A path's remote is re-resolved at most this often.
@@ -27,6 +27,14 @@ const AWAITING_MS: i64 = 600_000;
 
 /// Unix milliseconds.
 pub type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
+
+pub fn system_clock() -> Clock {
+    Arc::new(|| {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_millis() as i64)
+    })
+}
 
 type Done = Shared<BoxFuture<'static, ()>>;
 type Action = Box<dyn FnOnce(&Inner, &mut State, &str) + Send>;
@@ -94,7 +102,6 @@ pub(super) struct PathRef {
 pub(super) struct State {
     pub entries: HashMap<String, Entry>,
     pub refs: HashMap<String, PathRef>,
-    pub budgets: HashMap<String, RateBudget>,
     pub watches: WatchRegistry,
     closed: bool,
     next_id: u64,
@@ -104,6 +111,7 @@ pub(super) struct Inner {
     pub source: Arc<dyn PrSource>,
     notices: Arc<dyn Notices>,
     clock: Clock,
+    pub budgets: Budgets,
     pub cancel: CancellationToken,
     state: Mutex<State>,
 }
@@ -342,12 +350,9 @@ impl Inner {
         let Some(entry) = state.entries.get(key) else {
             return 0;
         };
-        let shared = state
-            .budgets
-            .get(&entry.host)
-            .filter(|_| !entry.host.is_empty())
-            .map_or(0, |budget| budget.blocked_until(self.now()));
-        entry.backoff_until.unwrap_or(0).max(shared)
+        let now = self.now();
+        let shared = self.budgets.with(&entry.host, |b| b.blocked_until(now));
+        entry.backoff_until.unwrap_or(0).max(shared.unwrap_or(0))
     }
 
     /// The explicit watches of every path plus each path's reported branch.
@@ -381,11 +386,11 @@ impl Inner {
         let demands = Self::demands(state, key);
         let blocked = self.blocked_until(state, key);
         let entry = &state.entries[key];
-        let budget = state
-            .budgets
-            .get(&entry.host)
-            .filter(|budget| !entry.host.is_empty() && budget.low(now))
-            .and_then(|budget| Some((budget.remaining?, budget.limit?)));
+        let budget = self.budgets.with(&entry.host, |budget| {
+            let low = budget.low(now);
+            low.then(|| Some((budget.remaining?, budget.limit?)))?
+        });
+        let budget = budget.flatten();
         Some(next_pr_probe(&ProbeInput {
             now,
             last_probe: entry.last_probe,
@@ -477,11 +482,8 @@ impl Inner {
         if !force && !entry.host.is_empty() {
             // Stagger the probe cycles of the host's repositories.
             if entry.slot.is_none() {
-                let budget = state.budgets.entry(entry.host.clone()).or_default();
-                let slot = budget.reserve(now);
-                if slot > now {
-                    entry.slot = Some(slot);
-                }
+                let slot = self.budgets.with(&entry.host, |budget| budget.reserve(now));
+                entry.slot = slot.filter(|slot| *slot > now);
             }
             if let Some(slot) = entry.slot.filter(|slot| *slot > now) {
                 self.arm(state, key, slot);
@@ -565,21 +567,22 @@ impl Inner {
 }
 
 impl PrSyncService {
-    pub fn new(source: Arc<dyn PrSource>, notices: Arc<dyn Notices>) -> Self {
-        let clock: Clock = Arc::new(|| {
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_or(0, |elapsed| elapsed.as_millis() as i64)
-        });
-        Self::with_clock(source, notices, clock)
+    pub fn new(source: Arc<dyn PrSource>, notices: Arc<dyn Notices>, budgets: Budgets) -> Self {
+        Self::with_clock(source, notices, budgets, system_clock())
     }
 
-    pub fn with_clock(source: Arc<dyn PrSource>, notices: Arc<dyn Notices>, clock: Clock) -> Self {
+    pub fn with_clock(
+        source: Arc<dyn PrSource>,
+        notices: Arc<dyn Notices>,
+        budgets: Budgets,
+        clock: Clock,
+    ) -> Self {
         Self {
             inner: Arc::new(Inner {
                 source,
                 notices,
                 clock,
+                budgets,
                 cancel: CancellationToken::new(),
                 state: Mutex::default(),
             }),

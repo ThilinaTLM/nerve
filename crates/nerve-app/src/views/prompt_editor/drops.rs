@@ -15,7 +15,7 @@ use crate::composer::drafts;
 use crate::composer::mentions::project_relative;
 use crate::composer::state::Target;
 use crate::files::FilePath;
-use crate::git_ui::pr_card::DraggedPullRequest;
+use crate::git_ui::item_card::DraggedItem;
 use crate::launches::types::{EntryKind, EntryRef};
 use crate::local_file::{self, LocalFile};
 use crate::panels::git::GitKey;
@@ -42,23 +42,23 @@ fn upload_form(format: ImageFormat, bytes: Vec<u8>) -> (&'static str, Vec<u8>) {
 }
 
 impl PromptEditor {
-    /// Makes `el` a drop target for the editor: Files, Pull Requests,
-    /// Launches and Git panel items become mention chips, with the drag-over
+    /// Makes `el` a drop target for the editor: Files, Pull
+    /// Requests, Issues, Launches and Git panel items become mention chips, with the drag-over
     /// tint.
     pub fn with_drops<E: InteractiveElement>(el: E, editor: &Entity<Self>, cx: &gpui::App) -> E {
         let tint = cx.theme().colors.drop_target;
         let files = editor.downgrade();
-        let prs = files.clone();
+        let items = files.clone();
         let launches = files.clone();
         let changes = files.clone();
         el.drag_over::<DraggedTreeItems<FilePath>>(move |style, _, _, _| style.bg(tint))
             .on_drop(move |items: &DraggedTreeItems<FilePath>, _, cx| {
                 let _ = files.update(cx, |this, cx| this.mention_dropped(items, cx));
             })
-            .drag_over::<DraggedPullRequest>(move |style, _, _, _| style.bg(tint))
-            .on_drop(move |pr: &DraggedPullRequest, _, cx| {
-                let _ = prs.update(cx, |this, cx| {
-                    this.insert_reference(&format!("@{} ", pr.url), cx)
+            .drag_over::<DraggedItem>(move |style, _, _, _| style.bg(tint))
+            .on_drop(move |item: &DraggedItem, _, cx| {
+                let _ = items.update(cx, |this, cx| {
+                    this.insert_reference(&format!("@{} ", item.url), cx)
                 });
             })
             .drag_over::<DraggedTreeItems<EntryRef>>(move |style, _, _, _| style.bg(tint))

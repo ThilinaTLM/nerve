@@ -1,6 +1,6 @@
 ---
-title: Pull requests
-description: Follow pull requests as they update, review checks and diffs, and merge from the workbench.
+title: Pull requests and issues
+description: Follow pull requests and issues as they update, review checks and diffs, and merge from the workbench.
 sidebar:
   order: 11
 ---
@@ -53,6 +53,15 @@ When a conversation mentions a pull request or issue, Nerve links them. A pull r
 If requirements aren't met, the button explains what's blocking. When you're allowed to bypass them, the menu offers **Merge without waiting for requirements**.
 
 Both actions change local or remote state. Read the confirmation, your working-tree status, the base branch, and the check results first.
+
+## Browse issues
+
+The **Issues** panel lists the open issues of the project's GitHub repositories. Search by repository, title, `#number`, label, or author, and use **All**, **Assigned** (to you), or **Created** (by you) to narrow the list. The filter menu filters by label and sorts by update time. Each card shows the labels, the pull request that will close the issue, the number of comments, and an assignee.
+
+- **Read it:** open an issue to see its description and comments, with its pull requests, labels, and linked conversations beside them.
+- **Hand it to an agent:** drag the issue into the prompt, or type `@issue:` and pick it.
+
+The list holds the 100 most recently updated issues of a repository; search also finds older ones on GitHub. Nerve only shows issues. To comment on, label, or close one, ask the agent, which uses `gh`, or open the issue on GitHub.
 
 ## Good to know
 

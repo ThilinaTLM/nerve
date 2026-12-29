@@ -9,7 +9,7 @@ Two ways to reach Nerve from a phone or another computer: [private access with T
 
 ## What the phone shows
 
-The phone layout is for keeping work moving, not configuring Nerve. It has two tabs (Inbox and Projects) and, inside a project, conversations, Git changes, pull requests, launches, files, and notes. Providers, agents, tools, extensions, and project settings are desktop-only. The phone's **Settings** screen has sign out (which revokes this device), **Devices**, **Notifications**, dictation, read aloud and the theme.
+The phone layout is for keeping work moving, not configuring Nerve. It has two tabs (Inbox and Projects) and, inside a project, conversations, Git changes, pull requests, issues, launches, files, and notes. Providers, agents, tools, extensions, and project settings are desktop-only. The phone's **Settings** screen has sign out (which revokes this device), **Devices**, **Notifications**, dictation, read aloud and the theme.
 
 <!-- screenshot: mobile-settings -->
 

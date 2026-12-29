@@ -7,8 +7,7 @@ use async_trait::async_trait;
 use futures::future::FutureExt;
 use nerve_contracts::{
     AvailableSkill, CompletionItem, CompletionKind, CompletionScope, CompletionSourceStateStatus,
-    GitDiscoveryResponse, GithubIssueSummary, GithubPr, LaunchDefinitionCatalog, LaunchRecord,
-    Project,
+    GitDiscoveryResponse, GithubIssue, GithubPr, LaunchDefinitionCatalog, LaunchRecord, Project,
 };
 use nerve_files::search::SearchField;
 use serde_json::{Value, json};
@@ -76,7 +75,7 @@ pub trait CompletionSources: Send + Sync {
         &self,
         project_id: &str,
         repository: &str,
-    ) -> Result<RemoteRepo<GithubIssueSummary>, ServiceError>;
+    ) -> Result<RemoteRepo<GithubIssue>, ServiceError>;
     fn launches(&self) -> Vec<LaunchRecord>;
     async fn launch_definitions(
         &self,
@@ -527,7 +526,7 @@ impl CompletionProvider for Issues {
                 merged
             }
         };
-        let documents = unique_by_url(&snapshot.items, |issue: &GithubIssueSummary| &issue.url)
+        let documents = unique_by_url(&snapshot.items, |issue: &GithubIssue| &issue.url)
             .into_iter()
             .map(|(issue, repository)| issue_document(scope, issue, repository.as_deref()))
             .collect();
@@ -537,12 +536,12 @@ impl CompletionProvider for Issues {
 
 fn issue_document(
     scope: &CompletionScope,
-    issue: &GithubIssueSummary,
+    issue: &GithubIssue,
     repository: Option<&str>,
 ) -> Document {
     let repository = repository.filter(|r| !r.is_empty());
     let author = issue.author.as_deref().filter(|a| !a.is_empty());
-    let state = lower(issue.state.as_str());
+    let state = lower(&issue.state);
     let mut item = blank_item(CompletionKind::Issue, issue.url.clone());
     item.display_label = Some(format!("#{} {}", issue.number, issue.title));
     item.status = Some(state.clone());

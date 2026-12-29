@@ -361,6 +361,7 @@ impl Services {
                 settings: home_settings.clone(),
                 git,
                 pr_sync: files_git.pr_sync(),
+                issue_sync: files_git.issue_sync(),
                 agents: tools.agents.clone(),
                 facts: tools.facts.clone(),
                 trust: tools.files.trust.clone(),

@@ -5,13 +5,12 @@ use nerve_compat::json::WholeNumber as _;
 use std::path::{Path, PathBuf};
 
 use nerve_contracts::{
-    GithubIssueListResponse, GithubPrCheckoutResponse, GithubPrChecksGetResult,
-    GithubPrCommitsGetResult, GithubPrConversation, GithubPrCore, GithubPrFileDiff,
-    GithubPrFileDiffGetParams, GithubPrFileDiffUnavailableReason, GithubPrFileStatus,
-    GithubPrFilesGetResult, GithubPrInitialGetResult, GithubPrListFilters, GithubPrListResponse,
-    GithubPrMergeMethod, GithubPrMergeResult, GithubPrOverview, GithubStatusResponse,
+    GithubPrCheckoutResponse, GithubPrChecksGetResult, GithubPrCommitsGetResult,
+    GithubPrConversation, GithubPrCore, GithubPrFileDiff, GithubPrFileDiffGetParams,
+    GithubPrFileDiffUnavailableReason, GithubPrFileStatus, GithubPrFilesGetResult,
+    GithubPrInitialGetResult, GithubPrListFilters, GithubPrListResponse, GithubPrMergeMethod,
+    GithubPrMergeResult, GithubPrOverview, GithubStatusResponse,
 };
-use nerve_git::cli::{CommandOptions, Program};
 use nerve_git::lanes::GitCtx;
 use reqwest::Method;
 use serde::de::DeserializeOwned;
@@ -20,7 +19,6 @@ use serde_json::{Value, json};
 use super::{GitService, map_git, other};
 use crate::git::Error;
 use crate::github::api::GithubApi;
-use crate::github::issues::{LIST_ARGS, parse_issues};
 use crate::github::mappers::{self, Document};
 use crate::github::parsers::{GithubRepositoryRef, no_checks_summary, parse_github_repository_url};
 use crate::github::queries::{
@@ -721,39 +719,5 @@ impl GitService {
                 })
             })
             .await
-    }
-
-    /// The open issues from a cache that loads behind the read.
-    pub async fn list_issues(
-        &self,
-        project_id: &str,
-        relative_path: &str,
-        refresh: bool,
-    ) -> Result<GithubIssueListResponse, Error> {
-        let dir = self.resolve_repo_dir(project_id, relative_path).await?;
-        let key = (project_id.to_string(), dir.to_string_lossy().into_owned());
-        let this = self.clone();
-        let load = async move |cancel| {
-            let ctx = GitCtx::new(cancel);
-            this.lanes()
-                .in_lane(&ctx, &dir, true, async |ctx| {
-                    let options = CommandOptions {
-                        network: true,
-                        ..CommandOptions::default()
-                    };
-                    let output = this
-                        .run(&ctx, Program::Gh, &dir, &LIST_ARGS, options)
-                        .await?;
-                    parse_issues(&output.stdout).ok_or_else(|| other("Invalid issue list"))
-                })
-                .await
-        };
-        let snapshot = self.inner.issues.read(key, load, refresh)?;
-        Ok(GithubIssueListResponse {
-            status: snapshot.status,
-            refreshing: snapshot.refreshing,
-            updated_at: snapshot.updated_at,
-            issues: snapshot.value.unwrap_or_default(),
-        })
     }
 }

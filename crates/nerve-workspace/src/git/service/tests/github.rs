@@ -74,6 +74,54 @@ async fn the_initial_read_maps_core_conversation_and_overview() {
 }
 
 #[tokio::test]
+async fn issues_are_read_with_their_marks_and_searched_in_the_repository() {
+    let raw = json!({
+        "number": 7, "title": "T", "url": "https://github.com/o/r/issues/7", "state": "CLOSED",
+        "stateReason": "COMPLETED", "createdAt": "c", "updatedAt": "u", "body": "B",
+        "author": { "login": "ann", "avatarUrl": "a" }, "commentCount": { "totalCount": 120 },
+        "comments": { "nodes": [{ "id": "x", "body": "hi", "createdAt": "d" }] },
+        "labels": { "nodes": [{ "name": "bug", "color": "f00" }] },
+        "assignees": { "nodes": [{ "login": "bo" }] },
+        "milestone": { "title": "M" },
+        "closedByPullRequestsReferences": { "nodes": [pull(json!({}))] },
+    });
+    let list = json!({ "data": { "viewer": { "login": "me" }, "repository": {
+        "hasIssuesEnabled": true, "issues": { "totalCount": 101, "nodes": [raw, null] },
+    } } });
+    let server = Server::start(vec![
+        answer(200, list),
+        answer(200, json!({ "data": { "repository": { "issue": raw } } })),
+        answer(200, json!({ "data": { "search": { "nodes": [raw] } } })),
+        answer(200, json!({ "data": { "repository": { "issue": null } } })),
+    ])
+    .await;
+    let f = fixture(&server);
+    let listed = f.service.open_issues(&f.ctx, "p", ".").await;
+    let listed = listed.expect("a list");
+    assert_eq!((listed.issues.len(), listed.truncated), (1, true));
+    assert_eq!((listed.viewer.as_str(), listed.disabled), ("me", false));
+    let detail = f
+        .service
+        .issue(&f.ctx, "p", ".", 7)
+        .await
+        .expect("an issue");
+    assert_eq!(detail.issue, listed.issues[0]);
+    assert_eq!(detail.issue.pulls[0].number, 4);
+    assert_eq!(detail.issue.assignees[0].login, "bo");
+    assert_eq!(detail.issue.comment_count, 120);
+    assert_eq!((detail.body.as_str(), detail.comments.len()), ("B", 1));
+    let text = "x\" repo:a/b";
+    let found = f.service.search_issues(&f.ctx, "p", ".", text).await;
+    assert_eq!(found.expect("found").len(), 1);
+    assert!(
+        server.requests()[2]
+            .contains(r#"repo:o/r is:issue is:open sort:updated-desc \"x\" \"repo:a/b\""#)
+    );
+    let missing = f.service.issue(&f.ctx, "p", ".", 8).await;
+    assert_eq!(code(missing), "GH_NOT_FOUND");
+}
+
+#[tokio::test]
 async fn files_stop_at_a_short_page_and_merge_checks_the_method() {
     let file = json!({ "filename": "a", "status": "renamed", "previous_filename": "b" });
     let settings = json!({ "data": { "repository": { "mergeCommitAllowed": true } } });

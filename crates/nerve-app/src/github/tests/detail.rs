@@ -87,14 +87,14 @@ fn old_ages_become_dates() {
 }
 
 #[test]
-fn resource_keys_identify_pull_request_urls() {
+fn resource_keys_identify_pull_request_and_issue_urls() {
     assert_eq!(
         resource_key("https://github.com/Acme/Widget/pull/42/"),
         Some("github.com/acme/widget#42".into())
     );
     assert_eq!(
         resource_key("https://github.com/acme/widget/issues/42"),
-        None
+        Some("github.com/acme/widget#42".into())
     );
     assert_eq!(resource_key("nonsense"), None);
 }

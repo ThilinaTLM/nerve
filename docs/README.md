@@ -38,7 +38,7 @@ Start with the codebase overview, then the conversation core.
 - [Launch catalog](architecture/launch-definitions.md) — saved project commands, folders, safe shared editing and client cache.
 - [Log output and the log viewer](architecture/logs.md) — the log window and view, launch and background command sources, launch output storage.
 - [Git workspace sync](architecture/git-workspace-sync.md) — server-owned repository and worktree state, demand-driven reads and background fetch.
-- [Pull request sync](architecture/pull-request-sync.md) — server-owned PR snapshots, rate-limit-free change detection and polling demand.
+- [Pull request and issue sync](architecture/pull-request-sync.md) — server-owned PR and issue snapshots, rate-limit-free change detection and polling demand.
 - [Media preview](architecture/media-preview.md) — video and audio in file tabs: range streaming and client-side decoding.
 - [Voice](architecture/voice.md) — read aloud and dictation: where each part runs, on-demand engines, speakable text and playback, dictation readiness, Automatic model resolution, packs and vocabulary correction.
 

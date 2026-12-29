@@ -15,6 +15,7 @@
 pub mod checks;
 pub mod detail;
 pub mod filters;
+pub mod issues;
 pub mod merge;
 pub mod overview;
 mod search;

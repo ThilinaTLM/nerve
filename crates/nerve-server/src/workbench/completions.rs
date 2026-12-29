@@ -9,8 +9,8 @@ use nerve_config::skills::discovery::{Catalogs, available_skills, skill_roots_in
 use nerve_config::trust::{TrustStore, to_trusted_digest};
 use nerve_contracts::operations::{CompletionSearch, CompletionSelect, CompletionSlashList};
 use nerve_contracts::{
-    AvailableSkill, CompletionScope, GithubCacheStatus, GithubIssueSummary, GithubPr,
-    LaunchDefinitionCatalog, LaunchRecord, Project, TrustedResourceKind,
+    AvailableSkill, CompletionScope, GithubIssue, GithubPr, LaunchDefinitionCatalog, LaunchRecord,
+    Project, TrustedResourceKind,
 };
 use nerve_core::store::{conversations, events};
 use nerve_git::lanes::GitCtx;
@@ -25,6 +25,7 @@ use nerve_workspace::completions::{
 };
 use nerve_workspace::files::search::PathIndexes;
 use nerve_workspace::git::GitService;
+use nerve_workspace::git::issue_sync::IssueSync;
 use nerve_workspace::git::pr_sync::PrSyncService;
 use nerve_workspace::launches::{LaunchDefinitions, Launches};
 use nerve_workspace::ports::Projects;
@@ -44,6 +45,7 @@ struct Sources {
     indexes: PathIndexes,
     git: GitService,
     pr_sync: PrSyncService,
+    issue_sync: IssueSync,
     launches: Launches,
     definitions: LaunchDefinitions,
     skills: SkillSources,
@@ -97,16 +99,12 @@ impl CompletionSources for Sources {
         &self,
         project_id: &str,
         repository: &str,
-    ) -> Result<RemoteRepo<GithubIssueSummary>, ServiceError> {
-        let found = self
-            .git
-            .list_issues(project_id, repository, false)
-            .await
-            .map_err(|error| error.into_service())?;
+    ) -> Result<RemoteRepo<GithubIssue>, ServiceError> {
+        let found = self.issue_sync.suggested(project_id, repository);
         Ok(RemoteRepo {
-            fresh: found.status == GithubCacheStatus::Fresh,
-            unavailable: found.status == GithubCacheStatus::Unavailable,
-            failure_code: None,
+            fresh: found.fresh,
+            unavailable: found.unavailable,
+            failure_code: found.failure_code.map(str::to_owned),
             refreshing: found.refreshing,
             updated_at: found.updated_at,
             items: found.issues,
@@ -324,6 +322,7 @@ pub(super) fn start(
         indexes: dependencies.causes.indexes.clone(),
         git: dependencies.git.clone(),
         pr_sync: dependencies.pr_sync.clone(),
+        issue_sync: dependencies.issue_sync.clone(),
         launches: launched.launches().clone(),
         definitions: launched.definitions.clone(),
         skills: dependencies.skills.clone(),

@@ -421,6 +421,28 @@ fn a_pull_request_opens_once_and_survives_a_restore() {
 }
 
 #[test]
+fn an_issue_is_not_the_pull_request_of_its_number_and_survives_a_restore() {
+    let mut tabs = new();
+    tabs.open_pull_request(PullRequestTab {
+        repo: ".".into(),
+        number: 7,
+    });
+    let issue = IssueTab {
+        repo: ".".into(),
+        number: 7,
+    };
+    tabs.open_issue(issue.clone());
+    tabs.open_issue(issue.clone());
+    assert_eq!(tabs.items().len(), 2);
+    assert_eq!(tabs.issues(), [(".".to_string(), 7)]);
+    let mut restored = Tabs::default();
+    restored.restore(tabs.snapshot(), |_| true, |_, _| true, |_| true);
+    restored.select_project("p");
+    assert_eq!(keys(&restored), keys(&tabs));
+    assert_eq!(restored.active(), Some(&TabKey::Issue(issue.id())));
+}
+
+#[test]
 fn removing_a_project_drops_its_session() {
     let mut tabs = new();
     tabs.open_conversation("c1");

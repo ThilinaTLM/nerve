@@ -151,6 +151,7 @@ impl Fixture {
         let service = PrSyncService::with_clock(
             source.clone(),
             events.clone(),
+            crate::github::budget::Budgets::default(),
             Arc::new(move || clock.load(Ordering::SeqCst)),
         );
         Self {

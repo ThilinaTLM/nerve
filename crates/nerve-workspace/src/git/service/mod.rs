@@ -4,6 +4,7 @@
 mod branches;
 mod diff;
 mod github;
+mod github_issues;
 mod github_sync;
 mod project;
 mod remote;
@@ -12,13 +13,11 @@ mod summary;
 mod worktree;
 
 use std::path::{Component, Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 use futures::FutureExt;
-use nerve_contracts::{
-    GitMutationResponse, GitOverviewResponse, GitRepoSummary, GithubIssueSummary, Project,
-};
+use nerve_contracts::{GitMutationResponse, GitOverviewResponse, GitRepoSummary, Project};
 use nerve_git::cli::{
     CommandObservation, CommandOptions, CommandOutput, GitError, GitWorkflowError, Program,
     run_observed,
@@ -27,6 +26,7 @@ use nerve_git::git::read::ReaderLaunch;
 use nerve_git::lanes::{GitCtx, GitIdentity, GitLanes, canonical_git_identity};
 use tokio::time::Instant;
 
+pub use github_issues::IssueList;
 pub use github_sync::{PrAvailability, PrSummaries, ProbeHead, PullProbeRow};
 pub use remote::{BACKGROUND_FETCH_ENV, BackgroundFetch};
 
@@ -38,7 +38,6 @@ use super::project_cache::ProjectCache;
 use super::read::{GitReads, ReadObserver};
 use crate::ServiceError;
 use crate::github::api::{GithubApi, TokenProvider};
-use crate::github::cache::RemoteCache;
 use crate::ports::Projects;
 
 const STABLE_METADATA_TTL: Duration = Duration::from_secs(30);
@@ -64,34 +63,11 @@ struct Inner {
     lanes: GitLanes,
     reads: GitReads,
     github: GithubApi,
-    issues: RemoteCache<Vec<GithubIssueSummary>>,
-    cache_listeners: CacheListeners,
     observers: GitObservers,
     metadata: MetadataCache,
     project_reads: ProjectCache<project::ProjectRead>,
     overviews: Coalescer<GitOverviewResponse>,
     summaries: Coalescer<GitRepoSummary>,
-}
-
-/// A remote list finished loading.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RemoteCacheChange {
-    pub project_id: String,
-    /// `issues` or `pull_requests`.
-    pub source: &'static str,
-}
-
-type CacheListener = Arc<dyn Fn(RemoteCacheChange) + Send + Sync>;
-type CacheListeners = Arc<Mutex<Vec<CacheListener>>>;
-
-fn announce(listeners: &CacheListeners, change: &RemoteCacheChange) {
-    let listeners = listeners
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .clone();
-    for listener in listeners {
-        listener(change.clone());
-    }
 }
 
 /// `gh auth token`, outside every lane.
@@ -191,17 +167,6 @@ impl GitService {
         github: GithubApi,
     ) -> Self {
         let reads = GitReads::new(lanes.clone(), reader, observers.read.clone());
-        let cache_listeners = CacheListeners::default();
-        let listeners = cache_listeners.clone();
-        let issues = RemoteCache::new(move |(project_id, _): &(String, String)| {
-            announce(
-                &listeners,
-                &RemoteCacheChange {
-                    project_id: project_id.clone(),
-                    source: "issues",
-                },
-            );
-        });
         Self {
             inner: Arc::new(Inner {
                 projects,
@@ -209,26 +174,12 @@ impl GitService {
                 metadata: MetadataCache::new(reads.clone(), STABLE_METADATA_TTL),
                 reads,
                 github,
-                issues,
-                cache_listeners,
                 observers,
                 project_reads: ProjectCache::default(),
                 overviews: Coalescer::new(|overview| overview.stale = Some(true)),
                 summaries: Coalescer::new(|_| {}),
             }),
         }
-    }
-
-    /// Hears every finished load of a remote list.
-    pub fn on_remote_cache_changed(
-        &self,
-        listener: impl Fn(RemoteCacheChange) + Send + Sync + 'static,
-    ) {
-        self.inner
-            .cache_listeners
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .push(Arc::new(listener));
     }
 
     pub fn lanes(&self) -> &GitLanes {
@@ -242,13 +193,7 @@ impl GitService {
     /// Rejects new work, cancels reads and waits for them.
     pub async fn close(&self) {
         let inner = &self.inner;
-        inner
-            .cache_listeners
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clear();
         tokio::join!(
-            inner.issues.close(),
             inner.github.close(),
             inner.overviews.close(),
             inner.summaries.close(),

@@ -165,6 +165,32 @@ pub struct PullRequest {
 }
 
 #[derive(Default, Deserialize)]
+#[serde(default)]
+pub struct Milestone {
+    pub title: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Issue {
+    pub number: u64,
+    pub title: String,
+    pub url: String,
+    pub state: String,
+    pub state_reason: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+    pub body: Option<String>,
+    pub author: Option<Author>,
+    pub comment_count: Option<Total>,
+    pub comments: Option<Nodes<Comment>>,
+    pub labels: Option<Nodes<Label>>,
+    pub assignees: Option<Nodes<Reviewer>>,
+    pub milestone: Option<Milestone>,
+    pub closed_by_pull_requests_references: Option<Nodes<PullRequest>>,
+}
+
+#[derive(Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Repository {
     pub merge_commit_allowed: Option<bool>,

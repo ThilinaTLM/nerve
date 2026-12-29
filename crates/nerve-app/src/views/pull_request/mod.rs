@@ -46,12 +46,9 @@ use crate::markdown::MarkdownDoc;
 use crate::model::assign;
 use crate::project_index::ConversationsChanged;
 use crate::tabs::PullRequestTab;
+use crate::views::github_item::{Linked, WIDE_PANE};
 
-use conversation::Linked;
 use file_tree::{FileKey, FileRows};
-
-/// From this pane width in rem, the Conversation tab has a sidebar.
-const WIDE_PANE: f32 = 50.;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PrTab {
@@ -83,7 +80,7 @@ impl<T> Default for Section<T> {
 }
 
 impl<T> Section<T> {
-    fn begin(&mut self, silent: bool) -> u64 {
+    pub(crate) fn begin(&mut self, silent: bool) -> u64 {
         self.generation += 1;
         if !silent {
             self.loading = self.data.is_none();
@@ -92,7 +89,7 @@ impl<T> Section<T> {
     }
 
     /// Applies an answer; `false` when a newer load superseded it.
-    fn finish(&mut self, generation: u64, result: Result<T, ()>) -> bool {
+    pub(crate) fn finish(&mut self, generation: u64, result: Result<T, ()>) -> bool {
         if generation != self.generation {
             return false;
         }

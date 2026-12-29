@@ -3,40 +3,28 @@
 //! mention the PR. A narrow pane has the Status card above the description
 //! and the rest collapsed into one line.
 
-use std::rc::Rc;
-
 use gpui::{
-    AnyElement, Context, ElementId, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, rems,
+    AnyElement, App, Context, InteractiveElement, IntoElement, ParentElement,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, rems,
 };
-use nerve_client::contracts::{
-    ConversationSummary, ConversationSummaryReferencesItem as Reference,
-    ConversationSummaryReferencesItemRelationship as Relationship, GithubPrConversation,
-    GithubPrCore, GithubPrOverviewLabelsItem,
-};
-use nerve_ui::components::{
-    Avatar, Badge, Button, ButtonLike, DetailRow, GroupLabel, IconButton, PageList, ScrollbarExt,
-};
+use nerve_client::contracts::{GithubPrConversation, GithubPrCore, GithubPrOverviewLabelsItem};
+use nerve_ui::components::{Avatar, DetailRow, GroupLabel, PageList, ScrollbarExt};
 use nerve_ui::prelude::*;
-use nerve_ui::style::radius;
 
 use super::{PrTab, PullRequestPane};
-use crate::activity::Indicator;
-use crate::conversation_item::{ConversationItem, reference_tag, tooltip_lines};
-use crate::conversation_list as model;
+use crate::git_ui::issue_card::label_chip;
 use crate::git_ui::pr_card::run_glyph;
 use crate::github::detail::{
-    Entry, Reviewer, ReviewerState, Tone as ReviewTone, date_time, relative_age, resource_key,
-    review_label, reviewers, timeline,
+    Entry, Reviewer, ReviewerState, Tone as ReviewTone, resource_key, review_label, reviewers,
+    timeline,
 };
 use crate::github::status::{self, Mark};
 use crate::model::assign;
 use crate::relative_time::now_ms;
-
-const VISIBLE_LINKED: usize = 3;
-/// The reading column is never wider.
-const MAIN_WIDTH: f32 = 48.;
-const SIDEBAR_WIDTH: f32 = 18.;
+use crate::views::github_item::{
+    CommentCard, Linked, MAIN_WIDTH, SIDEBAR_WIDTH, chevron, counts_summary, details_toggle,
+    linked_list, section,
+};
 
 fn review_color(tone: ReviewTone) -> TextColor {
     match tone {
@@ -214,70 +202,24 @@ impl PullRequestPane {
     }
 
     fn timeline_entry(&self, entry: &Entry, now: i64, cx: &mut Context<Self>) -> AnyElement {
-        let c = cx.theme().colors.clone();
         let id = entry.id();
         let review = match entry {
             Entry::Review(review) => review_label(&review.state),
             Entry::Comment(_) => None,
         };
-        let url = entry.url().map(str::to_string);
-        let body = (!entry.body().trim().is_empty())
+        let doc = (!entry.body().trim().is_empty())
             .then(|| self.docs.get(&id))
-            .flatten()
-            .map(|doc| doc.render(cx));
-        h_flex()
-            .id(ElementId::Name(format!("pr-entry-{id}").into()))
-            .items_start()
-            .gap_2()
-            .py_2()
-            .child(div().mt_1().child(Avatar::new(entry.author()).large()))
-            .child(
-                v_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .rounded(radius::MD)
-                    .border_1()
-                    .border_color(c.border.variant)
-                    .bg(c.surface.card)
-                    .overflow_hidden()
-                    .child(
-                        h_flex()
-                            .min_h(rems(2.))
-                            .flex_wrap()
-                            .gap_x_2()
-                            .px_3()
-                            .py_1()
-                            .bg(c.element.background)
-                            .child(entry.author().unwrap_or("Deleted user").to_string())
-                            .when_some(review, |el, (label, tone)| {
-                                el.child(Label::new(label).color(review_color(tone)))
-                            })
-                            .child(
-                                div()
-                                    .id(ElementId::Name(format!("pr-entry-time-{id}").into()))
-                                    .text_color(c.text.muted)
-                                    .tooltip(Tooltip::text(date_time(Some(entry.at()))))
-                                    .child(relative_age(Some(entry.at()), now)),
-                            )
-                            .child(div().flex_1())
-                            .when_some(url, |el, url| {
-                                el.child(
-                                    IconButton::new(
-                                        ElementId::Name(format!("pr-entry-open-{id}").into()),
-                                        IconName::ExternalLink,
-                                        "Open on GitHub",
-                                    )
-                                    .on_click(
-                                        move |_, _, cx| crate::markdown::links::open_web(&url, cx),
-                                    ),
-                                )
-                            }),
-                    )
-                    .children(
-                        body.map(|body| div().px_3().py_2().text_role(TextRole::Body).child(body)),
-                    ),
-            )
-            .into_any_element()
+            .flatten();
+        CommentCard {
+            prefix: "pr",
+            id,
+            author: entry.author().map(str::to_string),
+            at: entry.at().to_string(),
+            note: review.map(|(label, tone)| (label.to_string(), review_color(tone))),
+            url: entry.url().map(str::to_string),
+            body: doc.map(|doc| doc.render(cx).into_any_element()),
+        }
+        .render(now, cx)
     }
 
     /// Follows the project's conversations; repaints only when what the
@@ -288,19 +230,7 @@ impl PullRequestPane {
             .data
             .as_ref()
             .and_then(|core| resource_key(&core.url));
-        let hub = self.hub.read(cx);
-        let open = hub.tabs(cx).conversations_of(&self.project);
-        let linked = key.map_or_else(Vec::new, |key| {
-            model::linked(hub.conversations(&self.project, cx), &key)
-                .into_iter()
-                .map(|(conversation, reference)| Linked {
-                    indicator: hub.indicator(conversation, cx),
-                    open: open.contains(&conversation.id),
-                    conversation: Rc::new(conversation.clone()),
-                    reference: reference.clone(),
-                })
-                .collect()
-        });
+        let linked = Linked::find(self.hub.read(cx), &self.project, key, cx);
         if assign(&mut self.linked, linked) {
             cx.notify();
         }
@@ -338,117 +268,30 @@ impl PullRequestPane {
         Some(
             v_flex()
                 .gap_3()
-                .child(
-                    h_flex().child(
-                        ButtonLike::new("pr-details-toggle", format!("Details: {summary}"))
-                            .muted()
-                            .expanded(open)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.details_open = !this.details_open;
-                                cx.notify();
-                            }))
-                            .child(
-                                Icon::new(if open {
-                                    IconName::ChevronDown
-                                } else {
-                                    IconName::ChevronRight
-                                })
-                                .size(IconSize::Small)
-                                .color(TextColor::Muted),
-                            )
-                            .child(summary),
-                    ),
-                )
+                .child(details_toggle("pr", summary, open, {
+                    let pane = cx.entity().downgrade();
+                    move |_, cx| {
+                        let _ = pane.update(cx, |this, cx| {
+                            this.details_open = !this.details_open;
+                            cx.notify();
+                        });
+                    }
+                }))
                 .when(open, |el| el.children(self.details(details, cx)))
                 .into_any_element(),
         )
     }
 
     fn linked_list(&self, cx: &mut Context<Self>) -> AnyElement {
-        let linked = &self.linked;
-        let shown = if self.linked_all {
-            linked.len()
-        } else {
-            linked.len().min(VISIBLE_LINKED)
-        };
-        let hover = cx.theme().colors.ghost.hover;
-        let rows: Vec<AnyElement> = linked
-            .iter()
-            .take(shown)
-            .map(|item| {
-                let conversation = &item.conversation;
-                let (hub, id) = (self.hub.clone(), conversation.id.clone());
-                let relationship = match item.reference.relationship {
-                    Relationship::Created => "Created",
-                    Relationship::Referenced => "Referenced",
-                };
-                let tooltip = tooltip_lines(conversation, item.indicator);
-                div()
-                    .id(SharedString::from(format!("pr-linked-{id}")))
-                    .role(gpui::Role::Button)
-                    .aria_label(format!("{relationship} in {}", tooltip.join(", ")))
-                    .tab_index(0)
-                    .px_3()
-                    .py_2()
-                    .cursor_pointer()
-                    .hover(move |s| s.bg(hover))
-                    .focus_visible(move |s| s.bg(hover))
-                    .tooltip(Tooltip::text(tooltip.join("\n")))
-                    .on_click(move |_, _, cx| {
-                        hub.update(cx, |hub, cx| hub.open_conversation(id.clone(), cx))
-                    })
-                    .child(
-                        ConversationItem::new(conversation.clone(), item.indicator)
-                            .open(item.open)
-                            .tags([reference_tag(
-                                relationship.into(),
-                                &item.reference,
-                                false,
-                                cx,
-                            )]),
-                    )
-                    .into_any_element()
-            })
-            .collect();
-        v_flex()
-            .gap_1p5()
-            .child(GroupLabel::new("Nerve conversations").flush())
-            .child(PageList::new("pr-linked", "Nerve conversations").rows(rows))
-            .when(linked.len() > VISIBLE_LINKED, |el| {
-                el.child(
-                    h_flex().child(
-                        Button::new(
-                            "pr-linked-more",
-                            if self.linked_all {
-                                "Show fewer".to_string()
-                            } else {
-                                format!("Show {} more", linked.len() - VISIBLE_LINKED)
-                            },
-                        )
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.linked_all = !this.linked_all;
-                            cx.notify();
-                        })),
-                    ),
-                )
-            })
-            .into_any_element()
+        let pane = cx.entity().downgrade();
+        let on_more = Box::new(move |_: &mut Window, cx: &mut App| {
+            let _ = pane.update(cx, |this, cx| {
+                this.linked_all = !this.linked_all;
+                cx.notify();
+            });
+        });
+        linked_list("pr", &self.linked, self.linked_all, &self.hub, on_more, cx)
     }
-}
-
-/// A caption above its content.
-fn section(heading: GroupLabel, content: impl IntoElement) -> AnyElement {
-    v_flex()
-        .gap_1p5()
-        .child(heading)
-        .child(content)
-        .into_any_element()
-}
-
-fn chevron() -> Icon {
-    Icon::new(IconName::ChevronRight)
-        .size(IconSize::Small)
-        .color(TextColor::Muted)
 }
 
 fn reviewer_row(reviewer: &Reviewer) -> DetailRow {
@@ -472,22 +315,6 @@ fn reviewer_row(reviewer: &Reviewer) -> DetailRow {
     )
 }
 
-/// A label with its GitHub colour as a dot.
-fn label_chip(label: &GithubPrOverviewLabelsItem) -> AnyElement {
-    let dot = label
-        .color
-        .as_deref()
-        .filter(|c| c.len() == 6)
-        .and_then(|c| u32::from_str_radix(c, 16).ok())
-        .map(|c| gpui::Hsla::from(gpui::rgb(c)));
-    Badge::new(label.name.clone())
-        .map(|badge| match dot {
-            Some(color) => badge.dot(color),
-            None => badge,
-        })
-        .into_any_element()
-}
-
 /// What the sidebar lists under the Status card.
 struct Details {
     people: Vec<Reviewer>,
@@ -498,25 +325,10 @@ struct Details {
 impl Details {
     /// "2 reviewers · 1 label · 1 conversation"; `None` without any.
     fn summary(&self) -> Option<String> {
-        let parts: Vec<String> = [
+        counts_summary(&[
             (self.people.len(), "reviewer"),
             (self.labels.len(), "label"),
             (self.linked, "conversation"),
-        ]
-        .into_iter()
-        .filter(|(count, _)| *count > 0)
-        .map(|(count, noun)| format!("{count} {noun}{}", if count == 1 { "" } else { "s" }))
-        .collect();
-        (!parts.is_empty()).then(|| parts.join(" \u{b7} "))
+        ])
     }
-}
-
-/// A conversation that created or mentioned the PR.
-#[derive(PartialEq)]
-pub(super) struct Linked {
-    conversation: Rc<ConversationSummary>,
-    reference: Reference,
-    indicator: Indicator,
-    /// It has a tab.
-    open: bool,
 }

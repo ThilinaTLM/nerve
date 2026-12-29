@@ -17,6 +17,7 @@ pub enum Work {
     Changes,
     Files,
     PullRequests,
+    Issues,
     Launches,
     Notes,
 }

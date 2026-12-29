@@ -272,6 +272,14 @@ pub const EVENTS: &[EventSpec] = &[
         guard: Guard::Public,
     },
     EventSpec {
+        name: "github.issue.changed",
+        delivery: Delivery::Ephemeral,
+        supersedable: false,
+        scope: &["projectId", "repo"],
+        coalescing: Some(Coalescing::LatestByScope),
+        guard: Guard::Public,
+    },
+    EventSpec {
         name: "project.configuration.health",
         delivery: Delivery::Ephemeral,
         supersedable: false,
@@ -635,6 +643,10 @@ impl crate::Notice for FilesystemProjectChangedNotice {
 
 impl crate::Notice for GithubPrChangedNotice {
     const TYPE: &'static str = "github.pr.changed";
+}
+
+impl crate::Notice for GithubIssueChangedNotice {
+    const TYPE: &'static str = "github.issue.changed";
 }
 
 impl crate::Notice for ConfigurationDecidedNotice {

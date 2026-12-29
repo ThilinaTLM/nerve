@@ -1,15 +1,17 @@
 //! GitHub answers as contract values.
 
 use nerve_contracts::{
-    GithubChecksSummary, GithubPr, GithubPrComment, GithubPrCommit, GithubPrCommitsGetResult,
-    GithubPrConversation, GithubPrCore, GithubPrFile, GithubPrFileStatus, GithubPrLabel,
-    GithubPrMergeMethod, GithubPrMergeSettings, GithubPrOverview, GithubPrReviewSummary,
-    GithubPrReviewer,
+    GithubChecksSummary, GithubIssue, GithubIssueGetResult, GithubIssuePull, GithubPr,
+    GithubPrComment, GithubPrCommit, GithubPrCommitsGetResult, GithubPrConversation, GithubPrCore,
+    GithubPrFile, GithubPrFileStatus, GithubPrLabel, GithubPrMergeMethod, GithubPrMergeSettings,
+    GithubPrOverview, GithubPrReviewSummary, GithubPrReviewer,
 };
 use serde_json::Value;
 
 use super::parsers::{CheckRunRaw, summarize_checks, summarize_rollup};
-use super::raw::{Blob, CheckRuns, CombinedStatus, File, Nodes, PullRequest, Repository};
+use super::raw::{
+    Blob, CheckRuns, CombinedStatus, Comment, File, Issue, Label, Nodes, PullRequest, Repository,
+};
 
 const MAX_DOCUMENT_BYTES: u64 = 16 * 1024 * 1024;
 
@@ -74,23 +76,84 @@ fn node_id(id: Option<Value>, database_id: Option<Value>, fallback: String) -> S
     }
 }
 
+fn comments(raw: Option<Nodes<Comment>>, created: &str) -> Vec<GithubPrComment> {
+    Nodes::list(raw)
+        .enumerate()
+        .map(|(index, comment)| GithubPrComment {
+            id: node_id(comment.id, comment.database_id, format!("comment-{index}")),
+            author: login(&comment.author),
+            author_avatar_url: comment.author.and_then(|author| author.avatar_url),
+            body: comment.body.unwrap_or_default(),
+            created_at: comment.created_at.unwrap_or_else(|| created.to_string()),
+            updated_at: comment.updated_at,
+            url: comment.url,
+        })
+        .collect()
+}
+
+fn labels(raw: Option<Nodes<Label>>) -> Vec<GithubPrLabel> {
+    Nodes::list(raw)
+        .filter_map(|label| {
+            let name = label.name.filter(|name| !name.is_empty())?;
+            Some(GithubPrLabel {
+                name,
+                color: label.color,
+            })
+        })
+        .collect()
+}
+
+pub fn issue(raw: Issue) -> GithubIssue {
+    let comment_count = raw.comment_count.and_then(|total| total.total_count);
+    GithubIssue {
+        number: raw.number,
+        title: raw.title,
+        url: raw.url,
+        state: raw.state,
+        state_reason: raw.state_reason,
+        created_at: raw.created_at,
+        updated_at: raw.updated_at,
+        author: login(&raw.author),
+        comment_count: comment_count.unwrap_or(0),
+        labels: labels(raw.labels),
+        assignees: Nodes::list(raw.assignees)
+            .filter_map(|user| {
+                Some(GithubPrReviewer {
+                    login: user.login?,
+                    avatar_url: user.avatar_url,
+                })
+            })
+            .collect(),
+        milestone: raw.milestone.and_then(|milestone| milestone.title),
+        pulls: Nodes::list(raw.closed_by_pull_requests_references)
+            .map(|pull| GithubIssuePull {
+                number: pull.number.unsigned_abs(),
+                title: pull.title,
+                url: pull.url,
+                state: pull.state,
+                is_draft: pull.is_draft,
+            })
+            .collect(),
+    }
+}
+
+pub fn issue_detail(mut raw: Issue) -> GithubIssueGetResult {
+    let comments = comments(raw.comments.take(), &raw.created_at);
+    let avatar = raw.author.as_mut().and_then(|a| a.avatar_url.take());
+    GithubIssueGetResult {
+        body: raw.body.take().unwrap_or_default(),
+        author_avatar_url: avatar,
+        comments,
+        issue: issue(raw),
+    }
+}
+
 pub fn pr_conversation(raw: PullRequest) -> GithubPrConversation {
     let created = raw.created_at;
     let updated = raw.updated_at;
     GithubPrConversation {
         body: raw.body.unwrap_or_default(),
-        comments: Nodes::list(raw.comments)
-            .enumerate()
-            .map(|(index, comment)| GithubPrComment {
-                id: node_id(comment.id, comment.database_id, format!("comment-{index}")),
-                author: login(&comment.author),
-                author_avatar_url: comment.author.and_then(|author| author.avatar_url),
-                body: comment.body.unwrap_or_default(),
-                created_at: comment.created_at.unwrap_or_else(|| created.clone()),
-                updated_at: comment.updated_at,
-                url: comment.url,
-            })
-            .collect(),
+        comments: comments(raw.comments, &created),
         reviews: Nodes::list(raw.reviews)
             .enumerate()
             .map(|(index, review)| GithubPrReviewSummary {
@@ -123,15 +186,7 @@ pub fn pr_overview(
             .merge_commit
             .and_then(|commit| commit.abbreviated_oid.or(commit.oid)),
         closed_at: raw.closed_at,
-        labels: Nodes::list(raw.labels)
-            .filter_map(|label| {
-                let name = label.name.filter(|name| !name.is_empty())?;
-                Some(GithubPrLabel {
-                    name,
-                    color: label.color,
-                })
-            })
-            .collect(),
+        labels: labels(raw.labels),
         review_requests: Nodes::list(raw.review_requests)
             .filter_map(|request| {
                 let reviewer = request.requested_reviewer?;

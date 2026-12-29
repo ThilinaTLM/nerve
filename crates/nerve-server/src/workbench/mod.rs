@@ -31,6 +31,7 @@ use nerve_workspace::activity::Activities;
 use nerve_workspace::completions::{Cause, CompletionService};
 use nerve_workspace::files::search::PathIndexes;
 use nerve_workspace::git::GitService;
+use nerve_workspace::git::issue_sync::IssueSync;
 use nerve_workspace::git::pr_sync::PrSyncService;
 use nerve_workspace::launches::Launches;
 use nerve_workspace::maintenance::Maintenance;
@@ -76,6 +77,7 @@ impl Causes {
                 uncertain: data["refreshCause"] == "uncertain_poll",
             },
             "github.pr.changed" => Cause::PullRequestsChanged { project_id },
+            "github.issue.changed" => Cause::IssuesChanged { project_id },
             "launch.output" => return,
             kind if kind.starts_with("launch.") => Cause::LaunchesChanged { project_id },
             kind if kind.starts_with("launchCatalog.") => {
@@ -148,6 +150,7 @@ pub struct Dependencies<'a> {
     pub settings: HomeSettings,
     pub git: GitService,
     pub pr_sync: PrSyncService,
+    pub issue_sync: IssueSync,
     pub agents: nerve_config::agent::service::AgentService,
     /// The projects the configuration service reads from memory.
     pub facts: Arc<crate::adapters::facts::Facts>,
@@ -233,16 +236,6 @@ fn couple(dependencies: &Dependencies<'_>, completions: &CompletionService, voic
     dependencies
         .effects
         .bind_voice_settings(voice.reconcile_on_save());
-    let (held, handle) = (completions.clone(), runtime.clone());
-    dependencies.git.on_remote_cache_changed(move |change| {
-        let project_id = Some(change.project_id.clone());
-        let cause = match change.source {
-            "issues" => Cause::IssuesChanged { project_id },
-            _ => Cause::PullRequestsChanged { project_id },
-        };
-        let completions = held.clone();
-        handle.spawn(async move { completions.invalidate(cause) });
-    });
     let held = completions.clone();
     dependencies.hub.on_child_summary(move |summary| {
         let Some(parent) = &summary.parent_conversation_id else {

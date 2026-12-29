@@ -90,6 +90,20 @@ impl PullRequestTab {
     }
 }
 
+/// An issue's tab: its description and comments.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IssueTab {
+    /// The repository's path in the project.
+    pub repo: String,
+    pub number: u64,
+}
+
+impl IssueTab {
+    pub fn id(&self) -> String {
+        format!("issue:{}:{}", self.repo, self.number)
+    }
+}
+
 /// A project file opened in a centre tab (`files::pane::FilePane`), one per
 /// project and path.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -267,6 +281,7 @@ pub enum Tab {
     Command(CommandTab),
     GitDiff(GitDiffTab),
     PullRequest(PullRequestTab),
+    Issue(IssueTab),
     File(FileTab),
     Compare(CompareTab),
     RequestPreview(RequestPreviewTab),
@@ -293,6 +308,8 @@ pub enum TabKey {
     GitDiff(String),
     /// See [`PullRequestTab::id`].
     PullRequest(String),
+    /// See [`IssueTab::id`].
+    Issue(String),
     /// See [`FileTab::id`].
     File(String),
     /// See [`CompareTab::id`].
@@ -319,6 +336,7 @@ impl TabKey {
             | TabKey::Command(id)
             | TabKey::GitDiff(id)
             | TabKey::PullRequest(id)
+            | TabKey::Issue(id)
             | TabKey::File(id)
             | TabKey::Compare(id)
             | TabKey::RequestPreview(id)
@@ -340,6 +358,7 @@ impl Tab {
             Tab::Command(command) => TabKey::Command(command.id.clone()),
             Tab::GitDiff(diff) => TabKey::GitDiff(diff.id()),
             Tab::PullRequest(pr) => TabKey::PullRequest(pr.id()),
+            Tab::Issue(issue) => TabKey::Issue(issue.id()),
             Tab::File(file) => TabKey::File(file.id()),
             Tab::Compare(compare) => TabKey::Compare(compare.id()),
             Tab::RequestPreview(preview) => TabKey::RequestPreview(preview.id()),
@@ -445,6 +464,14 @@ impl Session {
         let key = TabKey::PullRequest(pr.id());
         if self.position(&key).is_none() {
             self.items.push(Tab::PullRequest(pr));
+        }
+        self.activate(key);
+    }
+
+    fn open_issue(&mut self, issue: IssueTab) {
+        let key = TabKey::Issue(issue.id());
+        if self.position(&key).is_none() {
+            self.items.push(Tab::Issue(issue));
         }
         self.activate(key);
     }
@@ -647,6 +674,10 @@ pub enum SavedTab {
         repo: String,
         number: u64,
     },
+    Issue {
+        repo: String,
+        number: u64,
+    },
     File {
         #[serde(rename = "projectId")]
         project_id: String,
@@ -675,6 +706,13 @@ impl SavedTab {
             SavedTab::Command { id, .. } => TabKey::Command(id.clone()),
             SavedTab::PullRequest { repo, number } => TabKey::PullRequest(
                 PullRequestTab {
+                    repo: repo.clone(),
+                    number: *number,
+                }
+                .id(),
+            ),
+            SavedTab::Issue { repo, number } => TabKey::Issue(
+                IssueTab {
                     repo: repo.clone(),
                     number: *number,
                 }
@@ -815,6 +853,7 @@ impl Tabs {
                     | Tab::Command(_)
                     | Tab::GitDiff(_)
                     | Tab::PullRequest(_)
+                    | Tab::Issue(_)
                     | Tab::File(_)
                     | Tab::Compare(_)
                     | Tab::RequestPreview(_)
@@ -1116,6 +1155,22 @@ impl Tabs {
         })
     }
 
+    /// As [`Self::open_pull_request`], for an issue.
+    pub fn open_issue(&mut self, issue: IssueTab) {
+        self.opening().open_issue(issue);
+    }
+
+    /// The issues open in the current project: (repo, number).
+    pub fn issues(&self) -> Vec<(String, u64)> {
+        self.items()
+            .iter()
+            .filter_map(|t| match t {
+                Tab::Issue(issue) => Some((issue.repo.clone(), issue.number)),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// The active tab's git diff, if it is one.
     pub fn active_git_diff(&self) -> Option<&GitDiffTab> {
         let TabKey::GitDiff(id) = self.active()? else {
@@ -1318,6 +1373,10 @@ impl Tabs {
                             repo: pr.repo.clone(),
                             number: pr.number,
                         },
+                        Tab::Issue(issue) => SavedTab::Issue {
+                            repo: issue.repo.clone(),
+                            number: issue.number,
+                        },
                         Tab::File(f) => SavedTab::File {
                             project_id: f.project_id.clone(),
                             path: f.path.clone(),
@@ -1382,7 +1441,8 @@ impl Tabs {
                     | SavedTab::Command { .. }
                     | SavedTab::GitDiff { .. }
                     | SavedTab::File { .. }
-                    | SavedTab::PullRequest { .. } => true,
+                    | SavedTab::PullRequest { .. }
+                    | SavedTab::Issue { .. } => true,
                 })
                 .collect();
             let mut seen = HashSet::new();
@@ -1427,6 +1487,10 @@ impl Tabs {
                         command: command.clone(),
                     }),
                     SavedTab::PullRequest { repo, number } => Tab::PullRequest(PullRequestTab {
+                        repo: repo.clone(),
+                        number: *number,
+                    }),
+                    SavedTab::Issue { repo, number } => Tab::Issue(IssueTab {
                         repo: repo.clone(),
                         number: *number,
                     }),

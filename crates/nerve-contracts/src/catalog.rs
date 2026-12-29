@@ -115,7 +115,12 @@ operations! {
     GitWorkspaceWatchSync = "git.workspace.watch.sync", Read, Session, false, false, GitWorkspaceWatchSyncParams, GitWorkspaceWatchSyncResult;
     GitWorktreeCreate = "git.worktree.create", Mutation, Stateless, false, false, GitWorktreeCreateParams, GitWorktreeCreateResult;
     GitWorktreeRemove = "git.worktree.remove", Mutation, Stateless, false, false, GitWorktreeRemoveParams, GitWorktreeRemoveResult;
-    GithubIssueList = "github.issue.list", Read, Stateless, false, false, GithubIssueListParams, GithubIssueListResult;
+    GithubIssueGet = "github.issue.get", Read, Stateless, false, false, GithubIssueGetParams, GithubIssueGetResult;
+    GithubIssueRefresh = "github.issue.refresh", Read, Stateless, false, false, GithubIssueRefreshParams, GithubIssueRefreshResult;
+    GithubIssueSearch = "github.issue.search", Read, Stateless, false, false, GithubIssueSearchParams, GithubIssueSearchResult;
+    GithubIssueSnapshotGet = "github.issue.snapshot.get", Read, Stateless, false, false, GithubIssueSnapshotGetParams, GithubIssueSnapshotGetResult;
+    GithubIssueWatchClear = "github.issue.watch.clear", Read, Session, false, false, GithubIssueWatchClearParams, GithubIssueWatchClearResult;
+    GithubIssueWatchSync = "github.issue.watch.sync", Read, Session, false, false, GithubIssueWatchSyncParams, GithubIssueWatchSyncResult;
     GithubPrCachedList = "github.pr.cached.list", Read, Stateless, false, false, GithubPrCachedListParams, GithubPrCachedListResult;
     GithubPrChecksGet = "github.pr.checks.get", Read, Stateless, false, false, GithubPrChecksGetParams, GithubPrChecksGetResult;
     GithubPrCommitsGet = "github.pr.commits.get", Read, Stateless, false, false, GithubPrCommitsGetParams, GithubPrCommitsGetResult;

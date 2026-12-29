@@ -461,8 +461,6 @@ corpus_types![
     GithubCachedListRequest,
     GithubCheckRun,
     GithubChecksSummary,
-    GithubIssueListResponse,
-    GithubIssueSummary,
     GithubPr,
     GithubPrAck,
     GithubPrCachedListResponse,

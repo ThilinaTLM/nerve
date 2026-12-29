@@ -61,7 +61,7 @@ cargo run --release -p nerve-client --example smoke -- <nerve-home> --all
 
 Each change re-renders only the views that show it. The rules for new code are in [AGENTS.md](AGENTS.md); this section explains them.
 
-**Models.** `Hub` (`crates/nerve-app/src/hub.rs`) owns the daemon clients, routes each event to one model and holds the commands views call. It never notifies. The state is in these entities, plus one each for git, pull requests, launches and files:
+**Models.** `Hub` (`crates/nerve-app/src/hub.rs`) owns the daemon clients, routes each event to one model and holds the commands views call. It never notifies. The state is in these entities, plus one each for git, pull requests, issues, launches and files:
 
 | Model                            | State                                                                    |
 | -------------------------------- | ------------------------------------------------------------------------ |
@@ -80,7 +80,7 @@ Each change re-renders only the views that show it. The rules for new code are i
 | `BackgroundCommands`             | Commands by id, for their output tabs                                    |
 | `NotesModel`                     | Scratch notes per project, their drafts and saves                        |
 
-**Views.** `Workspace` only lays out regions: title bar, tab strip, side panels, transcript, status bar, and the composer's header, editor and toolbar. Each is a cached view that observes the models it shows. The file, diff, pull request and log panes in the centre are not cached: they animate, and caching them gains little.
+**Views.** `Workspace` only lays out regions: title bar, tab strip, side panels, transcript, status bar, and the composer's header, editor and toolbar. Each is a cached view that observes the models it shows. The file, diff, pull request, issue and log panes in the centre are not cached: they animate, and caching them gains little.
 
 **Scratch notes** (`notes/`, `panels/notes.rs`) differ from the web app on purpose. Cards show only the text; a title set on the web stays stored and is never changed here. The newest note is first by `createdAt`, because the daemon's order (last changed first) would move a card while the user types in it. Drafts live in `NotesModel`, so they survive a project switch. When a note with a draft changes or is deleted elsewhere, its saving pauses until the user picks a version.
 

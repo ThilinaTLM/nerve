@@ -22,19 +22,21 @@ use nerve_workspace::ServiceError;
 use nerve_workspace::activity::Activities;
 use nerve_workspace::files::search::PathIndexes;
 use nerve_workspace::git::background_fetch::{FetchHooks, GitBackgroundFetch, jitter};
+use nerve_workspace::git::issue_sync::IssueSync;
 use nerve_workspace::git::operations::GitOperations;
 use nerve_workspace::git::pr_sync::PrSyncService;
 use nerve_workspace::git::read_notices::GitReadNotices;
 use nerve_workspace::git::reporting::{MutationReporting, ReportedRepositories};
 use nerve_workspace::git::sync::GitWorkspaceSync;
 use nerve_workspace::git::{GitObservers, GitService};
+use nerve_workspace::github::budget::Budgets;
 use nerve_workspace::handlers::git::GitHandlers;
 use nerve_workspace::monitoring::{WorkspaceMonitor, native_source};
 use nerve_workspace::ports::{Notices, Projects};
 use serde_json::json;
 
 use self::adapters::InboxNotices;
-use self::effects::{Monitored, PullRequestReferences, SyncEffects};
+use self::effects::{CreatedReferences, Monitored, SyncEffects};
 use crate::effects::Effects;
 use crate::ws::hub::Hub;
 
@@ -62,6 +64,7 @@ pub struct FilesGit {
     sync: GitWorkspaceSync,
     operations: GitOperations,
     pr_sync: PrSyncService,
+    issue_sync: IssueSync,
     background_fetch: GitBackgroundFetch,
 }
 
@@ -135,7 +138,10 @@ impl FilesGit {
         indexes: PathIndexes,
     ) -> Result<Self, RegisterError> {
         let activities = Arc::new(activities.clone());
-        let pr_sync = PrSyncService::new(Arc::new(git.clone()), notices.clone());
+        let budgets = Budgets::default();
+        let source = Arc::new(git.clone());
+        let pr_sync = PrSyncService::new(source.clone(), notices.clone(), budgets.clone());
+        let issue_sync = IssueSync::new(source, notices.clone(), budgets);
         // The monitor tells the sync of changes; the sync sets the monitor's watches.
         let late_sync = Arc::new(OnceLock::new());
         let monitor = WorkspaceMonitor::new(
@@ -179,6 +185,7 @@ impl FilesGit {
             operations: operations.clone(),
             sync: sync.clone(),
             pr_sync: pr_sync.clone(),
+            issue_sync: issue_sync.clone(),
         }
         .register(registry)?;
         register_monitor(registry, &monitor, &git)?;
@@ -202,12 +209,17 @@ impl FilesGit {
             sync,
             operations,
             pr_sync,
+            issue_sync,
             background_fetch,
         })
     }
 
     pub fn pr_sync(&self) -> PrSyncService {
         self.pr_sync.clone()
+    }
+
+    pub fn issue_sync(&self) -> IssueSync {
+        self.issue_sync.clone()
     }
 
     /// Connects what happens elsewhere in the server to these services.
@@ -220,7 +232,11 @@ impl FilesGit {
                 services.release_connection(owner);
             }
         });
-        let references = PullRequestReferences::start(self.git.clone(), self.pr_sync.clone());
+        let references = CreatedReferences::start(
+            self.git.clone(),
+            self.pr_sync.clone(),
+            self.issue_sync.clone(),
+        );
         hub.on_summary(move |summary| {
             references.observe(&summary.project_id, &summary.references);
         });
@@ -229,6 +245,7 @@ impl FilesGit {
     /// Releases what a connection asked for. No failure stops the others.
     fn release_connection(&self, owner: &str) {
         self.pr_sync.release_owner(owner);
+        self.issue_sync.release_owner(owner);
         self.sync.release_owner(owner);
         let (monitor, owner) = (self.monitor.clone(), owner.to_owned());
         tokio::spawn(async move {
@@ -244,6 +261,7 @@ impl FilesGit {
         self.sync.close().await;
         self.operations.close().await;
         self.pr_sync.close().await;
+        self.issue_sync.close().await;
         self.monitor.close().await;
         self.git.close().await;
     }

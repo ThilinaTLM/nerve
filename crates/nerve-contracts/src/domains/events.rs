@@ -218,6 +218,22 @@ pub struct GithubPrChangedNotice {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
+pub struct GithubIssueChangedNotice {
+    #[contract(starts_with = "proj_")]
+    #[serde(rename = "projectId")]
+    pub project_id: ::std::string::String,
+    #[contract(len(min = 1, max = 1024))]
+    pub repo: ::std::string::String,
+    #[contract(int, range(min = 0))]
+    pub revision: u64,
+    #[contract(items(max = 200), each(int, range(gt = 0)))]
+    pub changed: ::std::vec::Vec<u64>,
+    #[contract(items(max = 200), each(int, range(gt = 0)))]
+    pub removed: ::std::vec::Vec<u64>,
+    pub status: GithubPrSyncStatus,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct ConfigurationDecidedNotice {
     pub target: ConfigurationReviewTarget,
@@ -1053,6 +1069,7 @@ string_enum!(PublicEventName {
     FilesystemProjectChanged = "filesystem.project.changed",
     GitWorkspaceChanged = "git.workspace.changed",
     GithubPrChanged = "github.pr.changed",
+    GithubIssueChanged = "github.issue.changed",
     ProjectConfigurationHealth = "project.configuration.health",
     ProjectCreated = "project.created",
     ProjectDeleted = "project.deleted",
