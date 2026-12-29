@@ -1034,6 +1034,7 @@ string_enum!(PublicEventName {
     ConversationLive = "conversation.live",
     PromptSuggestionsEnabledUpdated = "prompt_suggestions.enabled_updated",
     PromptSuggestionsCreated = "prompt_suggestions.created",
+    PromptTemplatesChanged = "promptTemplates.changed",
     AgentProfilesChanged = "agentProfiles.changed",
     LaunchCreated = "launch.created",
     LaunchStarted = "launch.started",

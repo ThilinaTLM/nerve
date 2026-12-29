@@ -31,6 +31,7 @@ const CHANGE_EVENTS: &[&str] = &[
     "project.permissions.updated",
     "prompt_suggestions.enabled_updated",
     "prompt_suggestions.created",
+    "promptTemplates.changed",
 ];
 
 pub struct Attention {

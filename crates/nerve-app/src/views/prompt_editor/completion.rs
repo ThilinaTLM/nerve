@@ -1,8 +1,7 @@
-//! The completion popup at the caret: `/commands` at the start of the
-//! prompt (only when the owner enables them; run at once, nothing is sent)
-//! and `@` mentions of files, folders,
-//! pull requests, issues, skills, tools, agents and launches, searched on the
-//! workbench channel (`completion.search`) and inserted as plain `@…` text.
+//! The completion popup at the caret: `@` mentions of files, folders, pull requests,
+//! issues, skills, tools, agents and launches, searched on the workbench channel
+//! (`completion.search`) and inserted as plain `@…` text. The `/` list of prompt
+//! templates (`templates.rs`) shares its keys and its place.
 
 use std::ops::Range;
 use std::time::Duration;
@@ -18,7 +17,7 @@ use nerve_ui::prelude::*;
 
 use super::{PromptEditor, PromptEditorEvent};
 use crate::composer::completion::{
-    Row, SCOPED_ROWS, TokenKind, mention_rows, mention_scope, parse_slash, token_at,
+    Row, SCOPED_ROWS, Token, command_at, mention_at, mention_rows, mention_scope,
 };
 use crate::composer::settings::{escape, skill_kind};
 
@@ -26,7 +25,6 @@ const DEBOUNCE: Duration = Duration::from_millis(90);
 const LIMIT: u64 = 21;
 
 pub(super) struct CompletionPopup {
-    kind: TokenKind,
     range: Range<usize>,
     query: String,
     rows: Vec<Row>,
@@ -46,77 +44,61 @@ fn kind_icon(kind: &str) -> IconName {
         "tool" => IconName::Wrench,
         "agent_profile" | "subagent" => IconName::Bot,
         "launch" | "launch_definition" => IconName::Play,
-        "slash" => IconName::SquareSlash,
         _ => IconName::AtSign,
     }
 }
 
 impl PromptEditor {
-    /// Opens, updates or closes the popup for the token at the caret.
+    /// Opens, updates or closes the popups for the token at the caret.
     pub(super) fn update_completion(&mut self, cx: &mut Context<Self>) {
         let (text, cursor) = {
             let input = self.input.read(cx);
             (input.text().to_string(), input.cursor_offset())
         };
-        let token = token_at(&text, cursor)
-            .filter(|t| t.kind == TokenKind::Mention || self.slash.is_some());
-        let Some(token) = token.filter(|t| self.completion_dismissed != Some(t.range.start)) else {
+        let mention = mention_at(&text, cursor);
+        let command = command_at(&text, cursor).filter(|_| self.templates.is_some());
+        let start = mention.as_ref().or(command.as_ref()).map(|t| t.range.start);
+        if start.is_none() || self.completion_dismissed != start {
+            self.completion_dismissed = None;
+        }
+        let dismissed = self.completion_dismissed.is_some();
+        self.update_mentions(mention.filter(|_| !dismissed), cx);
+        self.update_templates(command.filter(|_| !dismissed), cx);
+        self.intercept_keys(cx);
+    }
+
+    /// The arrows, Enter, Tab and Escape go to an open popup.
+    pub(super) fn intercept_keys(&self, cx: &mut Context<Self>) {
+        let open = self.completion.is_some() || self.template_list.is_some();
+        self.input
+            .update(cx, |i, _| i.set_intercept_navigation(open));
+    }
+
+    fn update_mentions(&mut self, token: Option<Token>, cx: &mut Context<Self>) {
+        let Some(token) = token else {
             if self.completion.take().is_some() {
-                self.input
-                    .update(cx, |i, _| i.set_intercept_navigation(false));
                 cx.notify();
             }
-            if token_at(&text, cursor).is_none() {
-                self.completion_dismissed = None;
-            }
             return;
         };
-        if self.completion.as_ref().is_some_and(|c| {
-            c.kind == token.kind && c.query == token.query && c.range == token.range
-        }) {
-            return;
-        }
-        let rows = match token.kind {
-            TokenKind::Slash => self.slash_rows(&token.query, cx),
-            TokenKind::Mention => self
-                .completion
-                .as_ref()
-                .filter(|c| c.kind == TokenKind::Mention)
-                .map(|c| c.rows.clone())
-                .unwrap_or_default(),
+        let (rows, selected) = match &self.completion {
+            Some(c) if c.query == token.query && c.range == token.range => return,
+            Some(c) => (
+                c.rows.clone(),
+                c.selected.min(c.rows.len().saturating_sub(1)),
+            ),
+            None => Default::default(),
         };
-        if token.kind == TokenKind::Slash && rows.is_empty() {
-            self.completion = None;
-            self.input
-                .update(cx, |i, _| i.set_intercept_navigation(false));
-            cx.notify();
-            return;
-        }
-        let selected = self
-            .completion
-            .as_ref()
-            .map_or(0, |c| c.selected.min(rows.len().saturating_sub(1)));
         self.completion = Some(CompletionPopup {
-            kind: token.kind,
-            range: token.range.clone(),
+            range: token.range,
             query: token.query.clone(),
             rows,
             selected,
-            loading: token.kind == TokenKind::Mention,
+            loading: true,
             note: None,
         });
-        self.input
-            .update(cx, |i, _| i.set_intercept_navigation(true));
-        if token.kind == TokenKind::Mention {
-            self.search_mentions(token.query, cx);
-        }
+        self.search_mentions(token.query, cx);
         cx.notify();
-    }
-
-    fn slash_rows(&self, query: &str, cx: &gpui::App) -> Vec<Row> {
-        self.slash
-            .as_ref()
-            .map_or_else(Vec::new, |rows| rows(query, cx))
     }
 
     /// Searches after a short pause; a newer query replaces the pending one.
@@ -177,6 +159,9 @@ impl PromptEditor {
     }
 
     pub(super) fn completion_navigate(&mut self, key: NavKey, cx: &mut Context<Self>) {
+        if self.template_list.is_some() {
+            return self.navigate_templates(key, cx);
+        }
         let Some(popup) = self.completion.as_mut() else {
             if key == NavKey::Enter {
                 self.request_submit(cx);
@@ -243,8 +228,7 @@ impl PromptEditor {
         self.completion = None;
         self.completion_dismissed = dismissed_at;
         self.completion_task = None;
-        self.input
-            .update(cx, |i, _| i.set_intercept_navigation(false));
+        self.intercept_keys(cx);
         cx.notify();
     }
 
@@ -259,41 +243,28 @@ impl PromptEditor {
             self.completion = Some(popup);
             return;
         }
-        self.input
-            .update(cx, |i, _| i.set_intercept_navigation(false));
-        match popup.kind {
-            TokenKind::Slash => {
-                // Slash commands run at once; nothing is sent to the agent.
-                self.input.update(cx, |i, cx| i.clear(cx));
-                if let Some(command) = parse_slash(&row.apply) {
-                    cx.emit(PromptEditorEvent::Slash(command));
-                }
+        self.intercept_keys(cx);
+        let mut text = row.apply.clone();
+        if !text.starts_with('@') && !text.starts_with("\"@") {
+            text.insert(0, '@');
+        }
+        // A folder keeps the popup going for its contents.
+        let keep_open = row.kind == "directory" && text.ends_with('/');
+        if !keep_open {
+            text.push(' ');
+        }
+        self.input.update(cx, |i, cx| {
+            if keep_open {
+                i.replace_range_as_typed(popup.range, &text, cx)
+            } else {
+                i.replace_range(popup.range, &text, cx)
             }
-            TokenKind::Mention => {
-                let mut text = row.apply.clone();
-                if !text.starts_with('@') && !text.starts_with("\"@") {
-                    text.insert(0, '@');
-                }
-                // A folder keeps the popup going for its contents.
-                let keep_open = row.kind == "directory" && text.ends_with('/');
-                if !keep_open {
-                    text.push(' ');
-                }
-                let range = popup.range.clone();
-                self.input.update(cx, |i, cx| {
-                    if keep_open {
-                        i.replace_range_as_typed(range, &text, cx)
-                    } else {
-                        i.replace_range(range, &text, cx)
-                    }
-                });
-                if keep_open {
-                    self.update_completion(cx);
-                }
-                if row.kind == "skill" {
-                    self.enable_mentioned_skill(&row.apply, cx);
-                }
-            }
+        });
+        if keep_open {
+            self.update_completion(cx);
+        }
+        if row.kind == "skill" {
+            self.enable_mentioned_skill(&row.apply, cx);
         }
         cx.notify();
     }
@@ -340,10 +311,7 @@ impl PromptEditor {
         let popup = self.completion.as_ref()?;
         let caret = self.input.read(cx).caret_bounds()?;
         let c = cx.theme().colors.clone();
-        let footer = match popup.kind {
-            TokenKind::Slash => Some("Runs now — nothing is sent to the agent".to_string()),
-            TokenKind::Mention => popup.note.clone(),
-        };
+        let footer = popup.note.clone();
         let mut list = v_flex()
             .id("completion-list")
             .max_h(rems(18.))

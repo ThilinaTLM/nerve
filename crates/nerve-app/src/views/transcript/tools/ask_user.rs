@@ -424,7 +424,7 @@ fn answer_editor(
                     });
                     cx.notify(view);
                 }
-                PromptEditorEvent::Slash(_) => {}
+                PromptEditorEvent::Template(_) => {}
             }
         })
     };

@@ -116,6 +116,14 @@ pub const EVENTS: &[EventSpec] = &[
         guard: Guard::Public,
     },
     EventSpec {
+        name: "promptTemplates.changed",
+        delivery: Delivery::Ephemeral,
+        supersedable: false,
+        scope: &[],
+        coalescing: None,
+        guard: Guard::Public,
+    },
+    EventSpec {
         name: "agentProfiles.changed",
         delivery: Delivery::Ephemeral,
         supersedable: false,
@@ -683,6 +691,10 @@ impl crate::Notice for PromptSuggestionsEnabledUpdatedNotice {
 
 impl crate::Notice for PromptSuggestionsCreatedNotice {
     const TYPE: &'static str = "prompt_suggestions.created";
+}
+
+impl crate::Notice for PromptTemplatesChangedNotice {
+    const TYPE: &'static str = "promptTemplates.changed";
 }
 
 impl crate::Notice for AgentProfilesChangedNotice {

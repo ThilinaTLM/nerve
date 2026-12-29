@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use nerve_config::capture::SkillSources;
 use nerve_config::skills::discovery::{Catalogs, available_skills, skill_roots_in};
 use nerve_config::trust::{TrustStore, to_trusted_digest};
-use nerve_contracts::operations::{CompletionSearch, CompletionSelect, CompletionSlashList};
+use nerve_contracts::operations::{CompletionSearch, CompletionSelect};
 use nerve_contracts::{
     AvailableSkill, CompletionScope, GithubCacheStatus, GithubIssueSummary, GithubPr,
     LaunchDefinitionCatalog, LaunchRecord, Project, TrustedResourceKind,
@@ -28,7 +28,7 @@ use nerve_workspace::git::GitService;
 use nerve_workspace::git::pr_sync::PrSyncService;
 use nerve_workspace::launches::{LaunchDefinitions, Launches};
 use nerve_workspace::ports::Projects;
-use serde_json::{Value, json};
+use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use crate::adapters::facts::Facts;
@@ -242,37 +242,6 @@ impl CapabilityTrust for Trust {
     }
 }
 
-fn slash_items() -> Value {
-    let item = |label: &str, detail: &str, info: &str| json!({ "label": label, "detail": detail, "info": info, "kind": "slash" });
-    json!([
-        item(
-            "/plan",
-            "Switch to the Planning profile",
-            "Changes the active composer to the Planning profile without sending a prompt.",
-        ),
-        item(
-            "/profile <name>",
-            "Switch agent profile",
-            "Switches the active composer to the named agent profile without sending a prompt.",
-        ),
-        item(
-            "/compact",
-            "Compact conversation context",
-            "Summarizes earlier messages to reduce context usage.",
-        ),
-        item(
-            "/abort",
-            "Stop the active run",
-            "Cancels the active agent run."
-        ),
-        item(
-            "/new",
-            "Start a new conversation",
-            "Opens a new conversation in the active project.",
-        ),
-    ])
-}
-
 /// The configuration service knows projects from a copy that admissions refresh; a
 /// search may come first for a new project.
 struct Refreshed {
@@ -357,9 +326,6 @@ pub(super) fn start(
     registry.handle::<CompletionSelect, _, _>(move |_, params| {
         let completions = held.clone();
         async move { shaped(completions.select(params).await.map_err(failed)?) }
-    })?;
-    registry.handle::<CompletionSlashList, _, _>(move |_, _| async move {
-        shaped(json!({ "items": slash_items() }))
     })?;
     Ok(service)
 }

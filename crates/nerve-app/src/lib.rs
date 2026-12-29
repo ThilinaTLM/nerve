@@ -88,6 +88,7 @@ mod shell;
 mod start;
 mod startup_failure;
 mod tabs;
+mod templates;
 mod transcript;
 mod trust;
 #[cfg_attr(target_family = "wasm", path = "browser/viewer.rs")]

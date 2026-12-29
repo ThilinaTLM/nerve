@@ -2,7 +2,7 @@
 
 A profile packages how an agent works: instructions plus settings for model, thinking, permissions, tools and skills.
 
-- A **lead profile** shapes the agent the user talks to. The user picks it in the composer (or `/profile <name>`); agents cannot switch profiles.
+- A **lead profile** shapes the agent the user talks to. The user picks it in the composer; agents cannot switch profiles.
 - A **sub-agent profile** defines a teammate the lead can delegate to with `subagent_prompt`. The lead sees each one as `name: whenToUse` and picks by that line.
 - `usableBy: "both"` makes one profile serve both roles; its settings must then fit the sub-agent limits below.
 
@@ -12,7 +12,7 @@ A profile packages how an agent works: instructions plus settings for model, thi
 2. Choose settings: permission rule set first (`configuration.list({ kind: "rule-set" })`), then model and thinking (pick from `configuration.describe()` `scopedModels`, the user's chosen models with their reasoning levels; if it is empty or lacks the model the user means, ask) if the user has a preference, then tools and skills. Recommend by default; require only what the purpose depends on. If no rule set gives the needed behavior, create one first (`reference/permissions.md`).
 3. Write the file: user scope for a personal profile, project scope for a team one.
 4. `configuration.check`, then `configuration.reload`.
-5. Tell the user how to use it: a lead profile from the composer's profile picker or `/profile <name>`; a sub-agent profile is offered to the lead when delegation is on. A project profile first needs approval in Settings → Agents or Sub-agents. A profile already in use needs **Apply updated profile**.
+5. Tell the user how to use it: a lead profile from the composer's profile picker; a sub-agent profile is offered to the lead when delegation is on. A project profile first needs approval in Settings → Agents or Sub-agents. A profile already in use needs **Apply updated profile**.
 
 ## Common requests
 

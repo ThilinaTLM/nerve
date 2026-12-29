@@ -173,7 +173,6 @@ corpus_types![
     CompletionSearchResult,
     CompletionSelectParams,
     CompletionSelectResult,
-    CompletionSlashListResult,
     CompletionSourceState,
     ConfigurationAttentionParams,
     ConfigurationAttentionResult,

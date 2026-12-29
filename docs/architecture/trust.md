@@ -32,6 +32,7 @@ Limit: the decisions are in `data/nerve.sqlite`, which an agent with an unrestri
 | `capabilities`        | `agent.json`, and a project's `capabilities.json` and `extensions.json`           |
 | `agent_profile`       | A profile file                                                                    |
 | `prompt_suggestion`   | A suggestion file                                                                 |
+| `prompt_template`     | A project's template file; a user's own needs no approval                         |
 | `skill`               | Every file of a skill folder, since a skill can tell the agent to run its scripts |
 | `extension`           | An installed extension's built files, with a snapshot of what was granted         |
 | `mcp_server`          | One entry of an `mcp.json` as written; variables and secrets are not expanded     |
@@ -42,7 +43,7 @@ The kinds are `TrustedResourceKind` in `nerve-contracts`; the column is checked 
 
 `configuration.review` returns what an item can do in plain words and the files it comes from; `configuration.decide` records the decision on the digest that was reviewed and refuses a stale one. Waiting items show in the bell, in a marker over the transcript and on their Settings page.
 
-An MCP server saved in Settings is approved as written, because the form shows the whole entry.
+An MCP server saved in Settings and a project template saved in the template dialog are approved as written, because the form shows the whole entry.
 
 While a changed user permission file or `agent.json` waits, the last version this process trusted stays in effect, so its guardrails are not lost. After a restart with no trusted version, tool calls that need it are blocked until the review.
 

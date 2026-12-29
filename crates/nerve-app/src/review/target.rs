@@ -47,6 +47,7 @@ pub fn settings_page(
                 Scope::User => format!("user:{id}"),
             }),
         ),
+        Kind::PromptTemplate => ("prompt-templates", None),
         Kind::McpServers => ("mcp-servers", (id != "mcp.json").then(scoped).flatten()),
         Kind::RuleSet => ("permission-rules", Some(id.clone())),
         Kind::PermissionOverlay => ("permission-rules", None),
@@ -72,6 +73,7 @@ pub fn icon(kind: Kind) -> IconName {
         Kind::McpServers => IconName::Plug,
         Kind::Skill => IconName::Library,
         Kind::PromptSuggestion => IconName::Lightbulb,
+        Kind::PromptTemplate => IconName::SquareSlash,
         Kind::Extension => IconName::Blocks,
     }
 }

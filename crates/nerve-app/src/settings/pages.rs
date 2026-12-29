@@ -54,6 +54,7 @@ pub const NAV: [(&str, &[&str]); 4] = [
             "dictation",
             "read-aloud",
             "suggestions",
+            "prompt-templates",
         ],
     ),
     (
@@ -100,7 +101,7 @@ const fn with_subpages(mut page: Page, subpages: &'static [Subpage]) -> Page {
     page
 }
 
-pub static PAGES: [Page; 21] = [
+pub static PAGES: [Page; 22] = [
     with_subpages(
         page(
             "providers",
@@ -233,6 +234,12 @@ pub static PAGES: [Page; 21] = [
         IconName::Lightbulb,
         "Prompts offered in the composer. A project suggestion replaces one with the same name.",
     )),
+    page(
+        "prompt-templates",
+        "Prompt templates",
+        IconName::SquareSlash,
+        "Text you reuse. Type / in the prompt to insert it.",
+    ),
     with_subpages(
         page(
             "remote-access",

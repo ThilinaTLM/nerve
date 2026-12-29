@@ -23,6 +23,7 @@ A file belongs to one area, chosen by who writes it:
 | ------------------ | ----------------------- | ------------------------ |
 | Skills             | `agent/skills/`         | `.nerve/skills/`         |
 | Prompt suggestions | `agent/suggestions/`    | `.nerve/suggestions/`    |
+| Prompt templates   | `agent/templates/`      | `.nerve/templates/`      |
 | Agent profiles     | `agent/agent-profiles/` | `.nerve/agent-profiles/` |
 | Extensions         | `agent/extensions/`     | `.nerve/extensions/`     |
 | Launch definitions | none                    | `.nerve/launches/`       |
