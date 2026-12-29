@@ -1,8 +1,8 @@
 //! The notice that wakes an agent to look at overdue background work.
 
 use super::{
-    Notice, NoticeAction, NoticeActionKind, NoticeChip, NoticeGlyph, NoticeKind, NoticeSection,
-    NoticeTone, plural,
+    Notice, NoticeAction, NoticeActionKind, NoticeGlyph, NoticeKind, NoticeTone, plural,
+    system::finish,
 };
 
 /// The `producer` of the stored notification.
@@ -14,30 +14,26 @@ struct Overdue<'a> {
     command: Option<&'a str>,
     /// The sub-agent's name, or the command itself.
     name: &'a str,
-    /// `running 2m`, `last output 1s ago`.
-    facts: &'a str,
 }
 
 /// `- Command ID "COMMAND": FACTS` or `- Sub-agent "NAME": FACTS`.
 fn parse_line(line: &str) -> Option<Overdue<'_>> {
     // A command can contain the same separator, so the last one counts.
-    let (head, facts) = line.strip_prefix("- ")?.rsplit_once("\": ")?;
+    let (head, _) = line.strip_prefix("- ")?.rsplit_once("\": ")?;
     let (kind, name) = head.split_once(" \"")?;
     let command = match kind.strip_prefix("Command ") {
         Some(id) => Some(id),
         None if kind == "Sub-agent" => None,
         None => return None,
     };
-    Some(Overdue {
-        command,
-        name,
-        facts,
-    })
+    Some(Overdue { command, name })
 }
 
-/// `None` when the text is not a check-in as the server writes it.
+/// The header names the work, the body is what the agent was told. `None` when the text is
+/// not a check-in as the server writes it.
 pub fn check_in_notice(text: &str) -> Option<Notice> {
-    let (_, lines) = text.trim().split_once('\n')?;
+    let text = text.trim();
+    let (_, lines) = text.split_once('\n')?;
     let work: Vec<Overdue> = lines.lines().map(parse_line).collect::<Option<_>>()?;
     let mut out = Notice::new(
         NoticeKind::CheckIn,
@@ -48,28 +44,22 @@ pub fn check_in_notice(text: &str) -> Option<Notice> {
     );
     if let [only] = work.as_slice() {
         out.arg = Some(only.name.to_string());
-        out.chips = only.facts.split(", ").map(NoticeChip::new).collect();
         out.action = only.command.map(|id| NoticeAction {
             kind: NoticeActionKind::OpenTask(id.to_string()),
             label: "Open task".to_string(),
             aria_label: format!("Open task {}", only.name),
         });
-        return Some(out);
+    } else {
+        let commands = work.iter().filter(|item| item.command.is_some()).count();
+        let counts = [(commands, "command"), (work.len() - commands, "sub-agent")];
+        let counts = counts.iter().filter(|(count, _)| *count > 0);
+        out.arg = Some(
+            counts
+                .map(|(count, what)| plural(*count, what))
+                .collect::<Vec<_>>()
+                .join(", "),
+        );
     }
-    let commands = work.iter().filter(|item| item.command.is_some()).count();
-    let counts = [(commands, "command"), (work.len() - commands, "sub-agent")];
-    let counts = counts.iter().filter(|(count, _)| *count > 0);
-    out.arg = Some(
-        counts
-            .map(|(count, what)| plural(*count, what))
-            .collect::<Vec<_>>()
-            .join(", "),
-    );
-    let lines: Vec<String> = work
-        .iter()
-        .map(|item| format!("{}: {}", item.name, item.facts))
-        .collect();
-    out.sections
-        .push(NoticeSection::new("Overdue work", lines.join("\n")));
+    finish(&mut out, text.to_string());
     Some(out)
 }

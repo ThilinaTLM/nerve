@@ -262,7 +262,7 @@ pub fn fork_notice(source_conversation_id: &str, source_title: &str, text: &str)
 }
 
 /// Adds the body section, its line-count chip and the details dialog.
-fn finish(out: &mut Notice, body: String) {
+pub(super) fn finish(out: &mut Notice, body: String) {
     let lines = count_logical_lines(&body);
     if lines > COLLAPSED_LINES {
         out.chips.push(NoticeChip::new(plural(lines, "line")));
