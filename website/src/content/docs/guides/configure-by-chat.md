@@ -61,9 +61,10 @@ Each item is **Needs review**, **Trusted**, or **Declined**. Changing an approve
 
 Every kind of item opens the same dialog, from **Review** on a notification or on the item's page:
 
+- With several items, a list on the left shows everything that waits. A warning mark means broad access; a check or a struck circle shows what you decided since the dialog opened. Choose an item to review it. In a narrow window or on a phone, arrows at the top step through the items instead.
 - **What it can do** lists the item's effect in plain words, with anything broad first (for example "Runs without asking" or "Can run scripts"). When a trusted item changed, what is new comes first and is marked **New**.
 - **Source** lists the files it comes from, with their paths and an **Open** button. Nerve doesn't show the source inside the dialog.
-- **Not now** moves to the next item and leaves this one waiting. **Decline** stops Nerve using it and asking again. **Trust** approves exactly what you reviewed, so a later change asks again. The gear at the top opens the item's Settings page.
+- **Not now** moves to the next item and leaves this one waiting. The dialog closes when you have been through all of them. **Decline** stops Nerve using it and asking again. **Trust** approves exactly what you reviewed, so a later change asks again. The gear at the top opens the item's Settings page.
 - A trusted item offers **Revoke** on its page, which returns it to declined.
 
 If the file changed while the dialog was open, the dialog shows the new review instead of deciding on the old one.
@@ -86,7 +87,7 @@ While something waits for you, the bell in the title bar becomes a small **islan
 - **Needs your review**: items that aren't used until you decide, each with **Review**, which opens the review dialog. This level comes first and is tinted as a warning.
 - **Conversations waiting**: conversations that need an answer.
 
-While configuration waits, a **Needs your review** marker also sits at the top of every conversation, so you notice it where you work. It opens the review dialog on everything that waits. **Later** hides the island and the marker until a new item needs review in this session; the bell keeps counting. See [Notifications and activity](/guides/notifications/).
+While configuration waits, a **Needs your review** marker also sits at the top of every conversation, so you notice it where you work. It opens the review dialog on everything that waits. On a phone, a new conversation shows the reminder instead. **Later** hides the island and the marker until a new item needs review in this session; the bell keeps counting. See [Notifications and activity](/guides/notifications/).
 
 Items that failed to load appear in the bell's notifications under **Not working**, with **Details** (or **Open file**) and **Ask the agent to fix**. For an extension that needs upgrading after a Nerve update, the button reads **Ask the agent to upgrade**.
 

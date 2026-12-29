@@ -12,10 +12,11 @@ use gpui::{
     AnyElement, AnyView, App, AppContext, ElementId, Entity, FocusHandle, Focusable, FontWeight,
     Global, InteractiveElement, IntoElement, KeyBinding, MouseButton, ParentElement, Pixels,
     Render, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
-    Window, actions, anchored, deferred, div, point, prelude::FluentBuilder, px, rems,
+    Window, actions, anchored, canvas, deferred, div, linear_color_stop, linear_gradient, point,
+    prelude::FluentBuilder, px, rems,
 };
 
-use crate::components::{IconButton, Scrollbar};
+use crate::components::{Button, IconButton, Scrollbar};
 use crate::icon::IconName;
 use crate::style::{ControlSize, Elevation, StyledExt, TextRole};
 use crate::theme::ActiveTheme;
@@ -271,6 +272,9 @@ pub struct DialogShell {
     /// Header buttons before Close.
     actions: Vec<AnyElement>,
     size: DialogSize,
+    height: Option<gpui::Rems>,
+    sidebar: Option<AnyElement>,
+    scroll: Option<ScrollHandle>,
     close_label: SharedString,
     body: Vec<AnyElement>,
     footer: Vec<AnyElement>,
@@ -292,6 +296,9 @@ impl DialogShell {
             adornment: None,
             actions: Vec::new(),
             size: DialogSize::default(),
+            height: None,
+            sidebar: None,
+            scroll: None,
             close_label: "Close dialog".into(),
             body: Vec::new(),
             footer: Vec::new(),
@@ -341,6 +348,26 @@ impl DialogShell {
         self
     }
 
+    /// A height that does not follow the content, so the footer stays in
+    /// place when the content changes. The window still limits it.
+    pub fn height(mut self, height: gpui::Rems) -> Self {
+        self.height = Some(height);
+        self
+    }
+
+    /// A column over the full height on the left. Needs a [`Self::height`].
+    pub fn sidebar(mut self, sidebar: impl IntoElement) -> Self {
+        self.sidebar = Some(sidebar.into_any_element());
+        self
+    }
+
+    /// Scrolls the body with the caller's handle, for a dialog that replaces
+    /// its content, and says "More below" while some is hidden.
+    pub fn scroll(mut self, scroll: &ScrollHandle) -> Self {
+        self.scroll = Some(scroll.clone());
+        self
+    }
+
     /// A footer element (usually buttons, in reading order).
     pub fn footer(mut self, element: impl IntoElement) -> Self {
         self.footer.push(element.into_any_element());
@@ -360,24 +387,20 @@ impl RenderOnce for DialogShell {
         let max_h: Pixels =
             crate::phone::visible(window).size.height - rems(2.).to_pixels(window.rem_size());
         let title = self.title.clone();
-        let body_scroll = window
-            .use_keyed_state("dialog-scroll", cx, |_, _| ScrollHandle::new())
-            .read(cx)
-            .clone();
+        let hints = self.scroll.is_some();
+        let body_scroll = self.scroll.unwrap_or_else(|| {
+            window
+                .use_keyed_state("dialog-scroll", cx, |_, _| ScrollHandle::new())
+                .read(cx)
+                .clone()
+        });
         // A body that scrolls is cut at the footer, so a line says so.
         let scrolls = body_scroll.max_offset().y > px(0.);
-        v_flex_div()
-            .id(self.id)
-            .track_focus(&self.focus)
-            .role(Role::Dialog)
-            .aria_label(title.clone())
-            .w(self.size.width())
-            .max_w_full()
-            .max_h(max_h)
-            .elevation(Elevation::Modal, cx)
-            .overflow_hidden()
-            .text_role(TextRole::Ui)
-            .text_color(c.text.default)
+        let more = hints && more_below(&body_scroll);
+        let content = v_flex_div()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
             .child(
                 div()
                     .h_flex()
@@ -456,7 +479,22 @@ impl RenderOnce for DialogShell {
                                 .pb_3()
                                 .children(self.body),
                         )
-                        .child(Scrollbar::new("dialog-scrollbar", body_scroll.clone())),
+                        .child(Scrollbar::new("dialog-scrollbar", body_scroll.clone()))
+                        .when(more, |el| el.child(more_hint(&body_scroll, cx)))
+                        // How much is hidden is known only after layout.
+                        .when(hints, |el| {
+                            el.child(
+                                canvas(
+                                    move |_, window, _| {
+                                        if more_below(&body_scroll) != more {
+                                            window.request_animation_frame();
+                                        }
+                                    },
+                                    |_, _, _, _| {},
+                                )
+                                .absolute(),
+                            )
+                        }),
                 )
             })
             .when(!self.footer.is_empty(), |el| {
@@ -473,8 +511,65 @@ impl RenderOnce for DialogShell {
                         .when(scrolls, |el| el.border_t_1().border_color(c.border.variant))
                         .children(self.footer),
                 )
-            })
+            });
+        div()
+            .flex()
+            .when(self.sidebar.is_none(), |el| el.flex_col())
+            .id(self.id)
+            .track_focus(&self.focus)
+            .role(Role::Dialog)
+            .aria_label(self.title)
+            .w(self.size.width())
+            .max_w_full()
+            .max_h(max_h)
+            .when_some(self.height, |el, height| el.h(height))
+            .elevation(Elevation::Modal, cx)
+            .overflow_hidden()
+            .text_role(TextRole::Ui)
+            .text_color(c.text.default)
+            .children(self.sidebar)
+            .child(content)
     }
+}
+
+/// Whether body content is hidden below the edge.
+fn more_below(scroll: &ScrollHandle) -> bool {
+    scroll.max_offset().y + scroll.offset().y > px(4.)
+}
+
+/// A fade over the body's bottom edge with a button that scrolls on.
+fn more_hint(scroll: &ScrollHandle, cx: &App) -> impl IntoElement {
+    let surface = cx.theme().colors.surface.elevated;
+    let scroll = scroll.clone();
+    div()
+        .absolute()
+        .bottom_0()
+        .left_0()
+        .right_0()
+        .h(rems(2.75))
+        .pb_1()
+        .flex()
+        .items_end()
+        .justify_center()
+        .bg(linear_gradient(
+            0.,
+            linear_color_stop(surface, 0.35),
+            linear_color_stop(surface.opacity(0.), 1.),
+        ))
+        // The content below must not get the click too.
+        .child(
+            div().block_mouse_except_scroll().child(
+                Button::new("dialog-more", "More below")
+                    .icon(IconName::ChevronDown)
+                    .size(ControlSize::Small)
+                    .on_click(move |_, window, _| {
+                        let page = scroll.bounds().size.height * 0.75;
+                        let y = (scroll.offset().y - page).max(-scroll.max_offset().y);
+                        scroll.set_offset(point(px(0.), y));
+                        window.refresh();
+                    }),
+            ),
+        )
 }
 
 fn v_flex_div() -> gpui::Div {

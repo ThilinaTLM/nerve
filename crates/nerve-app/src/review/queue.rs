@@ -50,27 +50,43 @@ pub fn refusal(error: String, shown: &str, current: Option<Detail>) -> Outcome {
     }
 }
 
+/// One item of the queue, as the dialog's list shows it.
+#[derive(Debug)]
+pub struct Entry {
+    pub target: Target,
+    /// Its last read review; the item is known by its id until then.
+    pub review: Option<Detail>,
+    /// What the user decided while the dialog is open.
+    pub trusted: Option<bool>,
+    /// "Not now": the queue does not come back to it by itself.
+    skipped: bool,
+}
+
 #[derive(Debug, Default)]
 pub struct Queue {
-    pub targets: Vec<Target>,
+    pub entries: Vec<Entry>,
     pub index: usize,
     pub loading: bool,
+    /// What the user sees. While the next item loads, this is still the
+    /// previous one, and nothing can be decided.
     pub review: Option<Detail>,
     /// Loading or deciding failed.
     pub error: Option<String>,
     /// The item changed under the user; the new review is shown.
     pub notice: Option<String>,
     pub busy: bool,
+    /// The decision being saved.
+    deciding: Option<bool>,
     request: u64,
 }
 
 impl Queue {
     pub fn is_open(&self) -> bool {
-        !self.targets.is_empty()
+        !self.entries.is_empty()
     }
 
     pub fn current(&self) -> Option<&Target> {
-        self.targets.get(self.index)
+        self.entries.get(self.index).map(|e| &e.target)
     }
 
     pub fn has_previous(&self) -> bool {
@@ -78,7 +94,7 @@ impl Queue {
     }
 
     pub fn has_next(&self) -> bool {
-        self.index + 1 < self.targets.len()
+        self.index + 1 < self.entries.len()
     }
 
     /// Opens on `targets` (duplicates dropped), at `start`.
@@ -94,8 +110,34 @@ impl Queue {
             return None;
         }
         let start = start.min(unique.len() - 1);
-        self.targets = unique;
+        self.entries = unique
+            .into_iter()
+            .map(|target| Entry {
+                target,
+                review: None,
+                trusted: None,
+                skipped: false,
+            })
+            .collect();
+        self.review = None;
         self.show(start)
+    }
+
+    /// Records what an item is called and can do, for the list. It never
+    /// changes what the user decides on.
+    pub fn describe(&mut self, review: Detail) {
+        if let Some(entry) = self
+            .entries
+            .iter_mut()
+            .find(|e| same(&e.target, &review.target))
+        {
+            entry.review = Some(review);
+        }
+    }
+
+    /// Items without a decision.
+    pub fn undecided(&self) -> usize {
+        self.entries.iter().filter(|e| e.trusted.is_none()).count()
     }
 
     pub fn close(&mut self) {
@@ -108,29 +150,52 @@ impl Queue {
     pub fn previous(&mut self) -> Option<Load> {
         self.has_previous()
             .then(|| self.index - 1)
-            .and_then(|i| self.show(i))
+            .and_then(|i| self.select(i))
     }
 
     pub fn next(&mut self) -> Option<Load> {
         self.has_next()
             .then(|| self.index + 1)
-            .and_then(|i| self.show(i))
+            .and_then(|i| self.select(i))
     }
 
-    /// Not now: the item stays as it is; the next one shows, or the dialog
-    /// closes after the last.
+    /// The item the queue goes to by itself: the next one that was neither
+    /// decided nor skipped, going round to those before it.
+    pub fn upcoming(&self) -> Option<usize> {
+        let count = self.entries.len();
+        (1..count)
+            .map(|step| (self.index + step) % count)
+            .find(|ix| self.entries[*ix].trusted.is_none() && !self.entries[*ix].skipped)
+    }
+
+    /// Not now: the item stays as it is; the upcoming one shows, or the
+    /// dialog closes when there is none. Ignored while a decision is saved,
+    /// and while the previous item still shows.
     pub fn skip(&mut self) -> Option<Load> {
-        if self.has_next() {
-            self.show(self.index + 1)
-        } else {
-            self.close();
-            None
+        if self.busy || (self.loading && self.review.is_some()) {
+            return None;
         }
+        if let Some(entry) = self.entries.get_mut(self.index) {
+            entry.skipped = true;
+        }
+        match self.upcoming() {
+            Some(index) => self.show(index),
+            None => {
+                self.close();
+                None
+            }
+        }
+    }
+
+    /// Shows the item at `index`, unless a decision is being saved.
+    pub fn select(&mut self, index: usize) -> Option<Load> {
+        (!self.busy && index != self.index && index < self.entries.len())
+            .then(|| self.show(index))
+            .flatten()
     }
 
     fn show(&mut self, index: usize) -> Option<Load> {
         self.index = index;
-        self.review = None;
         self.error = None;
         self.notice = None;
         self.busy = false;
@@ -141,7 +206,7 @@ impl Queue {
     pub fn reload(&mut self) -> Option<Load> {
         let target = self.current()?.clone();
         self.request += 1;
-        self.loading = self.review.is_none();
+        self.loading = true;
         self.error = None;
         Some(Load {
             request: self.request,
@@ -149,23 +214,28 @@ impl Queue {
         })
     }
 
-    pub fn loaded(&mut self, request: u64, result: Result<Detail, String>) {
+    /// The answer to a [`Load`]; false when it came too late to matter.
+    pub fn loaded(&mut self, request: u64, result: Result<Detail, String>) -> bool {
         if request != self.request {
-            return;
+            return false;
         }
         self.loading = false;
         match result {
-            Ok(review) => self.review = Some(review),
+            Ok(review) => {
+                self.describe(review.clone());
+                self.review = Some(review);
+            }
             Err(e) => {
                 self.review = None;
                 self.error = Some(if e.is_empty() { LOAD_FAILED.into() } else { e });
             }
         }
+        true
     }
 
     pub fn decide(&mut self, trusted: bool) -> Option<Decision> {
         let shown = self.review.as_ref()?;
-        if self.busy {
+        if self.busy || self.loading {
             return None;
         }
         let params = Decide {
@@ -174,6 +244,7 @@ impl Queue {
             trusted,
         };
         self.busy = true;
+        self.deciding = Some(trusted);
         self.error = None;
         self.notice = None;
         Some(Decision {
@@ -187,8 +258,14 @@ impl Queue {
             return None;
         }
         self.busy = false;
+        let trusted = self.deciding.take();
         match outcome {
-            Outcome::Decided => self.skip(),
+            Outcome::Decided => {
+                if let Some(entry) = self.entries.get_mut(self.index) {
+                    entry.trusted = trusted;
+                }
+                self.skip()
+            }
             Outcome::Stale(review) => {
                 self.review = Some(*review);
                 self.notice = Some(STALE_REVIEW_NOTICE.into());
