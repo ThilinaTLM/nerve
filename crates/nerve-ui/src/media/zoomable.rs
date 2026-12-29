@@ -255,16 +255,18 @@ impl ZoomState {
         })
     }
 
-    /// Records the laid-out viewport, refitting if fitting.
-    fn layout(&mut self, viewport: Bounds<Pixels>, content: Extent, cx: &mut Context<Self>) {
+    /// Records the laid-out viewport, refitting if fitting. Returns whether
+    /// the content has to be drawn again.
+    fn layout(&mut self, viewport: Bounds<Pixels>, content: Extent) -> bool {
         let changed =
             self.viewport.map(|b| b.size) != Some(viewport.size) || self.content != Some(content);
         self.viewport = Some(viewport);
         self.content = Some(content);
-        if changed && self.auto_fit {
+        let refit = changed && self.auto_fit;
+        if refit {
             self.fit_now();
-            cx.notify();
         }
+        refit
     }
 
     fn fit_now(&mut self) {
@@ -472,8 +474,12 @@ impl RenderOnce for ZoomableMedia {
             let measured = state.clone();
             let painting = state.clone();
             canvas(
-                move |bounds, _, cx| {
-                    measured.update(cx, |s, cx| s.layout(bounds, content_size, cx));
+                move |bounds, window, cx| {
+                    if measured.update(cx, |s, _| s.layout(bounds, content_size)) {
+                        // gpui draws no frame for a notification sent while
+                        // it draws, so it waits for the end of this one.
+                        window.defer(cx, move |_, cx| measured.update(cx, |_, cx| cx.notify()));
+                    }
                 },
                 move |bounds, _, window, cx| {
                     if checkerboard {
@@ -798,3 +804,7 @@ fn paint_checkerboard(bounds: Bounds<Pixels>, color: Hsla, window: &mut Window) 
         }
     }
 }
+
+#[cfg(test)]
+#[path = "tests/zoomable.rs"]
+mod tests;
