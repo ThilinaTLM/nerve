@@ -24,6 +24,7 @@ pub use tools::ExtensionTools;
 pub use tools::install_subagent_host;
 pub use tools::{find_urls, terminal_line, thousands, visible_text};
 
+use std::collections::HashSet;
 use std::rc::Rc;
 use std::time::Duration;
 use web_time::Instant;
@@ -102,8 +103,11 @@ pub struct TranscriptView {
     branches: Option<Rc<Branches>>,
     /// The transcript the list was last synced with.
     epoch: u64,
-    /// Calls on screen whose outcome is unknown, for the banner.
+    /// Calls whose outcome is unknown and not dismissed, for the banner.
     unknown_outcomes: usize,
+    /// Calls the reader dismissed the banner for. Kept only here, so the
+    /// banner is back when the conversation is opened again.
+    dismissed_outcomes: HashSet<RowKey>,
     /// Rows in the list.
     len: usize,
     /// The keys of the rows as of the last non-live change; live changes only
@@ -213,6 +217,7 @@ impl TranscriptView {
             list_state,
             epoch: 0,
             unknown_outcomes: 0,
+            dismissed_outcomes: HashSet::new(),
             len,
             keys,
             cache: RowCache::default(),
@@ -246,15 +251,27 @@ impl TranscriptView {
         cx.defer(move |cx| latest.update(cx, |latest, cx| latest.set_shown(shown, cx)));
     }
 
-    /// Applies what changed in the model to the list.
     fn count_unknown_outcomes(&mut self, cx: &mut Context<Self>) {
-        let count = self.transcript.read(cx).transcript().unknown_outcomes();
+        let transcript = self.transcript.read(cx).transcript();
+        let count = transcript
+            .unknown_outcomes()
+            .filter(|key| !self.dismissed_outcomes.contains(key))
+            .count();
         if self.unknown_outcomes != count {
             self.unknown_outcomes = count;
             cx.notify();
         }
     }
 
+    /// Hides the recovery banner until another call's outcome is unknown.
+    fn dismiss_recovery(&mut self, cx: &mut Context<Self>) {
+        let transcript = self.transcript.read(cx).transcript();
+        self.dismissed_outcomes
+            .extend(transcript.unknown_outcomes().cloned());
+        self.count_unknown_outcomes(cx);
+    }
+
+    /// Applies what changed in the model to the list.
     fn sync(&mut self, cx: &mut Context<Self>) {
         let (epoch, changes) = self
             .transcript
@@ -716,10 +733,13 @@ impl Render for TranscriptView {
         v_flex()
             .size_full()
             .child(
-                div()
-                    .flex_none()
-                    .p_2()
-                    .child(recovery_banner(self.unknown_outcomes)),
+                div().flex_none().p_2().child(
+                    recovery_banner(self.unknown_outcomes).action(
+                        IconButton::new("recovery-dismiss", IconName::X, "Dismiss")
+                            .size(ControlSize::Medium)
+                            .on_click(cx.listener(|this, _, _, cx| this.dismiss_recovery(cx))),
+                    ),
+                ),
             )
             .child(div().flex_1().min_h_0().child(list))
             .into_any_element()
@@ -749,3 +769,7 @@ fn centered(child: impl IntoElement) -> gpui::Div {
         .justify_center()
         .child(child)
 }
+
+#[cfg(test)]
+#[path = "tests/mod.rs"]
+mod tests;
