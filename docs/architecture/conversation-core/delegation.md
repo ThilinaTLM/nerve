@@ -73,6 +73,8 @@ Names identify children within a lead, case-insensitively. Reusing a name queues
 
 A finished child execution queues a notice that wakes an idle lead, avoiding polling; the shared settle path is in [async bash](async-bash-and-launches.md#background-tasks). Cancellation notices are suppressed when a stop already accounts for them.
 
+A sub-agent that is silent or runs long gets its lead a [check-in](async-bash-and-launches.md#check-ins).
+
 ### Report cap
 
 Final responses have a bounded inline form, with the full report saved as a file in the child's conversation folder, so long output does not overwhelm the lead's context. This is separate from [tool-result projection](../tool-result-projection.md).

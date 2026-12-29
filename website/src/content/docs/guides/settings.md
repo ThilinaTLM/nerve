@@ -63,6 +63,7 @@ Extension pages keep only the choice of which account to use, and link here.
 - **Notifications** has General and Sounds sections. See [Notifications and activity](/guides/notifications/).
 - **Dictation** turns voice input on, picks the speech-to-text model (Automatic, ChatGPT, or a model that runs on this computer) and sets the language and vocabulary hints; ChatGPT models need an OpenAI Codex sign-in. After an update it stays off until you switch it on. **Read aloud** downloads the local text-to-speech model, turns read aloud on or off with the switch next to the page title, and sets the voice, the speed and whether the sentence being read is highlighted. See [Images and voice](/guides/images-and-voice/).
 - **Titles** turns on AI titles. Every new conversation gets an instant local title first; the AI title replaces it once in the background and never overrides a name you set.
+- **Check-ins** (under **General**) sets when an agent that waits for a command or sub-agent is woken to check that it isn't stuck, or turns this off. See [Launches and background commands](/guides/background-tasks/#when-something-gets-stuck).
 - **Suggestions** manages [prompt suggestions](/guides/prompt-suggestions/).
 
 ### Access

@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
 /// A failure of another area. The message reaches history and the model unchanged.
@@ -572,6 +573,22 @@ pub trait CoreEffects: Send + Sync {
 pub struct TitleSettings {
     pub enabled: bool,
     pub model: Option<ModelSelection>,
+}
+
+/// The time until the first check-in on background work, by what makes it overdue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CheckInTimes {
+    /// A background command has run this long.
+    pub command: Duration,
+    /// A sub-agent has not completed a step for this long.
+    pub subagent_silent: Duration,
+    /// A sub-agent has run this long.
+    pub subagent_run: Duration,
+}
+
+pub trait CheckInSettingsSource: Send + Sync {
+    /// `None` when check-ins are off. Read at every look, so a change applies at once.
+    fn check_in_times(&self) -> Option<CheckInTimes>;
 }
 
 /// The system prompt of the model that writes titles.

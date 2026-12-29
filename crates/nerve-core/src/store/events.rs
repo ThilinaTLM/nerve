@@ -107,6 +107,30 @@ pub fn latest_execution(db: &Connection, conversation_id: &str) -> Result<Option
     )
 }
 
+/// When the conversation last got somewhere. Cache refreshes happen while nothing else does.
+pub fn last_step_at(db: &Connection, conversation_id: &str) -> Result<Option<String>> {
+    Ok(db
+        .prepare_cached(
+            "SELECT created_at FROM conversation_event
+            WHERE conversation_id = ? AND NOT (event_type = 'system_event'
+              AND json_extract(payload, '$.subtype') = 'cache_warm')
+            ORDER BY sequence DESC LIMIT 1",
+        )?
+        .query_row([conversation_id], |row| row.get(0))
+        .optional()?)
+}
+
+pub fn last_prompt_at(db: &Connection, conversation_id: &str) -> Result<Option<String>> {
+    Ok(db
+        .prepare_cached(
+            "SELECT created_at FROM conversation_event
+            WHERE conversation_id = ? AND event_type = 'user_message'
+            ORDER BY sequence DESC LIMIT 1",
+        )?
+        .query_row([conversation_id], |row| row.get(0))
+        .optional()?)
+}
+
 pub fn find_by_input_id(db: &Connection, input_id: &str) -> Result<Option<Event>> {
     one(
         db,

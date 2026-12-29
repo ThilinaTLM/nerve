@@ -47,6 +47,25 @@ The [launch catalog](../launch-definitions.md) covers saved definitions and orga
 
 Each finished background command or sub-agent execution queues one `task_result` input for its parent, in the same transaction that settles its row, so a second settlement adds nothing, and wakes an idle parent ([`background.rs`](../../../crates/nerve-core/src/background.rs), [`delegation/`](../../../crates/nerve-core/src/delegation/mod.rs)). A launch is not a background task; the launch service queues its notice, with the run id, name, command and exit code.
 
+## Check-ins
+
+A completion notice never comes when the work is stuck. So an idle agent whose background work is overdue gets a check-in: a `notification` input that names the work and asks whether it still makes progress ([`check_ins.rs`](../../../crates/nerve-core/src/check_ins.rs)).
+
+| Overdue             | First check-in by default                                  |
+| ------------------- | ---------------------------------------------------------- |
+| Background command  | It ran for 20 minutes                                      |
+| Sub-agent execution | No new step for 10 minutes, or 30 minutes since its prompt |
+
+- A **step** is any new event in the sub-agent's conversation except a prompt-cache refresh. A tool or response still in progress is not one.
+- The wait doubles after each check-in on the same work. A new step resets a sub-agent's silence; a new prompt resets both of its waits.
+- Only a conversation that is idle, unpaused and without queued input is woken, and not within 5 minutes of its last turn (sooner when the first check-in is set shorter). All its overdue work goes into one notice.
+- A sub-agent gets the check-ins for its own commands, not its lead.
+- Nerve stops nothing and the notice gives no advice: silence does not prove that work is stuck, so the agent looks and decides.
+- Commands started with `ready` are servers and are left alone, as are commands the user started and launches.
+- State is in memory. Time while the computer slept does not count.
+
+The times and the switch are the user's `checkIns` settings, read at every look, so a change also applies to work already running.
+
 ## Async-bash lifecycle
 
 A shell command may finish in the foreground, start explicitly in the background, or be **promoted**: the foreground call returns while the same process continues as tracked background work. Promotion adopts the existing process and open output files so subsequent reads do not rely on a stale copy. When promotion is disabled, foreground execution instead uses an explicit timeout.

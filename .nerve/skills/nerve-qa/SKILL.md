@@ -31,7 +31,7 @@ After a change to the server, stop it and start it again. `--slot N --resume` ke
 
 Use the scripted model unless the model's own behaviour is what you test. It answers at once, and words such as `qa:write` or `qa:delegate` produce a given state on purpose (`backend.md`).
 
-**With the user's real data** (many conversations, an upgrade, a bug that needs their settings): `cargo xtask storage copy --slot N` into a slot from 6 to 59 that does not exist yet, then `cargo xtask server --slot N`. A copy keeps the API keys and the paths of real projects, so select a cheap model before you prompt, and prompt only in `/home/tlm/Projects/TestApp`.
+**With the user's real data** (many conversations, an upgrade, a bug that needs their settings): `cargo xtask storage copy --slot N` into a slot from 6 to 59 that does not exist yet, then `cargo xtask server --slot N`. A copy keeps the API keys and the paths of real projects, so select a cheap model before you prompt, and prompt only in `/home/tlm/Projects/TestApp`. The same holds when the user asks for a check in slots 2 to 5; create no projects there.
 
 ## Limits
 

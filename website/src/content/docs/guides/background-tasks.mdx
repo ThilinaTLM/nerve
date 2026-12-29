@@ -60,6 +60,16 @@ When a background command, or a launch the agent started, exits on its own, the 
 
 A conversation that looks idle can still wake up while a background command is running or a sub-agent has pending work. **Stop** (or `Mod+.`) stays available in that state and cancels the background work. A sub-agent that is waiting on a background command shows as active in the Agents list.
 
+## When something gets stuck
+
+If work the agent waits for takes unusually long, Nerve wakes the agent to check on it. The agent then decides whether to keep waiting, stop it, or tell you. By default this happens after:
+
+- 20 minutes for a background command,
+- 10 minutes without a finished response or tool call for a sub-agent,
+- 30 minutes for a sub-agent that is still active.
+
+Each further check-in on the same work waits twice as long. Servers started with a readiness check, launches, and commands you start yourself are left alone. Each check-in is a model turn; change the times or turn check-ins off in **Settings → General → Check-ins**.
+
 ## Good to know
 
 - If a launch declares a port, starting it waits up to 30 seconds for the port to listen. If another program holds the port, Nerve shows which one; it never stops other programs for you.

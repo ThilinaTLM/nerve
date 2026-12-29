@@ -25,6 +25,7 @@ use tokio_util::task::TaskTracker;
 use crate::access::service::AccessService;
 use crate::adapters::accounts::{self, AccountsContext, ProviderSettings};
 use crate::adapters::agent::agent_configuration;
+use crate::adapters::check_ins::CheckIns;
 use crate::adapters::configuration::AgentConfiguration;
 use crate::adapters::extensions::{CodexSignIn, ModelSources};
 use crate::adapters::models::{Catalogue, PiModels, Secrets};
@@ -223,6 +224,7 @@ impl Services {
             project_cleanup: effects.clone(),
             effects: effects.clone(),
             titles: Arc::new(titles.clone()),
+            check_ins: Arc::new(CheckIns(home_settings.clone())),
             changes: Arc::new(Changes(hub.clone())),
         });
         effects.bind(engine.clone(), hub.clone());
@@ -242,6 +244,7 @@ impl Services {
         }
         parts.end("projects");
         engine.start().await.context("recovery failed")?;
+        engine.watch_background_work();
         parts.end("recovery");
 
         let mut registry = Registry::new(running);

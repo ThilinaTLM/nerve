@@ -21,9 +21,9 @@ use super::activity::{
     PendingWork, RetryClock, RunOutcome, RunOutcomeKind, TailPhase, run_signature,
 };
 use super::notice::{
-    self, FailureCategory, RunNotice, RunNoticeState, TaskNotice, compaction_event,
-    compaction_operation, fork_notice, normalize_run_failure, run_status_notice, system_notice,
-    task_notice,
+    self, CHECK_IN_PRODUCER, FailureCategory, RunNotice, RunNoticeState, TaskNotice,
+    check_in_notice, compaction_event, compaction_operation, fork_notice, normalize_run_failure,
+    run_status_notice, system_notice, task_notice,
 };
 use super::reducer::{NewRow, event_key, meta};
 use super::rows::{QueuedState, RowChange, RowKey, RowKind, ToolStatus};
@@ -277,9 +277,12 @@ impl Transcript {
                 Vec::new()
             }
             Some("user_intervention" | "notification") => {
+                let check_in = (p["producer"] == CHECK_IN_PRODUCER)
+                    .then(|| check_in_notice(text))
+                    .flatten();
                 vec![(
                     event_key(id, 0),
-                    RowKind::System(system_notice(text, false)),
+                    RowKind::System(check_in.unwrap_or_else(|| system_notice(text, false))),
                 )]
             }
             _ => Vec::new(),

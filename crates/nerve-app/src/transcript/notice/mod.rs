@@ -3,12 +3,14 @@
 //! from the web's `presentation/transcript/notice/*` so the views only draw
 //! what they are given; no GPUI here.
 
+mod check_in;
 mod compaction;
 mod failure;
 mod run_status;
 mod system;
 mod task;
 
+pub use check_in::{CHECK_IN_PRODUCER, check_in_notice};
 pub use compaction::{compaction_event, compaction_operation};
 pub use failure::{FailureCategory, NormalizedFailure, normalize_run_failure};
 pub use run_status::{RunNotice, RunNoticeState, run_status_notice};
@@ -37,6 +39,7 @@ pub enum NoticeGlyph {
     Compaction,
     Subagent,
     Branch,
+    CheckIn,
     System,
 }
 
@@ -49,6 +52,7 @@ pub enum NoticeKind {
     Compaction,
     Subagent,
     Fork,
+    CheckIn,
     System,
 }
 

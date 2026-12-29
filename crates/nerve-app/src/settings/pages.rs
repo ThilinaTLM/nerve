@@ -138,13 +138,22 @@ pub static PAGES: [Page; 21] = [
             IconName::SlidersHorizontal,
             "Defaults for new conversations. Projects can override them.",
         ),
-        &[Subpage {
-            id: "titles",
-            label: "Titles",
-            description: "Name new conversations with a small model.",
-            icon: IconName::TextCursorInput,
-            phone: true,
-        }],
+        &[
+            Subpage {
+                id: "titles",
+                label: "Titles",
+                description: "Name new conversations with a small model.",
+                icon: IconName::TextCursorInput,
+                phone: true,
+            },
+            Subpage {
+                id: "check-ins",
+                label: "Check-ins",
+                description: "Wake an agent when the work it waits for takes unusually long.",
+                icon: IconName::ClockAlert,
+                phone: true,
+            },
+        ],
     ),
     page(
         "models",
