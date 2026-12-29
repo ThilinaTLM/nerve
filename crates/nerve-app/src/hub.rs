@@ -53,6 +53,7 @@ use crate::extension_panels::ExtensionPanels;
 use crate::files::FilesModel;
 use crate::git::GitWorkspace;
 use crate::github::PrModel;
+use crate::github::issues::IssueModel;
 use crate::launches::LaunchModel;
 use crate::load_timing::LoadTiming;
 use crate::local_storage::LocalStorage;
@@ -116,6 +117,7 @@ pub struct Hub {
     pub git: Entity<GitWorkspace>,
     /// Each GitHub repository's pull requests (Pull Requests panel, PR tabs).
     pub prs: Entity<PrModel>,
+    pub issues: Entity<IssueModel>,
     /// Runs and saved launches (status bar, Launches panel, launch output).
     pub launches: Entity<LaunchModel>,
     /// Each visited project's prompt templates (composer, Settings).
@@ -322,6 +324,8 @@ impl Hub {
         let files = cx.new(|cx| FilesModel::new(&hub, &index, &git, workbench.clone(), cx));
         let search = cx.new(|cx| SearchModel::new(&index, workbench.clone(), cx));
         let prs = cx.new(|cx| PrModel::new(&hub, (&index, &open), &git, workbench.clone(), cx));
+        let issues =
+            cx.new(|cx| IssueModel::new(&hub, (&index, &open), &git, workbench.clone(), cx));
         let launches = cx.new(|cx| LaunchModel::new(&hub, &index, workbench.clone(), cx));
         let templates = cx.new(|cx| Templates::new(&hub, workbench.clone(), cx));
         let notes = cx.new(|cx| NotesModel::new(&hub, &index, workbench.clone(), cx));
@@ -366,6 +370,7 @@ impl Hub {
             workbench,
             git,
             prs,
+            issues,
             launches,
             templates,
             notes,
@@ -1233,6 +1238,7 @@ impl Hub {
             | TabKey::File(_)
             | TabKey::Compare(_)
             | TabKey::PullRequest(_)
+            | TabKey::Issue(_)
             | TabKey::RequestPreview(_)
             | TabKey::ToolCall(_)
             | TabKey::History(_)
@@ -1564,6 +1570,18 @@ impl Hub {
         self.persist_tabs(cx);
     }
 
+    /// As [`Self::open_pull_request`], for an issue.
+    pub fn open_issue(&mut self, repo: &str, number: u64, cx: &mut Context<Self>) {
+        self.update_tabs(cx, |tabs| {
+            tabs.open_issue(crate::tabs::IssueTab {
+                repo: repo.to_string(),
+                number,
+            })
+        });
+        self.mark_active_seen(cx);
+        self.persist_tabs(cx);
+    }
+
     /// Opens a file's diff in a centre tab of the current project, or
     /// activates its tab.
     pub fn open_git_diff(&mut self, diff: crate::git_diff::GitDiffTab, cx: &mut Context<Self>) {
@@ -1801,6 +1819,7 @@ impl Hub {
                 | TabKey::File(_)
                 | TabKey::Compare(_)
                 | TabKey::PullRequest(_)
+                | TabKey::Issue(_)
                 | TabKey::RequestPreview(_)
                 | TabKey::ToolCall(_)
                 | TabKey::History(_)

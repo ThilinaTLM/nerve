@@ -446,9 +446,9 @@ fn graphql_data(mut envelope: Value) -> Result<Value, ApiFailure> {
         nerve_compat::utf16::slice(&messages.join("; "), 0, Some(500))
     });
     let lower = detail.to_lowercase();
-    if ["pullrequest", "repository"]
+    if ["a pullrequest", "an issue", "a repository"]
         .iter()
-        .any(|kind| lower.contains(&format!("could not resolve to a {kind}")))
+        .any(|kind| lower.contains(&format!("could not resolve to {kind}")))
     {
         return Err(refused(404, "GH_NOT_FOUND", "GitHub resource not found."));
     }

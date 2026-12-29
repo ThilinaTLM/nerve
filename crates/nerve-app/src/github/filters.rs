@@ -282,7 +282,7 @@ pub struct Checkout {
 }
 
 /// Checkouts of one GitHub remote (worktrees, separate clones).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CheckoutGroup {
     pub key: String,
     pub name: String,

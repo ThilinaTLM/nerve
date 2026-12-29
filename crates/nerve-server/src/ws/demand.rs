@@ -1,5 +1,5 @@
 //! What a workbench connection asked to hear about. Project notices follow the
-//! socket's filesystem monitor, pull request and Git workspace demand.
+//! socket's filesystem monitor, pull request, issue and Git workspace demand.
 
 use std::collections::HashSet;
 use std::sync::{Mutex, MutexGuard};
@@ -10,6 +10,7 @@ use serde_json::Value;
 struct Sets {
     projects: HashSet<String>,
     pull_requests: HashSet<(String, String)>,
+    issues: HashSet<(String, String)>,
     workspaces: HashSet<String>,
 }
 
@@ -62,11 +63,13 @@ impl Demand {
         }
         if let Some(repo) = params["repo"].as_str() {
             let key = (project.to_owned(), repo.to_owned());
-            if method == "github.pr.watch.sync" {
-                sets.pull_requests.insert(key);
-            } else if method == "github.pr.watch.clear" {
-                sets.pull_requests.remove(&key);
-            }
+            match method {
+                "github.pr.watch.sync" => sets.pull_requests.insert(key),
+                "github.pr.watch.clear" => sets.pull_requests.remove(&key),
+                "github.issue.watch.sync" => sets.issues.insert(key),
+                "github.issue.watch.clear" => sets.issues.remove(&key),
+                _ => false,
+            };
         }
     }
 
@@ -80,11 +83,16 @@ impl Demand {
             "git.workspace.changed" => {
                 project.is_some_and(|id| self.sets().workspaces.contains(id))
             }
-            "github.pr.changed" => project
+            "github.pr.changed" | "github.issue.changed" => project
                 .zip(data["repo"].as_str())
                 .is_some_and(|(id, repo)| {
                     let key = (id.to_owned(), repo.to_owned());
-                    self.sets().pull_requests.contains(&key)
+                    let sets = self.sets();
+                    if event_type == "github.pr.changed" {
+                        sets.pull_requests.contains(&key)
+                    } else {
+                        sets.issues.contains(&key)
+                    }
                 }),
             // Repository invalidations feed the server's workspace store only.
             _ => !event_type.starts_with("git.repository."),

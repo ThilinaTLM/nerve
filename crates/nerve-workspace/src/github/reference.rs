@@ -1,26 +1,33 @@
-//! Pull requests a conversation created, matched against repository remotes.
+//! Pull requests and issues a conversation created, matched against repository remotes.
 
 use nerve_contracts::{ConversationReference, ConversationReferenceRelationship};
 use url::Url;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CreatedKind {
+    PullRequest,
+    Issue,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CreatedPr {
+pub struct Created {
+    pub kind: CreatedKind,
     pub host: String,
     pub owner: String,
     pub repo: String,
     pub number: i64,
 }
 
-impl CreatedPr {
-    /// Whether this is a pull request of the remote with [`PrSource::remote_key`] `key`.
+impl Created {
+    /// Whether this belongs to the remote with [`PrSource::remote_key`] `key`.
     ///
-    /// [`PrSource::remote_key`]: super::PrSource::remote_key
+    /// [`PrSource::remote_key`]: crate::git::pr_sync::PrSource::remote_key
     pub fn matches(&self, key: &str) -> bool {
         key == format!("{}/{}/{}", self.host, self.owner, self.repo).to_lowercase()
     }
 }
 
-pub fn created_pr_reference(reference: &ConversationReference) -> Option<CreatedPr> {
+pub fn created_reference(reference: &ConversationReference) -> Option<Created> {
     if reference.relationship != ConversationReferenceRelationship::Created {
         return None;
     }
@@ -29,13 +36,19 @@ pub fn created_pr_reference(reference: &ConversationReference) -> Option<Created
     let path = url.path().strip_prefix('/')?;
     let path = path.strip_suffix('/').unwrap_or(path);
     let parts: Vec<&str> = path.split('/').collect();
-    let [owner, repo, "pull", number] = parts.as_slice() else {
+    let [owner, repo, kind, number] = parts.as_slice() else {
         return None;
+    };
+    let kind = match *kind {
+        "pull" => CreatedKind::PullRequest,
+        "issues" => CreatedKind::Issue,
+        _ => return None,
     };
     if owner.is_empty() || repo.is_empty() || !number.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
-    Some(CreatedPr {
+    Some(Created {
+        kind,
         host: host.to_string(),
         owner: (*owner).to_string(),
         repo: (*repo).to_string(),

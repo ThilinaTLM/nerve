@@ -1,6 +1,8 @@
 pub mod attention;
 pub mod composer;
+pub mod github_item;
 pub mod history;
+pub mod issue;
 pub mod launchpad;
 pub mod log_view;
 pub mod model_field;

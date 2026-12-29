@@ -3,24 +3,23 @@
 //! `PrActions.svelte`.
 
 use gpui::{
-    AnyElement, App, Context, HighlightStyle, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, StyledText, Window, div, prelude::FluentBuilder, rems,
+    AnyElement, App, Context, InteractiveElement, IntoElement, ParentElement,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, rems,
 };
 use nerve_client::contracts::{GithubPr, GithubPrCore};
 use nerve_ui::components::{
-    Avatar, Badge, Button, ButtonStyle, Confirm, ConfirmDialog, CopyButton, IconButton, MenuEntry,
-    SplitButton,
+    Avatar, Badge, Button, ButtonStyle, Confirm, ConfirmDialog, MenuEntry, SplitButton,
 };
 use nerve_ui::prelude::*;
 
 use super::PullRequestPane;
 use crate::git_ui::pr_card::state_glyph;
 use crate::git_ui::pr_merge_dialog::PrMergeDialog;
-use crate::github::detail::{date_time, relative_age};
 use crate::github::merge::{
     Availability, Method, allowed_methods, availability, default_method, readiness,
 };
 use crate::relative_time::now_ms;
+use crate::views::github_item::{opened_at, title_row};
 
 impl PullRequestPane {
     pub(super) fn header(
@@ -59,59 +58,19 @@ impl PullRequestPane {
                 .checkout_of(&self.tab.repo, head, cx)
                 .is_some()
         });
-        let (copy_url, open_url) = (url.clone(), url.clone());
         let created = core.map(|c| c.created_at.clone());
-        // One run of text, so that the number wraps with the title.
-        let mut heading = title.unwrap_or_else(|| "Loading pull request".into());
-        let number_at = heading.len();
-        heading.push_str(&format!(" #{number}"));
-        let number_style = HighlightStyle {
-            color: Some(c.text.muted),
-            ..Default::default()
-        };
-        let title_row = h_flex()
-            .items_start()
-            .gap_2()
-            .child(
-                div()
-                    .id("pr-title")
-                    .role(gpui::Role::Heading)
-                    .aria_label(heading.clone())
-                    .flex_1()
-                    .min_w_0()
-                    .text_role(TextRole::Heading)
-                    .text_color(c.text.default)
-                    .child(
-                        StyledText::new(heading.clone())
-                            .with_highlights([(number_at..heading.len(), number_style)]),
-                    ),
-            )
-            .child(
-                h_flex()
-                    .flex_none()
-                    .child(
-                        CopyButton::new("pr-copy-link", copy_url.unwrap_or_default())
-                            .label("Copy link")
-                            .icon(IconName::Link),
-                    )
-                    .child(
-                        IconButton::new(
-                            "pr-open-browser",
-                            IconName::ExternalLink,
-                            "Open in browser",
-                        )
-                        .on_click(move |_, _, cx| {
-                            if let Some(url) = &open_url {
-                                crate::markdown::links::open_web(url, cx);
-                            }
-                        }),
-                    )
-                    .child(
-                        IconButton::new("pr-refresh", IconName::RefreshCw, "Refresh")
-                            .disabled(self.refreshing)
-                            .on_click(cx.listener(|this, _, _, cx| this.refresh(cx))),
-                    ),
-            );
+        let pane = cx.entity().downgrade();
+        let title_row = title_row(
+            "pr",
+            title.unwrap_or_else(|| "Loading pull request".into()),
+            number,
+            url,
+            self.refreshing,
+            move |_, cx| {
+                let _ = pane.update(cx, |this, cx| this.refresh(cx));
+            },
+            cx,
+        );
         let meta = h_flex()
             .flex_1()
             // Below this the actions wrap onto their own line.
@@ -128,15 +87,8 @@ impl PullRequestPane {
                     .child("\u{b7}")
             })
             .when_some(created, |el, created| {
-                el.child(
-                    div()
-                        .id("pr-created")
-                        .flex_none()
-                        .whitespace_nowrap()
-                        .tooltip(Tooltip::text(date_time(Some(&created))))
-                        .child(relative_age(Some(&created), now_ms())),
-                )
-                .child("\u{b7}")
+                el.child(opened_at("pr", &created, now_ms()))
+                    .child("\u{b7}")
             })
             .when_some(head.zip(base), |el, (head, base)| {
                 el.child(

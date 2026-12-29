@@ -335,6 +335,7 @@ impl Composer {
                 | TabKey::File(_)
                 | TabKey::Compare(_)
                 | TabKey::PullRequest(_)
+                | TabKey::Issue(_)
                 | TabKey::RequestPreview(_)
                 | TabKey::ToolCall(_)
                 | TabKey::History(_)

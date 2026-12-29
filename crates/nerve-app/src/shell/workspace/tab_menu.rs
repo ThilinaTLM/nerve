@@ -404,6 +404,7 @@ pub(super) fn entries(
             | Tab::Command(_)
             | Tab::GitDiff(_)
             | Tab::PullRequest(_)
+            | Tab::Issue(_)
             | Tab::Compare(_) => (TabMenuKind::Refreshable, index, count, None, None),
         }
     };
@@ -636,6 +637,11 @@ impl Workspace {
             }
             TabKey::PullRequest(_) => {
                 if let Some(pane) = self.pr_panes.get(key.id()).cloned() {
+                    pane.update(cx, |pane, cx| pane.refresh(cx));
+                }
+            }
+            TabKey::Issue(_) => {
+                if let Some(pane) = self.issue_panes.get(key.id()).cloned() {
                     pane.update(cx, |pane, cx| pane.refresh(cx));
                 }
             }

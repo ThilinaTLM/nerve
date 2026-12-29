@@ -507,7 +507,7 @@ fn mention_atoms(text: &str, launches: &HashMap<String, LaunchChip>) -> Vec<Atom
                 MentionKind::Directory => (IconName::Folder, Tone::Info.into()),
                 MentionKind::Image => (IconName::Image, Tone::Info.into()),
                 MentionKind::PullRequest => (IconName::GitPullRequest, TextColor::Muted),
-                MentionKind::Issue => (IconName::CircleAlert, TextColor::Muted),
+                MentionKind::Issue => (IconName::CircleDot, TextColor::Muted),
                 MentionKind::Skill => (IconName::Sparkles, TextColor::Muted),
                 MentionKind::Tool => (IconName::Wrench, TextColor::Muted),
                 MentionKind::AgentProfile => (IconName::Users, TextColor::Muted),

@@ -40,8 +40,8 @@ use crate::logs::LogsPane;
 use crate::mermaid::{MermaidCanvas, OpenInTab};
 use crate::model::assign;
 use crate::panels::{
-    ConversationsPanel, FilesPanel, GitPanel, LaunchesPanel, NotesPanel, PullRequestsPanel,
-    SearchPanel,
+    ConversationsPanel, FilesPanel, GitPanel, IssuesPanel, LaunchesPanel, NotesPanel,
+    PullRequestsPanel, SearchPanel,
 };
 use crate::project_index::ConversationsChanged;
 use crate::read_aloud::{self, Source};
@@ -56,6 +56,7 @@ use crate::tabs::{DraftTab, RequestPreviewTab, SettingsTab, Tab, TabKey, ToolCal
 use crate::views::attention::ReviewMarker;
 use crate::views::composer::Composer;
 use crate::views::history::HistoryPane;
+use crate::views::issue::IssuePane;
 use crate::views::launchpad::Launchpad;
 use crate::views::notifications::Notifications;
 use crate::views::pull_request::PullRequestPane;
@@ -159,6 +160,8 @@ pub struct Workspace {
     file_panes: HashMap<String, Entity<FilePane>>,
     /// The open pull request tabs, by tab id.
     pr_panes: HashMap<String, Entity<PullRequestPane>>,
+    /// The open issue tabs, by tab id.
+    issue_panes: HashMap<String, Entity<IssuePane>>,
     /// The open next-request preview tabs, by tab id.
     preview_panes: HashMap<String, Entity<RequestPreviewPane>>,
     /// The open tool call tabs, by tool call id.
@@ -234,6 +237,7 @@ impl Workspace {
             Box::new(cx.new(|cx| LaunchesPanel::new(hub.clone(), cx))),
             Box::new(cx.new(|cx| GitPanel::new(hub.clone(), cx))),
             Box::new(cx.new(|cx| PullRequestsPanel::new(hub.clone(), cx))),
+            Box::new(cx.new(|cx| IssuesPanel::new(hub.clone(), cx))),
             Box::new(cx.new(|cx| NotesPanel::new(hub.clone(), window, cx))),
         ];
         let mut layout = Layout::load(cx);
@@ -313,8 +317,9 @@ impl Workspace {
         .detach();
         let index = hub.read(cx).index.clone();
         cx.observe(&index, |this, _, cx| {
-            // The pull request panes belong to the selected project.
+            // The pull request and issue panes belong to the selected project.
             this.sync_pr_panes(cx);
+            this.sync_issue_panes(cx);
             this.projects_changed(cx);
         })
         .detach();
@@ -371,6 +376,7 @@ impl Workspace {
             diff_panes: HashMap::new(),
             file_panes: HashMap::new(),
             pr_panes: HashMap::new(),
+            issue_panes: HashMap::new(),
             preview_panes: HashMap::new(),
             tool_panes: HashMap::new(),
             history_panes: HashMap::new(),
@@ -483,6 +489,7 @@ impl Workspace {
         self.sync_file_panes(window, cx);
         self.sync_compare_panes(cx);
         self.sync_pr_panes(cx);
+        self.sync_issue_panes(cx);
         self.sync_preview_panes(window, cx);
         self.drop_closed_tool_panes(cx);
         self.sync_history_panes(window, cx);
@@ -748,6 +755,35 @@ impl Workspace {
             }
             let is_active = active.as_ref() == Some(&(pr.repo.clone(), pr.number));
             self.pr_panes[&id].update(cx, |pane, cx| pane.set_active(is_active, cx));
+        }
+    }
+
+    /// As [`Self::sync_pr_panes`], for issue tabs.
+    fn sync_issue_panes(&mut self, cx: &mut Context<Self>) {
+        let hub = self.hub.clone();
+        let (project, open, active) = {
+            let hub = hub.read(cx);
+            let tabs = hub.tabs(cx);
+            let open = tabs.items().iter().filter_map(|tab| match tab {
+                Tab::Issue(issue) => Some((issue.id(), issue.clone())),
+                _ => None,
+            });
+            (
+                hub.selected_project(cx).unwrap_or_default().to_string(),
+                open.collect::<HashMap<_, _>>(),
+                tabs.active().cloned(),
+            )
+        };
+        self.issue_panes
+            .retain(|id, pane| open.contains_key(id) && pane.read(cx).project() == project);
+        for (id, issue) in open {
+            let is_active = active == Some(TabKey::Issue(id.clone()));
+            if !self.issue_panes.contains_key(&id) {
+                let pane = cx.new(|cx| IssuePane::new(issue, project.clone(), hub.clone(), cx));
+                cx.observe(&pane, |_, _, cx| cx.notify()).detach();
+                self.issue_panes.insert(id.clone(), pane);
+            }
+            self.issue_panes[&id].update(cx, |pane, cx| pane.set_active(is_active, cx));
         }
     }
 
@@ -1670,6 +1706,22 @@ impl Workspace {
                         reading: false,
                     }
                 }
+                Tab::Issue(issue) => {
+                    let pane = self.issue_panes.get(&issue.id());
+                    let title = pane.and_then(|pane| pane.read(cx).title(cx));
+                    let number = SharedString::from(format!("#{}", issue.number));
+                    CentreTab {
+                        key: tab.key(),
+                        tooltip: title.as_ref().map(|t| format!("{number} {t}").into()),
+                        title: title.unwrap_or(number),
+                        indicator: Indicator::Idle,
+                        unsaved: false,
+                        icon: Some(IconName::CircleDot),
+                        glyph: None,
+                        toggle: None,
+                        reading: false,
+                    }
+                }
                 Tab::Command(command) => {
                     let facts = self
                         .command_panes
@@ -2082,6 +2134,11 @@ impl Workspace {
                     .cloned()
             });
         let on_pull_request = hub.tabs(cx).active_pull_request().is_some();
+        let issue = match hub.tabs(cx).active() {
+            Some(TabKey::Issue(id)) => self.issue_panes.get(id).cloned(),
+            _ => None,
+        };
+        let on_issue = matches!(hub.tabs(cx).active(), Some(TabKey::Issue(_)));
         let preview = hub
             .tabs(cx)
             .active_request_preview()
@@ -2116,6 +2173,8 @@ impl Workspace {
         } else if let Some(pane) = compare {
             div().flex_1().min_h_0().child(pane).into_any_element()
         } else if let Some(pane) = pull_request {
+            div().flex_1().min_h_0().child(pane).into_any_element()
+        } else if let Some(pane) = issue {
             div().flex_1().min_h_0().child(pane).into_any_element()
         } else if let Some(pane) = git_diff {
             div().flex_1().min_h_0().child(pane).into_any_element()
@@ -2174,6 +2233,7 @@ impl Workspace {
             && !on_command
             && !on_git_diff
             && !on_pull_request
+            && !on_issue
             && !on_file
             && !on_compare
             && !on_preview

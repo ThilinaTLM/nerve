@@ -9,10 +9,12 @@ use nerve_contracts::{ConversationReference, GitProjectReadError};
 use nerve_git::lanes::GitCtx;
 use nerve_workspace::files::search::PathIndexes;
 use nerve_workspace::git::GitService;
-use nerve_workspace::git::pr_sync::{PrSource, PrSyncService, created_pr_reference};
+use nerve_workspace::git::issue_sync::IssueSync;
+use nerve_workspace::git::pr_sync::{PrSource, PrSyncService};
 use nerve_workspace::git::read_notices::GitReadNotices;
 use nerve_workspace::git::reporting::{Mutation, MutationListener};
 use nerve_workspace::git::sync::{BranchChange, GitWorkspaceSync, SyncObserver};
+use nerve_workspace::github::reference::{CreatedKind, created_reference};
 use nerve_workspace::monitoring::MonitorObserver;
 use tokio::sync::mpsc;
 
@@ -143,21 +145,21 @@ impl MonitorObserver for Monitored {
     }
 }
 
-/// Pull requests conversations report having created, each looked at once.
+/// Pull requests and issues conversations report having created, each looked at once.
 #[derive(Clone)]
-pub struct PullRequestReferences {
+pub struct CreatedReferences {
     queued: mpsc::UnboundedSender<(String, Vec<ConversationReference>)>,
 }
 
-impl PullRequestReferences {
-    pub(super) fn start(git: GitService, pr_sync: PrSyncService) -> Self {
+impl CreatedReferences {
+    pub(super) fn start(git: GitService, pr_sync: PrSyncService, issues: IssueSync) -> Self {
         let (queued, mut received) =
             mpsc::unbounded_channel::<(String, Vec<ConversationReference>)>();
         tokio::spawn(async move {
             let mut seen: HashSet<(String, String)> = HashSet::new();
             while let Some((project_id, references)) = received.recv().await {
                 for reference in references {
-                    let Some(created) = created_pr_reference(&reference) else {
+                    let Some(created) = created_reference(&reference) else {
                         continue;
                     };
                     if !seen.insert((project_id.clone(), reference.resource_key.clone())) {
@@ -169,8 +171,15 @@ impl PullRequestReferences {
                     };
                     for repo in found.repos {
                         let key = git.remote_key(&project_id, &repo.relative_path).await;
-                        if key.is_some_and(|key| created.matches(&key)) {
-                            pr_sync.signal(&project_id, &repo.relative_path, Some(created.number));
+                        if !key.is_some_and(|key| created.matches(&key)) {
+                            continue;
+                        }
+                        let path = &repo.relative_path;
+                        match created.kind {
+                            CreatedKind::PullRequest => {
+                                pr_sync.signal(&project_id, path, Some(created.number));
+                            }
+                            CreatedKind::Issue => issues.signal(&project_id, path),
                         }
                     }
                 }

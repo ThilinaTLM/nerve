@@ -1078,38 +1078,6 @@ string_enum!(GithubCacheStatus {
     Unavailable = "unavailable",
 });
 
-string_enum!(GithubIssueSummaryState {
-    Open = "OPEN",
-    Closed = "CLOSED",
-});
-
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-pub struct GithubIssueSummary {
-    #[contract(int, range(gt = 0))]
-    pub number: u64,
-    #[contract(len(max = 1000))]
-    pub title: ::std::string::String,
-    #[contract(len(max = 2048), url)]
-    pub url: ::std::string::String,
-    pub state: GithubIssueSummaryState,
-    #[contract(datetime)]
-    #[serde(rename = "updatedAt")]
-    pub updated_at: ::std::string::String,
-    #[contract(len(max = 100))]
-    pub author: ::std::option::Option<::std::string::String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-pub struct GithubIssueListResponse {
-    pub status: GithubCacheStatus,
-    pub refreshing: bool,
-    #[contract(datetime)]
-    #[serde(rename = "updatedAt")]
-    pub updated_at: ::std::option::Option<::std::string::String>,
-    #[contract(items(max = 100))]
-    pub issues: ::std::vec::Vec<GithubIssueSummary>,
-}
-
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
@@ -1440,10 +1408,6 @@ pub type GitBranchesListResultBranchesItem = GitBranchSummary;
 pub type GitRepoDetailGetResultStashesItem = GitStashEntry;
 
 pub type GitStashCreateParamsArea = GitChangeArea;
-
-pub type GithubIssueListParams = GithubCachedListRequest;
-
-pub type GithubIssueListResult = GithubIssueListResponse;
 
 pub type GithubPrCachedListResult = GithubPrCachedListResponse;
 

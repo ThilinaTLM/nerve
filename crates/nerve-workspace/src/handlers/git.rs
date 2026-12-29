@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use super::{failed, shaped};
 use crate::ServiceError;
+use crate::git::issue_sync::IssueSync;
 use crate::git::operations::{GitOperations, Operation, OperationKind};
 use crate::git::pr_sync::PrSyncService;
 use crate::git::reporting::{Mutation, MutationReporting};
@@ -22,6 +23,7 @@ pub struct GitHandlers {
     pub operations: GitOperations,
     pub sync: GitWorkspaceSync,
     pub pr_sync: PrSyncService,
+    pub issue_sync: IssueSync,
 }
 
 fn git_ctx(ctx: &Ctx) -> GitCtx {
@@ -257,8 +259,26 @@ impl GitHandlers {
                     .await,
             )?
         });
-        on!(GithubIssueList, |s, ctx, p| {
-            let found = s.git.list_issues(&p.project_id, repo(&p.repo), p.refresh);
+        on!(GithubIssueSnapshotGet, |s, ctx, p| {
+            s.issue_sync.snapshot(&p.project_id, &p.repo)
+        });
+        on!(GithubIssueWatchSync, |s, ctx, p| {
+            json!({ "revision": s.issue_sync.watch(owner(&ctx)?, &p.project_id, &p.repo) })
+        });
+        on!(GithubIssueWatchClear, |s, ctx, p| {
+            json!({ "revision": s.issue_sync.clear(owner(&ctx)?, &p.project_id, &p.repo) })
+        });
+        on!(GithubIssueRefresh, |s, ctx, p| {
+            s.issue_sync.refresh(&p.project_id, &p.repo).await
+        });
+        on!(GithubIssueSearch, |s, ctx, p| {
+            let git = git_ctx(&ctx);
+            let found = s.git.search_issues(&git, &p.project_id, &p.repo, &p.text);
+            json!({ "issues": read(found.await)? })
+        });
+        on!(GithubIssueGet, |s, ctx, p| {
+            let git = git_ctx(&ctx);
+            let found = s.git.issue(&git, &p.project_id, repo(&p.repo), p.number);
             read(found.await)?
         });
         on!(GithubPrList, |s, ctx, p| {

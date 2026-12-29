@@ -1,5 +1,8 @@
 //! The GitHub request budget of one host, shared by every repository.
 
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
+
 use reqwest::header::HeaderMap;
 
 /// Minimum spacing between the starts of two probe cycles.
@@ -123,5 +126,20 @@ impl RateBudget {
         let at = now.max(self.blocked_until).max(self.next_slot);
         self.next_slot = at + MIN_SPACING_MS;
         at
+    }
+}
+
+/// The budgets of every host, shared by pull request and issue sync.
+#[derive(Clone, Default)]
+pub struct Budgets(Arc<Mutex<HashMap<String, RateBudget>>>);
+
+impl Budgets {
+    /// `None` without a host.
+    pub fn with<T>(&self, host: &str, act: impl FnOnce(&mut RateBudget) -> T) -> Option<T> {
+        if host.is_empty() {
+            return None;
+        }
+        let mut hosts = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        Some(act(hosts.entry(host.to_string()).or_default()))
     }
 }

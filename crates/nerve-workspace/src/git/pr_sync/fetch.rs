@@ -105,9 +105,7 @@ impl Inner {
             .unwrap_or(0);
         entry.poll_interval_ms = entry.poll_interval_ms.max(interval.saturating_mul(1000));
         let host = entry.host.clone();
-        if !host.is_empty() {
-            state.budgets.entry(host).or_default().observe(headers);
-        }
+        self.budgets.with(&host, |budget| budget.observe(headers));
         Ok(())
     }
 
@@ -166,7 +164,8 @@ impl Inner {
                     Some(headers) => {
                         snapshot.status = GithubPrSyncStatus::RateLimited;
                         let host = found.host.clone();
-                        state.budgets.entry(host).or_default().limited(now, headers)
+                        let until = self.budgets.with(&host, |b| b.limited(now, headers));
+                        until.unwrap_or(now + 60_000)
                     }
                     None => {
                         snapshot.status = GithubPrSyncStatus::Error;
@@ -278,9 +277,11 @@ impl Inner {
         found.backoff_until = None;
         let (host, mut snapshot) = (found.host.clone(), found.snapshot.clone());
         let now = self.now();
-        let budget = state.budgets.entry(host).or_default();
-        budget.succeeded();
-        snapshot.status = if budget.low(now) {
+        let low = self.budgets.with(&host, |budget| {
+            budget.succeeded();
+            budget.low(now)
+        });
+        snapshot.status = if low == Some(true) {
             GithubPrSyncStatus::RateLimited
         } else {
             GithubPrSyncStatus::Fresh

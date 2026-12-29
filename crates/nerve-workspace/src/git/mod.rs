@@ -4,6 +4,7 @@ pub mod activity;
 pub mod background_fetch;
 mod coalescer;
 mod error;
+pub mod issue_sync;
 pub mod metadata_cache;
 pub mod operations;
 mod paths;
@@ -27,8 +28,8 @@ pub use error::Error;
 pub use paths::relative_inside;
 pub use read_errors::{is_transient_read_error, read_error, read_error_from, summary_error};
 pub use service::{
-    BACKGROUND_FETCH_ENV, BackgroundFetch, GitObservers, GitService, OverviewObservation,
-    PrAvailability, PrSummaries, ProbeHead, PullProbeRow, RemoteCacheChange,
+    BACKGROUND_FETCH_ENV, BackgroundFetch, GitObservers, GitService, IssueList,
+    OverviewObservation, PrAvailability, PrSummaries, ProbeHead, PullProbeRow,
 };
 pub use status::parse_porcelain_v2;
 pub use worktree_id::{

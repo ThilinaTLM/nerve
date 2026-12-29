@@ -129,6 +129,25 @@ pub const PR_FILE_DIFF_QUERY: &str = "
   }
 ";
 
+pub const ISSUE_FIELDS: &str = "
+  number title url state stateReason(enableDuplicate: true) createdAt updatedAt
+  author { login avatarUrl }
+  commentCount: comments { totalCount }
+  labels(first: 20) { nodes { name color } }
+  assignees(first: 10) { nodes { login avatarUrl } }
+  milestone { title }
+  closedByPullRequestsReferences(first: 10, includeClosedPrs: true) {
+    nodes { number title url state isDraft }
+  }
+";
+
+pub const ISSUE_TEXT_FIELDS: &str = "
+  body
+  comments(last: 100) {
+    nodes { id databaseId author { login avatarUrl } body createdAt updatedAt url }
+  }
+";
+
 fn quote(value: &str) -> String {
     format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
 }

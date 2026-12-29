@@ -16,14 +16,16 @@ fn project_notices_follow_the_connections_demand() {
             demand.accepts("filesystem.project.changed", &project),
             demand.accepts("git.workspace.changed", &project),
             demand.accepts("github.pr.changed", &repo),
+            demand.accepts("github.issue.changed", &repo),
         ]
     };
-    assert_eq!(heard(&demand), [false; 3]);
+    assert_eq!(heard(&demand), [false; 4]);
     demand.receive(&request("filesystem.project.monitor.sync", project.clone()));
     let visible = json!({ "projectId": "p", "visible": true });
     demand.receive(&request("git.workspace.watch.sync", visible));
     demand.receive(&request("github.pr.watch.sync", repo.clone()));
-    assert_eq!(heard(&demand), [true; 3]);
+    demand.receive(&request("github.issue.watch.sync", repo.clone()));
+    assert_eq!(heard(&demand), [true; 4]);
     demand.receive(&request(
         "filesystem.project.monitor.clear",
         project.clone(),
@@ -31,7 +33,8 @@ fn project_notices_follow_the_connections_demand() {
     let released = json!({ "projectId": "p", "visible": false, "detail": [] });
     demand.receive(&request("git.workspace.watch.sync", released));
     demand.receive(&request("github.pr.watch.clear", repo.clone()));
-    assert_eq!(heard(&demand), [false; 3]);
+    demand.receive(&request("github.issue.watch.clear", repo.clone()));
+    assert_eq!(heard(&demand), [false; 4]);
     assert!(demand.accepts("settings.updated", &json!({})));
     assert!(!demand.accepts("git.repository.changed", &project));
 }

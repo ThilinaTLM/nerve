@@ -1,11 +1,10 @@
-use nerve_contracts::{ConversationReference, ConversationReferenceRelationship};
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 
 use super::super::{
-    PrDemand, RateBudget, WatchRegistry, created_pr_reference, diff_prs, next_pr_probe,
-    policy::ProbeInput, rate_limit_backoff, retain_prs,
+    PrDemand, WatchRegistry, diff_prs, next_pr_probe, policy::ProbeInput, retain_prs,
 };
 use super::{demand, pr};
+use crate::github::budget::{RateBudget, rate_limit_backoff};
 
 fn headers(pairs: &[(&'static str, &'static str)]) -> HeaderMap {
     pairs
@@ -140,27 +139,4 @@ fn the_budget_is_low_near_the_limit_until_reset() {
     assert!(!budget.low(2_000_001));
     let spent = headers(&[("x-ratelimit-remaining", "0"), ("x-ratelimit-reset", "500")]);
     assert_eq!(budget.limited(100_000, &spent), 500_000);
-}
-
-#[test]
-fn created_references_match_remotes_by_owner_and_repo() {
-    let reference = |relationship, url: &str| ConversationReference {
-        provider: "github".into(),
-        resource_key: "github.com/a/b/pull/4".into(),
-        kind: "pull_request".into(),
-        relationship,
-        url: Some(url.into()),
-        container: "A/B".into(),
-        identifier: "4".into(),
-    };
-    use ConversationReferenceRelationship::{Created, Referenced};
-    let url = "https://github.com/A/B/pull/4";
-    let created = created_pr_reference(&reference(Created, url)).expect("a pull request");
-    assert_eq!(created.number, 4);
-    assert!(created.matches("github.com/a/b"));
-    assert!(!created.matches("github.com/other/b"));
-    assert!(!created.matches("enterprise.example/a/b"));
-    assert_eq!(created_pr_reference(&reference(Referenced, url)), None);
-    let issue = "https://github.com/A/B/issues/4";
-    assert_eq!(created_pr_reference(&reference(Created, issue)), None);
 }

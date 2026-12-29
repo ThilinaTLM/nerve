@@ -1,60 +1,26 @@
-//! `PrCard`: one pull request as a card, shared by the Pull Requests panel
-//! and the Git panel's repository list. A port of the web's
-//! `GitPullRequestRow.svelte`: state icon, number, author and age, a
-//! checked-out marker, copy-link and open-on-GitHub buttons, the title, a
-//! checks chip that lists the runs on hover and expands to them on click, the comment count and the
-//! line counts. A click opens it, a right click asks for its menu, and
-//! dragging it onto the composer mentions it.
+//! `PrCard`: one pull request as an [`ItemCard`], shared by the Pull Requests
+//! panel and the Git panel's repository list. It adds a checked-out marker, a
+//! checks chip that lists the runs on hover and expands to them on click, the
+//! comment count and the line counts.
 
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, AppContext as _, ClipboardItem, Context, ElementId, InteractiveElement,
-    IntoElement, ParentElement, Pixels, Point, Render, RenderOnce, Role, SharedString,
+    AnyElement, App, AppContext as _, Context, ElementId, InteractiveElement, IntoElement,
+    ParentElement, Pixels, Point, Render, RenderOnce, Role, SharedString,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, rems,
 };
 use nerve_client::contracts::{GithubChecksSummary, GithubChecksSummaryStatus, GithubPr};
-use nerve_ui::components::{DiffStat, IconButton, panel_card};
+use nerve_ui::components::DiffStat;
 use nerve_ui::prelude::*;
-use nerve_ui::style::{FONT_SANS, radius};
+use nerve_ui::style::radius;
 use nerve_ui::{IconSize, Spinner};
 
+use super::item_card::{ItemActions, ItemCard, comment_count};
 use crate::github::checks::{self, Group};
 use crate::relative_time::{RelativeStyle, now_ms, relative_time_label};
 
 type Handler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
-type MenuHandler = Rc<dyn Fn(Point<Pixels>, &mut Window, &mut App) + 'static>;
-
-/// A pull request being dragged: the composer mentions its URL.
-#[derive(Clone)]
-pub struct DraggedPullRequest {
-    pub url: String,
-}
-
-struct DragPreview {
-    label: SharedString,
-}
-
-impl Render for DragPreview {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        nerve_ui::perf_rendered!();
-        h_flex()
-            .gap_1p5()
-            .px_2()
-            .h(ControlSize::Medium.height())
-            .max_w(rems(20.))
-            .elevation(Elevation::Elevated, cx)
-            .text_role(TextRole::Ui)
-            .text_color(cx.theme().colors.text.default)
-            .font_family(FONT_SANS)
-            .child(
-                Icon::new(IconName::GitPullRequest)
-                    .size(IconSize::Small)
-                    .color(TextColor::Muted),
-            )
-            .child(div().min_w_0().truncate().child(self.label.clone()))
-    }
-}
 
 /// The glyph, tone and label of a PR's state.
 pub fn state_glyph(state: &str, is_draft: bool) -> (IconName, Tone, &'static str) {
@@ -150,9 +116,8 @@ pub struct PrCard {
     pr: GithubPr,
     expanded: bool,
     checked_out: bool,
-    on_open: Option<Handler>,
     on_toggle_checks: Option<Handler>,
-    on_menu: Option<MenuHandler>,
+    actions: ItemActions,
 }
 
 impl PrCard {
@@ -164,9 +129,8 @@ impl PrCard {
             pr,
             expanded: false,
             checked_out: false,
-            on_open: None,
             on_toggle_checks: None,
-            on_menu: None,
+            actions: ItemActions::default(),
         }
     }
 
@@ -183,7 +147,7 @@ impl PrCard {
     }
 
     pub fn on_open(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        self.on_open = Some(Rc::new(handler));
+        self.actions = self.actions.on_open(handler);
         self
     }
 
@@ -197,7 +161,7 @@ impl PrCard {
         mut self,
         handler: impl Fn(Point<Pixels>, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.on_menu = Some(Rc::new(handler));
+        self.actions = self.actions.on_menu(handler);
         self
     }
 }
@@ -209,90 +173,16 @@ impl RenderOnce for PrCard {
         let id = self.id;
         let (state_icon, state_tone, state_label) = state_glyph(&pr.state, pr.is_draft);
         let age = relative_time_label(Some(&pr.updated_at), RelativeStyle::Compact, now_ms());
-        let author = pr.author.clone().unwrap_or_else(|| "unknown".into());
-        let meta = if age.is_empty() {
-            author
-        } else {
-            format!("{author} \u{b7} {age}")
-        };
         let has_details = !pr.checks.runs.is_empty();
         let expanded = self.expanded && has_details;
-        let copy_url = pr.url.clone();
-        let open_url = pr.url.clone();
-        let drag = DraggedPullRequest {
-            url: pr.url.clone(),
-        };
-        let drag_label = SharedString::from(format!("#{} {}", pr.number, pr.title));
-        // The card is a raised surface; hover steps over it like the web's `bg-hover`.
-        let hover = c.surface.card.blend(c.ghost.hover);
-        let focus = c.border.focused;
-        let number = pr.number;
-
-        let header = h_flex()
-            .min_w_0()
-            .gap_1p5()
-            .child(
-                div()
-                    .id(SharedString::from(format!("{id}-state")))
-                    .flex_none()
-                    .role(Role::Image)
-                    .aria_label(format!("{state_label} pull request"))
-                    .child(
-                        Icon::new(state_icon)
-                            .size(IconSize::Medium)
-                            .color(state_tone),
-                    ),
-            )
-            .child(div().flex_none().font_mono().child(format!("#{number}")))
-            .child(
-                div()
-                    .min_w_0()
-                    .truncate()
-                    .text_color(c.text.muted)
-                    .child(meta),
-            )
-            .when(self.checked_out, |el| {
-                el.child(
-                    div()
-                        .id(SharedString::from(format!("{id}-out")))
-                        .flex_none()
-                        .role(Role::Image)
-                        .aria_label("Checked out locally")
-                        .child(Icon::new(IconName::CircleCheck).size(IconSize::Medium)),
-                )
-            })
-            .child(div().flex_1())
-            .child(
-                h_flex()
-                    .flex_none()
-                    .child(
-                        IconButton::new(
-                            SharedString::from(format!("{id}-copy")),
-                            IconName::Link,
-                            format!("Copy link to PR #{number}"),
-                        )
-                        .on_click(move |_, _, cx| {
-                            cx.stop_propagation();
-                            cx.write_to_clipboard(ClipboardItem::new_string(copy_url.clone()));
-                        }),
-                    )
-                    .child(
-                        IconButton::new(
-                            SharedString::from(format!("{id}-github")),
-                            IconName::ExternalLink,
-                            format!("Open PR #{number} on GitHub"),
-                        )
-                        .on_click(move |_, _, cx| {
-                            cx.stop_propagation();
-                            crate::markdown::links::open_web(&open_url, cx);
-                        }),
-                    ),
-            );
-
-        let title = div()
-            .text_color(c.text.default)
-            .line_clamp(2)
-            .child(pr.title.clone());
+        let checked_out = self.checked_out.then(|| {
+            div()
+                .id(SharedString::from(format!("{id}-out")))
+                .flex_none()
+                .role(Role::Image)
+                .aria_label("Checked out locally")
+                .child(Icon::new(IconName::CircleCheck).size(IconSize::Medium))
+        });
 
         let tone = checks_tone(&pr.checks);
         let colors = cx.theme().status(tone);
@@ -372,20 +262,7 @@ impl RenderOnce for PrCard {
             .min_w_0()
             .gap_2()
             .child(chip)
-            .when(pr.comment_count > 0, |el| {
-                el.child(
-                    h_flex()
-                        .flex_none()
-                        .gap_1()
-                        .text_color(c.text.muted)
-                        .child(
-                            Icon::new(IconName::MessageSquare)
-                                .size(IconSize::XSmall)
-                                .color(TextColor::Muted),
-                        )
-                        .child(pr.comment_count.to_string()),
-                )
-            })
+            .children(comment_count(pr.comment_count))
             .child(div().flex_1())
             .child(
                 div()
@@ -424,49 +301,21 @@ impl RenderOnce for PrCard {
                 }))
         });
 
-        let on_open = self.on_open;
-        let on_menu = self.on_menu;
-        let key_open = on_open.clone();
-        panel_card(cx)
-            .id(SharedString::from(format!("{id}-card")))
-            .role(Role::ListItem)
-            .aria_label(format!("#{number} {}", pr.title))
-            .tab_index(0)
-            .cursor_pointer()
-            .hover(move |s| s.bg(hover))
-            .focus_visible(move |s| s.border_1().border_color(focus))
-            .on_key_down(move |event, window, cx| {
-                if matches!(event.keystroke.key.as_str(), "enter" | "space")
-                    && let Some(open) = &key_open
-                {
-                    cx.stop_propagation();
-                    open(window, cx);
-                }
-            })
-            .on_click(move |event, window, cx| {
-                // The second click of a double-click may have been meant for
-                // a row that the card just took the place of.
-                if event.click_count() > 1 {
-                    return;
-                }
-                if let Some(open) = &on_open {
-                    open(window, cx);
-                }
-            })
-            .on_menu_gesture(move |at: &Point<Pixels>, window, cx| {
-                if let Some(menu) = &on_menu {
-                    cx.stop_propagation();
-                    menu(*at, window, cx);
-                }
-            })
-            .on_drag(drag, move |_, _, _, cx| {
-                cx.new(|_| DragPreview {
-                    label: drag_label.clone(),
-                })
-            })
-            .child(header)
-            .child(title)
-            .child(footer)
-            .children(runs)
+        ItemCard {
+            id,
+            noun: "PR",
+            icon: state_icon,
+            tone: state_tone,
+            state: format!("{state_label} pull request").into(),
+            number: pr.number.unsigned_abs(),
+            author: pr.author,
+            age,
+            title: pr.title.into(),
+            url: pr.url,
+            mark: checked_out.map(IntoElement::into_any_element),
+            footer: Some(footer.into_any_element()),
+            below: runs.map(IntoElement::into_any_element),
+            actions: self.actions,
+        }
     }
 }

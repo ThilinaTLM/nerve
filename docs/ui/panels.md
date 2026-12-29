@@ -1,6 +1,6 @@
 # Panel views
 
-The dock panels are Conversations, Files, Search, Launches, Git, Pull requests and Notes (`crates/nerve-app/src/panels`).
+The dock panels are Conversations, Files, Search, Launches, Git, Pull requests, Issues and Notes (`crates/nerve-app/src/panels`).
 
 - A panel can sit in any dock, so it must not assume its width or which dock holds it.
 - Build it from `nerve-ui` components:
@@ -17,3 +17,4 @@ The dock panels are Conversations, Files, Search, Launches, Git, Pull requests a
 
 - One scroll region per panel, or one per section.
 - Sections are flat: no bordered cards and no nested panels.
+- Pull requests and issues share one card, `ItemCard` (`crates/nerve-app/src/git_ui/item_card.rs`): change both lists there. `PrCard` and `IssueCard` add the footer.

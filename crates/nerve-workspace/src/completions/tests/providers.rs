@@ -1,6 +1,6 @@
 use nerve_contracts::{
     AvailableSkill, CompletionSearchResult, CompletionSelectParams, CompletionSelectParamsAction,
-    CompletionSourceStateStatus as Status, GithubIssueSummary, GithubPr, LaunchDefinitionCatalog,
+    CompletionSourceStateStatus as Status, GithubIssue, GithubPr, LaunchDefinitionCatalog,
     LaunchRecord, Project,
 };
 
@@ -71,7 +71,7 @@ impl CompletionSources for World {
         &self,
         _project_id: &str,
         _repository: &str,
-    ) -> Result<RemoteRepo<GithubIssueSummary>, ServiceError> {
+    ) -> Result<RemoteRepo<GithubIssue>, ServiceError> {
         Err(ServiceError::internal("no"))
     }
     fn launches(&self) -> Vec<LaunchRecord> {

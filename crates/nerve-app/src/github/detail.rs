@@ -261,14 +261,14 @@ pub fn file_diff_params(
     })
 }
 
-/// `host/owner/repo#number` (lowercased) of a pull request URL: how
+/// `host/owner/repo#number` (lowercased) of a pull request or issue URL: how
 /// conversations reference it.
 pub fn resource_key(url: &str) -> Option<String> {
     let rest = url.split_once("://")?.1;
     let (host, path) = rest.split_once('/')?;
     let path = path.split(['?', '#']).next()?.trim_end_matches('/');
     let parts: Vec<&str> = path.split('/').collect();
-    let [owner, repo, "pull", number] = parts[..] else {
+    let [owner, repo, "pull" | "issues", number] = parts[..] else {
         return None;
     };
     if owner.is_empty()

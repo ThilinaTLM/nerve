@@ -26,7 +26,8 @@ use crate::conversation_list::plain_title;
 use crate::panels::conversation_dialogs::{RenameEvent, RenameForm};
 use crate::panels::conversations::conversation_entries;
 use crate::panels::{
-    ConversationsPanel, FilesPanel, GitPanel, LaunchesPanel, NotesPanel, PullRequestsPanel,
+    ConversationsPanel, FilesPanel, GitPanel, IssuesPanel, LaunchesPanel, NotesPanel,
+    PullRequestsPanel,
 };
 use crate::shell::panel::Panel as _;
 use crate::tabs::TabKey;
@@ -81,18 +82,31 @@ fn panel_of(part: Work) -> &'static str {
         Work::Changes => GitPanel::ID,
         Work::Files => FilesPanel::ID,
         Work::PullRequests => PullRequestsPanel::ID,
+        Work::Issues => IssuesPanel::ID,
         Work::Launches => LaunchesPanel::ID,
         Work::Notes => NotesPanel::ID,
     }
 }
 
-const WORK: [(Work, &str, &str); 5] = [
+const WORK: [(Work, &str, &str); 6] = [
     (Work::Changes, "changes", "Changes"),
     (Work::Files, "files", "Files"),
     (Work::PullRequests, "prs", "PRs"),
+    (Work::Issues, "issues", "Issues"),
     (Work::Launches, "launches", "Launches"),
     (Work::Notes, "notes", "Notes"),
 ];
+
+fn work_icon(part: Work) -> IconName {
+    match part {
+        Work::Changes => IconName::Diff,
+        Work::Files => IconName::FolderTree,
+        Work::PullRequests => IconName::GitPullRequest,
+        Work::Issues => IconName::CircleDot,
+        Work::Launches => IconName::Terminal,
+        Work::Notes => IconName::NotebookPen,
+    }
+}
 
 impl Workspace {
     /// Follows the window's width; called when the workspace renders.
@@ -768,7 +782,10 @@ impl Workspace {
             .relative()
             .size_full()
             .child(
-                h_flex()
+                // Two rows of three: six in one row have no room for a label.
+                div()
+                    .grid()
+                    .grid_cols(3)
                     .flex_none()
                     .w_full()
                     .px_4()
@@ -808,7 +825,10 @@ impl Workspace {
         let parts = SegmentedControl::new("phone-work-parts", "Show")
             .full_width()
             .size(ControlSize::Medium)
-            .options(WORK.map(|(_, id, label)| SegmentOption::new(id, label)))
+            // Icons, those of the project's tiles: six labels are wider than a phone.
+            .options(
+                WORK.map(|(part, id, label)| SegmentOption::new(id, label).icon(work_icon(part))),
+            )
             .selected(selected)
             .on_select(move |picked, _, cx| {
                 let Some((part, ..)) = WORK.iter().find(|(_, id, _)| *id == picked.as_ref()) else {
@@ -956,21 +976,15 @@ fn work_tile(
         Some(changes) => changes_label(changes).into(),
         None => SharedString::from(label),
     };
-    let icon = match part {
-        Work::Changes => IconName::Diff,
-        Work::Files => IconName::FolderTree,
-        Work::PullRequests => IconName::GitPullRequest,
-        Work::Launches => IconName::Terminal,
-        Work::Notes => IconName::NotebookPen,
-    };
-    v_flex()
+    h_flex()
         .id(SharedString::from(format!("phone-tile-{id}")))
         .role(gpui::Role::Button)
         .aria_label(name)
-        .flex_1()
         .min_w_0()
-        .py_1p5()
-        .items_center()
+        .h(rems(2.25))
+        .px_2()
+        .gap_1p5()
+        .justify_center()
         .rounded(radius::LG)
         .border_1()
         .border_color(c.border.variant)
@@ -978,20 +992,19 @@ fn work_tile(
         .cursor_pointer()
         .active(move |s| s.bg(pressed))
         .child(
-            h_flex()
-                .h(rems(1.25))
-                .gap_1()
-                .child(Icon::new(icon).size(IconSize::Large).color(match badge {
+            Icon::new(work_icon(part))
+                .size(IconSize::Large)
+                .color(match badge {
                     Some(_) => TextColor::Status(Tone::Warning),
                     None => TextColor::Muted,
-                }))
-                .children(badge.map(|changes| {
-                    Label::new(changes.to_string())
-                        .role(TextRole::Caption)
-                        .color(Tone::Warning)
-                })),
+                }),
         )
         .child(Label::new(label).role(TextRole::Caption))
+        .children(badge.map(|changes| {
+            Label::new(changes.to_string())
+                .role(TextRole::Caption)
+                .color(Tone::Warning)
+        }))
 }
 
 fn changes_label(changes: u64) -> String {
