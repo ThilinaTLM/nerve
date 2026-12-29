@@ -208,6 +208,7 @@ impl Unit<'_> {
             }
         }
         if !lines.is_empty() {
+            // The client reads these lines for its card (`transcript/notice/check_in.rs`).
             let text = format!(
                 "Check whether this background work is still making progress:\n{}",
                 lines.join("\n")

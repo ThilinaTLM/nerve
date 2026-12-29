@@ -289,6 +289,12 @@ fn notice_events(mode: &str) -> Vec<(i64, Make)> {
                 json!({ "subtype": "notification", "producer": "fixture", "text": "The workspace was switched to the `release` branch." }),
             ),
         ),
+        (
+            508,
+            system(
+                json!({ "subtype": "notification", "producer": "background-check-in", "text": "Check whether this background work is still making progress:\n- Command bash_1 \"pnpm test --watch\": running 20m, last output 12m ago\n- Sub-agent \"auth-research\": running 31m, last step 4s ago" }),
+            ),
+        ),
         (500, execution("started", json!({}))),
         (
             495,

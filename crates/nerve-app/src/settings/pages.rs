@@ -150,7 +150,7 @@ pub static PAGES: [Page; 21] = [
                 id: "check-ins",
                 label: "Check-ins",
                 description: "Wake an agent when the work it waits for takes unusually long.",
-                icon: IconName::Timer,
+                icon: IconName::ClockAlert,
                 phone: true,
             },
         ],

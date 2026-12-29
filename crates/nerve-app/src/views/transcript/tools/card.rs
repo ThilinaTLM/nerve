@@ -30,6 +30,7 @@ pub enum CardGlyph {
     Compaction,
     Branch,
     Subagent,
+    CheckIn,
     System,
 }
 
@@ -43,6 +44,7 @@ impl CardGlyph {
             CardGlyph::Compaction => IconName::Layers,
             CardGlyph::Branch => IconName::GitBranch,
             CardGlyph::Subagent => IconName::Users,
+            CardGlyph::CheckIn => IconName::ClockAlert,
             CardGlyph::System => IconName::Info,
         }
     }

@@ -472,3 +472,35 @@ fn token_counts_read_like_the_web() {
     assert_eq!(count_logical_lines("a\nb\n"), 2);
     assert_eq!(count_logical_lines(""), 0);
 }
+
+#[test]
+fn a_check_in_on_one_command_names_it_and_opens_it() {
+    let notice = check_in_notice(
+        "Check whether this background work is still making progress:\n- Command bash_1 \"echo \"a\": b\": running 2m, no output yet",
+    )
+    .expect("parses");
+    assert_eq!(notice.badge, "check_in");
+    assert_eq!(notice.arg.as_deref(), Some("echo \"a\": b"));
+    assert_eq!(
+        notice.chips,
+        vec![chip("running 2m"), chip("no output yet")]
+    );
+    assert_eq!(
+        notice.action.map(|a| a.kind),
+        Some(NoticeActionKind::OpenTask("bash_1".into()))
+    );
+}
+
+#[test]
+fn a_check_in_on_several_lists_them_and_other_text_is_left_to_the_plain_notice() {
+    let notice = check_in_notice(
+        "Check whether this background work is still making progress:\n- Command bash_1 \"make\": running 20m, last output 1s ago\n- Sub-agent \"Fixer\": running 30m, last step 4s ago",
+    )
+    .expect("parses");
+    assert_eq!(notice.arg.as_deref(), Some("1 command, 1 sub-agent"));
+    assert_eq!(
+        notice.sections[0].text,
+        "make: running 20m, last output 1s ago\nFixer: running 30m, last step 4s ago"
+    );
+    assert_eq!(check_in_notice("Look at this:\nsomething else"), None);
+}

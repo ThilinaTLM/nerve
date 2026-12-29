@@ -43,6 +43,7 @@ fn glyph(glyph: NoticeGlyph) -> CardGlyph {
         NoticeGlyph::Compaction => CardGlyph::Compaction,
         NoticeGlyph::Subagent => CardGlyph::Subagent,
         NoticeGlyph::Branch => CardGlyph::Branch,
+        NoticeGlyph::CheckIn => CardGlyph::CheckIn,
         NoticeGlyph::System => CardGlyph::System,
     }
 }
