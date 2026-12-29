@@ -337,12 +337,16 @@ impl RenderOnce for PanelSections {
                 canvas(
                     {
                         let state = state.clone();
-                        move |bounds, _, cx| {
+                        move |bounds, window, cx| {
                             let height = f32::from(bounds.size.height) - dividers_px(n);
                             if (state.read(cx).total - height).abs() > 0.5 {
-                                state.update(cx, |st, cx| {
-                                    st.total = height;
-                                    cx.notify();
+                                // gpui draws no frame for a notification sent
+                                // while it draws.
+                                window.defer(cx, move |_, cx| {
+                                    state.update(cx, |st, cx| {
+                                        st.total = height;
+                                        cx.notify();
+                                    });
                                 });
                             }
                         }
@@ -603,3 +607,7 @@ fn divider(
         )
         .into_any_element()
 }
+
+#[cfg(test)]
+#[path = "tests/panel_sections.rs"]
+mod tests;

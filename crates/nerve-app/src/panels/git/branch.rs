@@ -264,12 +264,16 @@ impl GitPanel {
                 .child(card)
                 .child(
                     canvas(
-                        move |bounds, _, cx| {
+                        move |bounds, window, cx| {
                             let height = f32::from(bounds.size.height);
                             if (height - measured).abs() > 0.5 {
-                                let _ = this.update(cx, |p, cx| {
-                                    p.card_px = height;
-                                    cx.notify();
+                                // gpui draws no frame for a notification sent
+                                // while it draws.
+                                window.defer(cx, move |_, cx| {
+                                    let _ = this.update(cx, |p, cx| {
+                                        p.card_px = height;
+                                        cx.notify();
+                                    });
                                 });
                             }
                         },
