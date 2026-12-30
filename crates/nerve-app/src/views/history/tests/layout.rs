@@ -85,3 +85,45 @@ fn several_first_messages_stand_side_by_side() {
     assert_ne!(at(&items, 0).x, at(&items, 1).x);
     assert!(at(&items, 0).parent.is_none());
 }
+
+/// Your messages and their replies in turn, `turns` of each.
+fn talk(turns: usize) -> Branches {
+    Branches::new(
+        (0..turns * 2)
+            .map(|ix| EventTreeNode {
+                id: ix.to_string(),
+                previous_event_id: ix.checked_sub(1).map(|p| p.to_string()),
+                type_: match ix % 2 {
+                    0 => EventTreeNodeType::UserMessage,
+                    _ => EventTreeNodeType::AssistantMessage,
+                },
+                text: ix.to_string(),
+                tool_calls: 0,
+                created_at: "2026-10-10T00:00:00Z".into(),
+            })
+            .collect(),
+    )
+}
+
+#[test]
+fn a_fold_keeps_each_message_with_its_reply() {
+    let boxes = |items: Vec<Item>| -> Vec<_> { items.iter().map(|i| (i.card, i.folded)).collect() };
+    let t = talk(8);
+    let ends = [(0, 0), (1, 0), (2, 12), (14, 0), (15, 0)];
+    assert_eq!(boxes(place(&t, 15, &[], None)), ends);
+    // Waiting for the reply to the last message, or back at a message.
+    let folds = boxes(place(&t, 14, &[], None));
+    assert_eq!(
+        folds,
+        [(0, 0), (1, 0), (2, 10), (12, 0), (13, 0), (14, 0), (15, 0)]
+    );
+    // A short conversation shows everything.
+    assert_eq!(place(&talk(4), 7, &[], None).len(), 8);
+}
+
+#[test]
+fn a_reply_is_closer_to_its_message_than_the_next_message() {
+    let items = place(&talk(2), 3, &[], None);
+    let gap = |ix: usize| items[ix + 1].y - items[ix].y - items[ix].height;
+    assert_eq!((items[0].y, gap(0), gap(1)), (0., REPLY_GAP, GAP_Y));
+}

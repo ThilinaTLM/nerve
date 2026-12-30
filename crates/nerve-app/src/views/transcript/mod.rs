@@ -438,10 +438,14 @@ impl TranscriptView {
         let Some(message) = self.conversation.read(cx).reveal.clone() else {
             return;
         };
-        let rows = self.transcript.read(cx).transcript().rows();
+        let transcript = self.transcript.read(cx).transcript();
         let found = (0..self.folded.len()).find(|ix| {
-            (self.folded.row(*ix, rows))
-                .is_some_and(|row| rows::message_event(&row.kind) == Some(message.as_str()))
+            (self.folded.row(*ix, transcript.rows())).is_some_and(|row| match &row.kind {
+                RowKind::Text { .. } => {
+                    (transcript.anchor(&row.key)).is_some_and(|at| at.event_id == message)
+                }
+                kind => rows::message_event(kind) == Some(message.as_str()),
+            })
         });
         if let Some(ix) = found {
             self.conversation.update(cx, |c, _| c.reveal = None);

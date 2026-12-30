@@ -1,6 +1,6 @@
 //! History: a conversation's branches as a graph of cards in a centre tab.
-//! One card is a message of yours with the reply it got; a click opens the
-//! card with its actions, a right-click offers the same as a menu. The state
+//! One card is a message of yours or a reply; a click opens the card with
+//! its actions, a right-click offers the same as a menu. The state
 //! and what the actions do are here, the moving view in `camera`, the drawing
 //! in `graph` and where the cards go in `layout`.
 
@@ -233,7 +233,7 @@ impl HistoryPane {
             return;
         }
         let id = self.id(cx);
-        let event = self.tree.message_event(card).to_string();
+        let event = self.tree.text_event(card).to_string();
         let head = (!on).then(|| self.tree.leaf(card).to_string());
         (self.hub).update(cx, |hub, cx| hub.show_message(id, event, head, cx));
     }
@@ -245,7 +245,7 @@ impl HistoryPane {
             && self.tree.end(card).is_some()
     }
 
-    /// Continues the conversation after this message's reply.
+    /// Continues the conversation after this reply.
     fn continue_from(&mut self, card: usize, window: &mut Window, cx: &mut Context<Self>) {
         if self.locked(cx) || !self.can_continue(card) {
             return;
