@@ -21,8 +21,8 @@ const TEXT_SIZES: [(&str, &str, f32); 3] = [
 
 pub struct PhoneSettings {
     pub(super) workspace: WeakEntity<Workspace>,
-    /// The daemon's tunnel status; the inner `None` until it is read.
-    pub(super) tunnel: Option<Option<serde_json::Value>>,
+    /// The daemon's tunnel and iroh status; the inner `None` until they are read.
+    pub(super) access: Option<Option<serde_json::Value>>,
     #[cfg(any(target_family = "wasm", target_os = "android"))]
     pub(super) device: super::device::DeviceRow,
     #[cfg(target_family = "wasm")]
@@ -40,7 +40,7 @@ impl PhoneSettings {
             .detach();
         Self {
             workspace,
-            tunnel: None,
+            access: None,
             #[cfg(any(target_family = "wasm", target_os = "android"))]
             device: Default::default(),
             #[cfg(target_family = "wasm")]
@@ -57,7 +57,7 @@ impl Render for PhoneSettings {
         if !servers.is_empty() {
             rows.push(section("Servers", None));
             for server in servers {
-                let name = SharedString::from(server.name().to_string());
+                let name = SharedString::from(server.name());
                 let state = match server.current {
                     true => "Connected",
                     false => "Tap to switch",

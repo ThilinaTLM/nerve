@@ -156,7 +156,8 @@ fn a_remote_daemon_that_refuses_the_credential_ends_the_connection() {
         let _ = stream.read(&mut [0; 4096]);
         let _ = stream.write_all(b"HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\n\r\n");
     });
-    let remote = crate::RemoteServer::new(origin, "secret".into(), std::sync::Arc::new(NoStore));
+    let remote =
+        crate::RemoteServer::new(origin, None, "secret".into(), std::sync::Arc::new(NoStore));
     let target = DaemonTarget::Server(std::sync::Arc::new(remote));
     let (_client, mut events) = Client::connect(target, Channel::Workbench);
     block_on(async {

@@ -322,7 +322,7 @@ impl Workspace {
                 for server in crate::servers::known(cx) {
                     let origin = server.origin.clone();
                     entries.push(
-                        MenuEntry::item(server.name().to_string(), move |_, cx| {
+                        MenuEntry::item(server.name(), move |_, cx| {
                             crate::servers::switch(&origin, cx)
                         })
                         .radio(server.current),
@@ -495,7 +495,7 @@ impl Workspace {
                             })
                             .role(TextRole::Heading),
                         )
-                        .children(server.map(|server| self.phone_server(server.name(), cx))),
+                        .children(server.map(|server| self.phone_server(&server.name(), cx))),
                 )
                 .child(
                     IconButton::new("phone-status-button", IconName::Activity, "Status")

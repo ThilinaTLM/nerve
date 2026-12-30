@@ -14,6 +14,7 @@ pub mod effects;
 pub mod env;
 mod files_git;
 pub mod http;
+pub mod iroh;
 pub mod lifecycle;
 pub mod network;
 pub mod rpc;

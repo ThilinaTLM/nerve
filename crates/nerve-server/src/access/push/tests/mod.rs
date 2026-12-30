@@ -61,6 +61,7 @@ async fn paired(
             method: DeviceMethod::Pairing,
             ip: None,
             user_agent: None,
+            iroh_key: None,
         })
         .await
         .unwrap();

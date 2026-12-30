@@ -63,6 +63,19 @@ pub enum TunnelStatus {
     Problem { problem: TunnelProblem },
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
+#[serde(tag = "state")]
+pub enum IrohStatus {
+    #[serde(rename = "off")]
+    Off,
+    #[serde(rename = "starting")]
+    Starting,
+    #[serde(rename = "ready")]
+    Ready { address: ::std::string::String },
+    #[serde(rename = "problem")]
+    Problem { detail: ::std::string::String },
+}
+
 string_enum!(DeviceKind {
     Browser = "browser",
     Mobile = "mobile",
@@ -130,6 +143,7 @@ string_enum!(PairingLinkKind {
     Lan = "lan",
     Tailscale = "tailscale",
     Vpn = "vpn",
+    Iroh = "iroh",
     Other = "other",
 });
 

@@ -81,6 +81,7 @@ pub async fn serve(
                     peer: Some(peer.ip()),
                     tls: tls.is_some(),
                     via_tunnel,
+                    iroh_key: None,
                 };
                 let (front, stop) = (front.clone(), stop.child_token());
                 match tls.clone() {
@@ -117,7 +118,7 @@ where
 {
     let ends = ConnectionStop(stop.clone());
     let service = service_fn(move |request: Request<Incoming>| {
-        let (front, ends) = (front.clone(), ends.clone());
+        let (front, ends, conn) = (front.clone(), ends.clone(), conn.clone());
         let mut request = request.map(Body::new);
         request.extensions_mut().insert(ends);
         async move { front.handle(request, conn).await }

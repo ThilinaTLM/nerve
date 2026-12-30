@@ -427,6 +427,7 @@ pub fn resolve_application_configuration(
     let tunnel = &network["tunnel"];
     let tunnel_enabled = tunnel["enabled"].as_bool().unwrap_or(false);
     let tunnel_port = tunnel["httpsPort"].whole_u64().unwrap_or(443);
+    let iroh_enabled = network["iroh"]["enabled"].as_bool().unwrap_or(false);
     let a = &active;
     let net = |selected, saved: Value, name| leaf(selected, saved, "daemon", a, ("network", name));
     let res = |selected, name: &str| {
@@ -494,9 +495,10 @@ pub fn resolve_application_configuration(
                 "httpsPort": net(https_port, network["httpsPort"].clone(), "httpsPort"),
                 "publicUrl": net(public_url, saved_public_url.into(), "publicUrl"),
                 "trustProxyPeers": net(trust_peers, saved_peers, "trustProxyPeers"),
-                // The tunnel applies on save, so its active value is the saved one.
+                // The tunnel and iroh apply on save, so their active value is the saved one.
                 "tunnelEnabled": leaf(from_settings(tunnel_enabled), tunnel_enabled, "none", &Value::Null, ("network", "tunnelEnabled")),
                 "tunnelHttpsPort": leaf(from_settings(tunnel_port), tunnel_port, "none", &Value::Null, ("network", "tunnelHttpsPort")),
+                "irohEnabled": leaf(from_settings(iroh_enabled), iroh_enabled, "none", &Value::Null, ("network", "irohEnabled")),
             },
             "diagnostics": {
                 "retentionDays": retention,

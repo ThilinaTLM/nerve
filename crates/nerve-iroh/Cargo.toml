@@ -1,0 +1,33 @@
+[package]
+name = "nerve-iroh"
+description = "Streams between a Nerve server and its paired apps over iroh, without a VPN or an open port."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Both ends on this machine, without a relay or lookups.
+testing = []
+
+[dependencies]
+# Without `portmapper`: Nerve does not open ports on the user's router.
+iroh = { version = "1.7", default-features = false, features = [
+  "fast-apple-datapath",
+  "tls-aws-lc-rs",
+] }
+thiserror.workspace = true
+tokio = { workspace = true, features = [
+  "io-util",
+  "macros",
+  "rt-multi-thread",
+  "sync",
+  "time",
+] }
+tracing.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["net"] }
+
+[lints]
+workspace = true

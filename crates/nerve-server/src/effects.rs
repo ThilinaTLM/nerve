@@ -20,6 +20,7 @@ use tokio::sync::mpsc;
 
 use crate::adapters::extensions::Extensions;
 use crate::adapters::titles::Titles;
+use crate::iroh::IrohService;
 use crate::tunnel::TunnelService;
 use crate::ws::hub::Hub;
 use nerve_workspace::activity::UnreadableConversations;
@@ -56,6 +57,7 @@ pub struct Effects {
     /// What admission and agent resources are built from.
     configuration: OnceLock<(AgentService, PermissionSource)>,
     tunnel: OnceLock<TunnelService>,
+    iroh: OnceLock<IrohService>,
     titles: OnceLock<Titles>,
     /// The sign-in notices of the credential refresh job.
     job_notices: OnceLock<(Arc<Operations>, JobBell)>,
@@ -161,6 +163,10 @@ impl Effects {
         let _ = self.tunnel.set(tunnel);
     }
 
+    pub fn bind_iroh(&self, iroh: IrohService) {
+        let _ = self.iroh.set(iroh);
+    }
+
     pub fn bind_completions(
         &self,
         completions: CompletionService,
@@ -248,6 +254,13 @@ impl Effects {
                 tokio::spawn(async move { tunnel.apply(wanted).await });
             }
             Err(error) => tracing::warn!(%error, "cannot read the tunnel settings"),
+        }
+    }
+
+    /// Like the tunnel, after the save has replied.
+    pub fn apply_iroh(&self) {
+        if let Some(iroh) = self.iroh.get().cloned() {
+            tokio::spawn(async move { iroh.apply().await });
         }
     }
 

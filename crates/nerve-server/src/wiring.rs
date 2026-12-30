@@ -24,6 +24,7 @@ use crate::http::auth::{self, ApiGate};
 use crate::http::routes::status::{ClientConfig, NoDesktopTools};
 use crate::http::static_files::StaticFiles;
 use crate::http::{boot, detach, routes};
+use crate::iroh::IrohService;
 use crate::lifecycle::startup::Controls;
 use crate::network::Network;
 use crate::services::{Environment, Services};
@@ -42,6 +43,7 @@ pub struct Shell {
     controls: OnceLock<Arc<dyn Controls>>,
     storage: OnceLock<nerve_storage::db::Db>,
     tunnel: Arc<OnceLock<TunnelService>>,
+    iroh: Arc<OnceLock<IrohService>>,
     services: OnceLock<Services>,
 }
 
@@ -65,6 +67,7 @@ impl Shell {
             controls: OnceLock::new(),
             storage: OnceLock::new(),
             tunnel: Arc::default(),
+            iroh: Arc::default(),
             services: OnceLock::new(),
         }
     }
@@ -151,6 +154,7 @@ impl Shell {
             containment: environment.containment.clone(),
             network: self.network.clone(),
             tunnel: self.tunnel.clone(),
+            iroh: self.iroh.clone(),
             desktop: Arc::new(NoDesktopTools),
         }
     }
@@ -166,6 +170,19 @@ impl Shell {
         let _ = self.tunnel.set(tunnel.clone());
         if let Some(services) = self.services.get() {
             services.effects.bind_tunnel(tunnel);
+        }
+    }
+
+    /// The access service, unless the home has no usable token.
+    pub fn access(&self) -> Option<Arc<AccessService>> {
+        self.access.clone()
+    }
+
+    /// Settings saves apply iroh access.
+    pub fn bind_iroh(&self, iroh: IrohService) {
+        let _ = self.iroh.set(iroh.clone());
+        if let Some(services) = self.services.get() {
+            services.effects.bind_iroh(iroh);
         }
     }
 

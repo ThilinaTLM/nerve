@@ -131,6 +131,8 @@ pub struct StatusResponse {
     )]
     pub mobile_https: ::std::option::Option<StatusResponseMobileHttps>,
     pub tunnel: TunnelStatus,
+    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    pub iroh: ::std::option::Option<IrohStatus>,
     pub storage: StatusResponseStorage,
     pub runtime: StatusResponseRuntime,
     #[serde(rename = "resourceContainment")]

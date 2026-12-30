@@ -10,8 +10,10 @@ use crate::files::kind::FileKind;
 
 impl FilePane {
     /// Only a complete text file inside the project can be previewed.
-    pub(super) fn can_preview_html(&self) -> bool {
+    pub(super) fn can_preview_html(&self, cx: &gpui::App) -> bool {
         !capabilities().local_files
+            // The preview is a page for the browser, which iroh does not reach.
+            && !self.hub.read(cx).daemon.is_iroh()
             && !outside_project(&self.tab.path)
             && self.doc.as_ref().is_some_and(|d| {
                 d.kind == FileKind::Html && d.response.text.is_some() && !d.response.truncated

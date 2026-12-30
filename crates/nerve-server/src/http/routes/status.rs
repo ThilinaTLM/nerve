@@ -7,10 +7,11 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::get;
-use nerve_contracts::{ExternalEditorStatuses, ExternalTerminalStatus, TunnelStatus};
+use nerve_contracts::{ExternalEditorStatuses, ExternalTerminalStatus, IrohStatus, TunnelStatus};
 use serde_json::{Value, json};
 
 use crate::http::error::json_response;
+use crate::iroh::IrohService;
 use crate::lifecycle::VERSION;
 use crate::network::Network;
 use crate::tunnel::TunnelService;
@@ -54,6 +55,7 @@ pub struct ClientConfig {
     pub network: Arc<Network>,
     /// Bound once the tunnel starts, after the routes exist.
     pub tunnel: Arc<OnceLock<TunnelService>>,
+    pub iroh: Arc<OnceLock<IrohService>>,
     pub desktop: Arc<dyn DesktopTools>,
 }
 
@@ -67,6 +69,7 @@ impl ClientConfig {
             "startedAt": self.started_at,
             "dataDir": self.home,
             "tunnel": tunnel,
+            "iroh": self.iroh.get().map_or(IrohStatus::Off, IrohService::status),
             "storage": {
                 "home": self.home,
                 "userHome": self.user_home,

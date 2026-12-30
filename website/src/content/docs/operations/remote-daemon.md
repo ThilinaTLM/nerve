@@ -17,7 +17,7 @@ To reach a daemon from a phone or another browser instead of the desktop app, se
 
 Create the one-time code on the daemon's side: **Settings → Remote access** in a signed-in client, or `npx @nervekit/server@latest pair` on the host. The desktop redeems it once and stores a device credential for that origin, in the operating system's credential store. Where there is none, the app keeps it until you quit and needs a new code next time. Later launches only need `--connect <url>`. If the device is revoked or expires, the desktop asks for a new code.
 
-`--connect` accepts an HTTP(S) origin; WebSocket URLs are rejected and paths are normalized to the origin. The old `--token` flag is gone: pair with a code.
+`--connect` accepts an HTTP(S) origin, or the `iroh://` address that **Settings → Remote access** shows with [direct access](/operations/lan-mobile/#direct-access-for-the-nerve-apps) on, which needs no VPN or open port. The device credential then works from this app only; WebSocket URLs are rejected and paths are normalized to the origin. The old `--token` flag is gone: pair with a code.
 
 In remote mode the desktop app connects and reconnects, and never starts, restarts or stops the remote server. The client and the server must be the same Nerve version.
 

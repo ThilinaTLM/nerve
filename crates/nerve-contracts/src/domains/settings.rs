@@ -137,6 +137,20 @@ pub struct ApplicationConfigurationSnapshotApplicationNetworkTunnelEnabled {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
+pub struct ApplicationConfigurationSnapshotApplicationNetworkIrohEnabled {
+    #[serde(rename = "activeValue")]
+    pub active_value: bool,
+    #[serde(rename = "savedValue")]
+    pub saved_value: bool,
+    pub source: SettingsConfigurationSource,
+    pub editable: bool,
+    #[serde(rename = "restartTarget")]
+    pub restart_target: RestartTarget,
+    #[serde(rename = "pendingRestart")]
+    pub pending_restart: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 pub struct ApplicationConfigurationSnapshotApplicationNetworkTunnelHttpsPort {
     #[serde(rename = "activeValue")]
     pub active_value: TunnelHttpsPort,
@@ -168,6 +182,13 @@ pub struct ApplicationConfigurationSnapshotApplicationNetwork {
     pub tunnel_enabled: ApplicationConfigurationSnapshotApplicationNetworkTunnelEnabled,
     #[serde(rename = "tunnelHttpsPort")]
     pub tunnel_https_port: ApplicationConfigurationSnapshotApplicationNetworkTunnelHttpsPort,
+    #[serde(
+        rename = "irohEnabled",
+        default,
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub iroh_enabled:
+        ::std::option::Option<ApplicationConfigurationSnapshotApplicationNetworkIrohEnabled>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
@@ -448,6 +469,23 @@ pub struct TunnelSettings {
     pub listener_port: ::std::option::Option<u64>,
 }
 
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
+)]
+/// Access for the desktop and Android apps over iroh.
+pub struct IrohSettings {
+    #[serde(default)]
+    pub enabled: bool,
+    /// Used instead of the public relays.
+    #[contract(trim, url)]
+    #[serde(
+        rename = "relayUrl",
+        default,
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub relay_url: ::std::option::Option<::std::string::String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 pub struct ApplicationSettingsNetwork {
     #[contract(trim, len(min = 1))]
@@ -478,6 +516,8 @@ pub struct ApplicationSettingsNetwork {
     pub trust_proxy: ::std::option::Option<TrustProxy>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub tunnel: ::std::option::Option<TunnelSettings>,
+    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    pub iroh: ::std::option::Option<IrohSettings>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
@@ -883,6 +923,14 @@ pub struct ApplicationSettingsPatchNetworkTunnel {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
+pub struct ApplicationSettingsPatchNetworkIroh {
+    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    pub enabled: ::std::option::Option<bool>,
+}
+
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
+)]
 pub struct ApplicationSettingsPatchNetwork {
     #[contract(trim, len(min = 1))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -924,6 +972,8 @@ pub struct ApplicationSettingsPatchNetwork {
     pub trust_proxy: ::std::option::Option<TrustProxy>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub tunnel: ::std::option::Option<ApplicationSettingsPatchNetworkTunnel>,
+    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    pub iroh: ::std::option::Option<ApplicationSettingsPatchNetworkIroh>,
 }
 
 #[derive(
@@ -1332,6 +1382,19 @@ pub struct DaemonConfigNetworkTunnel {
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
+pub struct DaemonConfigNetworkIroh {
+    pub enabled: bool,
+    #[contract(trim, url)]
+    #[serde(
+        rename = "relayUrl",
+        default,
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub relay_url: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
+#[contract(strict)]
 pub struct DaemonConfigNetwork {
     #[contract(trim, len(min = 1))]
     pub host: ::std::string::String,
@@ -1359,6 +1422,8 @@ pub struct DaemonConfigNetwork {
     pub trust_proxy: ::std::option::Option<TrustProxy>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub tunnel: ::std::option::Option<DaemonConfigNetworkTunnel>,
+    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    pub iroh: ::std::option::Option<DaemonConfigNetworkIroh>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]

@@ -155,6 +155,11 @@ pub struct AccessTunnelChangedNotice {
     pub status: TunnelStatus,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
+pub struct AccessIrohChangedNotice {
+    pub status: IrohStatus,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 pub struct ActivityUpdatedNotice {
     pub activity: Activity,

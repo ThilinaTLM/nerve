@@ -43,6 +43,7 @@ async fn revoking_a_device_or_the_local_token_closes_the_sockets_the_gate_tracke
             method: DeviceMethod::Pairing,
             ip: None,
             user_agent: None,
+            iroh_key: None,
         })
         .await
         .unwrap();

@@ -43,7 +43,9 @@ pub(crate) fn agent_for(url: &str, timeout: Duration) -> ureq::Agent {
         .into()
 }
 
-fn config(timeout: Duration) -> ureq::config::ConfigBuilder<ureq::typestate::AgentScope> {
+pub(super) fn config(
+    timeout: Duration,
+) -> ureq::config::ConfigBuilder<ureq::typestate::AgentScope> {
     ureq::Agent::config_builder()
         .timeout_global(Some(timeout))
         .http_status_as_error(false)
@@ -60,7 +62,11 @@ pub(crate) fn origin(target: &DaemonTarget) -> Result<String> {
 }
 
 pub(crate) fn url(target: &DaemonTarget, path: &str) -> Result<String> {
-    Ok(format!("{}/api{path}", origin(target)?))
+    let base = match target {
+        DaemonTarget::Home(_) => origin(target)?,
+        DaemonTarget::Server(remote) => remote.base().to_string(),
+    };
+    Ok(format!("{base}/api{path}"))
 }
 
 /// Without a daemon this fails on the awaiting thread; only the network call
@@ -108,8 +114,11 @@ impl Access {
     }
 
     pub fn agent(&self, timeout: Duration) -> ureq::Agent {
-        match self.remote {
-            Some(_) => agent_for(&self.url, timeout),
+        match &self.remote {
+            Some(remote) => match remote.link() {
+                Some(link) => super::iroh::agent_over(link.clone(), timeout),
+                None => agent_for(&self.url, timeout),
+            },
             None => agent(timeout),
         }
     }

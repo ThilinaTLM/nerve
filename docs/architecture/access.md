@@ -35,4 +35,16 @@ Routes are in `crates/nerve-server/src/http/routes/access.rs`; wire shapes in `c
 
 `crates/nerve-server/src/tunnel` serves the server through Tailscale Serve without opening a LAN port. It uses a separate loopback listener, and only connections accepted there count as tunnel traffic, so no header can claim it. They are treated as remote clients: no local token. Funnel (public internet) requests are refused. Nerve adds a Serve entry only when the port is free, never changes another entry, removes its own on stop, and closes the listener if the entry changes or Funnel is turned on.
 
+## Direct access over iroh
+
+`crates/nerve-iroh` connects the desktop and Android apps to a server without Tailscale or an open port: QUIC between two public keys, directly when the networks allow it and through a relay otherwise. Browsers cannot use it. It is off by default (`application.network.iroh`) and runs next to the Tailscale tunnel.
+
+- **Only the transport is new.** Each iroh stream carries one HTTP/1.1 connection into the same router and gate (`crates/nerve-server/src/iroh.rs`). The client sends `ureq` and WebSocket traffic over streams and opens no local port.
+- **The address is the server's key**: `iroh://<public key>`, from `secrets/iroh-key`. Whoever has that file can pose as the server. A damaged one is an error and not replaced, because a new key would cut off every paired app.
+- **Strangers are turned away before HTTP.** Anyone who learns the address can start a handshake, which proves their key. The server closes the connection unless that key belongs to a paired app or a pairing code is waiting; it checks again for each stream.
+- **A credential is bound to its key.** A device paired over iroh works only over iroh with the same key, and other credentials never work over iroh. Clients keep their key with their credentials.
+- **Requests count as remote**: no local token. The Host allowlist is skipped, since it protects against browsers.
+
+By default iroh uses the relays and the address lookup of number 0, its maker. They see public keys, IP addresses and traffic volume, not the content. The relays are rate limited; `application.network.iroh.relayUrl` in `config/daemon.json` names another one. Nerve leaves out iroh's port mapping, so it does not change the user's router.
+
 The [hosted-server guide](../../website/src/content/docs/operations/hosted-server.md) is for operators.

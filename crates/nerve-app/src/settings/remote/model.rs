@@ -9,7 +9,14 @@ pub const DOWNLOAD_URL: &str = "https://tailscale.com/download";
 pub const ADMIN_DNS_URL: &str = "https://login.tailscale.com/admin/dns";
 
 /// The private access line of the phone's settings, which cannot change it.
-pub fn phone_tunnel_summary(status: &Value) -> String {
+pub fn phone_access_summary(tunnel: &Value, iroh: &Value) -> String {
+    match iroh["state"].as_str() {
+        Some("ready") if tunnel["state"] != "ready" => "Direct access on".into(),
+        _ => phone_tunnel_summary(tunnel),
+    }
+}
+
+fn phone_tunnel_summary(status: &Value) -> String {
     match status["state"].as_str() {
         None | Some("off") => "Off. Turn on in Nerve on a computer.".into(),
         Some("starting") => "Starting\u{2026}".into(),
@@ -60,6 +67,26 @@ pub fn describe_tunnel(status: &Value) -> TunnelView {
         Some("ready") => plain("Connected"),
         Some("problem") => describe_problem(&status["problem"]),
         _ => plain("Off"),
+    }
+}
+
+/// `status` is the daemon's `IrohStatus`, or null before it is known.
+pub fn describe_iroh(status: &Value) -> TunnelView {
+    let summary = match status["state"].as_str() {
+        Some("starting") => "Starting…",
+        Some("ready") => "Ready. Pair an app below.",
+        Some("problem") => {
+            return TunnelView {
+                detail: status["detail"].as_str().map(Into::into),
+                retry: true,
+                ..problem("Direct access is not available.")
+            };
+        }
+        _ => "Off",
+    };
+    TunnelView {
+        summary: summary.into(),
+        ..TunnelView::default()
     }
 }
 

@@ -20,6 +20,8 @@ pub struct Network {
     public: OnceLock<String>,
     /// The private tunnel's origin while it serves requests.
     tunnel: RwLock<Option<String>>,
+    /// The `iroh://` address while apps can connect there.
+    iroh: RwLock<Option<String>>,
 }
 
 impl Network {
@@ -36,6 +38,10 @@ impl Network {
     pub fn tunnel_origin(&self) -> Option<String> {
         let origin = self.tunnel.read().unwrap_or_else(PoisonError::into_inner);
         origin.clone()
+    }
+
+    pub fn set_iroh_address(&self, address: Option<String>) {
+        *self.iroh.write().unwrap_or_else(PoisonError::into_inner) = address;
     }
 
     pub fn set_mobile_https(&self, bound: &str, https: Arc<MobileHttps>) {
@@ -70,6 +76,11 @@ impl HostSources for Network {
 impl ShareOrigins for Network {
     fn tunnel(&self) -> Option<String> {
         self.tunnel_origin()
+    }
+
+    fn iroh(&self) -> Option<String> {
+        let address = self.iroh.read().unwrap_or_else(PoisonError::into_inner);
+        address.clone()
     }
 
     fn lan(&self) -> Vec<ShareOrigin> {

@@ -2,6 +2,7 @@
 //! tunnel says. Forwarding headers from anyone else only remove privileges.
 
 use std::net::IpAddr;
+use std::sync::Arc;
 
 use axum::http::{HeaderMap, header};
 use ipnet::IpNet;
@@ -9,11 +10,13 @@ use ipnet::IpNet;
 use super::host::{is_loopback_address, normalize_address, normalize_hostname};
 
 /// How a connection arrived, set by the listener.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct ConnInfo {
     pub peer: Option<IpAddr>,
     pub tls: bool,
     pub via_tunnel: bool,
+    /// The app's public key, which iroh verified.
+    pub iroh_key: Option<Arc<str>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,6 +33,7 @@ pub struct ClientInfo {
     /// May present the local token: loopback peer and host, no forwarding.
     pub local_eligible: bool,
     pub via_tunnel: bool,
+    pub iroh_key: Option<Arc<str>>,
 }
 
 /// Proxy peers that may be believed: addresses and CIDR ranges. There is no
@@ -132,6 +136,22 @@ pub fn resolve(headers: &HeaderMap, conn: ConnInfo, config: &ClientResolution) -
     let loopback_peer = is_loopback_address(&peer);
     let host_header = header_value(headers, header::HOST.as_str());
 
+    if let Some(key) = conn.iroh_key {
+        let host = host_header.unwrap_or_default();
+        return ClientInfo {
+            // There is no address to trust: the key stands for the app.
+            ip: format!("iroh:{}", key.get(..16).unwrap_or(&key)),
+            loopback_peer: false,
+            secure: true,
+            origin: format!("https://{host}"),
+            host,
+            transport_ok: true,
+            local_eligible: false,
+            via_tunnel: false,
+            iroh_key: Some(key),
+        };
+    }
+
     if conn.via_tunnel {
         // The peer is the tunnel daemon on loopback: the client is remote.
         let host = host_header.unwrap_or_default();
@@ -151,6 +171,7 @@ pub fn resolve(headers: &HeaderMap, conn: ConnInfo, config: &ClientResolution) -
             transport_ok: true,
             local_eligible: false,
             via_tunnel: true,
+            iroh_key: None,
         };
     }
 
@@ -189,6 +210,7 @@ pub fn resolve(headers: &HeaderMap, conn: ConnInfo, config: &ClientResolution) -
         transport_ok: secure || loopback_peer && !forwarded,
         local_eligible: loopback_peer && loopback_host && !forwarded,
         via_tunnel: false,
+        iroh_key: None,
     }
 }
 

@@ -1,4 +1,4 @@
-//! Settings › Remote access: Tailscale, and connecting a device by QR code or
+//! Settings › Remote access: direct access for the apps, Tailscale, and connecting a device by QR code or
 //! by copying the address and code. Paired devices, the same network and
 //! Recent activity are its sub-pages.
 
@@ -35,6 +35,7 @@ const MOBILE_HTTPS: Key = ("network", "mobileHttps");
 const HTTPS_PORT: Key = ("network", "httpsPort");
 const TUNNEL_ENABLED: Key = ("network", "tunnelEnabled");
 const TUNNEL_PORT: Key = ("network", "tunnelHttpsPort");
+const IROH_ENABLED: Key = ("network", "irohEnabled");
 
 /// The network a pairing link was last made for.
 const NETWORK_KEY: &str = "nerve:pairing-network:v1";
@@ -42,10 +43,13 @@ const NETWORK_KEY: &str = "nerve:pairing-network:v1";
 /// Long enough to find the phone and open the camera.
 const CODE_SECONDS: u32 = 300;
 
+/// Where the server is reached from other networks: the tunnel and iroh.
+type Addresses = [Option<String>; 2];
+
 /// The code that "Connect a device" shows.
 struct Pairing {
-    /// The tunnel's address when it was made: its links name that address.
-    tunnel: Option<String>,
+    /// The remote addresses when it was made: its links name them.
+    addresses: Addresses,
     code: Option<Value>,
     error: Option<String>,
     _tick: Task<()>,
@@ -65,6 +69,8 @@ pub struct RemoteAccessPage {
     pub(super) config: Entity<AppConfig>,
     /// The daemon's `TunnelStatus`; null until read.
     tunnel: Value,
+    /// The daemon's `IrohStatus`; null until read.
+    iroh: Value,
     /// The daemon's status was read.
     loaded: bool,
     /// Where this client reaches the daemon; only used for a pairing link
@@ -120,6 +126,10 @@ impl RemoteAccessPage {
                         this.tunnel = data["status"].clone();
                         cx.notify();
                     }
+                    "access.iroh_changed" => {
+                        this.iroh = data["status"].clone();
+                        cx.notify();
+                    }
                     "access.device_paired" => {
                         // The shown code may be the one just used.
                         this.pairing = None;
@@ -142,6 +152,7 @@ impl RemoteAccessPage {
             documents,
             config,
             tunnel: Value::Null,
+            iroh: Value::Null,
             loaded: false,
             origin: String::new(),
             devices: None,
@@ -168,6 +179,7 @@ impl RemoteAccessPage {
             let Ok(status) = status.await else { return };
             let _ = this.update(cx, |this, cx| {
                 this.tunnel = status["tunnel"].clone();
+                this.iroh = status["iroh"].clone();
                 this.origin = text(&status, "origin");
                 this.loaded = true;
                 cx.notify();
@@ -238,6 +250,15 @@ impl RemoteAccessPage {
         );
     }
 
+    /// Direct access on or off. On again retries after a problem.
+    pub(super) fn set_iroh(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        self.save(
+            json!({ "iroh": { "enabled": enabled } }),
+            &[IROH_ENABLED],
+            cx,
+        );
+    }
+
     fn set_tunnel_port(&mut self, port: u64, cx: &mut Context<Self>) {
         self.save(
             json!({ "tunnel": { "httpsPort": port } }),
@@ -267,22 +288,24 @@ impl RemoteAccessPage {
         cx.notify();
     }
 
-    fn tunnel_url(&self) -> Option<String> {
-        (self.tunnel["state"] == "ready").then(|| text(&self.tunnel, "url"))
+    fn addresses(&self) -> Addresses {
+        [(&self.tunnel, "url"), (&self.iroh, "address")]
+            .map(|(status, key)| (status["state"] == "ready").then(|| text(status, key)))
     }
 
     /// Makes a code when none is shown, or when its links are out of date.
     fn sync_pairing(&mut self, cx: &mut Context<Self>) {
-        let tunnel = self.tunnel_url();
-        if self.loaded && self.pairing.as_ref().is_none_or(|p| p.tunnel != tunnel) {
+        let addresses = self.addresses();
+        let current = |p: &Pairing| p.addresses == addresses;
+        if self.loaded && !self.pairing.as_ref().is_some_and(current) {
             self.new_code(cx);
         }
     }
 
     fn new_code(&mut self, cx: &mut Context<Self>) {
-        let tunnel = self.tunnel_url();
+        let addresses = self.addresses();
         self.pairing = Some(Pairing {
-            tunnel: tunnel.clone(),
+            addresses: addresses.clone(),
             code: None,
             error: None,
             _tick: ticking(cx),
@@ -296,7 +319,8 @@ impl RemoteAccessPage {
         cx.spawn(async move |this, cx| {
             let reply = reply.await;
             let _ = this.update(cx, |this, cx| {
-                let Some(pairing) = this.pairing.as_mut().filter(|p| p.tunnel == tunnel) else {
+                let shown = this.pairing.as_mut();
+                let Some(pairing) = shown.filter(|p| p.addresses == addresses) else {
                     return;
                 };
                 match reply {
@@ -308,6 +332,35 @@ impl RemoteAccessPage {
         })
         .detach();
         cx.notify();
+    }
+
+    // ---------- direct access ----------
+
+    fn direct(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let enabled = self.config.read(cx).leaf(IROH_ENABLED)?;
+        let on = enabled.on();
+        let weak = cx.weak_entity();
+        let mut section = SettingsSection::new("remote-direct", "Direct access")
+            .description(
+                "Reach Nerve from anywhere with the Nerve app for desktop or Android. Browsers can't use it.",
+            )
+            .divided()
+            .row(ToggleRow::new(
+                RowText::new("Allow Nerve apps").description(enabled.locked.unwrap_or_else(|| {
+                    "Nothing else to install. Only paired apps can connect, and traffic is encrypted between them and this computer. Public iroh relays help them find each other: they see IP addresses, never the content.".into()
+                })),
+                Switch::new("remote-iroh", "Allow Nerve apps", on)
+                    .disabled(!enabled.editable)
+                    .on_toggle(move |next, _, cx| {
+                        let _ = weak.update(cx, |this, cx| this.set_iroh(next, cx));
+                    }),
+            ));
+        if on {
+            let ready = self.iroh["state"] == "ready";
+            let view = model::describe_iroh(&self.iroh);
+            section = section.row(self.state("iroh", ready, view, Self::set_iroh, cx));
+        }
+        Some(section.into_any_element())
     }
 
     // ---------- Tailscale ----------
@@ -337,7 +390,9 @@ impl RemoteAccessPage {
                     }),
             ));
         if on {
-            let state = self.tunnel_state(model::describe_tunnel(&self.tunnel), cx);
+            let ready = self.tunnel["state"] == "ready";
+            let view = model::describe_tunnel(&self.tunnel);
+            let state = self.state("tunnel", ready, view, Self::set_tunnel, cx);
             let weak = cx.weak_entity();
             let options = [
                 ("443", "443 (no port in the address)"),
@@ -370,11 +425,18 @@ impl RemoteAccessPage {
         Some(section.into_any_element())
     }
 
-    /// How it is going, and what to do about a problem.
-    fn tunnel_state(&self, view: TunnelView, cx: &mut Context<Self>) -> AnyElement {
+    /// How one way of access is going, and what to do about a problem. `set`
+    /// turns it on again.
+    fn state(
+        &self,
+        id: &'static str,
+        ready: bool,
+        view: TunnelView,
+        set: fn(&mut Self, bool, &mut Context<Self>),
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let c = cx.theme().colors.clone();
         let warning = cx.theme().status(Tone::Warning).fg;
-        let ready = self.tunnel["state"] == "ready";
         let weak = cx.weak_entity();
         v_flex()
             .w_full()
@@ -415,7 +477,7 @@ impl RemoteAccessPage {
                     h_flex()
                         .gap_2()
                         .children(view.link.map(|(label, href)| {
-                            Button::new("remote-tunnel-link", label)
+                            Button::new(format!("remote-{id}-link"), label)
                                 .style(ButtonStyle::Outlined)
                                 .size(ControlSize::Small)
                                 .on_click(move |_, _, cx| {
@@ -424,12 +486,11 @@ impl RemoteAccessPage {
                         }))
                         .when(view.retry, |el| {
                             el.child(
-                                Button::new("remote-tunnel-retry", "Try again")
+                                Button::new(format!("remote-{id}-retry"), "Try again")
                                     .style(ButtonStyle::Outlined)
                                     .size(ControlSize::Small)
                                     .on_click(move |_, _, cx| {
-                                        let _ =
-                                            weak.update(cx, |this, cx| this.set_tunnel(true, cx));
+                                        let _ = weak.update(cx, |this, cx| set(this, true, cx));
                                     }),
                             )
                         }),
@@ -473,7 +534,7 @@ impl RemoteAccessPage {
                 .row(
                     EmptyState::new(
                         "Other devices can't reach Nerve yet",
-                        "Turn on Tailscale above, or allow devices under Same network.",
+                        "Turn on direct access or Tailscale above, or allow devices under Same network.",
                     )
                     .card(),
                 )
@@ -517,6 +578,11 @@ impl RemoteAccessPage {
             .min_w(rems(16.))
             .gap_4()
             .children(self.network_choice(&links, chosen, cx))
+            .children((link["kind"] == "iroh").then(|| {
+                div().text_color(muted).child(
+                    "Scan it inside the Nerve app: the phone's camera and browsers can't open this address.",
+                )
+            }))
             .children(setup_url.map(|_| self.setup_choice(cx)))
             .child(copy_field(
                 "Server address",
@@ -840,6 +906,7 @@ impl RemoteAccessPage {
         cx: &mut Context<Self>,
     ) -> Vec<(&'static str, AnyElement)> {
         let mut blocks = self.config.read(cx).notices(&["network"], cx);
+        blocks.extend(self.direct(cx).map(|s| ("direct", s)));
         blocks.extend(self.tailscale(window, cx).map(|s| ("tailscale", s)));
         blocks.push(("connect", self.connect(cx)));
         blocks

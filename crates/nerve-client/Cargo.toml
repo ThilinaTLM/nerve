@@ -27,6 +27,7 @@ rsa = "0.10"
 aes-gcm.workspace = true
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
+nerve-iroh = { path = "../nerve-iroh" }
 chrono = { version = "0.4", default-features = false, features = [
   "clock",
   "std",
@@ -71,6 +72,9 @@ web-sys = { version = "0.3", features = [
 # Features only: randomness comes from the browser.
 uuid = { version = "1", features = ["js"] }
 getrandom = { workspace = true, features = ["wasm_js"] }
+
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+nerve-iroh = { path = "../nerve-iroh", features = ["testing"] }
 
 [lints]
 workspace = true

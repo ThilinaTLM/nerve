@@ -37,6 +37,7 @@ use crate::http::host::HostAllowlist;
 use crate::http::routes::mobile::MobileHttps;
 use crate::http::static_files::StaticFiles;
 use crate::http::{boot, listener};
+use crate::iroh::{self, IrohService};
 use crate::lifecycle::startup::{Phases, Progress, Startup};
 use crate::lifecycle::{Lifecycle, VERSION};
 use crate::network::Network;
@@ -122,6 +123,7 @@ struct Server {
     mobile: Option<(String, u16, u16)>,
     https: Mutex<Option<tokio::task::JoinHandle<()>>>,
     tunnel: OnceLock<TunnelService>,
+    iroh: OnceLock<IrohService>,
     containment: serde_json::Value,
     /// How long opening storage took.
     storage_ms: AtomicU64,
@@ -157,6 +159,27 @@ impl Server {
         if self.tunnel.set(service.clone()).is_ok() {
             self.wiring.bind_tunnel(service.clone());
             tokio::spawn(async move { service.apply(wanted).await });
+        }
+    }
+
+    /// Like the tunnel, without delaying the startup.
+    fn start_iroh(&self) {
+        let context = self.wiring.tunnel_context().zip(self.wiring.access());
+        let Some(((settings, hub), access)) = context else {
+            return;
+        };
+        let service = IrohService::new(iroh::Parts {
+            key: HomePaths::new(&self.home).secrets.join("iroh-key"),
+            front: self.front.clone(),
+            network: self.network.clone(),
+            access,
+            hub,
+            settings,
+            stop: self.stop.token(),
+        });
+        if self.iroh.set(service.clone()).is_ok() {
+            self.wiring.bind_iroh(service.clone());
+            tokio::spawn(async move { service.apply().await });
         }
     }
 
@@ -361,6 +384,7 @@ impl Phases for Server {
                 self.listen_https(config, &https).await?;
             }
             self.start_tunnel();
+            self.start_iroh();
             self.record_startup(tls_ms, millis(started), &parts).await;
             Ok(())
         })
@@ -535,6 +559,7 @@ pub async fn run(options: Options) -> anyhow::Result<Ended> {
             .map(|https_port| (bootstrap.host.clone(), port, https_port)),
         https: Mutex::new(None),
         tunnel: OnceLock::new(),
+        iroh: OnceLock::new(),
         lease: lease.clone(),
         daemon_file: daemon_file.clone(),
     };
@@ -590,6 +615,9 @@ pub async fn run(options: Options) -> anyhow::Result<Ended> {
     }
     if let Some(tunnel) = startup.phases().tunnel.get() {
         steps.run("tunnel", tunnel.close()).await;
+    }
+    if let Some(iroh) = startup.phases().iroh.get() {
+        steps.run("iroh", iroh.close()).await;
     }
     startup.phases().wiring.shutdown(&steps).await;
     if let Some(access) = &access

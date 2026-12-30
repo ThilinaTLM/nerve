@@ -18,6 +18,8 @@ use serde_json::json;
 use crate::DaemonTarget;
 
 #[cfg(not(target_family = "wasm"))]
+pub(crate) mod iroh;
+#[cfg(not(target_family = "wasm"))]
 pub(crate) mod native;
 #[cfg(target_family = "wasm")]
 pub(crate) mod web;

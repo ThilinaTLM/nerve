@@ -69,7 +69,7 @@ Extension pages keep only the choice of which account to use, and link here.
 
 ### Access
 
-- **Remote** turns on private access with Tailscale (**Anywhere, with Tailscale**) or access from the same network, and pairs devices. See [Phone and remote access](/operations/lan-mobile/).
+- **Remote** turns on direct access for the Nerve apps, private access with Tailscale or access from the same network, and pairs devices. See [Phone and remote access](/operations/lan-mobile/).
 - **Devices** lists paired phones and browsers and recent activity.
 
 ### System

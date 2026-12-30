@@ -22,7 +22,7 @@ fn each_network_save_sends_only_its_own_setting(cx: &mut TestAppContext) {
         .replace(Some(json!({ "application": { "network": {
         "allowRemote": leaf(json!(false)), "mobileHttps": leaf(json!(false)),
         "httpsPort": leaf(json!(3748)), "tunnelEnabled": leaf(json!(false)),
-        "tunnelHttpsPort": leaf(json!(443)),
+        "tunnelHttpsPort": leaf(json!(443)), "irohEnabled": leaf(json!(false)),
     } } })));
     let documents = cx.new(|cx| AgentDocuments::new(hub, api.clone(), None, cx));
     let window = cx.add_empty_window();
@@ -43,6 +43,8 @@ fn each_network_save_sends_only_its_own_setting(cx: &mut TestAppContext) {
     window.run_until_parked();
     page.update(window, |page, cx| page.set_tunnel(true, cx));
     window.run_until_parked();
+    page.update(window, |page, cx| page.set_iroh(true, cx));
+    window.run_until_parked();
 
     assert_eq!(
         api.sent(Method::ApplicationConfigurationUpdate),
@@ -52,6 +54,7 @@ fn each_network_save_sends_only_its_own_setting(cx: &mut TestAppContext) {
             json!({ "application": { "network": {
                 "tunnel": { "enabled": true, "httpsPort": 443 },
             } } }),
+            json!({ "application": { "network": { "iroh": { "enabled": true } } } }),
         ]
     );
 }

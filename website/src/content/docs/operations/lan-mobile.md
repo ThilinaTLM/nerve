@@ -1,17 +1,39 @@
 ---
 title: Phone and remote access
-description: Use Nerve from your phone with private Tailscale access or on your local network, pair devices, and get Web Push notifications.
+description: Use Nerve from your phone with direct access, private Tailscale access or on your local network, pair devices, and get Web Push notifications.
 sidebar:
   order: 2
 ---
 
-Two ways to reach Nerve from a phone or another computer: [private access with Tailscale](#private-access-with-tailscale), which works from anywhere and needs no network binding, and [the same network](#on-the-same-network), where Nerve listens on your LAN. Either way each device pairs once and can be revoked.
+Three ways to reach Nerve from a phone or another computer: [direct access](#direct-access-for-the-nerve-apps), which works from anywhere with the Nerve app for Android or desktop and needs nothing else installed, [private access with Tailscale](#private-access-with-tailscale), which works from anywhere and also in a browser, and [the same network](#on-the-same-network), where Nerve listens on your LAN. In each case a device pairs once and can be revoked.
 
 ## What the phone shows
 
 The phone layout is for keeping work moving, not configuring Nerve. It has two tabs (Inbox and Projects) and, inside a project, conversations, Git changes, pull requests, issues, launches, files, and notes. Providers, agents, tools, extensions, and project settings are desktop-only. The phone's **Settings** screen has sign out (which revokes this device), **Devices**, **Notifications**, dictation, read aloud and the theme.
 
 <!-- screenshot: mobile-settings -->
+
+## Direct access for the Nerve apps
+
+The Android and desktop apps can connect to your computer from any network, without Tailscale, an account or an open port. It uses [iroh](https://www.iroh.computer/), an open-source library. Browsers can't use it.
+
+1. In Nerve on your computer, open **Settings → Remote access** and turn on **Allow Nerve apps**.
+2. Under **Connect a device**, choose the network **Direct (Nerve app)** if several are listed.
+3. On the phone, open the Nerve app and choose **Scan QR code**. Use the app's scanner: the phone's camera app can't open this address. For another computer, see [Connect to a remote daemon](/operations/remote-daemon/).
+
+Traffic is encrypted between the app and your computer. The two connect directly when their networks allow it, and through a public relay otherwise. The relay sees both IP addresses and how much data passes, never the content. Public relays limit the speed, so large files can be slow on some networks.
+
+Only paired apps can connect, except while a pairing code is waiting to be used. Revoke a device in **Settings → Remote access → Devices** to shut it out.
+
+To use [your own relay](https://docs.iroh.computer/iroh-services/relays/self-hosted), add its address to `config/daemon.json` in Nerve's home and restart Nerve:
+
+```json
+{
+  "network": {
+    "iroh": { "enabled": true, "relayUrl": "https://relay.example.org" }
+  }
+}
+```
 
 ## On the same network
 

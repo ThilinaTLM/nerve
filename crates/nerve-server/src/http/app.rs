@@ -58,9 +58,10 @@ impl Front {
             return Ok((StatusCode::NOT_FOUND, "404 Not Found").into_response());
         };
         *request.uri_mut() = uri;
-        let client = client::resolve(request.headers(), conn, &(self.resolution)());
+        let client = client::resolve(request.headers(), conn.clone(), &(self.resolution)());
 
-        if !self.allowlist.allows(&client.host, conn.via_tunnel) {
+        // The allowlist is against browsers, and none can speak iroh.
+        if conn.iroh_key.is_none() && !self.allowlist.allows(&client.host, conn.via_tunnel) {
             return Ok(misdirected(request.headers().contains_key(header::UPGRADE)));
         }
         let path = request.uri().path().to_owned();

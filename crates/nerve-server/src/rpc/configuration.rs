@@ -468,6 +468,9 @@ impl ConfigOperations {
         if patch["application"]["network"]["tunnel"].is_object() {
             self.effects.apply_tunnel(&self.settings);
         }
+        if patch["application"]["network"]["iroh"].is_object() {
+            self.effects.apply_iroh();
+        }
         self.notify("settings.updated", json!({ "settings": settings }));
         let changed = |key: &str| !patch[key].is_null();
         self.effects

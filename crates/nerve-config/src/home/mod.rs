@@ -602,12 +602,14 @@ fn patched(saved: &Value, patch: &Value) -> Value {
         }
     }
     let network = &mut next["application"]["network"];
-    let tunnel = network["tunnel"].clone();
+    let before = network.clone();
     overlay(network, &application["network"]);
-    let changed = &application["network"]["tunnel"];
-    if changed.is_object() {
-        network["tunnel"] = tunnel;
-        overlay(&mut network["tunnel"], changed);
+    for key in ["tunnel", "iroh"] {
+        let changed = &application["network"][key];
+        if changed.is_object() {
+            network[key] = before[key].clone();
+            overlay(&mut network[key], changed);
+        }
     }
     // An empty string clears the saved public URL.
     if network["publicUrl"].as_str().is_none_or(str::is_empty)
