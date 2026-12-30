@@ -15,12 +15,16 @@ pub use nerve_client::contracts;
 
 // Components that draw the data they are given.
 pub use crate::activity::Indicator;
+pub use crate::composer::settings::{ModelRef, ThinkingLevel, provider_display_name};
 pub use crate::conversation_item::ConversationItem;
 pub use crate::git_ui::pr_card::PrCard;
 pub use crate::launches::types::LaunchStatus;
 pub use crate::panels::launches::status_icon::StatusIcon;
 pub use crate::trust::{TrustDecisionActions, TrustStateBadge};
 pub use crate::views::launchpad::ProjectAvatar;
+pub use crate::views::model_picker::{
+    compact_tokens, model_name, model_of, model_sections, reasoning_footer,
+};
 pub use crate::views::notification_entry::{EntryAction, EntryTone, NotificationEntry};
 pub use crate::views::transcript::tools::{
     CardAction, CardGlyph, Chip, GlyphSpec, OutputBlock, OutputKind, PrimaryArg, Skeleton,

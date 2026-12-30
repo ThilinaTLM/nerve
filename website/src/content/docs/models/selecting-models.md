@@ -9,7 +9,17 @@ sidebar:
 
 User/project `config/agent.json` stores model/thinking defaults; remember-last-selection is removed. Each conversation can make an explicit model/thinking choice from the composer unless a profile requires it. Reset removes the choice and inherits; source labels explain the effective value. A change during a run applies to the next provider request.
 
-A model scope narrows the picker. Empty scope means every authenticated model; a nonempty list filters it. Stale scope entries remain in Settings as unavailable and are ignored until the model returns or the entry is removed.
+## Switch to another model
+
+**Settings → Models** lists your models. Under each one you see what uses it, with its reasoning level: the default model, agent profiles and sub-agents.
+
+- **Replace** moves everything that uses a model to another one. Check the list, clear what should stay, and confirm once. A level the new model doesn't support moves to a supported one, which the list shows first.
+- **Use for** gives a model to the default, an agent profile or a sub-agent, with a reasoning level.
+- Click a use to change only its model or level. **Same as default** makes a profile follow the default model again.
+
+Changing a built-in profile saves your own copy of it. When the default model changes, open conversations that use it switch with their next request. Sub-agents already started keep their model.
+
+The list also decides what the composer's model picker offers. With an empty list it offers every model of your connected providers. Models that are no longer available stay in the list, marked as such, and the picker leaves them out. If something uses a model that isn't in your list, the page offers to add it.
 
 Sub-agents resolve their own defaults and [profile](/reference/agent-profiles/), never the lead's effective model/thinking. Scoped launch model/thinking overrides beat recommendations but not requirements. Creation freezes underlying preferences and the applied profile for follow-ups. To handle usage limits, edit the existing child's supported model/thinking controls directly; later lead/default/profile edits do not update it, and child profile switching is unsupported.
 

@@ -21,7 +21,7 @@ Subscription OAuth and API-key billing are separate. Anthropic subscription auth
 
 ## Expected model is missing
 
-Authenticate the correct provider and clear/review model scope. Stale scoped entries show as unavailable and are ignored. Some provider catalogs expose only the first eight models. Define a compatible [custom model](/models/custom-providers/) if appropriate.
+Authenticate the correct provider and check the list in **Settings → Models**: when it has models, the picker offers only those. Models that are no longer available are marked there and ignored. Some provider catalogs expose only the first eight models. Define a compatible [custom model](/models/custom-providers/) if appropriate.
 
 Thinking options are model metadata-dependent. A missing `xhigh` or `max` generally means the selected model does not declare it.
 

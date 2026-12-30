@@ -158,9 +158,9 @@ pub static PAGES: [Page; 22] = [
     ),
     page(
         "models",
-        "Scoped models",
+        "Models",
         IconName::ListChecks,
-        "The models the composer offers, picked by hand. With none listed, it offers every authenticated model.",
+        "The models the composer offers, and what uses each one.",
     ),
     with_detail(page(
         "agents",

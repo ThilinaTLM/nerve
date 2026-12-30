@@ -32,7 +32,7 @@ struct Launch {
     set: bool,
 }
 
-pub(super) fn pointer(name: &str, field: &str) -> String {
+pub(in crate::settings) fn pointer(name: &str, field: &str) -> String {
     let name = name.replace('~', "~0").replace('/', "~1");
     format!("/overrides/subagents/{name}/{field}")
 }

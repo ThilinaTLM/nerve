@@ -24,7 +24,7 @@ A subscription sign-in doesn't make usage free. For Anthropic, Nerve warns that 
 ## Choose models
 
 - Set a default model and thinking level once, then change them per conversation from the composer. A change made during a run applies to the next model request.
-- Use a scoped list to keep the model picker short. An empty list shows every authenticated model.
+- Add the models you use in **Settings → Models** to keep the model picker short. An empty list shows every authenticated model.
 - Thinking levels depend on the model. The picker offers only the levels the selected model supports.
 
 ## Good to know

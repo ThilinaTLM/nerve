@@ -707,7 +707,7 @@ impl SettingsView {
                     Field::Model,
                     RowText::new("Model")
                         .description("The model decides which reasoning levels exist.")
-                        .hint(self.page_link("Scoped models", "models", cx)),
+                        .hint(self.page_link("Models", "models", cx)),
                     &model,
                     cx,
                 ),
