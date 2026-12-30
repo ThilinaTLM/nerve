@@ -48,7 +48,7 @@ fn logcat() -> BoxedLayer {
 
 #[unsafe(no_mangle)]
 fn android_main(app: AndroidApp) {
-    nerve_log::install(vec![logcat(), nerve_app::client_log::layer()]);
+    nerve_log::install(vec![logcat()]);
     host::install_panic_hook();
     host::init_platform(&app);
     let Some(platform) = host::shared_platform() else {

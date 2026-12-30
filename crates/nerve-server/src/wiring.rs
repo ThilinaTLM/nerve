@@ -7,25 +7,18 @@ use nerve_config::home::HomeSettings;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
-use async_trait::async_trait;
 use axum::Router;
-use axum::http::StatusCode;
 use axum::middleware::from_fn_with_state;
-use axum::routing::any;
 use nerve_contracts::Device;
-use nerve_core::store::conversations;
 use nerve_protocol::ports::NoticeSink;
-use nerve_storage::db::DbError;
 use nerve_storage::paths::{HomePaths, user_home};
-use serde_json::{Value, json};
+use serde_json::json;
 use tokio_util::task::TaskTracker;
 
 use crate::access::service::{AccessNotifier, AccessService};
 use crate::daemon::{Stop, Storage};
 use crate::diagnostics::crash;
-use crate::diagnostics::layer::LogSink;
-use crate::diagnostics::log_store::LogStore;
-use crate::diagnostics::performance::{self, Counts};
+use crate::diagnostics::logging;
 use crate::diagnostics::startup::Parts;
 use crate::http::auth::{self, ApiGate};
 use crate::http::routes::status::{ClientConfig, NoDesktopTools};
@@ -42,8 +35,6 @@ pub struct Shell {
     gate: ApiGate,
     access: Option<Arc<AccessService>>,
     files: Arc<StaticFiles>,
-    /// `None` with application logging off.
-    logs: Option<LogSink>,
     network: Arc<Network>,
     /// Changes that outlive their client.
     changes: TaskTracker,
@@ -60,7 +51,6 @@ impl Shell {
         gate: ApiGate,
         access: Option<Arc<AccessService>>,
         files: Arc<StaticFiles>,
-        logs: Option<LogSink>,
         network: Arc<Network>,
         environment: Environment,
     ) -> Self {
@@ -69,7 +59,6 @@ impl Shell {
             gate,
             access,
             files,
-            logs,
             network,
             changes: TaskTracker::new(),
             environment,
@@ -101,24 +90,16 @@ impl Shell {
         if let Some(access) = &self.access {
             router = router.merge(routes::access::router(access.clone()));
         }
+        logging::FILE.open(&self.home);
         // The documents as the migration left them.
-        let logging = crate::config::saved_settings(&self.home).await?.logging;
-        let retention = logging.retention_days as u64;
+        let saved = crate::config::saved_settings(&self.home).await?;
+        let retention = saved.logging.retention_days;
         if let Err(error) = crash::prune(&self.home, retention) {
             tracing::warn!(%error, "crash report retention failed");
         }
-        router = match &self.logs {
-            Some(sink) => {
-                let store = LogStore::open(self.home.join("logs"), retention)
-                    .await?
-                    .with_level(logging.level);
-                let _ = sink.set(store.clone());
-                router.merge(routes::logs::router(store))
-            }
-            None => router
-                .route("/api/logs", any(logs_off))
-                .route("/api/logs/{*rest}", any(logs_off)),
-        };
+        if let Err(error) = nerve_log::prune(&self.home, retention) {
+            tracing::warn!(%error, "log retention failed");
+        }
         parts.end("logs");
         let (services, channels) = Services::start(
             &self.environment,
@@ -142,14 +123,6 @@ impl Shell {
             desktop: services.desktop_tools(),
             ..self.client_config()
         });
-        if self.environment.performance {
-            let counts = Arc::new(StateCounts {
-                db,
-                engine: services.engine.clone(),
-                launches: services.launches(),
-            });
-            performance::start(&self.home, counts, stop.token());
-        }
         router = router.merge(services.workbench_routes());
         let _ = self.services.set(services);
         Ok(router
@@ -175,7 +148,6 @@ impl Shell {
             home: paths.home.display().to_string(),
             user_home: user_home().display().to_string(),
             sqlite: paths.sqlite.display().to_string(),
-            application_logs: self.logs.is_some(),
             containment: environment.containment.clone(),
             network: self.network.clone(),
             tunnel: self.tunnel.clone(),
@@ -203,35 +175,9 @@ impl Shell {
         }
         self.changes.close();
         steps.run("changes", self.changes.wait()).await;
-        if let Some(store) = self.logs.as_ref().and_then(|sink| sink.get()) {
-            steps.run("logs", store.flush()).await;
-        }
         if let Some(db) = self.storage.get() {
             steps.run("database", async { db.close() }).await;
         }
-    }
-}
-
-/// What performance samples count.
-struct StateCounts {
-    db: nerve_storage::db::Db,
-    engine: nerve_core::Engine,
-    launches: nerve_workspace::launches::Launches,
-}
-
-#[async_trait]
-impl Counts for StateCounts {
-    async fn counts(&self) -> Value {
-        let projects = self.engine.list_projects().await.map(|p| p.len());
-        let conversations = self.db.call(|session| {
-            let found = conversations::identities(session.conn());
-            Ok::<_, DbError>(found.map(|found| found.len()).unwrap_or_default())
-        });
-        json!({
-            "projects": projects.unwrap_or_default(),
-            "conversations": conversations.await.unwrap_or_default(),
-            "launches": self.launches.list(None, None).len(),
-        })
     }
 }
 
@@ -251,11 +197,4 @@ impl AccessNotifier for DeviceNotices {
 
     /// The access service holds the token itself.
     fn local_token_rotated(&self, _token: &str) {}
-}
-
-/// The reply of an unknown route, byte for byte the reference's.
-async fn logs_off() -> impl axum::response::IntoResponse {
-    let kind = "text/plain; charset=UTF-8";
-    let headers = [(axum::http::header::CONTENT_TYPE, kind)];
-    (StatusCode::NOT_FOUND, headers, "404 Not Found")
 }

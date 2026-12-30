@@ -50,7 +50,6 @@ pub struct ClientConfig {
     pub home: String,
     pub user_home: String,
     pub sqlite: String,
-    pub application_logs: bool,
     pub containment: Value,
     pub network: Arc<Network>,
     /// Bound once the tunnel starts, after the routes exist.
@@ -74,7 +73,6 @@ impl ClientConfig {
                 "sqlitePath": self.sqlite,
                 "indexHealthy": true,
             },
-            "capabilities": { "applicationLogs": self.application_logs },
             "runtime": {
                 "python": { "available": false, "source": "unavailable" },
                 "editors": self.desktop.editors(),

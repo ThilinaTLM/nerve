@@ -7075,7 +7075,6 @@ name = "nerve-desktop"
 version = "0.46.0"
 dependencies = [
  "anyhow",
- "chrono",
  "dirs 7.0.0",
  "embed-resource",
  "futures",
@@ -7185,9 +7184,11 @@ dependencies = [
 name = "nerve-log"
 version = "0.46.0"
 dependencies = [
+ "chrono",
  "log",
  "nu-ansi-term",
  "serde_json",
+ "tempfile",
  "tracing",
  "tracing-log",
  "tracing-subscriber",

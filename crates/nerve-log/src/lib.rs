@@ -1,7 +1,9 @@
 //! How every Nerve program logs. Code logs with `tracing`; dependencies that use
 //! `log` arrive through a bridge. A program calls [`install`] once with its
-//! layers: [`printed`] for a terminal, and its own for files and the network.
+//! layers: [`printed`] for a terminal and [`FileLog`] for a file of the home.
 
+#[cfg(not(target_family = "wasm"))]
+mod file;
 #[cfg(not(target_family = "wasm"))]
 mod printed;
 mod record;
@@ -10,6 +12,8 @@ use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::{Layer, Registry};
 
+#[cfg(not(target_family = "wasm"))]
+pub use file::{FileLog, prune};
 #[cfg(not(target_family = "wasm"))]
 pub use printed::{Stream, printed};
 pub use record::Record;

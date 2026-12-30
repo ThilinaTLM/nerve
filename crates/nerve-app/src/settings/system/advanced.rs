@@ -8,10 +8,10 @@ use std::collections::HashMap;
 use chrono::{DateTime, Local};
 use gpui::{
     AnyElement, AppContext as _, Context, Entity, EventEmitter, Focusable as _, IntoElement,
-    ParentElement, SharedString, Styled, Subscription, Window, div, rems,
+    ParentElement, Styled, Subscription, Window, div,
 };
 use nerve_ui::components::{
-    Callout, EmptyState, FieldRow, RowText, Select, SettingsSection, Switch, TextInput, ToggleRow,
+    Callout, EmptyState, FieldRow, RowText, SettingsSection, Switch, TextInput, ToggleRow,
 };
 use nerve_ui::prelude::*;
 use nerve_ui::theme::Tone;
@@ -83,19 +83,9 @@ const RETENTION: Input = logging(number(
     input(
         ("diagnostics", "retentionDays"),
         "Diagnostic retention",
-        "How long application logs and crash or Node diagnostic reports are retained.",
+        "How long log files and crash or Node diagnostic reports are kept.",
     ),
     "days",
-    1,
-    ANY,
-));
-const BUFFER: Input = logging(number(
-    input(
-        ("diagnostics", "maxBufferedLogs"),
-        "Buffered records",
-        "Maximum recent records kept available for the Logs view.",
-    ),
-    "",
     1,
     ANY,
 ));
@@ -114,14 +104,8 @@ const PROCESSES: Input = input(
     "Concurrent commands",
     "Maximum shell and Python commands agents may run at once. More wait; background commands don't count.",
 );
-const INPUTS: [Input; 4] = [HOST, PORT, RETENTION, BUFFER];
+const INPUTS: [Input; 3] = [HOST, PORT, RETENTION];
 
-const LOG_LEVELS: [(&str, &str); 4] = [
-    ("debug", "Debug"),
-    ("info", "Info"),
-    ("warn", "Warning"),
-    ("error", "Error"),
-];
 fn patch((group, key): Key, logging: bool, value: Value) -> Value {
     if logging {
         json!({ "logging": { key: value } })
@@ -260,13 +244,6 @@ impl AdvancedPage {
         cx.notify();
     }
 
-    fn save(&mut self, key: Key, logging: bool, value: Value, cx: &mut Context<Self>) {
-        self.config.update(cx, |config, cx| {
-            let seen = vec![config.seen(key)];
-            config.save(patch(key, logging, value), seen, cx);
-        });
-    }
-
     fn leaf(&self, key: Key, cx: &gpui::App) -> Option<(Leaf, Value)> {
         let config = self.config.read(cx);
         let raw = config.snapshot.as_ref()?["application"][key.0][key.1].clone();
@@ -295,69 +272,6 @@ impl AdvancedPage {
                 .into_any_element()
         };
         Some(FieldRow::new(text).control(control).into_any_element())
-    }
-
-    fn toggle_row(
-        &self,
-        id: &'static str,
-        key: Key,
-        label: &'static str,
-        hint: &'static str,
-        // The values that mean on and off.
-        values: (Value, Value),
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        let (leaf, raw) = self.leaf(key, cx)?;
-        let page = cx.weak_entity();
-        let on = leaf.value == values.0;
-        let switch = Switch::new(id, label, on)
-            .disabled(!leaf.editable)
-            .on_toggle(move |next, _, cx| {
-                let value = if next { &values.0 } else { &values.1 }.clone();
-                let _ = page.update(cx, |this, cx| this.save(key, false, value, cx));
-            });
-        Some(
-            ToggleRow::new(
-                RowText::new(label).description(describe(hint, &leaf, &raw)),
-                switch,
-            )
-            .into_any_element(),
-        )
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn select_row(
-        &self,
-        id: &'static str,
-        key: Key,
-        logging: bool,
-        label: &'static str,
-        hint: &'static str,
-        options: &[(&'static str, &'static str)],
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        let (leaf, raw) = self.leaf(key, cx)?;
-        let page = cx.weak_entity();
-        let select = Select::new(
-            id,
-            label,
-            options
-                .iter()
-                .map(|(v, l)| (SharedString::from(*v), SharedString::from(*l)))
-                .collect(),
-            leaf.text(),
-        )
-        .full_width()
-        .disabled(!leaf.editable)
-        .on_change(move |next, _, cx| {
-            let value = Value::from(next.to_string());
-            let _ = page.update(cx, |this, cx| this.save(key, logging, value, cx));
-        });
-        Some(
-            FieldRow::new(RowText::new(label).description(describe(hint, &leaf, &raw)))
-                .control(div().w(rems(14.)).child(select))
-                .into_any_element(),
-        )
     }
 }
 
@@ -395,38 +309,8 @@ impl SettingsPage for AdvancedPage {
             .rows([HOST, PORT].into_iter().filter_map(|f| self.input_row(f, cx)).collect::<Vec<_>>());
         blocks.push(("network", listener.into_any_element()));
 
-        let on_off = || (Value::Bool(true), Value::Bool(false));
         let mut rows: Vec<AnyElement> = Vec::new();
-        rows.extend(self.toggle_row(
-            "advanced-logging",
-            ("diagnostics", "loggingEnabled"),
-            "Application logging",
-            "Write desktop and daemon application logs under the data directory.",
-            on_off(),
-            cx,
-        ));
-        rows.extend(self.toggle_row(
-            "advanced-performance",
-            ("diagnostics", "performanceEnabled"),
-            "Performance sampling",
-            "Write lightweight local process and subsystem samples for profiling.",
-            on_off(),
-            cx,
-        ));
-        rows.extend(self.select_row(
-            "advanced-log-level",
-            ("diagnostics", "level"),
-            true,
-            "Log level",
-            "Minimum severity written by the daemon logger.",
-            &LOG_LEVELS,
-            cx,
-        ));
-        rows.extend(
-            [RETENTION, BUFFER]
-                .into_iter()
-                .filter_map(|f| self.input_row(f, cx)),
-        );
+        rows.extend(self.input_row(RETENTION, cx));
         blocks.push((
             "diagnostics",
             section("advanced-diagnostics", "Diagnostics")

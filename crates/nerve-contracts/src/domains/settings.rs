@@ -170,48 +170,6 @@ pub struct ApplicationConfigurationSnapshotApplicationNetwork {
     pub tunnel_https_port: ApplicationConfigurationSnapshotApplicationNetworkTunnelHttpsPort,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-pub struct ApplicationConfigurationSnapshotApplicationDiagnosticsLoggingEnabled {
-    #[serde(rename = "activeValue")]
-    pub active_value: bool,
-    #[serde(rename = "savedValue")]
-    pub saved_value: bool,
-    pub source: SettingsConfigurationSource,
-    pub editable: bool,
-    #[serde(rename = "restartTarget")]
-    pub restart_target: RestartTarget,
-    #[serde(rename = "pendingRestart")]
-    pub pending_restart: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-pub struct ApplicationConfigurationSnapshotApplicationDiagnosticsPerformanceEnabled {
-    #[serde(rename = "activeValue")]
-    pub active_value: bool,
-    #[serde(rename = "savedValue")]
-    pub saved_value: bool,
-    pub source: SettingsConfigurationSource,
-    pub editable: bool,
-    #[serde(rename = "restartTarget")]
-    pub restart_target: RestartTarget,
-    #[serde(rename = "pendingRestart")]
-    pub pending_restart: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-pub struct ApplicationConfigurationSnapshotApplicationDiagnosticsLevel {
-    #[serde(rename = "activeValue")]
-    pub active_value: ApplicationLogLevel,
-    #[serde(rename = "savedValue")]
-    pub saved_value: ApplicationLogLevel,
-    pub source: SettingsConfigurationSource,
-    pub editable: bool,
-    #[serde(rename = "restartTarget")]
-    pub restart_target: RestartTarget,
-    #[serde(rename = "pendingRestart")]
-    pub pending_restart: bool,
-}
-
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 pub struct ApplicationConfigurationSnapshotApplicationDiagnosticsRetentionDays {
     #[serde(rename = "activeValue", serialize_with = "crate::num::f64")]
@@ -227,31 +185,9 @@ pub struct ApplicationConfigurationSnapshotApplicationDiagnosticsRetentionDays {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
-pub struct ApplicationConfigurationSnapshotApplicationDiagnosticsMaxBufferedLogs {
-    #[serde(rename = "activeValue", serialize_with = "crate::num::f64")]
-    pub active_value: f64,
-    #[serde(rename = "savedValue", serialize_with = "crate::num::f64")]
-    pub saved_value: f64,
-    pub source: SettingsConfigurationSource,
-    pub editable: bool,
-    #[serde(rename = "restartTarget")]
-    pub restart_target: RestartTarget,
-    #[serde(rename = "pendingRestart")]
-    pub pending_restart: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 pub struct ApplicationConfigurationSnapshotApplicationDiagnostics {
-    #[serde(rename = "loggingEnabled")]
-    pub logging_enabled: ApplicationConfigurationSnapshotApplicationDiagnosticsLoggingEnabled,
-    #[serde(rename = "performanceEnabled")]
-    pub performance_enabled:
-        ApplicationConfigurationSnapshotApplicationDiagnosticsPerformanceEnabled,
-    pub level: ApplicationConfigurationSnapshotApplicationDiagnosticsLevel,
     #[serde(rename = "retentionDays")]
     pub retention_days: ApplicationConfigurationSnapshotApplicationDiagnosticsRetentionDays,
-    #[serde(rename = "maxBufferedLogs")]
-    pub max_buffered_logs: ApplicationConfigurationSnapshotApplicationDiagnosticsMaxBufferedLogs,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
@@ -545,18 +481,6 @@ pub struct ApplicationSettingsNetwork {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-pub struct ApplicationSettingsDiagnostics {
-    #[serde(rename = "loggingEnabled", default)]
-    pub logging_enabled: bool,
-    #[serde(
-        rename = "performanceEnabled",
-        default,
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
-    pub performance_enabled: ::std::option::Option<bool>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 pub struct ApplicationSettingsDaemon {
     #[contract(int, range(gt = 0))]
     #[serde(rename = "startupTimeoutMs", default = "crate::defaults::d14")]
@@ -592,7 +516,6 @@ pub struct ApplicationSettingsElectron {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 pub struct ApplicationSettings {
     pub network: ApplicationSettingsNetwork,
-    pub diagnostics: ApplicationSettingsDiagnostics,
     pub daemon: ApplicationSettingsDaemon,
     #[serde(default = "crate::defaults::d17")]
     pub resources: ApplicationSettingsResources,
@@ -741,13 +664,9 @@ pub struct AutoCompactionSettings {
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 pub struct SettingsLogging {
-    pub level: ApplicationLogLevel,
     #[contract(int, range(gt = 0))]
     #[serde(rename = "retentionDays")]
     pub retention_days: u64,
-    #[contract(int, range(gt = 0))]
-    #[serde(rename = "maxBufferedLogs")]
-    pub max_buffered_logs: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
@@ -1010,24 +929,6 @@ pub struct ApplicationSettingsPatchNetwork {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-pub struct ApplicationSettingsPatchDiagnostics {
-    #[serde(
-        rename = "loggingEnabled",
-        default,
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
-    pub logging_enabled: ::std::option::Option<bool>,
-    #[serde(
-        rename = "performanceEnabled",
-        default,
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
-    pub performance_enabled: ::std::option::Option<bool>,
-}
-
-#[derive(
-    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
-)]
 pub struct ApplicationSettingsPatchDaemon {
     #[contract(int, range(gt = 0))]
     #[serde(
@@ -1098,8 +999,6 @@ pub struct ApplicationSettingsPatchElectron {
 pub struct ApplicationSettingsPatch {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub network: ::std::option::Option<ApplicationSettingsPatchNetwork>,
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
-    pub diagnostics: ::std::option::Option<ApplicationSettingsPatchDiagnostics>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub daemon: ::std::option::Option<ApplicationSettingsPatchDaemon>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -1206,8 +1105,6 @@ pub struct SettingsUpdateParamsTranscription {
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
 pub struct SettingsUpdateParamsLogging {
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
-    pub level: ::std::option::Option<ApplicationLogLevel>,
     #[contract(int, range(gt = 0))]
     #[serde(
         rename = "retentionDays",
@@ -1215,13 +1112,6 @@ pub struct SettingsUpdateParamsLogging {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub retention_days: ::std::option::Option<u64>,
-    #[contract(int, range(gt = 0))]
-    #[serde(
-        rename = "maxBufferedLogs",
-        default,
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
-    pub max_buffered_logs: ::std::option::Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
@@ -1303,8 +1193,6 @@ pub struct AccountView {
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
 pub struct ApplicationConfigurationUpdateParamsLogging {
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
-    pub level: ::std::option::Option<ApplicationLogLevel>,
     #[contract(int, range(gt = 0))]
     #[serde(
         rename = "retentionDays",
@@ -1312,13 +1200,6 @@ pub struct ApplicationConfigurationUpdateParamsLogging {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub retention_days: ::std::option::Option<u64>,
-    #[contract(int, range(gt = 0))]
-    #[serde(
-        rename = "maxBufferedLogs",
-        default,
-        skip_serializing_if = "::std::option::Option::is_none"
-    )]
-    pub max_buffered_logs: ::std::option::Option<u64>,
 }
 
 #[derive(
@@ -1482,15 +1363,6 @@ pub struct DaemonConfigNetwork {
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
-pub struct DaemonConfigDiagnostics {
-    #[serde(rename = "loggingEnabled")]
-    pub logging_enabled: bool,
-    #[serde(rename = "performanceEnabled")]
-    pub performance_enabled: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-#[contract(strict)]
 pub struct DaemonConfigProcess {
     #[contract(int, range(gt = 0))]
     #[serde(rename = "startupTimeoutMs")]
@@ -1503,13 +1375,9 @@ pub struct DaemonConfigProcess {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct DaemonConfigLogging {
-    pub level: ApplicationLogLevel,
     #[contract(int, range(gt = 0))]
     #[serde(rename = "retentionDays")]
     pub retention_days: u64,
-    #[contract(int, range(gt = 0))]
-    #[serde(rename = "maxBufferedLogs")]
-    pub max_buffered_logs: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
@@ -1526,7 +1394,6 @@ pub struct DaemonConfigElectron {
 pub struct DaemonConfig {
     pub version: crate::lit::Int<1>,
     pub network: DaemonConfigNetwork,
-    pub diagnostics: DaemonConfigDiagnostics,
     pub process: DaemonConfigProcess,
     pub logging: DaemonConfigLogging,
     pub electron: DaemonConfigElectron,

@@ -7,7 +7,6 @@ mod agent;
 #[cfg(unix)]
 use crate::launches::NativeLaunchSystem;
 use crate::launches::SpawnedLaunch;
-use crate::ports::NoCounters;
 
 #[derive(Default)]
 struct Published(Mutex<Vec<(String, Value, bool)>>);
@@ -155,7 +154,6 @@ fn service_with(system: Arc<dyn LaunchSystem>) -> (tempfile::TempDir, Launches, 
     let service = Launches::new(LaunchesDependencies {
         system,
         notices: notices.clone(),
-        counters: Arc::new(NoCounters),
         log_root: root.path().join("launches"),
     });
     (root, service, notices)

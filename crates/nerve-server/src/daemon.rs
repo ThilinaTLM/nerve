@@ -29,7 +29,6 @@ use crate::access::service::AccessService;
 use crate::assets::Assets;
 use crate::config::Bootstrap;
 use crate::diagnostics::crash::{self, Crash};
-use crate::diagnostics::layer::LogSink;
 use crate::diagnostics::startup::Parts;
 use crate::http::app::Front;
 use crate::http::auth::ApiGate;
@@ -59,8 +58,6 @@ pub struct Options {
     pub node: Option<OsString>,
     /// The supervisor ends stdin to ask for a shutdown.
     pub stop_on_stdin_close: bool,
-    /// Where `tracing` events go once the application log is open.
-    pub log_sink: LogSink,
     /// How processes are contained, set up before the runtime started.
     pub containment: serde_json::Value,
 }
@@ -396,7 +393,6 @@ pub async fn run(options: Options) -> anyhow::Result<Ended> {
         assets,
         node,
         stop_on_stdin_close,
-        log_sink,
         containment,
     } = options;
     let stop = Stop::default();
@@ -515,7 +511,6 @@ pub async fn run(options: Options) -> anyhow::Result<Ended> {
             gate.clone(),
             access.clone(),
             files.clone(),
-            bootstrap.logging.then_some(log_sink.clone()),
             network.clone(),
             Environment {
                 home: home.clone(),
@@ -523,11 +518,9 @@ pub async fn run(options: Options) -> anyhow::Result<Ended> {
                 node: wiring_node,
                 daemon_id: wiring_id,
                 oauth_refresh: bootstrap.oauth_refresh,
-                logs: bootstrap.logging.then(|| log_sink.clone()),
                 started_at: started_at.clone(),
                 address: address.clone(),
                 containment: containment.clone(),
-                performance: bootstrap.performance,
                 limits: bootstrap.limits,
                 commands: bootstrap.commands,
             },

@@ -101,7 +101,6 @@ impl Application {
             argv: &self.argv,
             data_dir: &self.data_dir,
             platform: config::platform(),
-            development: false,
             packaged: None,
             active: active.as_ref(),
             host: HostFacts::detect(),
@@ -398,9 +397,7 @@ impl ConfigOperations {
                 serde_json::to_value(settings).map_err(failed)
             }
             "settings.update" => {
-                if !params["application"].is_null() {
-                    self.assert_editable(&params["application"])?;
-                }
+                self.assert_editable(&params["application"])?;
                 let settings = self.write_settings(&params).await?;
                 Ok(json!({ "settings": settings }))
             }
@@ -426,7 +423,11 @@ impl ConfigOperations {
         }
     }
 
+    /// `patch` is null when a change has no `application` part.
     fn assert_editable(&self, patch: &Value) -> Result<(), ApiError> {
+        if patch.is_null() {
+            return Ok(());
+        }
         let snapshot = match self.application.active() {
             Some(snapshot) => snapshot,
             None => self.application.resolve(&self.settings).map_err(failed)?,

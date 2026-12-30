@@ -55,6 +55,28 @@ async fn a_save_writes_only_changed_documents() {
 }
 
 #[tokio::test]
+async fn retired_log_settings_do_not_make_an_old_document_invalid() {
+    let dir = tempfile::tempdir().unwrap();
+    let settings = home(dir.path());
+    settings.load(true).await.unwrap();
+    let path = settings.path(HomeDocument::Daemon).to_path_buf();
+    let read = || serde_json::from_slice::<Value>(&std::fs::read(&path).unwrap()).unwrap();
+    let mut old = read();
+    old["diagnostics"] = json!({"loggingEnabled": true, "performanceEnabled": true});
+    old["logging"] = json!({"level": "warn", "retentionDays": 7, "maxBufferedLogs": 2000});
+    std::fs::write(&path, old.to_string()).unwrap();
+
+    let documents = settings.load(false).await.unwrap();
+    assert!(settings.health().await.is_empty());
+    let mut next = documents.settings().unwrap();
+    assert_eq!(next.logging.retention_days, 7);
+    next.logging.retention_days = 8;
+    settings.save_settings(next).await.unwrap();
+    assert_eq!(read()["logging"], json!({"retentionDays": 8}));
+    assert!(read().get("diagnostics").is_none());
+}
+
+#[tokio::test]
 async fn reset_quarantines_the_original() {
     let dir = tempfile::tempdir().unwrap();
     let settings = home(dir.path());

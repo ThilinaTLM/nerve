@@ -15,14 +15,13 @@ use tokio_util::sync::CancellationToken;
 
 use crate::assets::Assets;
 use crate::config::argument;
-use crate::diagnostics::layer::LogSink;
 use crate::diagnostics::logging;
 
 const USAGE: &str = "Usage: nerve-server migrate --home <dir> [--dry-run]";
 
 pub async fn run(args: &[String]) -> anyhow::Result<()> {
     let home = argument(args, "--home").context(USAGE)?;
-    logging::init(LogSink::default());
+    logging::init();
     let home = paths::normalize(&std::path::absolute(home)?);
     let dry_run = args.iter().any(|arg| arg == "--dry-run");
     let migrator = Migrator {

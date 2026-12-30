@@ -23,8 +23,7 @@ Defaults are `NERVE_HOME=~/.nerve`, host `127.0.0.1`, HTTP port `3747`, remote a
 **Settings → Advanced** saves to `<NERVE_HOME>/config.json`. It covers:
 
 - bind host, HTTP/HTTPS ports, remote access, and mobile HTTPS;
-- application logging and performance diagnostics;
-- log level and how long logs are kept;
+- how long log files and crash reports are kept;
 - automatic model, tool, and command concurrency;
 
 Enabling **Allow devices on this network** (**Settings → Remote**) also changes a loopback bind host to `0.0.0.0`, so the next daemon launch can accept LAN clients. Disabling it restores `127.0.0.1` when the host is a wildcard. You can still enter a specific interface address in the advanced host field.
@@ -81,7 +80,6 @@ Common overrides include:
 - `NERVE_HOST`, `NERVE_PORT`, `NERVE_HTTPS_PORT`
 - `NERVE_ALLOW_REMOTE`, `NERVE_MOBILE_HTTPS`
 - `NERVE_PUBLIC_URL`, `NERVE_TRUST_PROXY_PEERS`, `NERVE_ALLOWED_HOSTS` (see [Hosted server](/operations/hosted-server/))
-- `NERVE_LOGGING_ENABLED`, `NERVE_PERFORMANCE_DIAGNOSTICS`
 - `NERVE_DAEMON_STARTUP_TIMEOUT_MS`
 - `NERVE_MAX_CONCURRENT_MODEL_RUNS`, `NERVE_MAX_PARALLEL_TOOLS_PER_RUN`
 - `NERVE_MAX_ACTIVE_PROCESSES`

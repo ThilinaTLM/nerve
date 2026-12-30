@@ -1,23 +1,23 @@
 ---
 title: Logs and diagnostics
-description: Inspect workbench logs, daemon/desktop files, crash reports, and storage cleanup.
+description: Inspect server and desktop log files, crash reports, and storage cleanup.
 sidebar:
   order: 7
 ---
 
-## Application logs
+## Log files
 
-Nerve application logging is disabled by default. Enable it under **Settings → Advanced → Diagnostics** or override a launch with `NERVE_LOGGING_ENABLED=1`. Environment overrides appear as locked controls in Settings. When enabled, the Nerve Logs button and tab can filter, expand, copy, refresh, and prune application logs.
+The server and the desktop app write their warnings and errors as JSON lines to `<NERVE_HOME>/logs`: `application-YYYY-MM-DD.jsonl` for the server and `desktop-YYYY-MM-DD.jsonl` for the desktop app. This is always on. To open the folder, click the server status in the status bar and choose **Logs**.
 
-Desktop and daemon application logs are JSONL under `<NERVE_HOME>/logs`, including daily desktop files. Existing files are retained but are not read or appended while application logging is disabled.
+The **Diagnostic retention** period under **Settings → Advanced → Diagnostics** sets how long these files are kept. Older ones are deleted when the server starts, and so are the performance samples that earlier versions wrote.
 
-Launch tabs have separate streaming/backfilled terminal output and retention/truncation indicators. Launch logs are not controlled by `NERVE_LOGGING_ENABLED`.
+Launch tabs have separate streaming/backfilled terminal output and retention/truncation indicators.
 
 If the desktop app cannot start or reach the server, its window says why and what to do. It does not use a server of another Nerve version: quit that server, then start the new version again.
 
 ## Crash diagnostics
 
-Crash reports are under `<NERVE_HOME>/crashes` and remain enabled independently of application logging. The **Diagnostic retention** period under **Settings → Advanced → Diagnostics** prunes old reports at daemon startup, and **Settings → Storage → Clean up** can remove all retained reports on demand.
+Crash reports are under `<NERVE_HOME>/crashes`. The same retention period prunes old reports at daemon startup, and **Settings → Storage → Clean up** can remove all retained reports on demand.
 
 The daemon writes a report for a fatal error. When a run did not end cleanly, the next start can add one.
 

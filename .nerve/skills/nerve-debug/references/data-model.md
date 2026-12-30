@@ -83,8 +83,8 @@ Areas are chosen by who writes them: `agent/` authored resources, `config/` sett
 <home>/data/extension-store/<extension>/<project>/<key>.json   durable extension values
 <home>/data/launches/<run>/          launch log bundles of the current daemon run (older ones are removed at start)
 <home>/data/quarantine/files/        set-aside managed files
-<home>/logs/application-YYYY-MM-DD.jsonl   daemon log (fields: ts, level, source, component, message, context, error, conversationId?)
-<home>/logs/desktop-YYYY-MM-DD.jsonl       desktop shell log; startup.jsonl; performance-*.jsonl; access-audit.jsonl (auth events)
+<home>/logs/application-YYYY-MM-DD.jsonl   warnings and errors of the server (ts, level, component, message, fields)
+<home>/logs/desktop-YYYY-MM-DD.jsonl       the same for the desktop app, with its start-up steps and panics; startup.jsonl; access-audit.jsonl (auth events)
 <home>/crashes/                      crash reports
 <home>/migrations/{last-failure.json,reports/,work/}   upgrade failures, per-step reports, scratch
 <home>/quarantine/                   set-aside sources from migrations and settings resets (settings under quarantine/settings/)
@@ -112,7 +112,7 @@ Project side: `<project>/.nerve/config/{agent,permissions,extensions,mcp,convers
 
 `crates/nerve-storage/migrator/migrations.lock.json` is authoritative for stages and release versions.
 
-Application logging is off by default (`diagnostics.loggingEnabled` or `NERVE_LOGGING_ENABLED`); when on, logs keep 14 days at level `info`. Always locate output files through `asset.logical_path` rather than guessing paths. Most lifecycle steps are **not** logged, so a missing log line proves nothing. Warnings and errors of the clients are in it too, with `source` `desktop` or `web`. Unreadable conversations log `conversation read failed` with `context.operation` (`recovery`, `status.refresh` …).
+The log files hold only warnings and errors and keep 14 days by default (`logging.retentionDays`). Homes last used by 0.46 or older have them only if logging was turned on, in an older format. Always locate output files through `asset.logical_path` rather than guessing paths. Most lifecycle steps are **not** logged, so a missing log line proves nothing. Unreadable conversations log `conversation read failed` with `fields.operation` (`recovery`, `status.refresh` …).
 
 ## Source of truth
 

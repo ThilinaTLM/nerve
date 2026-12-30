@@ -33,7 +33,7 @@ pub fn run(origin: String, webgpu: bool, from_daemon: bool, link: Option<String>
     }
     LINKS.set(Some(sender));
     // Before `web_init`, whose own console logger then stays out.
-    nerve_log::install(vec![console(), crate::client_log::layer()]);
+    nerve_log::install(vec![console()]);
     gpui_platform::web_init();
     let agent = web_sys::window().and_then(|w| w.navigator().user_agent().ok());
     if agent.is_some_and(|agent| agent.contains("Mac OS")) {

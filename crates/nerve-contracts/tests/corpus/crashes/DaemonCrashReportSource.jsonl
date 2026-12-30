@@ -1,4 +1,4 @@
-{"type":"ApplicationLogSource"}
+{"type":"DaemonCrashReportSource"}
 {"in":"orchestrator","ok":true}
 {"in":"desktop","ok":true}
 {"in":"web","ok":true}

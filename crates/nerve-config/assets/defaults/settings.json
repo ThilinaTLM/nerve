@@ -9,9 +9,6 @@
       "mobileHttps": false,
       "httpsPort": 3748
     },
-    "diagnostics": {
-      "loggingEnabled": false
-    },
     "daemon": {
       "startupTimeoutMs": 60000,
       "maxOldSpaceMb": 4096
@@ -75,9 +72,7 @@
     "triggerTokenLimit": null
   },
   "logging": {
-    "level": "info",
-    "retentionDays": 14,
-    "maxBufferedLogs": 2000
+    "retentionDays": 14
   },
   "retry": {
     "enabled": true,

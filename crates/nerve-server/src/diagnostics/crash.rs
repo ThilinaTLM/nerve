@@ -1,12 +1,12 @@
-//! `crashes/<time>-crash_….json`, the reports the Logs tab and the supervisor read.
+//! `crashes/<time>-crash_….json`, the reports the supervisor reads.
 
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::time::{Duration, Instant, SystemTime};
 
 use nerve_contracts::{
-    ApplicationLogError, ApplicationLogSource, DaemonCrashReport, DaemonCrashReportKind,
-    DaemonCrashReportRuntime,
+    DaemonCrashReport, DaemonCrashReportError, DaemonCrashReportKind, DaemonCrashReportRuntime,
+    DaemonCrashReportSource,
 };
 use nerve_storage::files::{self, Durability, WriteOptions};
 use serde_json::{Map, Value};
@@ -57,7 +57,7 @@ pub fn write(home: &Path, crash: Crash) -> Option<PathBuf> {
     let report = DaemonCrashReport {
         id,
         ts,
-        source: ApplicationLogSource::Orchestrator,
+        source: DaemonCrashReportSource::Orchestrator,
         kind: crash.kind,
         message: crash.message,
         pid: Some(crash.pid.unwrap_or_else(|| std::process::id().into())),
@@ -65,7 +65,7 @@ pub fn write(home: &Path, crash: Crash) -> Option<PathBuf> {
         signal: None,
         uptime_ms: crash.uptime.map(|uptime| uptime.as_millis() as u64),
         data_dir: Some(home.display().to_string()),
-        error: crash.error.map(|message| ApplicationLogError {
+        error: crash.error.map(|message| DaemonCrashReportError {
             name: None,
             message,
             stack: None,

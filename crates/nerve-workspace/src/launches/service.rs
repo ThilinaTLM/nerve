@@ -24,7 +24,7 @@ use super::readiness::{self, Feed, ReadinessRequest};
 use super::system::{LaunchProcess, LaunchSystem, ProcessExit, SpawnRequest};
 use super::{is_terminal, resolve_launch_working_directory};
 use crate::ServiceError;
-use crate::ports::{Counters, Notices};
+use crate::ports::Notices;
 
 const STOP_TIMEOUT: Duration = Duration::from_secs(5);
 const PORT_POLL: Duration = Duration::from_secs(1);
@@ -114,7 +114,6 @@ impl From<LaunchCancelParams> for CancelOptions {
 pub struct LaunchesDependencies {
     pub system: Arc<dyn LaunchSystem>,
     pub notices: Arc<dyn Notices>,
-    pub counters: Arc<dyn Counters>,
     /// `data/launches` in the Nerve home.
     pub log_root: PathBuf,
 }
@@ -140,7 +139,6 @@ type Pending = watch::Receiver<Option<Result<LaunchOutcome, ServiceError>>>;
 struct Inner {
     system: Arc<dyn LaunchSystem>,
     notices: Arc<dyn Notices>,
-    counters: Arc<dyn Counters>,
     bundles: LogBundleStore,
     logs: LaunchLogs,
     entries: Mutex<HashMap<String, Entry>>,
@@ -194,8 +192,7 @@ impl Launches {
         Self(Arc::new(Inner {
             system: dependencies.system,
             notices: dependencies.notices,
-            logs: LaunchLogs::new(dependencies.counters.clone()),
-            counters: dependencies.counters,
+            logs: LaunchLogs::default(),
             bundles: LogBundleStore::new(dependencies.log_root),
             entries: Mutex::default(),
             pending: Mutex::default(),
@@ -420,7 +417,6 @@ impl Launches {
                     "launch.output",
                     json!({ "launchId": id, "stream": stream, "text": chunk }),
                 );
-                self.0.counters.count("launch.outputPublication", 1);
             }
         }
         let Some(exit) = wait_exit(&managed.exit).await else {

@@ -109,8 +109,7 @@ fn main() -> Result<()> {
     let shown = "warn,usvg=error,simplecss=error,symphonia_core=error";
     nerve_log::install(vec![
         nerve_log::printed(nerve_log::Stream::Stderr, shown),
-        logs::layer(),
-        nerve_app::client_log::layer(),
+        logs::FILE.layer(),
     ]);
     let cwd = std::env::current_dir()?;
     let args = match args::parse(std::env::args().skip(1), &cwd)? {

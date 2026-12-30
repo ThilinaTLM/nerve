@@ -36,7 +36,6 @@ use crate::files::pane::FilePane;
 use crate::git_diff::GitDiffPane;
 use crate::hub::{Hub, HubEvent};
 use crate::launch_output::{LaunchOutputPane, status::status_glyph};
-use crate::logs::LogsPane;
 use crate::mermaid::{MermaidCanvas, OpenInTab};
 use crate::model::assign;
 use crate::panels::{
@@ -168,8 +167,6 @@ pub struct Workspace {
     tool_panes: HashMap<String, Entity<ToolCallPane>>,
     /// The open History tabs, by conversation id.
     history_panes: HashMap<String, Entity<HistoryPane>>,
-    /// The logs tab's view, while the tab is open.
-    logs_pane: Option<Entity<LogsPane>>,
     /// The History tab last given the focus.
     history_focused: Option<String>,
     /// Comparison tabs and file Changes (`links`).
@@ -380,7 +377,6 @@ impl Workspace {
             preview_panes: HashMap::new(),
             tool_panes: HashMap::new(),
             history_panes: HashMap::new(),
-            logs_pane: None,
             history_focused: None,
             links: links::Links::default(),
             settings_views: HashMap::new(),
@@ -493,7 +489,6 @@ impl Workspace {
         self.sync_preview_panes(window, cx);
         self.drop_closed_tool_panes(cx);
         self.sync_history_panes(window, cx);
-        self.sync_logs_pane(cx);
         self.sync_settings_views(window, cx);
         // The composer shows the active transcript's "Jump to latest".
         let latest = self
@@ -703,18 +698,6 @@ impl Workspace {
                 window.focus(&pane.focus_handle(cx), cx);
             }
             self.history_focused = active;
-        }
-    }
-
-    fn sync_logs_pane(&mut self, cx: &mut Context<Self>) {
-        let tabs = self.hub.read(cx).tabs(cx);
-        let open = tabs.position(&TabKey::Logs).is_some();
-        let active = matches!(tabs.active(), Some(TabKey::Logs));
-        if !open {
-            self.logs_pane = None;
-        } else if active && self.logs_pane.is_none() {
-            let hub = self.hub.clone();
-            self.logs_pane = Some(cx.new(|cx| LogsPane::new(hub, cx)));
         }
     }
 
@@ -1668,17 +1651,6 @@ impl Workspace {
                         reading: false,
                     }
                 }
-                Tab::Logs => CentreTab {
-                    key: tab.key(),
-                    title: "Logs".into(),
-                    indicator: Indicator::Idle,
-                    tooltip: Some("Application logs".into()),
-                    unsaved: false,
-                    icon: Some(IconName::TextAlignStart),
-                    glyph: None,
-                    toggle: None,
-                    reading: false,
-                },
                 Tab::ToolCall(call) => CentreTab {
                     key: tab.key(),
                     title: call.title.clone().into(),
@@ -2150,9 +2122,6 @@ impl Workspace {
         };
         let on_tool_call = matches!(hub.tabs(cx).active(), Some(TabKey::ToolCall(_)));
         let on_history = hub.active_history(cx).is_some();
-        let logs = matches!(hub.tabs(cx).active(), Some(TabKey::Logs))
-            .then(|| self.logs_pane.clone())
-            .flatten();
         let history = (hub.active_history(cx)).and_then(|id| self.history_panes.get(id).cloned());
         let settings = self.active_settings(cx);
         let on_settings = matches!(hub.tabs(cx).active(), Some(TabKey::Settings(_)));
@@ -2164,8 +2133,6 @@ impl Workspace {
                 .into_any_element()
         } else if on_settings {
             div().flex_1().into_any_element()
-        } else if let Some(pane) = logs {
-            div().flex_1().min_h_0().child(pane).into_any_element()
         } else if let Some(pane) = file {
             div().flex_1().min_h_0().child(pane).into_any_element()
         } else if on_file {

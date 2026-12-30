@@ -86,8 +86,6 @@ pub(crate) type EventChannel = (
 );
 
 pub struct Hub {
-    /// Sends the client's warnings to the server.
-    _client_log: Task<()>,
     client: Client,
     /// The daemon connection and its health.
     pub connection: Entity<ConnectionState>,
@@ -386,7 +384,6 @@ impl Hub {
             tab_covered: false,
             _events: pump,
             _workbench_events: workbench_pump,
-            _client_log: crate::client_log::send(cx),
         }
     }
 
@@ -445,14 +442,6 @@ impl Hub {
 
     fn push_log(&mut self, kind: &'static str, text: impl Into<String>) {
         tracing::debug!("{kind}: {}", text.into());
-    }
-
-    /// Opens the application logs tab.
-    pub fn open_logs(&mut self, cx: &mut Context<Self>) {
-        self.update_tabs(cx, |tabs| tabs.open_logs());
-        self.mark_active_seen(cx);
-        self.persist_tabs(cx);
-        cx.notify();
     }
 
     /// Posts a transient notice to the header notifications (not persisted).
@@ -1242,7 +1231,6 @@ impl Hub {
             | TabKey::RequestPreview(_)
             | TabKey::ToolCall(_)
             | TabKey::History(_)
-            | TabKey::Logs
             | TabKey::Settings(_) => {
                 if self.update_tabs(cx, |tabs| tabs.close(key)).is_some() {
                     self.mark_active_seen(cx);
@@ -1823,7 +1811,6 @@ impl Hub {
                 | TabKey::RequestPreview(_)
                 | TabKey::ToolCall(_)
                 | TabKey::History(_)
-                | TabKey::Logs
                 | TabKey::Settings(_),
             )
             | None => return false,
