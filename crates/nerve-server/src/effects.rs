@@ -7,7 +7,6 @@ use std::sync::{Arc, OnceLock};
 use async_trait::async_trait;
 use nerve_config::agent::service::AgentService;
 use nerve_config::fence::Counter;
-use nerve_config::home::HomeSettings;
 use nerve_config::permissions::PermissionSource;
 use nerve_core::Engine;
 use nerve_core::ports::{CoreEffects, ProjectCleanup};
@@ -20,8 +19,7 @@ use tokio::sync::mpsc;
 
 use crate::adapters::extensions::Extensions;
 use crate::adapters::titles::Titles;
-use crate::iroh::IrohService;
-use crate::tunnel::TunnelService;
+use crate::remote::RemoteAccess;
 use crate::ws::hub::Hub;
 use nerve_workspace::activity::UnreadableConversations;
 use nerve_workspace::completions::{Cause, CompletionService};
@@ -56,8 +54,7 @@ pub struct Effects {
     unreadable: OnceLock<(Arc<UnreadableConversations>, Handle)>,
     /// What admission and agent resources are built from.
     configuration: OnceLock<(AgentService, PermissionSource)>,
-    tunnel: OnceLock<TunnelService>,
-    iroh: OnceLock<IrohService>,
+    remote: OnceLock<RemoteAccess>,
     titles: OnceLock<Titles>,
     /// The sign-in notices of the credential refresh job.
     job_notices: OnceLock<(Arc<Operations>, JobBell)>,
@@ -159,12 +156,8 @@ impl Effects {
         let _ = self.titles.set(titles);
     }
 
-    pub fn bind_tunnel(&self, tunnel: TunnelService) {
-        let _ = self.tunnel.set(tunnel);
-    }
-
-    pub fn bind_iroh(&self, iroh: IrohService) {
-        let _ = self.iroh.set(iroh);
+    pub fn bind_remote_access(&self, remote: RemoteAccess) {
+        let _ = self.remote.set(remote);
     }
 
     pub fn bind_completions(
@@ -244,23 +237,10 @@ impl Effects {
         self.publish_dependencies();
     }
 
-    /// The tunnel applies after the save has replied.
-    pub fn apply_tunnel(&self, settings: &HomeSettings) {
-        let Some(tunnel) = self.tunnel.get().cloned() else {
-            return;
-        };
-        match crate::tunnel::host::wanted(settings) {
-            Ok(wanted) => {
-                tokio::spawn(async move { tunnel.apply(wanted).await });
-            }
-            Err(error) => tracing::warn!(%error, "cannot read the tunnel settings"),
-        }
-    }
-
-    /// Like the tunnel, after the save has replied.
-    pub fn apply_iroh(&self) {
-        if let Some(iroh) = self.iroh.get().cloned() {
-            tokio::spawn(async move { iroh.apply().await });
+    /// Remote access applies after the save has replied: the client may be on it.
+    pub fn apply_remote_access(&self) {
+        if let Some(remote) = self.remote.get().cloned() {
+            tokio::spawn(async move { remote.apply().await });
         }
     }
 

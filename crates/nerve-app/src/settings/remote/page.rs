@@ -1,18 +1,20 @@
-//! Settings › Remote access: direct access for the apps, Tailscale, and connecting a device by QR code or
-//! by copying the address and code. Paired devices, the same network and
-//! Recent activity are its sub-pages.
+//! Settings › Remote access: one switch in the header, the method other devices
+//! use with its status and settings, and connecting a device by QR code or by
+//! copying the address and code. Paired devices and Recent activity are its
+//! sub-pages.
 
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, AppContext as _, Context, Entity, EventEmitter, Focusable, IntoElement,
-    ParentElement, SharedString, Styled, Subscription, Task, Window, div, prelude::FluentBuilder,
-    rems,
+    AnyElement, App, AppContext as _, Context, Entity, EventEmitter, Focusable,
+    InteractiveElement as _, IntoElement, ParentElement, Role, SharedString,
+    StatefulInteractiveElement as _, Styled, Subscription, Task, Window, div,
+    prelude::FluentBuilder, rems,
 };
 use nerve_ui::components::{
     Badge, Callout, Confirm, ConfirmDialog, CopyButton, EmptyState, FieldRow, FormField, PageItem,
-    PageList, RowText, SegmentOption, SegmentedControl, Select, SettingsSection, Switch, TextInput,
-    ToggleRow,
+    PageList, RadioGroup, RadioOption, RowText, SegmentOption, SegmentedControl, Select,
+    SettingsSection, Switch, TextInput, Tooltip,
 };
 use nerve_ui::prelude::*;
 use nerve_ui::style::radius;
@@ -21,7 +23,7 @@ use serde_json::{Value, json};
 
 use super::api;
 use super::dialogs::{RenameDialog, seconds_left, ticking};
-use super::model::{self, TunnelView};
+use super::model;
 use super::qr::qr_code;
 use crate::hub::HubEvent;
 use crate::local_storage::LocalStorage;
@@ -33,9 +35,10 @@ use crate::settings::page::{PageContext, PageEvent, PageHeader, PageLayout, Sett
 const ALLOW_REMOTE: Key = ("network", "allowRemote");
 const MOBILE_HTTPS: Key = ("network", "mobileHttps");
 const HTTPS_PORT: Key = ("network", "httpsPort");
-const TUNNEL_ENABLED: Key = ("network", "tunnelEnabled");
-const TUNNEL_PORT: Key = ("network", "tunnelHttpsPort");
-const IROH_ENABLED: Key = ("network", "irohEnabled");
+const PUBLIC_URL: Key = ("network", "publicUrl");
+const REMOTE_ENABLED: Key = ("network", "remoteEnabled");
+const REMOTE_METHOD: Key = ("network", "remoteMethod");
+const TAILSCALE_PORT: Key = ("network", "tailscalePort");
 
 /// The network a pairing link was last made for.
 const NETWORK_KEY: &str = "nerve:pairing-network:v1";
@@ -43,13 +46,10 @@ const NETWORK_KEY: &str = "nerve:pairing-network:v1";
 /// Long enough to find the phone and open the camera.
 const CODE_SECONDS: u32 = 300;
 
-/// Where the server is reached from other networks: the tunnel and iroh.
-type Addresses = [Option<String>; 2];
-
 /// The code that "Connect a device" shows.
 struct Pairing {
-    /// The remote addresses when it was made: its links name them.
-    addresses: Addresses,
+    /// The address of the chosen method when it was made: its links name it.
+    address: Option<String>,
     code: Option<Value>,
     error: Option<String>,
     _tick: Task<()>,
@@ -67,10 +67,8 @@ struct Activity {
 pub struct RemoteAccessPage {
     documents: Entity<AgentDocuments>,
     pub(super) config: Entity<AppConfig>,
-    /// The daemon's `TunnelStatus`; null until read.
-    tunnel: Value,
-    /// The daemon's `IrohStatus`; null until read.
-    iroh: Value,
+    /// The daemon's `RemoteAccessStatus`; null until read.
+    remote: Value,
     /// The daemon's status was read.
     loaded: bool,
     /// Where this client reaches the daemon; only used for a pairing link
@@ -84,8 +82,9 @@ pub struct RemoteAccessPage {
     /// The network chosen for the link, by label.
     network: Option<String>,
     /// The QR code installs the certificate first (a phone that has never
-    /// connected over the same network).
-    setup: bool,
+    /// connected over the same network). Until chosen, so while no other device
+    /// is paired.
+    setup: Option<bool>,
     https_port: Field,
     activity: Option<Activity>,
     /// Bumped per read; late answers are dropped.
@@ -122,12 +121,8 @@ impl RemoteAccessPage {
             cx.subscribe(&hub, |this: &mut Self, _, event, cx| match event {
                 HubEvent::Connected | HubEvent::WorkbenchConnected => this.load(cx),
                 HubEvent::WorkbenchNotice { event_type, data } => match event_type.as_str() {
-                    "access.tunnel_changed" => {
-                        this.tunnel = data["status"].clone();
-                        cx.notify();
-                    }
-                    "access.iroh_changed" => {
-                        this.iroh = data["status"].clone();
+                    "access.remote_changed" => {
+                        this.remote = data["remoteAccess"].clone();
                         cx.notify();
                     }
                     "access.device_paired" => {
@@ -151,15 +146,14 @@ impl RemoteAccessPage {
         let mut this = Self {
             documents,
             config,
-            tunnel: Value::Null,
-            iroh: Value::Null,
+            remote: Value::Null,
             loaded: false,
             origin: String::new(),
             devices: None,
             error: None,
             pairing: None,
             network: LocalStorage::get(cx, NETWORK_KEY),
-            setup: false,
+            setup: None,
             https_port: Field::new(HTTPS_PORT, https_port),
             activity: None,
             generation: 0,
@@ -178,8 +172,7 @@ impl RemoteAccessPage {
         cx.spawn(async move |this, cx| {
             let Ok(status) = status.await else { return };
             let _ = this.update(cx, |this, cx| {
-                this.tunnel = status["tunnel"].clone();
-                this.iroh = status["iroh"].clone();
+                this.remote = status["remoteAccess"].clone();
                 this.origin = text(&status, "origin");
                 this.loaded = true;
                 cx.notify();
@@ -240,35 +233,64 @@ impl RemoteAccessPage {
         });
     }
 
-    /// Private access on or off, with the port it uses.
-    pub(super) fn set_tunnel(&mut self, enabled: bool, cx: &mut Context<Self>) {
-        let port = self.config.read(cx).leaf(TUNNEL_PORT).map(|l| l.value);
+    /// Remote access on or off. On again retries after a problem.
+    pub(super) fn set_enabled(&mut self, on: bool, cx: &mut Context<Self>) {
         self.save(
-            json!({ "tunnel": { "enabled": enabled, "httpsPort": port } }),
-            &[TUNNEL_ENABLED, TUNNEL_PORT],
+            json!({ "remoteAccess": { "enabled": on } }),
+            &[REMOTE_ENABLED],
             cx,
         );
     }
 
-    /// Direct access on or off. On again retries after a problem.
-    pub(super) fn set_iroh(&mut self, enabled: bool, cx: &mut Context<Self>) {
+    pub(super) fn set_method(&mut self, method: &str, cx: &mut Context<Self>) {
         self.save(
-            json!({ "iroh": { "enabled": enabled } }),
-            &[IROH_ENABLED],
+            json!({ "remoteAccess": { "method": method } }),
+            &[REMOTE_METHOD],
             cx,
         );
     }
 
-    fn set_tunnel_port(&mut self, port: u64, cx: &mut Context<Self>) {
+    fn set_tailscale_port(&mut self, port: u64, cx: &mut Context<Self>) {
         self.save(
-            json!({ "tunnel": { "httpsPort": port } }),
-            &[TUNNEL_PORT],
+            json!({ "remoteAccess": { "tailscale": { "httpsPort": port } } }),
+            &[TAILSCALE_PORT],
             cx,
         );
     }
 
-    pub(super) fn set_allow_remote(&mut self, on: bool, cx: &mut Context<Self>) {
-        self.save(json!({ "allowRemote": on }), &[ALLOW_REMOTE], cx);
+    /// Runs `change`, after a warning when this client itself may be connected
+    /// through remote access.
+    pub(super) fn change_access(
+        &mut self,
+        title: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        change: impl Fn(&mut Self, &mut Context<Self>) + 'static,
+    ) {
+        let on = self
+            .config
+            .read(cx)
+            .leaf(REMOTE_ENABLED)
+            .is_some_and(|l| l.on());
+        if !on || self.origin.is_empty() || model::is_this_computer(&self.origin) {
+            return change(self, cx);
+        }
+        let weak = cx.weak_entity();
+        ConfirmDialog::open(
+            Confirm {
+                title: title.into(),
+                description: Some(
+                    "You are connected from another device. It may lose its connection, and you can then only undo this on the computer running Nerve.".into(),
+                ),
+                confirm_label: "Continue".into(),
+                destructive: true,
+            },
+            move |_, cx| {
+                let _ = weak.update(cx, |this, cx| change(this, cx));
+            },
+            window,
+            cx,
+        );
     }
 
     /// Saves a typed HTTPS port; anything else goes back to the saved one.
@@ -288,24 +310,24 @@ impl RemoteAccessPage {
         cx.notify();
     }
 
-    fn addresses(&self) -> Addresses {
-        [(&self.tunnel, "url"), (&self.iroh, "address")]
-            .map(|(status, key)| (status["state"] == "ready").then(|| text(status, key)))
+    fn address(&self) -> Option<String> {
+        let status = &self.remote["status"];
+        (status["state"] == "ready").then(|| text(status, "address"))
     }
 
     /// Makes a code when none is shown, or when its links are out of date.
     fn sync_pairing(&mut self, cx: &mut Context<Self>) {
-        let addresses = self.addresses();
-        let current = |p: &Pairing| p.addresses == addresses;
+        let address = self.address();
+        let current = |p: &Pairing| p.address == address;
         if self.loaded && !self.pairing.as_ref().is_some_and(current) {
             self.new_code(cx);
         }
     }
 
     fn new_code(&mut self, cx: &mut Context<Self>) {
-        let addresses = self.addresses();
+        let address = self.address();
         self.pairing = Some(Pairing {
-            addresses: addresses.clone(),
+            address: address.clone(),
             code: None,
             error: None,
             _tick: ticking(cx),
@@ -320,7 +342,7 @@ impl RemoteAccessPage {
             let reply = reply.await;
             let _ = this.update(cx, |this, cx| {
                 let shown = this.pairing.as_mut();
-                let Some(pairing) = shown.filter(|p| p.addresses == addresses) else {
+                let Some(pairing) = shown.filter(|p| p.address == address) else {
                     return;
                 };
                 match reply {
@@ -334,107 +356,223 @@ impl RemoteAccessPage {
         cx.notify();
     }
 
-    // ---------- direct access ----------
+    // ---------- the switch and the methods ----------
 
-    fn direct(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let enabled = self.config.read(cx).leaf(IROH_ENABLED)?;
-        let on = enabled.on();
+    /// The switch in the page's header.
+    fn switch(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let enabled = self.config.read(cx).leaf(REMOTE_ENABLED)?;
         let weak = cx.weak_entity();
-        let mut section = SettingsSection::new("remote-direct", "Direct access")
-            .description(
-                "Reach Nerve from anywhere with the Nerve app for desktop or Android. Browsers can't use it.",
-            )
-            .divided()
-            .row(ToggleRow::new(
-                RowText::new("Allow Nerve apps").description(enabled.locked.unwrap_or_else(|| {
-                    "Nothing else to install. Only paired apps can connect, and traffic is encrypted between them and this computer. Public iroh relays help them find each other: they see IP addresses, never the content.".into()
-                })),
-                Switch::new("remote-iroh", "Allow Nerve apps", on)
-                    .disabled(!enabled.editable)
-                    .on_toggle(move |next, _, cx| {
-                        let _ = weak.update(cx, |this, cx| this.set_iroh(next, cx));
-                    }),
-            ));
-        if on {
-            let ready = self.iroh["state"] == "ready";
-            let view = model::describe_iroh(&self.iroh);
-            section = section.row(self.state("iroh", ready, view, Self::set_iroh, cx));
-        }
-        Some(section.into_any_element())
-    }
-
-    // ---------- Tailscale ----------
-
-    fn tailscale(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let config = self.config.read(cx);
-        let enabled = config.leaf(TUNNEL_ENABLED)?;
-        let port = config.leaf(TUNNEL_PORT)?;
-        let (on, port_text) = (enabled.on(), port.text());
-        let _ = window;
-        let weak = cx.weak_entity();
-        let mut section = SettingsSection::new("remote-tailscale", "Tailscale")
-            .description(
-                "Reach Nerve from anywhere. Only devices signed in to your Tailscale account can, and nothing is exposed to the internet.",
-            )
-            .divided()
-            .row(ToggleRow::new(
-                RowText::new("Private access").description(
-                    enabled.locked.unwrap_or_else(|| {
-                        "Needs Tailscale on this computer and on your phone.".into()
-                    }),
-                ),
-                Switch::new("remote-tunnel", "Private access", on)
-                    .disabled(!enabled.editable)
-                    .on_toggle(move |next, _, cx| {
-                        let _ = weak.update(cx, |this, cx| this.set_tunnel(next, cx));
-                    }),
-            ));
-        if on {
-            let ready = self.tunnel["state"] == "ready";
-            let view = model::describe_tunnel(&self.tunnel);
-            let state = self.state("tunnel", ready, view, Self::set_tunnel, cx);
-            let weak = cx.weak_entity();
-            let options = [
-                ("443", "443 (no port in the address)"),
-                ("8443", "8443"),
-                ("10000", "10000"),
-            ]
-            .map(|(value, label)| (SharedString::from(value), SharedString::from(label)));
-            let control = Select::new(
-                "remote-tunnel-port",
-                "Tailscale port",
-                options.to_vec(),
-                port_text,
-            )
-            .disabled(!port.editable)
-            .on_change(move |next, _, cx| {
-                if let Ok(port) = next.parse() {
-                    let _ = weak.update(cx, |this, cx| this.set_tunnel_port(port, cx));
-                }
+        let tip = enabled.locked.unwrap_or_else(|| {
+            "Only devices you paired with a code from this computer can connect.".into()
+        });
+        let switch = Switch::new(
+            "remote-enabled",
+            "Allow remote access",
+            enabled.value == true,
+        )
+        .disabled(!enabled.editable)
+        .on_toggle(move |next, window, cx| {
+            let _ = weak.update(cx, |this, cx| {
+                this.change_access("Turn off remote access?", window, cx, move |this, cx| {
+                    this.set_enabled(next, cx)
+                })
             });
-            section = section.row(state).row(
-                FieldRow::new(
-                    RowText::new("Port").description(port.locked.unwrap_or_else(|| {
-                        "Change it only if another service already uses this port on Tailscale."
-                            .into()
-                    })),
-                )
-                .control(control),
-            );
-        }
-        Some(section.into_any_element())
+        });
+        Some(
+            div()
+                .id("remote-enabled-tip")
+                .child(switch)
+                .tooltip(Tooltip::text(tip))
+                .into_any_element(),
+        )
     }
 
-    /// How one way of access is going, and what to do about a problem. `set`
-    /// turns it on again.
-    fn state(
-        &self,
-        id: &'static str,
-        ready: bool,
-        view: TunnelView,
-        set: fn(&mut Self, bool, &mut Context<Self>),
+    /// The method that is chosen, while remote access is on.
+    fn chosen(&self, cx: &App) -> Option<&'static model::Method> {
+        let config = self.config.read(cx);
+        let method = config.leaf(REMOTE_METHOD)?.text();
+        let on = config.leaf(REMOTE_ENABLED)?.on();
+        model::METHODS.iter().find(|m| on && m.id == method)
+    }
+
+    /// The choice, and below it the status and settings of the chosen method.
+    fn method(
+        &mut self,
+        chosen: &'static model::Method,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        self.https_port.sync(&self.config, window, cx);
+        let weak = cx.weak_entity();
+        let options = model::METHODS
+            .iter()
+            .map(|method| RadioOption::new(method.id, method.label).tooltip(method.tooltip()))
+            .collect();
+        let choice = RadioGroup::new("remote-method", "Connection method", options, chosen.id)
+            .horizontal()
+            .on_change(move |next, window, cx| {
+                if next.as_ref() == chosen.id {
+                    return;
+                }
+                let next = next.clone();
+                let _ = weak.update(cx, |this, cx| {
+                    this.change_access(
+                        "Change how devices connect?",
+                        window,
+                        cx,
+                        move |this, cx| this.set_method(&next, cx),
+                    )
+                });
+            });
+        // The description follows the choice; the tooltips tell of the others.
+        let view = self.view(chosen);
+        let text = RowText::new("Method")
+            .mark(Self::status_mark(&view))
+            .description(chosen.description);
+        SettingsSection::new("remote-methods", "Connection")
+            .divided()
+            .row(
+                FieldRow::new(text)
+                    .stacked(true)
+                    // The circles line up with the text above.
+                    .control(div().mx(rems(-0.5625)).child(choice)),
+            )
+            .rows(view.warning.then(|| self.problem(view, cx)))
+            .rows(self.method_settings(chosen.id, cx))
+            .into_any_element()
+    }
+
+    /// The settings only one method has.
+    fn method_settings(&self, method: &str, cx: &mut Context<Self>) -> Option<AnyElement> {
+        match method {
+            "lan" => {
+                let port = self.config.read(cx).leaf(HTTPS_PORT)?;
+                self.https_port
+                    .input
+                    .update(cx, |input, cx| input.set_disabled(!port.editable, cx));
+                let mut label = RowText::new("Port");
+                if let Some(locked) = port.locked {
+                    label = label.description(locked);
+                }
+                let input = TextInput::new(&self.https_port.input);
+                let row = FieldRow::new(label).control(div().w(rems(7.)).child(input));
+                Some(row.into_any_element())
+            }
+            "tailscale" => {
+                let port = self.config.read(cx).leaf(TAILSCALE_PORT)?;
+                let weak = cx.weak_entity();
+                let options = [
+                    ("443", "443 (no port in the address)"),
+                    ("8443", "8443"),
+                    ("10000", "10000"),
+                ]
+                .map(|(value, label)| (SharedString::from(value), SharedString::from(label)));
+                let control = Select::new(
+                    "remote-tailscale-port",
+                    "Tailscale port",
+                    options.to_vec(),
+                    port.text(),
+                )
+                .disabled(!port.editable)
+                .on_change(move |next, _, cx| {
+                    if let Ok(port) = next.parse() {
+                        let _ = weak.update(cx, |this, cx| this.set_tailscale_port(port, cx));
+                    }
+                });
+                let label = RowText::new("Port").description(port.locked.unwrap_or_else(|| {
+                    "Change it only if another service already uses this port on Tailscale.".into()
+                }));
+                Some(FieldRow::new(label).control(control).into_any_element())
+            }
+            _ => None,
+        }
+    }
+
+    /// A server started to listen on the network does so whatever is chosen above.
+    fn always_listening(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let config = self.config.read(cx);
+        let allow = config.leaf(ALLOW_REMOTE)?;
+        let https = config.leaf(MOBILE_HTTPS)?;
+        if !allow.on() {
+            return None;
+        }
+        let locked = allow.locked.or(https.locked);
+        let text = RowText::new("Listens on the network at every start").description(
+            locked.clone().unwrap_or_else(|| {
+                "Set for a server that others reach by its address or through a proxy. Turning remote access off or changing the method doesn't affect it.".into()
+            }),
+        );
+        let mut row = FieldRow::new(text);
+        if locked.is_none() {
+            row = row.control(
+                Button::new("remote-always-off", "Turn off")
+                    .style(ButtonStyle::Outlined)
+                    .size(ControlSize::Small)
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.change_access(
+                            "Stop listening on the network?",
+                            window,
+                            cx,
+                            |this, cx| {
+                                this.save(
+                                    json!({ "allowRemote": false, "mobileHttps": false }),
+                                    &[ALLOW_REMOTE, MOBILE_HTTPS],
+                                    cx,
+                                )
+                            },
+                        )
+                    })),
+            );
+        }
+        Some(row.into_any_element())
+    }
+
+    /// Whether another device could connect now, so that a pairing code is of use.
+    fn reachable(&self, cx: &App) -> bool {
+        let config = self.config.read(cx);
+        let set = |key| {
+            config
+                .leaf(key)
+                .is_some_and(|l| l.on() || !l.text().is_empty() && l.text() != "false")
+        };
+        self.address().is_some() || set(ALLOW_REMOTE) || set(PUBLIC_URL)
+    }
+
+    /// How the chosen method is doing.
+    fn view(&self, method: &model::Method) -> model::StatusView {
+        // Just after a change the daemon still reports the method before it.
+        if self.remote["method"] == method.id {
+            model::describe(&self.remote)
+        } else {
+            model::describe(&json!({ "status": { "state": "starting" } }))
+        }
+    }
+
+    /// The status as an icon next to the label, with the words in its tooltip.
+    fn status_mark(view: &model::StatusView) -> AnyElement {
+        let icon = if view.warning {
+            Icon::new(IconName::TriangleAlert).color(Tone::Warning)
+        } else if view.ready {
+            Icon::new(IconName::CircleCheck).color(Tone::Success)
+        } else {
+            Icon::new(IconName::LoaderCircle).color(TextColor::Muted)
+        };
+        let words: Vec<&str> = [Some(view.summary.as_str()), view.detail.as_deref()]
+            .into_iter()
+            .flatten()
+            .collect();
+        div()
+            .id("remote-status")
+            .role(Role::Image)
+            .aria_label(SharedString::from(format!("Status: {}", view.summary)))
+            .tab_index(0)
+            .child(icon.size(IconSize::Small))
+            .tooltip(Tooltip::text(words.join("\n")))
+            .into_any_element()
+    }
+
+    /// What is wrong with the chosen method and what to do about it.
+    fn problem(&self, view: model::StatusView, cx: &mut Context<Self>) -> AnyElement {
         let c = cx.theme().colors.clone();
         let warning = cx.theme().status(Tone::Warning).fg;
         let weak = cx.weak_entity();
@@ -444,17 +582,7 @@ impl RemoteAccessPage {
             .gap_2()
             .px_3()
             .py_2()
-            .child(
-                h_flex()
-                    .gap_2()
-                    .when(view.warning, |el| el.text_color(warning))
-                    .children(ready.then(|| {
-                        Icon::new(IconName::CircleCheck)
-                            .size(IconSize::Small)
-                            .color(Tone::Success)
-                    }))
-                    .child(view.summary),
-            )
+            .child(div().text_color(warning).child(view.summary))
             .children(
                 view.detail
                     .map(|detail| div().text_color(c.text.muted).child(detail)),
@@ -477,7 +605,7 @@ impl RemoteAccessPage {
                     h_flex()
                         .gap_2()
                         .children(view.link.map(|(label, href)| {
-                            Button::new(format!("remote-{id}-link"), label)
+                            Button::new("remote-state-link", label)
                                 .style(ButtonStyle::Outlined)
                                 .size(ControlSize::Small)
                                 .on_click(move |_, _, cx| {
@@ -486,11 +614,12 @@ impl RemoteAccessPage {
                         }))
                         .when(view.retry, |el| {
                             el.child(
-                                Button::new(format!("remote-{id}-retry"), "Try again")
+                                Button::new("remote-state-retry", "Try again")
                                     .style(ButtonStyle::Outlined)
                                     .size(ControlSize::Small)
                                     .on_click(move |_, _, cx| {
-                                        let _ = weak.update(cx, |this, cx| set(this, true, cx));
+                                        let _ =
+                                            weak.update(cx, |this, cx| this.set_enabled(true, cx));
                                     }),
                             )
                         }),
@@ -504,8 +633,13 @@ impl RemoteAccessPage {
     /// One code, to scan or to copy.
     fn connect(&mut self, cx: &mut Context<Self>) -> AnyElement {
         self.sync_pairing(cx);
+        let apps_only = self.remote["method"] == "iroh" && self.address().is_some();
         let section = SettingsSection::new("remote-connect", "Connect a device").description(
-            "Scan the code with the Nerve app or the phone's camera, or enter the address and code yourself.",
+            if apps_only {
+                "Scan the code inside the Nerve app, or enter the address and code there. The phone's camera and browsers can't open it."
+            } else {
+                "Scan the code with the Nerve app or the phone's camera, or enter the address and code yourself."
+            },
         );
         let muted = cx.theme().colors.text.muted;
         let error = self.pairing.as_ref().and_then(|p| p.error.clone());
@@ -534,7 +668,7 @@ impl RemoteAccessPage {
                 .row(
                     EmptyState::new(
                         "Other devices can't reach Nerve yet",
-                        "Turn on direct access or Tailscale above, or allow devices under Same network.",
+                        "Open Nerve through an address that starts with https, or turn on remote access above.",
                     )
                     .card(),
                 )
@@ -543,9 +677,10 @@ impl RemoteAccessPage {
         let chosen = model::default_link(&links, self.network.as_deref(), &self.origin);
         let link = &links[chosen];
         let setup_url = link["setupUrl"].as_str();
-        let installing = self.setup && setup_url.is_some();
+        let first_time = self.first_time();
+        let installing = first_time && setup_url.is_some();
         let scanned = setup_url
-            .filter(|_| self.setup)
+            .filter(|_| first_time)
             .or(link["url"].as_str())
             .unwrap_or_default();
         let left = seconds_left(&code);
@@ -578,11 +713,6 @@ impl RemoteAccessPage {
             .min_w(rems(16.))
             .gap_4()
             .children(self.network_choice(&links, chosen, cx))
-            .children((link["kind"] == "iroh").then(|| {
-                div().text_color(muted).child(
-                    "Scan it inside the Nerve app: the phone's camera and browsers can't open this address.",
-                )
-            }))
             .children(setup_url.map(|_| self.setup_choice(cx)))
             .child(copy_field(
                 "Server address",
@@ -653,6 +783,12 @@ impl RemoteAccessPage {
         Some(FormField::new("Network").control(select))
     }
 
+    fn first_time(&self) -> bool {
+        let devices = self.devices.iter().flatten();
+        self.setup
+            .unwrap_or_else(|| !devices.into_iter().any(|d| d["current"] != true))
+    }
+
     /// Same-network addresses use Nerve's own certificate, which a phone has
     /// to install once.
     fn setup_choice(&self, cx: &mut Context<Self>) -> FormField {
@@ -661,76 +797,17 @@ impl RemoteAccessPage {
             .size(ControlSize::Medium)
             .option(SegmentOption::new("ready", "Installed"))
             .option(SegmentOption::new("setup", "First time"))
-            .selected(Some(if self.setup { "setup" } else { "ready" }))
+            .selected(Some(if self.first_time() { "setup" } else { "ready" }))
             .on_select(move |next, _, cx| {
                 let setup = next.as_ref() == "setup";
                 let _ = weak.update(cx, |this, cx| {
-                    this.setup = setup;
+                    this.setup = Some(setup);
                     cx.notify();
                 });
             });
         FormField::new("Certificate")
             .control(h_flex().child(choice))
             .hint("The first time, scan with the phone's camera: the code installs Nerve's certificate, then pairs.")
-    }
-
-    // ---------- same network ----------
-
-    fn local_network(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let config = self.config.read(cx);
-        let allow = config.leaf(ALLOW_REMOTE)?;
-        let https = config.leaf(MOBILE_HTTPS)?;
-        let port = config.leaf(HTTPS_PORT)?;
-        self.https_port.sync(&self.config, window, cx);
-        let weak = cx.weak_entity();
-        let mut section = SettingsSection::new("remote-network", "On the same network")
-            .divided()
-            .row(ToggleRow::new(
-                RowText::new("Allow devices on this network").description(
-                    allow.locked.clone().unwrap_or_else(|| {
-                        "Each device pairs once with a code from this computer.".into()
-                    }),
-                ),
-                Switch::new("remote-allow", "Allow devices on this network", allow.on())
-                    .disabled(!allow.editable)
-                    .on_toggle(move |next, _, cx| {
-                        let _ = weak.update(cx, |this, cx| this.set_allow_remote(next, cx));
-                    }),
-            ));
-        if allow.on() {
-            let weak = cx.weak_entity();
-            section = section.row(ToggleRow::new(
-                RowText::new("HTTPS for phones").description(https.locked.clone().unwrap_or_else(
-                    || {
-                        "Lets a phone install Nerve as an app. The phone trusts Nerve's certificate once while pairing.".into()
-                    },
-                )),
-                Switch::new("remote-https", "HTTPS for phones", https.on())
-                    .disabled(!https.editable)
-                    .on_toggle(move |next, _, cx| {
-                        let _ = weak.update(cx, |this, cx| {
-                            this.save(json!({ "mobileHttps": next }), &[MOBILE_HTTPS], cx)
-                        });
-                    }),
-            ));
-            if https.on() {
-                self.https_port
-                    .input
-                    .update(cx, |input, cx| input.set_disabled(!port.editable, cx));
-                let mut label = RowText::new("HTTPS port");
-                if let Some(locked) = port.locked {
-                    label = label.description(locked);
-                }
-                section = section.row(
-                    FieldRow::new(label).control(
-                        div()
-                            .w(rems(7.))
-                            .child(TextInput::new(&self.https_port.input)),
-                    ),
-                );
-            }
-        }
-        Some(section.into_any_element())
     }
 
     // ---------- devices ----------
@@ -906,9 +983,18 @@ impl RemoteAccessPage {
         cx: &mut Context<Self>,
     ) -> Vec<(&'static str, AnyElement)> {
         let mut blocks = self.config.read(cx).notices(&["network"], cx);
-        blocks.extend(self.direct(cx).map(|s| ("direct", s)));
-        blocks.extend(self.tailscale(window, cx).map(|s| ("tailscale", s)));
-        blocks.push(("connect", self.connect(cx)));
+        if let Some(method) = self.chosen(cx) {
+            blocks.push(("method", self.method(method, window, cx)));
+        }
+        if let Some(row) = self.always_listening(cx) {
+            let section = SettingsSection::new("remote-always", "This server").row(row);
+            blocks.push(("always", section.into_any_element()));
+        }
+        if self.reachable(cx) {
+            blocks.push(("connect", self.connect(cx)));
+        } else {
+            self.pairing = None;
+        }
         blocks
     }
 
@@ -921,16 +1007,6 @@ impl RemoteAccessPage {
             .into_iter()
             .chain([("devices", self.devices_section(cx))])
             .collect()
-    }
-
-    fn network_blocks(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Vec<(&'static str, AnyElement)> {
-        let mut blocks = self.config.read(cx).notices(&["network"], cx);
-        blocks.extend(self.local_network(window, cx).map(|s| ("local-network", s)));
-        blocks
     }
 
     // ---------- recent activity ----------
@@ -1118,7 +1194,13 @@ impl SettingsPage for RemoteAccessPage {
         cx: &mut Context<Self>,
     ) -> PageHeader {
         if item != Some("activity") {
-            return PageHeader::default();
+            // A phone only manages the paired devices.
+            let shown = item.is_none() && !nerve_ui::phone::touch_sizes();
+            let switch = shown.then(|| self.switch(cx)).flatten();
+            return PageHeader {
+                actions: switch.into_iter().collect(),
+                ..PageHeader::default()
+            };
         }
         let empty = self
             .activity
@@ -1176,7 +1258,6 @@ impl SettingsPage for RemoteAccessPage {
             }
             Some("devices") => self.devices_blocks(cx),
             _ if nerve_ui::phone::touch_sizes() => self.devices_blocks(cx),
-            Some("network") => self.network_blocks(window, cx),
             _ => self.overview(window, cx),
         }
     }

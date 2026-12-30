@@ -24,11 +24,10 @@ use crate::http::auth::{self, ApiGate};
 use crate::http::routes::status::{ClientConfig, NoDesktopTools};
 use crate::http::static_files::StaticFiles;
 use crate::http::{boot, detach, routes};
-use crate::iroh::IrohService;
 use crate::lifecycle::startup::Controls;
 use crate::network::Network;
+use crate::remote::RemoteAccess;
 use crate::services::{Environment, Services};
-use crate::tunnel::TunnelService;
 use crate::ws::upgrade;
 
 pub struct Shell {
@@ -42,8 +41,7 @@ pub struct Shell {
     environment: Environment,
     controls: OnceLock<Arc<dyn Controls>>,
     storage: OnceLock<nerve_storage::db::Db>,
-    tunnel: Arc<OnceLock<TunnelService>>,
-    iroh: Arc<OnceLock<IrohService>>,
+    remote: Arc<OnceLock<RemoteAccess>>,
     services: OnceLock<Services>,
 }
 
@@ -66,8 +64,7 @@ impl Shell {
             environment,
             controls: OnceLock::new(),
             storage: OnceLock::new(),
-            tunnel: Arc::default(),
-            iroh: Arc::default(),
+            remote: Arc::default(),
             services: OnceLock::new(),
         }
     }
@@ -135,7 +132,6 @@ impl Shell {
             .merge(routes::auth::router(accounts))
             .merge(routes::settings_health::router(settings_health))
             .merge(upgrade::router(channels))
-            .merge(routes::mobile::router(self.network.mobile_https()))
             .fallback_service(boot::static_router(self.files.clone(), self.access.clone()))
             .layer(from_fn_with_state(self.changes.clone(), detach::mutations))
             .layer(from_fn_with_state(self.gate.clone(), auth::require)))
@@ -153,37 +149,29 @@ impl Shell {
             sqlite: paths.sqlite.display().to_string(),
             containment: environment.containment.clone(),
             network: self.network.clone(),
-            tunnel: self.tunnel.clone(),
-            iroh: self.iroh.clone(),
+            remote: self.remote.clone(),
             desktop: Arc::new(NoDesktopTools),
         }
     }
 
-    /// Who hears of the tunnel and where its settings are, once storage is ready.
-    pub fn tunnel_context(&self) -> Option<(HomeSettings, Arc<Hub>)> {
+    /// The settings of remote access and who hears of its changes, once storage is
+    /// ready.
+    pub fn remote_context(&self) -> Option<(HomeSettings, Arc<Hub>)> {
         let services = self.services.get()?;
         Some((services.settings.clone(), services.hub.clone()))
     }
 
-    /// Settings saves apply the tunnel.
-    pub fn bind_tunnel(&self, tunnel: TunnelService) {
-        let _ = self.tunnel.set(tunnel.clone());
+    /// Settings saves apply remote access.
+    pub fn bind_remote_access(&self, remote: RemoteAccess) {
+        let _ = self.remote.set(remote.clone());
         if let Some(services) = self.services.get() {
-            services.effects.bind_tunnel(tunnel);
+            services.effects.bind_remote_access(remote);
         }
     }
 
     /// The access service, unless the home has no usable token.
     pub fn access(&self) -> Option<Arc<AccessService>> {
         self.access.clone()
-    }
-
-    /// Settings saves apply iroh access.
-    pub fn bind_iroh(&self, iroh: IrohService) {
-        let _ = self.iroh.set(iroh.clone());
-        if let Some(services) = self.services.get() {
-            services.effects.bind_iroh(iroh);
-        }
     }
 
     pub async fn shutdown(&self, steps: &Steps) {

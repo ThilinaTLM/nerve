@@ -1,5 +1,5 @@
 //! Our own accept loop with HTTP/1.1: each connection carries how it arrived,
-//! and HTTP, HTTPS and the tunnel share it.
+//! and every way in shares it.
 
 use std::io;
 use std::net::SocketAddr;
@@ -10,19 +10,18 @@ use axum::body::Body;
 use axum::http::Request;
 use hyper::body::Incoming;
 use hyper::server::conn::http1;
-use hyper::service::service_fn;
+use hyper::service::{HttpService, service_fn};
 use hyper_util::rt::{TokioIo, TokioTimer};
 use socket2::{Domain, Protocol, Socket, Type};
 use tokio::io::{AsyncRead, AsyncWrite};
-use tokio::net::TcpListener;
-use tokio_rustls::TlsAcceptor;
+use tokio::net::{TcpListener, TcpStream};
 use tokio_util::sync::CancellationToken;
 
 use super::app::Front;
 use super::client::ConnInfo;
 
 /// Node's bound on receiving request headers. It also closes idle connections.
-const HEADER_TIMEOUT: Duration = Duration::from_secs(60);
+pub const HEADER_TIMEOUT: Duration = Duration::from_secs(60);
 const BACKLOG: i32 = 511;
 
 /// One listener on the first resolved address of `host`; `::` also accepts IPv4.
@@ -61,13 +60,11 @@ pub async fn bind(host: &str, port: u16) -> io::Result<TcpListener> {
 #[derive(Clone)]
 pub struct ConnectionStop(pub CancellationToken);
 
-/// Accepts until `stop` is cancelled, which also closes the connections.
-pub async fn serve(
+/// Accepts until `stop` is cancelled.
+pub async fn accept(
     listener: TcpListener,
-    front: Arc<Front>,
-    via_tunnel: bool,
-    tls: Option<TlsAcceptor>,
-    stop: CancellationToken,
+    stop: &CancellationToken,
+    mut each: impl FnMut(TcpStream, SocketAddr),
 ) {
     loop {
         let accepted = tokio::select! {
@@ -77,30 +74,7 @@ pub async fn serve(
         match accepted {
             Ok((stream, peer)) => {
                 let _ = stream.set_nodelay(true);
-                let conn = ConnInfo {
-                    peer: Some(peer.ip()),
-                    tls: tls.is_some(),
-                    via_tunnel,
-                    iroh_key: None,
-                };
-                let (front, stop) = (front.clone(), stop.child_token());
-                match tls.clone() {
-                    None => drop(tokio::spawn(connection(stream, front, conn, stop))),
-                    Some(acceptor) => drop(tokio::spawn(async move {
-                        // The handshake gets the same bound as the headers.
-                        let handshake =
-                            tokio::time::timeout(HEADER_TIMEOUT, acceptor.accept(stream));
-                        let accepted = tokio::select! {
-                            () = stop.cancelled() => return,
-                            accepted = handshake => accepted,
-                        };
-                        match accepted {
-                            Ok(Ok(stream)) => connection(stream, front, conn, stop).await,
-                            Ok(Err(error)) => tracing::debug!(%error, "a TLS handshake failed"),
-                            Err(_) => {}
-                        }
-                    })),
-                }
+                each(stream, peer);
             }
             Err(error) => {
                 // Out of file descriptors, or a connection reset before accept.
@@ -109,6 +83,24 @@ pub async fn serve(
             }
         }
     }
+}
+
+/// Serves plain HTTP until `stop` is cancelled, which also closes the connections.
+pub async fn serve(
+    listener: TcpListener,
+    front: Arc<Front>,
+    via_tunnel: bool,
+    stop: CancellationToken,
+) {
+    accept(listener, &stop, |stream, peer| {
+        let conn = ConnInfo {
+            peer: Some(peer.ip()),
+            via_tunnel,
+            ..ConnInfo::default()
+        };
+        tokio::spawn(connection(stream, front.clone(), conn, stop.child_token()));
+    })
+    .await;
 }
 
 /// Serves one connection over `io`, which a TLS listener has already unwrapped.
@@ -123,6 +115,17 @@ where
         request.extensions_mut().insert(ends);
         async move { front.handle(request, conn).await }
     });
+    serve_io(io, service, stop).await;
+}
+
+/// HTTP/1.1 over `io` for any service.
+pub async fn serve_io<I, S>(io: I, service: S, stop: CancellationToken)
+where
+    I: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    S: HttpService<Incoming, ResBody = Body> + Send,
+    S::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
+    S::Future: Send,
+{
     let serving = http1::Builder::new()
         .timer(TokioTimer::new())
         .header_read_timeout(HEADER_TIMEOUT)

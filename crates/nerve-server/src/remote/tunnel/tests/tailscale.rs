@@ -46,7 +46,7 @@ fn a_node_must_run_with_a_name_it_has_a_certificate_for() {
     );
     assert_eq!(
         node_host(&parse_status(&json!({}))),
-        Err(TunnelProblem::NotRunning)
+        Err(RemoteAccessProblem::NotRunning)
     );
     let output = "Serve is not enabled.\nhttps://login.tailscale.com/f/serve?node=1\n";
     assert_eq!(
@@ -69,7 +69,7 @@ async fn an_unapproved_serve_returns_its_link_without_waiting() {
     let problem = Cli(binary).serve(443, "http://127.0.0.1:1").await;
     assert!(matches!(
         problem,
-        Err(TunnelProblem::ServeNotEnabled {
+        Err(RemoteAccessProblem::ServeNotEnabled {
             approval_url: Some(_)
         })
     ));
@@ -80,17 +80,17 @@ fn reports_the_first_blocker() {
     let blocker = |status: Value| node_host(&parse_status(&status)).unwrap_err();
     assert_eq!(
         blocker(json!({ "BackendState": "Stopped" })),
-        TunnelProblem::NotRunning
+        RemoteAccessProblem::NotRunning
     );
     assert_eq!(
         blocker(json!({ "BackendState": "Running", "Self": {} })),
-        TunnelProblem::NoMagicDns
+        RemoteAccessProblem::NoMagicDns
     );
     // `CertDomains` stays null until HTTPS is enabled for the tailnet.
     assert_eq!(
         blocker(json!({ "BackendState": "Running",
             "Self": { "DNSName": "pc.ts.net." }, "CertDomains": null })),
-        TunnelProblem::ServeNotEnabled { approval_url: None }
+        RemoteAccessProblem::ServeNotEnabled { approval_url: None }
     );
 }
 

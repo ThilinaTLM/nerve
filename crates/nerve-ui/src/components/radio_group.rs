@@ -1,5 +1,5 @@
-//! A vertical group of radio options with a label and an optional detail
-//! line each (the ui-kit's `RadioGroupField`).
+//! A group of radio options, one below the other or in a line, with a label
+//! and an optional detail line each (the ui-kit's `RadioGroupField`).
 
 use std::rc::Rc;
 
@@ -20,6 +20,7 @@ pub struct RadioOption {
     pub value: SharedString,
     pub label: SharedString,
     pub detail: Option<SharedString>,
+    pub tooltip: Option<SharedString>,
 }
 
 impl RadioOption {
@@ -28,11 +29,18 @@ impl RadioOption {
             value: value.into(),
             label: label.into(),
             detail: None,
+            tooltip: None,
         }
     }
 
     pub fn detail(mut self, detail: impl Into<SharedString>) -> Self {
         self.detail = Some(detail.into());
+        self
+    }
+
+    /// Longer detail, on hover.
+    pub fn tooltip(mut self, text: impl Into<SharedString>) -> Self {
+        self.tooltip = Some(text.into());
         self
     }
 }
@@ -43,6 +51,7 @@ pub struct RadioGroup {
     label: SharedString,
     options: Vec<RadioOption>,
     selected: SharedString,
+    horizontal: bool,
     on_change: Option<ChangeHandler>,
 }
 
@@ -59,8 +68,15 @@ impl RadioGroup {
             label: label.into(),
             options,
             selected: selected.into(),
+            horizontal: false,
             on_change: None,
         }
+    }
+
+    /// In a line that wraps: for a few options with short labels.
+    pub fn horizontal(mut self) -> Self {
+        self.horizontal = true;
+        self
     }
 
     pub fn on_change(
@@ -76,12 +92,18 @@ impl RenderOnce for RadioGroup {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let c = cx.theme().colors.clone();
         let id = self.id.clone();
+        let horizontal = self.horizontal;
         div()
             .id(self.id)
             .role(Role::RadioGroup)
             .aria_label(self.label)
-            .v_flex()
-            .gap_0p5()
+            .map(|el| {
+                if horizontal {
+                    el.h_flex().flex_wrap().gap_x_2()
+                } else {
+                    el.v_flex().gap_0p5()
+                }
+            })
             .children(self.options.into_iter().enumerate().map(|(ix, option)| {
                 let on = option.value == self.selected;
                 let handler = self.on_change.clone();
@@ -93,7 +115,10 @@ impl RenderOnce for RadioGroup {
                 .role(Role::RadioButton)
                 .size(ControlSize::Medium)
                 .toggled(on)
-                .full_width();
+                .when_some(option.tooltip, |el, text| el.tooltip(text, None));
+                if !horizontal {
+                    row = row.full_width();
+                }
                 if option.detail.is_some() {
                     row = row.auto_height();
                 }

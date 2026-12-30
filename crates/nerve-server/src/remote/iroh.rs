@@ -6,21 +6,20 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex as StdMutex, PoisonError};
 use std::time::Duration;
 
+use async_trait::async_trait;
 use nerve_config::home::HomeSettings;
-use nerve_contracts::IrohStatus;
+use nerve_contracts::{RemoteAccessMethod, RemoteAccessProblem, RemoteAccessState};
 use nerve_iroh::{Listener, SecretKey};
-use nerve_protocol::ports::NoticeSink;
 use nerve_storage::files::{self, Durability, WriteOptions};
-use serde_json::json;
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 
+use super::{Board, Transport, network};
 use crate::access::service::AccessService;
 use crate::http::app::Front;
 use crate::http::client::ConnInfo;
 use crate::http::listener;
 use crate::network::Network;
-use crate::ws::hub::Hub;
 
 /// How long reaching a relay may take before it is reported as a problem.
 const ONLINE: Duration = Duration::from_secs(20);
@@ -33,7 +32,7 @@ pub struct Parts {
     pub front: Arc<Front>,
     pub network: Arc<Network>,
     pub access: Arc<AccessService>,
-    pub hub: Arc<Hub>,
+    pub board: Arc<Board>,
     pub settings: HomeSettings,
     pub stop: CancellationToken,
 }
@@ -46,19 +45,24 @@ struct Running {
 
 struct Inner {
     parts: Parts,
-    status: StdMutex<IrohStatus>,
+    status: StdMutex<RemoteAccessState>,
     running: Mutex<Option<Running>>,
 }
 
 #[derive(Clone)]
 pub struct IrohService(Arc<Inner>);
 
-/// Whether access is on, and the relay to use instead of the public ones.
-fn wanted(settings: &HomeSettings) -> anyhow::Result<Option<Option<String>>> {
-    let settings = serde_json::to_value(settings.current().settings()?)?;
-    let iroh = &settings["application"]["network"]["iroh"];
-    let relay = iroh["relayUrl"].as_str().map(str::to_owned);
-    Ok((iroh["enabled"] == true).then_some(relay))
+fn failed(detail: String) -> RemoteAccessState {
+    RemoteAccessState::Problem {
+        problem: RemoteAccessProblem::CommandFailed { detail },
+    }
+}
+
+/// The relay to use instead of the public ones.
+fn relay(settings: &HomeSettings) -> anyhow::Result<Option<String>> {
+    let network = network(settings)?;
+    let relay = network["remoteAccess"]["iroh"]["relayUrl"].as_str();
+    Ok(relay.map(str::to_owned))
 }
 
 /// Reads the server's key, or makes one on first use. A damaged one is an error:
@@ -85,65 +89,30 @@ impl IrohService {
     pub fn new(parts: Parts) -> Self {
         Self(Arc::new(Inner {
             parts,
-            status: StdMutex::new(IrohStatus::Off),
+            status: StdMutex::new(RemoteAccessState::Off),
             running: Mutex::default(),
         }))
     }
 
-    pub fn status(&self) -> IrohStatus {
+    pub fn status(&self) -> RemoteAccessState {
         let status = self.0.status.lock();
         status.unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     /// Publishes `status`, unless the listener it describes was stopped.
-    fn set(&self, status: IrohStatus, of: Option<&CancellationToken>) {
+    fn set(&self, status: RemoteAccessState, of: Option<&CancellationToken>) {
         let mut held = self.0.status.lock().unwrap_or_else(PoisonError::into_inner);
         if of.is_some_and(CancellationToken::is_cancelled) || *held == status {
             return;
         }
         let address = match &status {
-            IrohStatus::Ready { address } => Some(address.clone()),
+            RemoteAccessState::Ready { address } => Some(address.clone()),
             _ => None,
         };
         self.0.parts.network.set_iroh_address(address);
         *held = status.clone();
-        let hub = &self.0.parts.hub;
-        hub.publish("access.iroh_changed", json!({ "status": status }));
-    }
-
-    /// Brings the listener in line with the saved settings, one call at a time.
-    /// After a problem it starts again.
-    pub async fn apply(&self) {
-        let mut running = self.0.running.lock().await;
-        if self.0.parts.stop.is_cancelled() {
-            return;
-        }
-        let wanted = match wanted(&self.0.parts.settings) {
-            Ok(wanted) => wanted,
-            Err(error) => {
-                tracing::warn!(%error, "cannot read the iroh settings");
-                return;
-            }
-        };
-        if let (Some(current), Some(relay)) = (&*running, &wanted)
-            && current.relay == *relay
-            && !matches!(self.status(), IrohStatus::Problem { .. })
-        {
-            return;
-        }
-        Self::end(running.take()).await;
-        let Some(relay) = wanted else {
-            return self.set(IrohStatus::Off, None);
-        };
-        self.set(IrohStatus::Starting, None);
-        match self.start(relay).await {
-            Ok(started) => *running = Some(started),
-            Err(error) => {
-                tracing::warn!(%error, "iroh access is unavailable");
-                let detail = error.to_string();
-                self.set(IrohStatus::Problem { detail }, None);
-            }
-        }
+        let board = &self.0.parts.board;
+        board.report(RemoteAccessMethod::Iroh, status);
     }
 
     async fn start(&self, relay: Option<String>) -> anyhow::Result<Running> {
@@ -177,11 +146,11 @@ impl IrohService {
                 {
                     let detail = "No relay answered. Check this computer's internet connection.";
                     let detail = detail.to_owned();
-                    service.set(IrohStatus::Problem { detail }, Some(&ends));
+                    service.set(failed(detail), Some(&ends));
                     watched.online().await;
                 }
                 let address = watched.address().to_string();
-                service.set(IrohStatus::Ready { address }, Some(&ends));
+                service.set(RemoteAccessState::Ready { address }, Some(&ends));
             };
             tokio::select! {
                 () = ends.cancelled() => {}
@@ -201,8 +170,45 @@ impl IrohService {
             let _ = tokio::time::timeout(CLOSE, running.listener.close()).await;
         }
     }
+}
 
-    pub async fn close(&self) {
+#[async_trait]
+impl Transport for IrohService {
+    fn method(&self) -> RemoteAccessMethod {
+        RemoteAccessMethod::Iroh
+    }
+
+    async fn apply(&self, on: bool) {
+        let mut running = self.0.running.lock().await;
+        if self.0.parts.stop.is_cancelled() {
+            return;
+        }
+        if !on {
+            Self::end(running.take()).await;
+            return self.set(RemoteAccessState::Off, None);
+        }
+        let relay = match relay(&self.0.parts.settings) {
+            Ok(relay) => relay,
+            Err(error) => return self.set(failed(error.to_string()), None),
+        };
+        if let Some(current) = &*running
+            && current.relay == relay
+            && !matches!(self.status(), RemoteAccessState::Problem { .. })
+        {
+            return;
+        }
+        Self::end(running.take()).await;
+        self.set(RemoteAccessState::Starting, None);
+        match self.start(relay).await {
+            Ok(started) => *running = Some(started),
+            Err(error) => {
+                tracing::warn!(%error, "iroh access is unavailable");
+                self.set(failed(error.to_string()), None);
+            }
+        }
+    }
+
+    async fn close(&self) {
         Self::end(self.0.running.lock().await.take()).await;
     }
 }

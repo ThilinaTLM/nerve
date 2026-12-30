@@ -1,6 +1,5 @@
 //! The HTTPS origins another device can open, one per network, best first.
-//! Only addresses the certificate covers, so a network joined later appears
-//! after a restart.
+//! Only addresses the certificate covers.
 
 use std::net::{IpAddr, Ipv4Addr};
 
@@ -33,7 +32,7 @@ pub fn interfaces() -> Vec<Interface> {
 }
 
 /// Container and VM bridges: no other device sits behind them.
-fn is_virtual(name: &str) -> bool {
+pub fn is_virtual(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
     // Loopback by its whole name: Windows calls a real adapter
     // "Local Area Connection".
@@ -101,16 +100,15 @@ fn classify(address: &str, name: &str) -> Network {
 
 pub struct Listening<'a> {
     pub bound: &'a str,
-    pub http_port: u16,
-    pub https_port: u16,
+    /// Of HTTPS and of the setup page.
+    pub port: u16,
     pub certified: &'a [String],
 }
 
 pub fn origins(listening: &Listening<'_>, interfaces: &[Interface]) -> Vec<ShareOrigin> {
     let Listening {
         bound,
-        http_port,
-        https_port,
+        port,
         certified,
     } = *listening;
     let wildcard = is_wildcard_host(bound);
@@ -156,8 +154,8 @@ pub fn origins(listening: &Listening<'_>, interfaces: &[Interface]) -> Vec<Share
             ShareOrigin {
                 kind,
                 label,
-                origin: format!("https://{host}:{https_port}"),
-                setup_origin: Some(format!("http://{host}:{http_port}")),
+                origin: format!("https://{host}:{port}"),
+                setup_origin: Some(format!("http://{host}:{port}")),
             }
         })
         .collect()

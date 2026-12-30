@@ -20,8 +20,7 @@ impl PhoneSettings {
             let _ = this.update(cx, |this, cx| {
                 match status {
                     Ok(status) => {
-                        let json = |tunnel, iroh| serde_json::json!([tunnel, iroh]);
-                        this.access = Some(Some(json(status.tunnel, status.iroh)));
+                        this.access = Some(Some(serde_json::json!(status.remote_access)));
                     }
                     Err(e) => tracing::warn!("reading the daemon status: {e:#}"),
                 }
@@ -33,7 +32,7 @@ impl PhoneSettings {
 
     pub(super) fn access_rows(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let summary = match &self.access {
-            Some(Some(access)) => crate::settings::phone_access_summary(&access[0], &access[1]),
+            Some(Some(access)) => crate::settings::phone_access_summary(access),
             _ => "Checking".into(),
         };
         let icon = |name| Icon::new(name).color(TextColor::Muted).into_any_element();
@@ -42,7 +41,7 @@ impl PhoneSettings {
             nav_card(
                 "phone-private-access",
                 icon(IconName::Globe),
-                "Private access".into(),
+                "Access from other devices".into(),
                 Some(summary.into()),
                 cx,
             )

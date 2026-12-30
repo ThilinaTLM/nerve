@@ -21,7 +21,7 @@ const TEXT_SIZES: [(&str, &str, f32); 3] = [
 
 pub struct PhoneSettings {
     pub(super) workspace: WeakEntity<Workspace>,
-    /// The daemon's tunnel and iroh status; the inner `None` until they are read.
+    /// The daemon's remote access status; the inner `None` until it is read.
     pub(super) access: Option<Option<serde_json::Value>>,
     #[cfg(any(target_family = "wasm", target_os = "android"))]
     pub(super) device: super::device::DeviceRow,

@@ -60,7 +60,7 @@ impl HomeDocument {
     }
 }
 
-/// The daemon document without the settings of versions up to 0.46 that no longer exist,
+/// The daemon document without the settings of earlier versions that no longer exist,
 /// which its strict schema would refuse. The next save drops them from the file.
 fn without_retired(value: &Value) -> Value {
     let mut value = value.clone();
@@ -70,8 +70,49 @@ fn without_retired(value: &Value) -> Value {
             logging.remove("level");
             logging.remove("maxBufferedLogs");
         }
+        if let Some(network) = document.get_mut("network").and_then(Value::as_object_mut) {
+            convert_remote_access(network);
+        }
     }
     value
+}
+
+/// Up to 0.47 the Tailscale tunnel and the local network had switches of their own. Whoever
+/// used one of them keeps it as the chosen method. A server that listens on the network for
+/// another reason, such as a reverse proxy, stays as it is.
+fn convert_remote_access(network: &mut serde_json::Map<String, Value>) {
+    network.remove("iroh");
+    let tunnel = network.remove("tunnel").unwrap_or_default();
+    if network.contains_key("remoteAccess") {
+        return;
+    }
+    let is_on = |key: &str| network.get(key) == Some(&Value::Bool(true));
+    let tailscale = tunnel["enabled"] == true;
+    let lan = !tailscale
+        && is_on("allowRemote")
+        && is_on("mobileHttps")
+        && !network.contains_key("publicUrl")
+        && matches!(
+            network.get("host").and_then(Value::as_str),
+            Some("0.0.0.0" | "::" | "127.0.0.1" | "localhost")
+        );
+    if !lan && !tunnel.is_object() {
+        return;
+    }
+    let mut remote = json!({
+        "enabled": tailscale || lan,
+        "method": if tailscale { "tailscale" } else { "lan" },
+    });
+    if let Value::Object(mut tunnel) = tunnel {
+        tunnel.remove("enabled");
+        remote["tailscale"] = tunnel.into();
+    }
+    if lan {
+        network.insert("host".into(), "127.0.0.1".into());
+        network.insert("allowRemote".into(), false.into());
+        network.insert("mobileHttps".into(), false.into());
+    }
+    network.insert("remoteAccess".into(), remote);
 }
 
 /// An invalid document; it reads as its default until it is reset or explicitly reloaded.
@@ -604,12 +645,9 @@ fn patched(saved: &Value, patch: &Value) -> Value {
     let network = &mut next["application"]["network"];
     let before = network.clone();
     overlay(network, &application["network"]);
-    for key in ["tunnel", "iroh"] {
-        let changed = &application["network"][key];
-        if changed.is_object() {
-            network[key] = before[key].clone();
-            overlay(&mut network[key], changed);
-        }
+    let changed = &application["network"]["remoteAccess"];
+    if changed.is_object() {
+        network["remoteAccess"] = merge_preserving_unknown(&before["remoteAccess"], changed);
     }
     // An empty string clears the saved public URL.
     if network["publicUrl"].as_str().is_none_or(str::is_empty)

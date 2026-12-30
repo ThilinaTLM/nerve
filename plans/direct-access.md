@@ -9,7 +9,7 @@ The desktop and Android apps reach a Nerve server from other networks over iroh,
 
 ## Decisions
 
-- **Next to Tailscale, not instead of it** (user, 2026-12-30).
+- **One of three methods, one at a time** (user, 2026-12-30): same network (the default), iroh or Tailscale, behind one switch that is off by default.
 - **Desktop and Android only** (user, 2026-12-30). A browser would always go through a relay, and whoever hosts its page would control the keys.
 - **The public relays for now** (user, 2026-12-30). Revisit before direct access is promoted to everyone: they are rate limited and promise no uptime. A relay of Nerve's own would cost a server and show Nerve its users' IP addresses.
 

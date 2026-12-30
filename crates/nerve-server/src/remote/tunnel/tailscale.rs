@@ -7,7 +7,7 @@ use std::process::Stdio;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use nerve_contracts::TunnelProblem;
+use nerve_contracts::RemoteAccessProblem;
 use serde_json::Value;
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::Command;
@@ -81,15 +81,15 @@ pub fn parse_status(status: &Value) -> Node {
 }
 
 /// The node's host name, or what blocks the tunnel before anything is changed.
-pub fn node_host(node: &Node) -> Result<String, TunnelProblem> {
+pub fn node_host(node: &Node) -> Result<String, RemoteAccessProblem> {
     if !node.running {
-        return Err(TunnelProblem::NotRunning);
+        return Err(RemoteAccessProblem::NotRunning);
     }
     let Some(name) = node.dns_name.clone() else {
-        return Err(TunnelProblem::NoMagicDns);
+        return Err(RemoteAccessProblem::NoMagicDns);
     };
     if !node.cert_domains.contains(&name) {
-        return Err(TunnelProblem::ServeNotEnabled { approval_url: None });
+        return Err(RemoteAccessProblem::ServeNotEnabled { approval_url: None });
     }
     Ok(name)
 }
@@ -180,9 +180,9 @@ pub trait Tailscale: Send + Sync {
     async fn status(&self) -> Result<Node, String>;
     async fn serve_status(&self) -> Result<Value, String>;
     /// Adds `https:<https_port>` to `target` in the background.
-    async fn serve(&self, https_port: u64, target: &str) -> Result<(), TunnelProblem>;
+    async fn serve(&self, https_port: u64, target: &str) -> Result<(), RemoteAccessProblem>;
     /// Removes what serves `https_port`; callers check that it is ours first.
-    async fn serve_off(&self, https_port: u64) -> Result<(), TunnelProblem>;
+    async fn serve_off(&self, https_port: u64) -> Result<(), RemoteAccessProblem>;
 }
 
 struct Ran {
@@ -263,14 +263,14 @@ impl Cli {
     }
 }
 
-fn outcome(ran: Ran) -> Result<(), TunnelProblem> {
+fn outcome(ran: Ran) -> Result<(), RemoteAccessProblem> {
     if let Some(url) = approval_url(&ran.output) {
-        return Err(TunnelProblem::ServeNotEnabled {
+        return Err(RemoteAccessProblem::ServeNotEnabled {
             approval_url: Some(url),
         });
     }
     if permission_denied(&ran.output) {
-        return Err(TunnelProblem::PermissionDenied);
+        return Err(RemoteAccessProblem::PermissionDenied);
     }
     if ran.code == Some(0) {
         return Ok(());
@@ -280,7 +280,7 @@ fn outcome(ran: Ran) -> Result<(), TunnelProblem> {
         true => "tailscale did not respond",
         false => last.unwrap_or("tailscale failed"),
     };
-    Err(TunnelProblem::CommandFailed {
+    Err(RemoteAccessProblem::CommandFailed {
         detail: detail.to_owned(),
     })
 }
@@ -295,7 +295,7 @@ impl Tailscale for Cli {
         self.json(&["serve", "status", "--json"]).await
     }
 
-    async fn serve(&self, https_port: u64, target: &str) -> Result<(), TunnelProblem> {
+    async fn serve(&self, https_port: u64, target: &str) -> Result<(), RemoteAccessProblem> {
         let https = format!("--https={https_port}");
         outcome(
             self.run(&["serve", "--bg", "--yes", &https, target], true)
@@ -303,7 +303,7 @@ impl Tailscale for Cli {
         )
     }
 
-    async fn serve_off(&self, https_port: u64) -> Result<(), TunnelProblem> {
+    async fn serve_off(&self, https_port: u64) -> Result<(), RemoteAccessProblem> {
         let https = format!("--https={https_port}");
         outcome(self.run(&["serve", &https, "off"], false).await)
     }

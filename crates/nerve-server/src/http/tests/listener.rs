@@ -52,7 +52,7 @@ async fn marks_every_tunnel_connection_and_cuts_it_off_when_closed() {
     for via_tunnel in [true, false] {
         let socket = bind("127.0.0.1", 0).await.unwrap();
         let port = socket.local_addr().unwrap().port();
-        tokio::spawn(serve(socket, front.clone(), via_tunnel, None, stop.clone()));
+        tokio::spawn(serve(socket, front.clone(), via_tunnel, stop.clone()));
         let (mut client, reply) = ask(port).await;
         assert!(reply.ends_with(&via_tunnel.to_string()), "{reply}");
         if !via_tunnel {

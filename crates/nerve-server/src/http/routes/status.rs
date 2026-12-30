@@ -7,14 +7,16 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::get;
-use nerve_contracts::{ExternalEditorStatuses, ExternalTerminalStatus, IrohStatus, TunnelStatus};
+use nerve_contracts::{
+    ExternalEditorStatuses, ExternalTerminalStatus, RemoteAccessMethod, RemoteAccessState,
+    RemoteAccessStatus,
+};
 use serde_json::{Value, json};
 
 use crate::http::error::json_response;
-use crate::iroh::IrohService;
 use crate::lifecycle::VERSION;
 use crate::network::Network;
-use crate::tunnel::TunnelService;
+use crate::remote::RemoteAccess;
 
 /// The programs `project.openEditor` and `project.openTerminal` can start
 /// (the file and git services).
@@ -53,23 +55,23 @@ pub struct ClientConfig {
     pub sqlite: String,
     pub containment: Value,
     pub network: Arc<Network>,
-    /// Bound once the tunnel starts, after the routes exist.
-    pub tunnel: Arc<OnceLock<TunnelService>>,
-    pub iroh: Arc<OnceLock<IrohService>>,
+    /// Bound after the routes exist.
+    pub remote: Arc<OnceLock<RemoteAccess>>,
     pub desktop: Arc<dyn DesktopTools>,
 }
 
 impl ClientConfig {
     fn status(&self) -> Value {
-        let tunnel = self.tunnel.get();
-        let tunnel = tunnel.map_or(TunnelStatus::Off, TunnelService::status);
+        let remote = self.remote.get().map(RemoteAccess::status);
         let mut status = json!({
             "daemonId": self.daemon_id,
             "version": VERSION,
             "startedAt": self.started_at,
             "dataDir": self.home,
-            "tunnel": tunnel,
-            "iroh": self.iroh.get().map_or(IrohStatus::Off, IrohService::status),
+            "remoteAccess": remote.unwrap_or(RemoteAccessStatus {
+                method: RemoteAccessMethod::Lan,
+                status: RemoteAccessState::Off,
+            }),
             "storage": {
                 "home": self.home,
                 "userHome": self.user_home,
@@ -83,9 +85,9 @@ impl ClientConfig {
             },
             "resourceContainment": self.containment,
         });
-        if let Some(https) = self.network.mobile_https() {
+        if let Some(https) = self.network.lan_https() {
             status["mobileHttps"] = json!({
-                "port": https.https_port,
+                "port": https.port,
                 "url": https.app_url(&https.primary_host),
                 "caCertUrl": https.ca_cert_url(&https.primary_host),
             });

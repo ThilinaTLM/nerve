@@ -360,15 +360,7 @@ pub const EVENTS: &[EventSpec] = &[
         guard: Guard::Public,
     },
     EventSpec {
-        name: "access.tunnel_changed",
-        delivery: Delivery::Ephemeral,
-        supersedable: false,
-        scope: &[],
-        coalescing: None,
-        guard: Guard::Public,
-    },
-    EventSpec {
-        name: "access.iroh_changed",
+        name: "access.remote_changed",
         delivery: Delivery::Ephemeral,
         supersedable: false,
         scope: &[],
@@ -637,12 +629,8 @@ impl crate::Notice for PacksChangedNotice {
     const TYPE: &'static str = "packs.changed";
 }
 
-impl crate::Notice for AccessTunnelChangedNotice {
-    const TYPE: &'static str = "access.tunnel_changed";
-}
-
-impl crate::Notice for AccessIrohChangedNotice {
-    const TYPE: &'static str = "access.iroh_changed";
+impl crate::Notice for AccessRemoteChangedNotice {
+    const TYPE: &'static str = "access.remote_changed";
 }
 
 impl crate::Notice for ActivityUpdatedNotice {

@@ -18,8 +18,8 @@ struct Fake {
     funnel: AtomicBool,
     stopped: AtomicBool,
     not_installed: AtomicBool,
-    serve_problem: StdMutex<Option<TunnelProblem>>,
-    off_problem: StdMutex<Option<TunnelProblem>>,
+    serve_problem: StdMutex<Option<RemoteAccessProblem>>,
+    off_problem: StdMutex<Option<RemoteAccessProblem>>,
     open_fails: AtomicBool,
     save_fails: AtomicBool,
     /// The port a listener gets; the saved one otherwise, or 47391.
@@ -27,7 +27,7 @@ struct Fake {
     /// `serve` and `off` commands.
     calls: StdMutex<Vec<String>>,
     events: StdMutex<Vec<String>>,
-    statuses: StdMutex<Vec<TunnelStatus>>,
+    statuses: StdMutex<Vec<RemoteAccessState>>,
     origin: StdMutex<Option<String>>,
     saved: StdMutex<Option<u16>>,
     checks: AtomicUsize,
@@ -70,7 +70,7 @@ impl Tailscale for Arc<Fake> {
             }
         })
     }
-    async fn serve(&self, port: u64, target: &str) -> Result<(), TunnelProblem> {
+    async fn serve(&self, port: u64, target: &str) -> Result<(), RemoteAccessProblem> {
         self.calls
             .lock()
             .unwrap()
@@ -81,7 +81,7 @@ impl Tailscale for Arc<Fake> {
         self.serving(port, target);
         Ok(())
     }
-    async fn serve_off(&self, port: u64) -> Result<(), TunnelProblem> {
+    async fn serve_off(&self, port: u64) -> Result<(), RemoteAccessProblem> {
         self.calls.lock().unwrap().push(format!("off {port}"));
         if let Some(problem) = held(&self.off_problem) {
             return Err(problem);
@@ -139,7 +139,7 @@ impl TunnelHost for Host {
     fn set_origin(&self, origin: Option<String>) {
         *self.0.origin.lock().unwrap() = origin;
     }
-    fn publish(&self, status: &TunnelStatus) {
+    fn publish(&self, status: &RemoteAccessState) {
         self.0.statuses.lock().unwrap().push(status.clone());
     }
 }
@@ -167,7 +167,7 @@ fn drifting() -> (Arc<Fake>, TunnelService) {
     (fake, tunnel)
 }
 
-async fn until(tunnel: &TunnelService, wanted: impl Fn(&TunnelStatus) -> bool) {
+async fn until(tunnel: &TunnelService, wanted: impl Fn(&RemoteAccessState) -> bool) {
     for _ in 0..500 {
         if wanted(&tunnel.status()) {
             return;
@@ -178,19 +178,19 @@ async fn until(tunnel: &TunnelService, wanted: impl Fn(&TunnelStatus) -> bool) {
 }
 
 async fn ready(tunnel: &TunnelService) {
-    until(tunnel, |s| matches!(s, TunnelStatus::Ready { .. })).await;
+    until(tunnel, |s| matches!(s, RemoteAccessState::Ready { .. })).await;
 }
 
-fn is_problem(status: &TunnelStatus) -> bool {
-    matches!(status, TunnelStatus::Problem { .. })
+fn is_problem(status: &RemoteAccessState) -> bool {
+    matches!(status, RemoteAccessState::Problem { .. })
 }
 
-fn problem(problem: TunnelProblem) -> TunnelStatus {
-    TunnelStatus::Problem { problem }
+fn problem(problem: RemoteAccessProblem) -> RemoteAccessState {
+    RemoteAccessState::Problem { problem }
 }
 
-fn command_failed(detail: &str) -> TunnelProblem {
-    TunnelProblem::CommandFailed {
+fn command_failed(detail: &str) -> RemoteAccessProblem {
+    RemoteAccessProblem::CommandFailed {
         detail: detail.into(),
     }
 }
@@ -210,9 +210,9 @@ async fn adds_the_serve_entry_saves_the_port_and_becomes_ready() {
     assert_eq!(
         held(&fake.statuses),
         [
-            TunnelStatus::Starting,
-            TunnelStatus::Certificate { url: url("") },
-            TunnelStatus::Ready { url: url("") },
+            RemoteAccessState::Starting,
+            RemoteAccessState::Certificate { address: url("") },
+            RemoteAccessState::Ready { address: url("") },
         ]
     );
 }
@@ -243,7 +243,7 @@ async fn never_touches_someone_elses_entry_on_the_port() {
     assert_eq!(held(&fake.events), ["open any", "close"]);
     assert_eq!(
         tunnel.status(),
-        problem(TunnelProblem::PortInUse { https_port: 443 })
+        problem(RemoteAccessProblem::PortInUse { https_port: 443 })
     );
     assert_eq!(held(&fake.origin), None);
 }
@@ -251,7 +251,7 @@ async fn never_touches_someone_elses_entry_on_the_port() {
 #[tokio::test]
 async fn surfaces_the_approval_link_when_serve_is_not_enabled() {
     let (fake, tunnel) = harness();
-    let refused = TunnelProblem::ServeNotEnabled {
+    let refused = RemoteAccessProblem::ServeNotEnabled {
         approval_url: Some("https://login.tailscale.com/f/serve?node=abc".into()),
     };
     *fake.serve_problem.lock().unwrap() = Some(refused.clone());
@@ -264,12 +264,12 @@ async fn reports_a_missing_cli_and_a_stopped_daemon() {
     let (fake, tunnel) = harness();
     fake.not_installed.store(true, Ordering::SeqCst);
     tunnel.apply(ON).await;
-    assert_eq!(tunnel.status(), problem(TunnelProblem::NotInstalled));
+    assert_eq!(tunnel.status(), problem(RemoteAccessProblem::NotInstalled));
 
     let (fake, tunnel) = harness();
     fake.stopped.store(true, Ordering::SeqCst);
     tunnel.apply(ON).await;
-    assert_eq!(tunnel.status(), problem(TunnelProblem::NotRunning));
+    assert_eq!(tunnel.status(), problem(RemoteAccessProblem::NotRunning));
 }
 
 #[tokio::test]
@@ -283,7 +283,7 @@ async fn off_removes_only_our_own_entry_and_closes_the_listener() {
     );
     assert_eq!(held(&fake.events).last().unwrap(), "close");
     assert_eq!(held(&fake.origin), None);
-    assert_eq!(tunnel.status(), TunnelStatus::Off);
+    assert_eq!(tunnel.status(), RemoteAccessState::Off);
 }
 
 #[tokio::test]
@@ -372,7 +372,7 @@ async fn never_publishes_ready_after_off_or_a_port_change_during_warm_up() {
         assert!(
             !statuses
                 .iter()
-                .any(|status| matches!(status, TunnelStatus::Ready { .. }))
+                .any(|status| matches!(status, RemoteAccessState::Ready { .. }))
         );
     }
 }
@@ -426,7 +426,7 @@ async fn refuses_and_cleans_up_when_funnel_is_on_at_start() {
         .await;
     assert_eq!(
         tunnel.status(),
-        problem(TunnelProblem::FunnelEnabled { https_port: 443 })
+        problem(RemoteAccessProblem::FunnelEnabled { https_port: 443 })
     );
     assert_eq!(held(&fake.origin), None);
     assert_eq!(held(&fake.served), None);
@@ -455,7 +455,7 @@ async fn closes_when_funnel_appears_on_our_target() {
     until(&tunnel, is_problem).await;
     assert_eq!(
         tunnel.status(),
-        problem(TunnelProblem::FunnelEnabled { https_port: 443 })
+        problem(RemoteAccessProblem::FunnelEnabled { https_port: 443 })
     );
     assert_eq!(held(&fake.origin), None);
     assert_eq!(held(&fake.events).last().unwrap(), "close");
@@ -468,7 +468,7 @@ async fn an_entry_someone_else_changed_is_left_alone() {
     tunnel.apply(ON).await;
     fake.serving(443, "http://127.0.0.1:9");
     until(&tunnel, is_problem).await;
-    assert_eq!(tunnel.status(), problem(TunnelProblem::EntryChanged));
+    assert_eq!(tunnel.status(), problem(RemoteAccessProblem::EntryChanged));
     assert_eq!(held(&fake.origin), None);
     tunnel.close().await;
     assert_eq!(held(&fake.calls), [format!("serve 443 {TARGET}")]);

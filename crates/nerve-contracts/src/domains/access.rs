@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[serde(tag = "code")]
-pub enum TunnelProblem {
+pub enum RemoteAccessProblem {
     #[serde(rename = "not_installed")]
     NotInstalled,
     #[serde(rename = "not_running")]
@@ -44,36 +44,31 @@ pub enum TunnelProblem {
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[serde(tag = "state")]
-pub enum TunnelStatus {
+/// How a way of remote access is doing.
+pub enum RemoteAccessState {
     #[serde(rename = "off")]
     Off,
     #[serde(rename = "starting")]
     Starting,
     #[serde(rename = "certificate")]
-    Certificate {
-        #[contract(url)]
-        url: ::std::string::String,
-    },
-    #[serde(rename = "ready")]
-    Ready {
-        #[contract(url)]
-        url: ::std::string::String,
-    },
-    #[serde(rename = "problem")]
-    Problem { problem: TunnelProblem },
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-#[serde(tag = "state")]
-pub enum IrohStatus {
-    #[serde(rename = "off")]
-    Off,
-    #[serde(rename = "starting")]
-    Starting,
+    Certificate { address: ::std::string::String },
     #[serde(rename = "ready")]
     Ready { address: ::std::string::String },
     #[serde(rename = "problem")]
-    Problem { detail: ::std::string::String },
+    Problem { problem: RemoteAccessProblem },
+}
+
+string_enum!(RemoteAccessMethod {
+    Lan = "lan",
+    Iroh = "iroh",
+    Tailscale = "tailscale",
+});
+
+/// The chosen way other devices reach the server.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
+pub struct RemoteAccessStatus {
+    pub method: RemoteAccessMethod,
+    pub status: RemoteAccessState,
 }
 
 string_enum!(DeviceKind {

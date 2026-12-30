@@ -56,6 +56,10 @@ pub(crate) fn d13() -> TunnelHttpsPort {
     crate::default_value("443")
 }
 
+pub(crate) fn remote_method() -> RemoteAccessMethod {
+    RemoteAccessMethod::Lan
+}
+
 pub(crate) fn d14() -> u64 {
     crate::default_value("60000")
 }

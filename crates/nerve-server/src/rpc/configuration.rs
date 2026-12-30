@@ -465,11 +465,9 @@ impl ConfigOperations {
         let settings = self.settings.patch_settings(patch.clone()).await;
         let settings = serde_json::to_value(settings.map_err(failed)?).map_err(failed)?;
         self.effects.settings_changed();
-        if patch["application"]["network"]["tunnel"].is_object() {
-            self.effects.apply_tunnel(&self.settings);
-        }
-        if patch["application"]["network"]["iroh"].is_object() {
-            self.effects.apply_iroh();
+        let network = &patch["application"]["network"];
+        if network["remoteAccess"].is_object() || !network["httpsPort"].is_null() {
+            self.effects.apply_remote_access();
         }
         self.notify("settings.updated", json!({ "settings": settings }));
         let changed = |key: &str| !patch[key].is_null();

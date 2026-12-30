@@ -3,10 +3,25 @@ use serde_json::json;
 use super::*;
 
 #[test]
-fn each_tunnel_state_names_one_action() {
-    assert_eq!(describe_tunnel(&json!({ "state": "off" })).summary, "Off");
-    assert_eq!(describe_tunnel(&json!(null)).summary, "Off");
-    let problem = |problem| describe_tunnel(&json!({ "state": "problem", "problem": problem }));
+fn a_problem_is_told_in_the_words_of_its_method() {
+    assert_eq!(describe(&json!(null)).summary, "Off");
+    let status = |method, problem| {
+        let status = json!({ "state": "problem", "problem": problem });
+        describe(&json!({ "method": method, "status": status }))
+    };
+    let in_use = json!({ "code": "port_in_use", "httpsPort": 3748 });
+    assert!(!status("lan", in_use.clone()).summary.contains("Tailscale"));
+    assert!(status("tailscale", in_use).summary.contains("on Tailscale"));
+    let failed = json!({ "code": "command_failed", "detail": "No relay answered." });
+    assert_eq!(
+        status("iroh", failed).detail.as_deref(),
+        Some("No relay answered.")
+    );
+}
+
+#[test]
+fn each_tailscale_problem_names_one_action() {
+    let problem = |problem| describe_problem(&problem);
     assert_eq!(
         problem(json!({ "code": "not_installed" })).link,
         Some(("Download Tailscale", DOWNLOAD_URL.into()))

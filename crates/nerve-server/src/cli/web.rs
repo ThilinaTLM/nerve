@@ -80,8 +80,14 @@ async fn running_server(home: &Path) -> Option<LocalServer> {
     Some(server)
 }
 
+/// The state of private access through Tailscale; off when another method is chosen.
 async fn tunnel_status(server: &LocalServer) -> anyhow::Result<Value> {
-    Ok(get(server, "/api/client-config").await?["status"]["tunnel"].clone())
+    let remote = &get(server, "/api/client-config").await?["status"]["remoteAccess"];
+    Ok(if remote["method"] == "tailscale" {
+        remote["status"].clone()
+    } else {
+        json!({ "state": "off" })
+    })
 }
 
 async fn browser_code(server: &LocalServer, ttl: u64) -> anyhow::Result<String> {
@@ -104,7 +110,7 @@ async fn pair(home: &Path, ttl: u64) -> anyhow::Result<()> {
     let url = tunnel
         .as_ref()
         .filter(|tunnel| tunnel["state"] == "ready")
-        .and_then(|tunnel| tunnel["url"].as_str());
+        .and_then(|tunnel| tunnel["address"].as_str());
     println!("Pairing code:  {code}  (works once, for {ttl} s)");
     println!("Nerve server:  {}", url.unwrap_or(&server.url));
     Ok(())
@@ -199,7 +205,7 @@ async fn save_tunnel_setting(server: &LocalServer) -> anyhow::Result<()> {
     let target: PeerDescriptor = serde_json::from_value(json!({ "role": "workbench_server" }))?;
     let data = json!({
         "method": "settings.update",
-        "params": { "application": { "network": { "tunnel": { "enabled": true } } } },
+        "params": { "application": { "network": { "remoteAccess": { "enabled": true, "method": "tailscale" } } } },
     });
     let request = nerve_protocol::envelope::message("request", &data, &source, &target);
     let reply = client()?
@@ -222,7 +228,7 @@ async fn save_tunnel_setting(server: &LocalServer) -> anyhow::Result<()> {
 
 /// Turns on the saved private access setting; returns the tailnet address.
 async fn enable_tunnel(server: &LocalServer) -> anyhow::Result<String> {
-    let url = |status: &Value| status["url"].as_str().unwrap_or_default().to_owned();
+    let url = |status: &Value| status["address"].as_str().unwrap_or_default().to_owned();
     let status = tunnel_status(server).await?;
     if status["state"] == "ready" {
         return Ok(url(&status));

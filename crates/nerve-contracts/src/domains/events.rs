@@ -151,13 +151,9 @@ pub struct PacksChangedNotice {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-pub struct AccessTunnelChangedNotice {
-    pub status: TunnelStatus,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-pub struct AccessIrohChangedNotice {
-    pub status: IrohStatus,
+pub struct AccessRemoteChangedNotice {
+    #[serde(rename = "remoteAccess")]
+    pub remote_access: RemoteAccessStatus,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
@@ -1085,7 +1081,7 @@ string_enum!(PublicEventName {
     ApplicationConfigurationUpdated = "applicationConfiguration.updated",
     AccessDevicePaired = "access.device_paired",
     AccessDeviceRevoked = "access.device_revoked",
-    AccessTunnelChanged = "access.tunnel_changed",
+    AccessRemoteChanged = "access.remote_changed",
     ProvidersCatalogChanged = "providers.catalog_changed",
     AuthProvidersChanged = "auth.providers_changed",
     AuthOauthLoginSucceeded = "auth.oauth_login_succeeded",
