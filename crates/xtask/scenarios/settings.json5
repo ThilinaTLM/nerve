@@ -1,0 +1,14 @@
+// A change of the daemon's settings that has no `application` part is saved.
+{
+  include: ["_setup.json5"],
+  steps: [
+    {
+      rpc: {
+        on: "workbench",
+        method: "applicationConfiguration.update",
+        params: { logging: { retentionDays: 12 } },
+      },
+    },
+    { exec: ["grep", "-q", "\"retentionDays\": 12", "${home}/config/daemon.json"] },
+  ],
+}

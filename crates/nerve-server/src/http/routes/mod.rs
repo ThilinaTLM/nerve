@@ -2,7 +2,6 @@
 
 pub mod access;
 pub mod auth;
-pub mod logs;
 pub mod mobile;
 pub mod protocol;
 pub mod records;

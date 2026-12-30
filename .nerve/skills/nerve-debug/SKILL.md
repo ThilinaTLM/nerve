@@ -48,7 +48,7 @@ Read [references/data-model.md](references/data-model.md) before trusting any in
 - An execution is open when the latest `execution_state` event is `started`, `waiting` or `retrying`. Its ID is the `started` event ID.
 - Status is derived. An in-memory "processing input" flag can legitimately make it `running` when SQL shows nothing.
 - The transcript is the `head_event_id` path, while replay covers all branches by `sequence`.
-- Application logs are **off by default** (`diagnostics.loggingEnabled` or `NERVE_LOGGING_ENABLED`); when on they default to level `info`, keep 14 days, and rarely contain lifecycle steps. Absent logs prove nothing.
+- Log files hold only warnings and errors, keep 14 days by default, and rarely contain lifecycle steps. Absent logs prove nothing.
 
 Then follow the matching section of [references/playbooks.md](references/playbooks.md):
 

@@ -31,7 +31,6 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
 use super::{Dependencies, failed, internal, read, shaped};
-use crate::diagnostics::performance::WorkspaceCounters;
 use crate::http::error::json_response;
 
 pub struct Started {
@@ -502,7 +501,6 @@ pub(super) fn start(
     let launches = Launches::new(LaunchesDependencies {
         system: Arc::new(NativeLaunchSystem::new(shell_path)),
         notices: dependencies.notices.clone(),
-        counters: Arc::new(WorkspaceCounters),
         log_root: dependencies.home.join("data").join("launches"),
     });
     let files = ProjectDefinitionFiles::new(

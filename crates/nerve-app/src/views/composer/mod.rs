@@ -339,7 +339,6 @@ impl Composer {
                 | TabKey::RequestPreview(_)
                 | TabKey::ToolCall(_)
                 | TabKey::History(_)
-                | TabKey::Logs
                 | TabKey::Settings(_),
             )
             | None => None,

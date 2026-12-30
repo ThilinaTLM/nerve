@@ -5,7 +5,6 @@ use nerve_config::home::resources::{HostFacts, command_memory_bytes};
 use nerve_contracts::DaemonCrashReportKind;
 use nerve_server::daemon::{self, Ended, Options};
 use nerve_server::diagnostics::crash::{self, Crash};
-use nerve_server::diagnostics::layer::LogSink;
 use nerve_server::diagnostics::{logging, report};
 use nerve_server::{assets, cli, config, env};
 use nerve_storage::StorageError;
@@ -54,14 +53,13 @@ fn main() -> ExitCode {
         std::env::remove_var(SHUTDOWN_ON_STDIN_CLOSE);
         env::prepare_network_environment();
     }
-    let log_sink = LogSink::default();
-    logging::init(log_sink.clone());
+    logging::init();
     env::raise_file_limit();
     if let Err(error) = report::install(resolve_home(std::env::var_os("NERVE_HOME"))) {
         tracing::warn!(%error, "cannot handle the report signal");
     }
     let home = resolve_home(std::env::var_os("NERVE_HOME"));
-    match run(args, home.clone(), stop_on_stdin_close, log_sink) {
+    match run(args, home.clone(), stop_on_stdin_close) {
         Ok(Ended::Stopped) => ExitCode::SUCCESS,
         Ok(Ended::Crashed) => ExitCode::FAILURE,
         Err(error) => {
@@ -94,12 +92,7 @@ fn subcommand(args: &[String]) -> ExitCode {
     }
 }
 
-fn run(
-    args: Vec<String>,
-    home: PathBuf,
-    stop_on_stdin_close: bool,
-    log_sink: LogSink,
-) -> anyhow::Result<Ended> {
+fn run(args: Vec<String>, home: PathBuf, stop_on_stdin_close: bool) -> anyhow::Result<Ended> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
@@ -116,7 +109,6 @@ fn run(
         assets: assets::Assets::locate(std::env::var_os("NERVE_ASSETS_DIR")),
         node: std::env::var_os("NERVE_NODE"),
         stop_on_stdin_close,
-        log_sink,
     };
     let _ = report::RUNTIME.set(runtime.handle().clone());
     runtime.block_on(daemon::run(options))

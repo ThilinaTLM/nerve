@@ -398,7 +398,6 @@ pub(super) fn entries(
             | Tab::Diagram(_)
             | Tab::RequestPreview(_)
             | Tab::History(_)
-            | Tab::Logs
             | Tab::Settings(_) => (TabMenuKind::Static, index, count, None, None),
             Tab::LaunchOutput(_)
             | Tab::Command(_)
@@ -665,7 +664,6 @@ impl Workspace {
             | TabKey::RequestPreview(_)
             | TabKey::ToolCall(_)
             | TabKey::History(_)
-            | TabKey::Logs
             | TabKey::Settings(_) => {}
         }
     }

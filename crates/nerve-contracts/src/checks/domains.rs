@@ -136,15 +136,6 @@ pub(crate) fn launch_log_query(query: &mut Value, refine: &mut Refine) {
     }
 }
 
-pub(crate) fn application_log_query(query: &mut Value, refine: &mut Refine) {
-    if query.get("sinceSeq").is_some() && query.get("beforeSeq").is_some() {
-        refine.at_path(
-            &[json!("beforeSeq")],
-            "sinceSeq and beforeSeq cannot be combined",
-        );
-    }
-}
-
 pub(crate) fn maintenance_operation(operation: &mut Value, refine: &mut Refine) {
     let kind = &operation["kind"];
     let request = &operation["request"];

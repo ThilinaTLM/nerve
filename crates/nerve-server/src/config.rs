@@ -22,10 +22,6 @@ pub struct Bootstrap {
     pub allow_remote: bool,
     /// `NERVE_ALLOWED_HOSTS`.
     pub allowed_hosts: String,
-    /// `NERVE_LOGGING_ENABLED`: the application log and its routes.
-    pub logging: bool,
-    /// Performance diagnostics.
-    pub performance: bool,
     /// `NERVE_OAUTH_REFRESH`; off leaves copied OAuth sign-ins untouched.
     pub oauth_refresh: bool,
     /// The port of mobile HTTPS, when it is on.
@@ -119,7 +115,6 @@ pub fn resolve(
         argv: args,
         data_dir: &home.to_string_lossy(),
         platform: platform(),
-        development: false,
         packaged: None,
         active: None,
         host: HostFacts::detect(),
@@ -153,8 +148,6 @@ pub fn resolve(
         allow_remote: values.allow_remote,
         allowed_hosts: get("NERVE_ALLOWED_HOSTS").unwrap_or_default(),
         oauth_refresh: oauth_refresh(&get)?,
-        logging: values.logging_enabled,
-        performance: values.performance_enabled,
         mobile_https: values.mobile_https.then_some(values.https_port),
         public_url,
         trust_proxy_peers: values.trust_proxy_peers,

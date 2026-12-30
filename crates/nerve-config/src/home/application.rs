@@ -1,5 +1,5 @@
-//! Which value of each application setting is in force: command line, then environment, then
-//! development default, then saved. Port of `application-configuration.ts`.
+//! Which value of each application setting is in force: command line, then environment,
+//! then saved. Port of `application-configuration.ts`.
 
 use nerve_compat::json::WholeNumber as _;
 use std::collections::HashMap;
@@ -28,7 +28,6 @@ pub struct ResolveOptions<'a> {
     pub data_dir: &'a str,
     /// `process.platform` of the reference: `linux`, `darwin` or `win32`.
     pub platform: &'a str,
-    pub development: bool,
     pub packaged: Option<bool>,
     pub active: Option<&'a ApplicationConfigurationSnapshot>,
     pub host: HostFacts,
@@ -46,8 +45,6 @@ pub struct StartupValues {
     /// Empty when unset.
     pub public_url: String,
     pub trust_proxy_peers: Vec<String>,
-    pub logging_enabled: bool,
-    pub performance_enabled: bool,
     pub startup_timeout_ms: u64,
     pub max_old_space_mb: u64,
     pub ozone_platform: String,
@@ -309,34 +306,6 @@ pub fn resolve_application_configuration(
     };
     let trust_peers = select(saved_peers.clone(), None, from_env);
 
-    let logging_enabled = select(
-        saved["diagnostics"]["loggingEnabled"].clone(),
-        None,
-        boolean_environment(env, "NERVE_LOGGING_ENABLED")?
-            .map(|value| (value.into(), "NERVE_LOGGING_ENABLED")),
-    );
-    let env_performance = boolean_environment(env, "NERVE_PERFORMANCE_DIAGNOSTICS")?;
-    let saved_performance = saved["diagnostics"]["performanceEnabled"].as_bool();
-    let development_default = env_performance.is_none()
-        && saved_performance.is_none()
-        && (options.development
-            || env
-                .get("NERVE_DEVELOPMENT_PERFORMANCE_DEFAULT")
-                .is_some_and(|value| value == "1"));
-    let performance = if development_default {
-        Selected {
-            value: true.into(),
-            source: json!({"kind": "development_default"}),
-            editable: true,
-        }
-    } else {
-        select(
-            saved_performance.unwrap_or(false),
-            None,
-            env_performance.map(|value| (value.into(), "NERVE_PERFORMANCE_DIAGNOSTICS")),
-        )
-    };
-
     let number_override = |variable: &'static str, maximum: Option<u64>| -> Result<_> {
         Ok(match environment(env, variable) {
             Some(raw) => Some((positive_integer(raw, variable, maximum)?.into(), variable)),
@@ -436,8 +405,6 @@ pub fn resolve_application_configuration(
             .flatten()
             .filter_map(|peer| peer.as_str().map(str::to_owned))
             .collect(),
-        logging_enabled: logging_enabled.value == true,
-        performance_enabled: performance.value == true,
         startup_timeout_ms: number(&startup_timeout),
         max_old_space_mb: number(&max_old_space),
         ozone_platform: text(&ozone),
@@ -448,18 +415,15 @@ pub fn resolve_application_configuration(
         control_work_concurrency: recommendation.control_work_concurrency,
     };
 
-    let performance_saved = saved_performance.map_or(performance.value.clone(), Value::from);
     let saved_of = |section: &str, name: &str| saved[section][name].clone();
     let simple = |value: Value, restart: &str, path: (&str, &str)| {
         leaf(from_settings(value.clone()), value, restart, &active, path)
     };
-    let logging = |name: &str| {
-        simple(
-            settings["logging"][name].clone(),
-            "daemon",
-            ("diagnostics", name),
-        )
-    };
+    let retention = simple(
+        settings["logging"]["retentionDays"].clone(),
+        "daemon",
+        ("diagnostics", "retentionDays"),
+    );
     let tunnel = &network["tunnel"];
     let tunnel_enabled = tunnel["enabled"].as_bool().unwrap_or(false);
     let tunnel_port = tunnel["httpsPort"].whole_u64().unwrap_or(443);
@@ -535,11 +499,7 @@ pub fn resolve_application_configuration(
                 "tunnelHttpsPort": leaf(from_settings(tunnel_port), tunnel_port, "none", &Value::Null, ("network", "tunnelHttpsPort")),
             },
             "diagnostics": {
-                "loggingEnabled": leaf(logging_enabled, saved_of("diagnostics", "loggingEnabled"), "daemon", a, ("diagnostics", "loggingEnabled")),
-                "performanceEnabled": leaf(performance, performance_saved, "daemon", a, ("diagnostics", "performanceEnabled")),
-                "level": logging("level"),
-                "retentionDays": logging("retentionDays"),
-                "maxBufferedLogs": logging("maxBufferedLogs"),
+                "retentionDays": retention,
             },
             "daemon": {
                 "startupTimeoutMs": leaf(startup_timeout, saved_of("daemon", "startupTimeoutMs"), "desktop", a, ("daemon", "startupTimeoutMs")),
@@ -586,7 +546,7 @@ pub fn assert_application_editable(
             .collect();
         validate_peers(list, "network.trustProxy.peers", peers)?;
     }
-    const CHECKS: [(&str, &str, &str); 17] = [
+    const CHECKS: [(&str, &str, &str); 15] = [
         ("network", "host", "host"),
         ("network", "port", "port"),
         ("network", "allowRemote", "allowRemote"),
@@ -594,8 +554,6 @@ pub fn assert_application_editable(
         ("network", "httpsPort", "httpsPort"),
         ("network", "publicUrl", "publicUrl"),
         ("network", "trustProxy", "trustProxyPeers"),
-        ("diagnostics", "loggingEnabled", "loggingEnabled"),
-        ("diagnostics", "performanceEnabled", "performanceEnabled"),
         ("daemon", "startupTimeoutMs", "startupTimeoutMs"),
         ("daemon", "maxOldSpaceMb", "maxOldSpaceMb"),
         ("resources", "mode", "mode"),

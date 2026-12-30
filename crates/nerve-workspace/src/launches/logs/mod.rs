@@ -8,7 +8,6 @@ mod writer;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError, Weak};
-use std::time::Instant;
 
 use nerve_compat::{date, text, utf16};
 use nerve_contracts::{
@@ -22,7 +21,6 @@ pub use bundle::{LogBundlePaths, LogBundleStore};
 pub use writer::LogFiles;
 
 use crate::ServiceError;
-use crate::ports::Counters;
 use index::Indexes;
 use writer::LogWriter;
 
@@ -62,13 +60,13 @@ pub struct LaunchLogRun {
     state: Arc<tokio::sync::Mutex<RunState>>,
 }
 
+#[derive(Default)]
 struct Shared {
     indexes: Indexes,
-    counters: Arc<dyn Counters>,
     runs: Mutex<Vec<Weak<tokio::sync::Mutex<RunState>>>>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct LaunchLogs(Arc<Shared>);
 
 async fn blocking<T: Send + 'static>(
@@ -80,14 +78,6 @@ async fn blocking<T: Send + 'static>(
 }
 
 impl LaunchLogs {
-    pub fn new(counters: Arc<dyn Counters>) -> Self {
-        Self(Arc::new(Shared {
-            indexes: Indexes::default(),
-            counters,
-            runs: Mutex::default(),
-        }))
-    }
-
     /// Starts capturing into the files of `record`, numbering events after `last_seq`.
     pub fn run(&self, record: &LaunchRecord, last_seq: u64) -> LaunchLogRun {
         let state = Arc::new(tokio::sync::Mutex::new(RunState {
@@ -179,23 +169,13 @@ impl LaunchLogRun {
         stream: LaunchLogEventStream,
         bytes: Vec<u8>,
     ) -> Result<Vec<LaunchLogEvent>, ServiceError> {
-        let started = Instant::now();
-        let counters = &self.logs.counters;
-        counters.count("launch.outputChunk", 1);
-        counters.count("launch.outputBytes", text::decode_utf8(&bytes).len() as u64);
-        let events = self
-            .apply(move |state, indexes| {
-                state.writer.append_output(&stream, &bytes)?;
-                let events = state.split_lines(stream, &bytes);
-                state.writer.append_events(&events, indexes)?;
-                Ok(events)
-            })
-            .await;
-        self.logs.counters.duration(
-            "launch.outputCapture",
-            started.elapsed().as_secs_f64() * 1000.0,
-        );
-        events
+        self.apply(move |state, indexes| {
+            state.writer.append_output(&stream, &bytes)?;
+            let events = state.split_lines(stream, &bytes);
+            state.writer.append_events(&events, indexes)?;
+            Ok(events)
+        })
+        .await
     }
 
     /// Turns the unfinished line of a stream into an event.
@@ -246,13 +226,7 @@ impl LaunchLogRun {
         // The lock is fair, so calls apply in the order they were made.
         let mut state = self.state.clone().lock_owned().await;
         let logs = self.logs.clone();
-        blocking(move || {
-            let events = work(&mut state, &logs.indexes)?;
-            logs.counters
-                .count("launch.outputLine", events.len() as u64);
-            Ok(events)
-        })
-        .await
+        blocking(move || work(&mut state, &logs.indexes)).await
     }
 }
 

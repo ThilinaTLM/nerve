@@ -13,7 +13,6 @@ fn resolve(env: &[(&str, &str)], argv: &[&str], settings: &Value) -> Result<Reso
         argv: &argv,
         data_dir: "/data",
         platform: "linux",
-        development: false,
         packaged: None,
         active: None,
         host: HostFacts {

@@ -34,7 +34,6 @@ use crate::adapters::titles::Titles;
 use crate::adapters::tool_ports::tool_ports;
 use crate::assets::Assets;
 use crate::daemon::Storage;
-use crate::diagnostics::layer::LogSink;
 use crate::diagnostics::startup::Parts;
 use crate::effects::Effects;
 use crate::files_git::{self, FilesGit};
@@ -57,15 +56,11 @@ pub struct Environment {
     pub daemon_id: String,
     /// `NERVE_OAUTH_REFRESH`, also for the accounts service.
     pub oauth_refresh: bool,
-    /// The application log, when it is on.
-    pub logs: Option<LogSink>,
     pub started_at: String,
     /// The bound `host:port`.
     pub address: String,
     /// How processes are contained, as the status reports it.
     pub containment: serde_json::Value,
-    /// Performance diagnostics are on.
-    pub performance: bool,
     pub limits: nerve_core::Limits,
     /// Agent commands that run at once.
     pub commands: usize,
@@ -298,7 +293,6 @@ impl Services {
         let storage_db = account_db.clone();
         rpc::workspace::register(&mut registry, &activities, &unreadable, &notes)?;
         rpc::platform::register(&mut registry, &hub, Arc::default())?;
-        rpc::platform::register_logs(&mut registry, home, environment.logs.clone())?;
         rpc::platform::register_tools(&mut registry, catalog.clone())?;
         let accounts = Arc::new(
             accounts::operations(AccountsContext {

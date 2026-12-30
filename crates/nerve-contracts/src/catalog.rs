@@ -30,7 +30,6 @@ operations! {
     AgentProfilesSave = "agentProfiles.save", Mutation, Stateless, false, false, AgentProfilesSaveParams, AgentProfilesSaveResult;
     ApplicationConfigurationGet = "applicationConfiguration.get", Read, Stateless, false, true, ApplicationConfigurationGetParams, ApplicationConfigurationGetResult;
     ApplicationConfigurationUpdate = "applicationConfiguration.update", Mutation, Stateless, false, false, ApplicationConfigurationUpdateParams, ApplicationConfigurationUpdateResult;
-    ApplicationLogPrune = "applicationLog.prune", Mutation, Stateless, false, false, ApplicationLogPruneParams, ApplicationLogPruneResult;
     AsyncBashCancel = "asyncBash.cancel", Mutation, Stateless, false, false, AsyncBashCancelParams, AsyncBashCancelResult;
     AsyncBashLogs = "asyncBash.logs", Read, Stateless, false, false, AsyncBashLogsParams, AsyncBashLogsResult;
     AuthProvidersList = "auth.providers.list", Read, Stateless, false, true, AuthProvidersListParams, AuthProvidersListResult;

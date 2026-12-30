@@ -683,50 +683,6 @@ pub async fn revoke_html_preview(target: &DaemonTarget, id: &str) -> Result<()> 
     .map(drop)
 }
 
-/// The stored application logs matching `query`, oldest first
-/// (`GET /api/logs`).
-pub async fn application_logs(
-    target: &DaemonTarget,
-    query: &nerve_contracts::ApplicationLogQuery,
-) -> Result<nerve_contracts::ApplicationLogQueryResponse> {
-    let fields = serde_json::to_value(query)?;
-    let params: Vec<String> = fields
-        .as_object()
-        .into_iter()
-        .flatten()
-        .filter_map(|(key, value)| {
-            let value = match value {
-                serde_json::Value::String(text) => text.clone(),
-                serde_json::Value::Null => return None,
-                other => other.to_string(),
-            };
-            (!value.is_empty()).then(|| format!("{key}={}", encode_query(&value)))
-        })
-        .collect();
-    let mut path = "/logs".to_string();
-    if !params.is_empty() {
-        path = format!("{path}?{}", params.join("&"));
-    }
-    Request::new(Method::Get, path, FILE_TIMEOUT, "reading logs")
-        .send(target)
-        .await?
-        .json("reading the logs failed")
-}
-
-/// Adds this client's records to the server's application log
-/// (`POST /api/logs/client`, at most 50).
-pub async fn submit_client_logs(
-    target: &DaemonTarget,
-    request: &nerve_contracts::ClientApplicationLogRequest,
-) -> Result<()> {
-    Request::new(Method::Post, "/logs/client", FILE_TIMEOUT, "sending logs")
-        .json(serde_json::to_vec(request)?)
-        .send(target)
-        .await?
-        .success("sending logs failed")
-        .map(drop)
-}
-
 /// Why a save failed.
 #[derive(Debug, thiserror::Error)]
 pub enum SaveError {

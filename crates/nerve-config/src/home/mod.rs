@@ -52,12 +52,26 @@ impl HomeDocument {
 
     fn decode(self, value: &Value) -> std::result::Result<Value, schema::Issues> {
         match self {
-            Self::Daemon => schema::normalize::<DaemonConfig>(value),
+            Self::Daemon => schema::normalize::<DaemonConfig>(&without_retired(value)),
             Self::Ui => schema::normalize::<UiConfig>(value),
             Self::Permissions => schema::normalize::<PermissionOverlayDocument>(value),
             Self::Providers => schema::normalize::<ProvidersConfig>(value),
         }
     }
+}
+
+/// The daemon document without the settings of versions up to 0.46 that no longer exist,
+/// which its strict schema would refuse. The next save drops them from the file.
+fn without_retired(value: &Value) -> Value {
+    let mut value = value.clone();
+    if let Some(document) = value.as_object_mut() {
+        document.remove("diagnostics");
+        if let Some(logging) = document.get_mut("logging").and_then(Value::as_object_mut) {
+            logging.remove("level");
+            logging.remove("maxBufferedLogs");
+        }
+    }
+    value
 }
 
 /// An invalid document; it reads as its default until it is reset or explicitly reloaded.
@@ -93,7 +107,6 @@ impl UserDocuments {
         let mut settings = defaults::SETTINGS.clone();
         settings["application"] = json!({
             "network": daemon["network"],
-            "diagnostics": daemon["diagnostics"],
             "daemon": daemon["process"],
             "electron": daemon["electron"],
         });
@@ -121,14 +134,9 @@ impl UserDocuments {
         let parsed =
             serde_json::to_value(settings).map_err(|error| ConfigError::msg(error.to_string()))?;
         let application = &parsed["application"];
-        let diagnostics = &application["diagnostics"];
         let daemon = json!({
             "version": 1,
             "network": application["network"],
-            "diagnostics": {
-                "loggingEnabled": diagnostics["loggingEnabled"],
-                "performanceEnabled": diagnostics["performanceEnabled"].as_bool().unwrap_or(false),
-            },
             "process": application["daemon"],
             "logging": parsed["logging"],
             "electron": application["electron"],

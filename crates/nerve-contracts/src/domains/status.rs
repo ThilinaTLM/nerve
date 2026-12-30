@@ -25,12 +25,6 @@ pub struct StatusResponseStorage {
     pub index_healthy: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-pub struct StatusResponseCapabilities {
-    #[serde(rename = "applicationLogs")]
-    pub application_logs: bool,
-}
-
 string_enum!(PythonRuntimeStatusSource {
     Manual = "manual",
     Path = "path",
@@ -138,7 +132,6 @@ pub struct StatusResponse {
     pub mobile_https: ::std::option::Option<StatusResponseMobileHttps>,
     pub tunnel: TunnelStatus,
     pub storage: StatusResponseStorage,
-    pub capabilities: StatusResponseCapabilities,
     pub runtime: StatusResponseRuntime,
     #[serde(rename = "resourceContainment")]
     pub resource_containment: ManagedResourceContainmentStatus,

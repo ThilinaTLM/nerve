@@ -1,6 +1,5 @@
 use std::fs;
 use std::path::Path;
-use std::sync::Arc;
 
 use nerve_contracts::{
     LaunchLogEvent, LaunchLogEventLevel, LaunchLogEventStream, LaunchLogQuery, LaunchLogQueryMode,
@@ -8,7 +7,6 @@ use nerve_contracts::{
 use serde_json::json;
 
 use super::*;
-use crate::ports::NoCounters;
 
 mod bundle;
 mod query;
@@ -40,7 +38,7 @@ fn fixture() -> Fixture {
         "updatedAt": "2026-01-01T00:00:00.000Z",
     }))
     .expect("record");
-    let logs = LaunchLogs::new(Arc::new(NoCounters));
+    let logs = LaunchLogs::default();
     let run = logs.run(&record, 0);
     Fixture {
         _root: root,

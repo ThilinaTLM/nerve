@@ -15,19 +15,6 @@ pub trait Notices: Send + Sync {
     fn publish_ephemeral(&self, kind: &str, data: Value);
 }
 
-/// Performance counters; they do nothing unless diagnostics are enabled.
-pub trait Counters: Send + Sync {
-    fn count(&self, name: &str, amount: u64);
-    fn duration(&self, name: &str, milliseconds: f64);
-}
-
-pub struct NoCounters;
-
-impl Counters for NoCounters {
-    fn count(&self, _name: &str, _amount: u64) {}
-    fn duration(&self, _name: &str, _milliseconds: f64) {}
-}
-
 /// Registered projects.
 pub trait Projects: Send + Sync {
     fn get(&self, id: &str) -> Option<Project>;

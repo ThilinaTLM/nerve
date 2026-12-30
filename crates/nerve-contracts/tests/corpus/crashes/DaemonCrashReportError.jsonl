@@ -1,4 +1,4 @@
-{"type":"ApplicationLogError"}
+{"type":"DaemonCrashReportError"}
 {"in":{"message":"read"},"ok":true}
 {"in":{"name":"read","message":"read","stack":"read","cause":"read"},"ok":true}
 {"in":{"name":"read","message":"read"},"ok":true}

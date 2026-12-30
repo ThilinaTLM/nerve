@@ -289,8 +289,6 @@ pub enum Tab {
     /// The graph of a conversation's branches, by conversation id. Not kept
     /// over a restart, and closed with its conversation.
     History(String),
-    /// The application logs. Not kept over a restart.
-    Logs,
     Settings(SettingsTab),
 }
 
@@ -320,7 +318,6 @@ pub enum TabKey {
     ToolCall(String),
     /// A conversation id.
     History(String),
-    Logs,
     /// See [`SettingsTab::id`].
     Settings(String),
 }
@@ -343,7 +340,6 @@ impl TabKey {
             | TabKey::ToolCall(id)
             | TabKey::History(id)
             | TabKey::Settings(id) => id,
-            TabKey::Logs => "logs",
         }
     }
 }
@@ -364,7 +360,6 @@ impl Tab {
             Tab::RequestPreview(preview) => TabKey::RequestPreview(preview.id()),
             Tab::ToolCall(call) => TabKey::ToolCall(call.id.clone()),
             Tab::History(id) => TabKey::History(id.clone()),
-            Tab::Logs => TabKey::Logs,
             Tab::Settings(settings) => TabKey::Settings(settings.id()),
         }
     }
@@ -545,13 +540,6 @@ impl Session {
                 .insert(beside, Tab::History(conversation_id.to_string()));
         }
         self.activate(key);
-    }
-
-    fn open_logs(&mut self) {
-        if self.position(&TabKey::Logs).is_none() {
-            self.items.push(Tab::Logs);
-        }
-        self.activate(TabKey::Logs);
     }
 
     fn open_tool_call(&mut self, call: ToolCallTab) {
@@ -859,7 +847,6 @@ impl Tabs {
                     | Tab::RequestPreview(_)
                     | Tab::ToolCall(_)
                     | Tab::History(_)
-                    | Tab::Logs
                     | Tab::Settings(_) => None,
                 })
                 .collect()
@@ -904,11 +891,6 @@ impl Tabs {
     /// open) and activates them.
     pub fn open_history(&mut self, conversation_id: &str) {
         self.opening().open_history(conversation_id);
-    }
-
-    /// Opens (or finds) the application logs tab and activates it.
-    pub fn open_logs(&mut self) {
-        self.opening().open_logs();
     }
 
     /// Keeps a preview tab open; `false` when it was not a preview.
@@ -1345,7 +1327,6 @@ impl Tabs {
                                 | Tab::RequestPreview(_)
                                 | Tab::ToolCall(_)
                                 | Tab::History(_)
-                                | Tab::Logs
                         )
                     })
                     .collect();
@@ -1394,8 +1375,7 @@ impl Tabs {
                         Tab::Compare(_)
                         | Tab::RequestPreview(_)
                         | Tab::ToolCall(_)
-                        | Tab::History(_)
-                        | Tab::Logs => {
+                        | Tab::History(_) => {
                             unreachable!("filtered out above")
                         }
                     })

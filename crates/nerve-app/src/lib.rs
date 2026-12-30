@@ -26,7 +26,6 @@ mod branches;
 #[cfg(target_family = "wasm")]
 mod browser;
 mod capabilities;
-pub mod client_log;
 mod code_syntax;
 mod command_output;
 mod composer;
@@ -57,7 +56,6 @@ mod load_timing;
 #[cfg_attr(target_family = "wasm", path = "browser/local_file.rs")]
 mod local_file;
 mod local_storage;
-mod logs;
 mod markdown;
 #[cfg_attr(target_family = "wasm", path = "unavailable/media.rs")]
 mod media;

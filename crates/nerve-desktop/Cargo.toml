@@ -23,10 +23,6 @@ nerve-compat = { path = "../nerve-compat" }
 nerve-log.workspace = true
 nerve-ui = { path = "../nerve-ui" }
 anyhow.workspace = true
-chrono = { version = "0.4", default-features = false, features = [
-  "clock",
-  "std",
-] }
 dirs = "7"
 futures.workspace = true
 interprocess.workspace = true
