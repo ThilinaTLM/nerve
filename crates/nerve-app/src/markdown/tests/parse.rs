@@ -93,7 +93,7 @@ fn parses_tables_with_alignment() {
 }
 
 #[test]
-fn images_show_their_alt_text_in_a_frame() {
+fn images_show_their_alt_text() {
     let BlockKind::Paragraph(p) = &kinds("![A shot](https://x.test/a.png)")[0] else {
         panic!()
     };

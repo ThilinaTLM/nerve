@@ -56,3 +56,16 @@ fn splits_line_suffixes_without_treating_drive_letters_as_lines() {
     assert_eq!(split_path_line_suffix("a.rs:0"), ("a.rs:0", None));
     assert_eq!(split_path_line_suffix("a.rs:x"), ("a.rs:x", None));
 }
+
+#[test]
+fn relative_images_are_project_paths() {
+    let relative = |src| relative_image(src);
+    assert_eq!(
+        relative("local/qa/a%20b.png").as_deref(),
+        Some("local/qa/a b.png")
+    );
+    assert_eq!(relative("./a.png").as_deref(), Some("a.png"));
+    assert_eq!(relative("../a.png").as_deref(), Some("../a.png"));
+    assert_eq!(relative("/tmp/a.png"), None);
+    assert_eq!(relative("https://x.test/a.png"), None);
+}

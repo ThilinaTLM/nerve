@@ -72,6 +72,37 @@ pub fn open(href: &str, cx: &mut App) {
     }
 }
 
+/// Whether an image's address can be opened: a file or a web page, not data.
+pub fn can_open_image(src: &str) -> bool {
+    parse_local_file_href(src).is_some_and(|path| !path.is_empty()) || is_web(src)
+}
+
+/// Opens the image at `src`: a file in a tab, a web address in the browser.
+/// Unlike a link, a relative path counts as one from the project's directory,
+/// which is how agents name the screenshots they made.
+pub fn open_image(src: &str, cx: &mut App) {
+    match relative_image(src) {
+        Some(path) => crate::files::open::open_path(&path, None, cx),
+        None => open(src, cx),
+    }
+}
+
+/// The project path of an image written with a relative one.
+fn relative_image(src: &str) -> Option<String> {
+    let path = parse_local_file_href(src)?;
+    if path.is_empty() || path.starts_with('/') || is_windows_drive_root(&path) {
+        return None;
+    }
+    // A path that leaves the project stays as written; its tab says why it
+    // cannot be shown.
+    Some(crate::files::previews::resolve_relative("", src).unwrap_or(path))
+}
+
+fn is_web(value: &str) -> bool {
+    let lower = value.trim().to_ascii_lowercase();
+    lower.starts_with("http://") || lower.starts_with("https://")
+}
+
 fn has_scheme(value: &str) -> bool {
     let mut chars = value.chars();
     chars.next().is_some_and(|c| c.is_ascii_alphabetic())

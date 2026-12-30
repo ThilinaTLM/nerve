@@ -1,4 +1,4 @@
-//! Backgrounds of inline code spans and image alt text. GPUI paints a run's
+//! Backgrounds of inline code spans, and the chips of images. GPUI paints a run's
 //! background as a square box the full height of the line, so the runs carry
 //! none and [`Framed`] paints each span as a short rounded box behind the text.
 
@@ -6,8 +6,10 @@ use std::ops::Range;
 
 use gpui::{
     AnyElement, App, Bounds, Element, ElementId, GlobalElementId, Hsla, InspectorElementId,
-    LayoutId, Pixels, Point, TextLayout, TextRun, Window, fill, point, px, size,
+    LayoutId, Pixels, Point, SharedString, TextLayout, TextRun, TransformationMatrix, Window, fill,
+    point, px, size,
 };
+use nerve_ui::IconName;
 
 /// Height of a frame, in ems of the line's font size: the web's inline
 /// `code` box, Iosevka's 1.18em content area at 0.9em plus 0.05rem padding
@@ -16,12 +18,27 @@ use gpui::{
 const HEIGHT_EM: f32 = 1.17;
 /// Corner radius.
 const RADIUS: Pixels = px(3.);
+/// The same for an image's chip, which looks like the composer's.
+const CHIP_HEIGHT_EM: f32 = 1.35;
+const CHIP_RADIUS: Pixels = px(4.);
+/// The chip's icon and the space before it, in ems.
+const ICON_EM: f32 = 0.85;
+const ICON_LEFT_EM: f32 = 0.35;
 
 /// A background behind a byte range of the text.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Frame {
     pub range: Range<usize>,
     pub color: Hsla,
+    pub chip: Option<Chip>,
+}
+
+/// What a frame that stands for an image has besides its background. The text
+/// keeps room for the icon.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Chip {
+    pub border: Hsla,
+    pub icon: Hsla,
 }
 
 /// Moves the runs' backgrounds out of `runs` into frames; neighbouring runs
@@ -37,6 +54,7 @@ pub fn take_frames(runs: &mut [TextRun]) -> Vec<Frame> {
                 _ => frames.push(Frame {
                     range: at..end,
                     color,
+                    chip: None,
                 }),
             }
         }
@@ -57,7 +75,12 @@ impl Framed {
     fn boxes(&self, frame: &Frame, font_size: Pixels) -> Vec<Bounds<Pixels>> {
         let bounds = self.layout.bounds();
         let line = self.layout.line_height();
-        let height = (font_size * HEIGHT_EM).min(line);
+        let em = if frame.chip.is_some() {
+            CHIP_HEIGHT_EM
+        } else {
+            HEIGHT_EM
+        };
+        let height = (font_size * em).min(line);
         let inset = (line - height) / 2.;
         let text = self.layout.text();
         let glyphs = text[frame.range.clone()]
@@ -148,8 +171,32 @@ impl Element for Framed {
     ) {
         let font_size = window.text_style().font_size.to_pixels(window.rem_size());
         for frame in &self.frames {
-            for bounds in self.boxes(frame, font_size) {
-                window.paint_quad(fill(bounds, frame.color).corner_radii(RADIUS));
+            let boxes = self.boxes(frame, font_size);
+            let Some(chip) = &frame.chip else {
+                for bounds in boxes {
+                    window.paint_quad(fill(bounds, frame.color).corner_radii(RADIUS));
+                }
+                continue;
+            };
+            for bounds in &boxes {
+                window.paint_quad(
+                    fill(*bounds, frame.color)
+                        .corner_radii(CHIP_RADIUS)
+                        .border_widths(px(1.))
+                        .border_color(chip.border),
+                );
+            }
+            if let Some(first) = boxes.first() {
+                let side = font_size * ICON_EM;
+                let at = point(font_size * ICON_LEFT_EM, (first.size.height - side) / 2.);
+                let _ = window.paint_svg(
+                    Bounds::new(first.origin + at, size(side, side)),
+                    SharedString::from(IconName::Image.path()),
+                    None,
+                    TransformationMatrix::unit(),
+                    chip.icon,
+                    cx,
+                );
             }
         }
         self.child.paint(window, cx);

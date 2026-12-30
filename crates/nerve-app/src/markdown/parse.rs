@@ -21,7 +21,7 @@ impl Style {
     pub const STRIKE: Style = Style(1 << 2);
     pub const CODE: Style = Style(1 << 3);
     pub const LINK: Style = Style(1 << 4);
-    /// Alt text of an image, shown in a frame.
+    /// Alt text of an image, shown as a chip.
     pub const IMAGE: Style = Style(1 << 5);
 
     pub fn has(self, other: Style) -> bool {
@@ -62,6 +62,8 @@ pub struct Link {
     /// Byte range in [`Inline::text`].
     pub range: Range<usize>,
     pub href: String,
+    /// The address of an image, on the chip that stands for it.
+    pub image: bool,
 }
 
 /// Styled inline text: the text, its styled segments (covering all of it), the
@@ -237,6 +239,7 @@ impl InlineBuilder {
                 self.links.push(Link {
                     range: start..end,
                     href,
+                    image: false,
                 });
             }
             Open::Image(start, src) => {
