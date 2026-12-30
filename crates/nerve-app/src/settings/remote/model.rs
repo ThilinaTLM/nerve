@@ -17,7 +17,10 @@ pub struct Method {
     /// `RemoteAccessMethod` on the wire.
     pub id: &'static str,
     pub label: &'static str,
+    /// One line, so that the page keeps its height when the choice changes.
     pub description: &'static str,
+    /// What else to know, for the tooltip.
+    pub more: Option<&'static str>,
     /// Which of [`CLIENTS`] can use it.
     pub clients: [bool; 3],
 }
@@ -27,18 +30,23 @@ pub const METHODS: [Method; 3] = [
         id: "lan",
         label: "Same network",
         description: "Over your Wi-Fi or home network. Each device installs Nerve's certificate once.",
+        more: None,
         clients: [true, true, true],
     },
     Method {
         id: "iroh",
         label: "Direct (iroh)",
-        description: "From anywhere, with nothing else to install. Public relays help the devices connect: they see IP addresses, never the content.",
+        description: "From anywhere, with nothing else to install. Only for the Nerve apps, not for browsers.",
+        more: Some(
+            "Public relays help the devices connect: they see IP addresses, never the content.",
+        ),
         clients: [false, true, true],
     },
     Method {
         id: "tailscale",
         label: "Tailscale",
         description: "From anywhere, over your Tailscale network. Needs Tailscale on this computer and on each device.",
+        more: None,
         clients: [true, true, true],
     },
 ];
@@ -52,12 +60,11 @@ impl Method {
             let names: Vec<&str> = listed.map(|(client, _)| *client).collect();
             names.join(", ")
         };
-        let mut text = format!(
-            "{}\n{}\nWorks with: {}",
-            self.label,
-            self.description,
-            list(true)
-        );
+        let mut text = format!("{}\n{}", self.label, self.description);
+        if let Some(more) = self.more {
+            text += &format!("\n{more}");
+        }
+        text += &format!("\nWorks with: {}", list(true));
         if self.clients.contains(&false) {
             text += &format!("\nDoes not work with: {}", list(false));
         }
@@ -83,6 +90,7 @@ pub fn phone_access_summary(remote: &Value) -> String {
 #[derive(Debug, Default, PartialEq)]
 pub struct StatusView {
     pub ready: bool,
+    pub off: bool,
     pub warning: bool,
     pub summary: String,
     pub detail: Option<String>,
@@ -138,7 +146,10 @@ pub fn describe(remote: &Value) -> StatusView {
                 },
             }
         }
-        _ => plain("Off"),
+        _ => StatusView {
+            off: true,
+            ..plain("Off")
+        },
     }
 }
 

@@ -24,7 +24,7 @@ use serde_json::{Value, json};
 use super::api;
 use super::dialogs::{RenameDialog, seconds_left, ticking};
 use super::model;
-use super::qr::qr_code;
+use super::qr::{qr_code, qr_placeholder};
 use crate::hub::HubEvent;
 use crate::local_storage::LocalStorage;
 use crate::settings::api::{Method, SettingsApi};
@@ -45,6 +45,18 @@ const NETWORK_KEY: &str = "nerve:pairing-network:v1";
 
 /// Long enough to find the phone and open the camera.
 const CODE_SECONDS: u32 = 300;
+
+/// The height of "Connect a device" with the most fields (same network), kept
+/// by every method and state so that the page does not jump.
+const CONNECT_HEIGHT: f32 = 18.;
+
+/// What "Connect a device" says while it has no code to show.
+struct NoCode {
+    /// Below the empty QR code.
+    caption: String,
+    /// In place of the empty fields.
+    instead: Option<AnyElement>,
+}
 
 /// The code that "Connect a device" shows.
 struct Pairing {
@@ -310,14 +322,20 @@ impl RemoteAccessPage {
         cx.notify();
     }
 
-    fn address(&self) -> Option<String> {
+    /// The address of the chosen method, once it works. Just after a change the
+    /// daemon still reports the method before it.
+    fn address(&self, cx: &App) -> Option<String> {
         let status = &self.remote["status"];
-        (status["state"] == "ready").then(|| text(status, "address"))
+        let current = self.enabled(cx)
+            && self
+                .chosen(cx)
+                .is_some_and(|m| self.remote["method"] == m.id);
+        (current && status["state"] == "ready").then(|| text(status, "address"))
     }
 
     /// Makes a code when none is shown, or when its links are out of date.
     fn sync_pairing(&mut self, cx: &mut Context<Self>) {
-        let address = self.address();
+        let address = self.address(cx);
         let current = |p: &Pairing| p.address == address;
         if self.loaded && !self.pairing.as_ref().is_some_and(current) {
             self.new_code(cx);
@@ -325,7 +343,7 @@ impl RemoteAccessPage {
     }
 
     fn new_code(&mut self, cx: &mut Context<Self>) {
-        let address = self.address();
+        let address = self.address(cx);
         self.pairing = Some(Pairing {
             address: address.clone(),
             code: None,
@@ -387,12 +405,15 @@ impl RemoteAccessPage {
         )
     }
 
-    /// The method that is chosen, while remote access is on.
+    fn enabled(&self, cx: &App) -> bool {
+        let enabled = self.config.read(cx).leaf(REMOTE_ENABLED);
+        enabled.is_some_and(|l| l.on())
+    }
+
+    /// The method that is chosen, also while remote access is off.
     fn chosen(&self, cx: &App) -> Option<&'static model::Method> {
-        let config = self.config.read(cx);
-        let method = config.leaf(REMOTE_METHOD)?.text();
-        let on = config.leaf(REMOTE_ENABLED)?.on();
-        model::METHODS.iter().find(|m| on && m.id == method)
+        let method = self.config.read(cx).leaf(REMOTE_METHOD)?.text();
+        model::METHODS.iter().find(|m| m.id == method)
     }
 
     /// The choice, and below it the status and settings of the chosen method.
@@ -425,7 +446,9 @@ impl RemoteAccessPage {
                 });
             });
         // The description follows the choice; the tooltips tell of the others.
-        let view = self.view(chosen);
+        let view = self.view(chosen, cx);
+        // Without a code to show, "Connect a device" tells of the problem.
+        let problem = view.warning && self.reachable(cx);
         let text = RowText::new("Method")
             .mark(Self::status_mark(&view))
             .description(chosen.description);
@@ -437,7 +460,13 @@ impl RemoteAccessPage {
                     // The circles line up with the text above.
                     .control(div().mx(rems(-0.5625)).child(choice)),
             )
-            .rows(view.warning.then(|| self.problem(view, cx)))
+            .rows(problem.then(|| {
+                div()
+                    .px_3()
+                    .py_2()
+                    .child(self.problem(view, cx))
+                    .into_any_element()
+            }))
             .rows(self.method_settings(chosen.id, cx))
             .into_any_element()
     }
@@ -450,10 +479,10 @@ impl RemoteAccessPage {
                 self.https_port
                     .input
                     .update(cx, |input, cx| input.set_disabled(!port.editable, cx));
-                let mut label = RowText::new("Port");
-                if let Some(locked) = port.locked {
-                    label = label.description(locked);
-                }
+                let label = RowText::new("Port").description(
+                    port.locked
+                        .unwrap_or_else(|| "Devices connect to this computer on it.".into()),
+                );
                 let input = TextInput::new(&self.https_port.input);
                 let row = FieldRow::new(label).control(div().w(rems(7.)).child(input));
                 Some(row.into_any_element())
@@ -479,12 +508,21 @@ impl RemoteAccessPage {
                         let _ = weak.update(cx, |this, cx| this.set_tailscale_port(port, cx));
                     }
                 });
-                let label = RowText::new("Port").description(port.locked.unwrap_or_else(|| {
-                    "Change it only if another service already uses this port on Tailscale.".into()
-                }));
+                let label = RowText::new("Port").description(
+                    port.locked
+                        .unwrap_or_else(|| "Change it if another service uses it.".into()),
+                );
                 Some(FieldRow::new(label).control(control).into_any_element())
             }
-            _ => None,
+            // Says so in a row, which keeps the sections below in their place.
+            _ => {
+                let label = RowText::new("Port").description("Direct connections don't need one.");
+                let none = h_flex()
+                    .min_h(ControlSize::Medium.height())
+                    .text_color(cx.theme().colors.text.muted)
+                    .child("Automatic");
+                Some(FieldRow::new(label).control(none).into_any_element())
+            }
         }
     }
 
@@ -535,11 +573,14 @@ impl RemoteAccessPage {
                 .leaf(key)
                 .is_some_and(|l| l.on() || !l.text().is_empty() && l.text() != "false")
         };
-        self.address().is_some() || set(ALLOW_REMOTE) || set(PUBLIC_URL)
+        self.address(cx).is_some() || set(ALLOW_REMOTE) || set(PUBLIC_URL)
     }
 
     /// How the chosen method is doing.
-    fn view(&self, method: &model::Method) -> model::StatusView {
+    fn view(&self, method: &model::Method, cx: &App) -> model::StatusView {
+        if !self.enabled(cx) {
+            return model::describe(&Value::Null);
+        }
         // Just after a change the daemon still reports the method before it.
         if self.remote["method"] == method.id {
             model::describe(&self.remote)
@@ -550,12 +591,20 @@ impl RemoteAccessPage {
 
     /// The status as an icon next to the label, with the words in its tooltip.
     fn status_mark(view: &model::StatusView) -> AnyElement {
+        let still = |icon, color: TextColor| {
+            Icon::new(icon)
+                .size(IconSize::Small)
+                .color(color)
+                .into_any_element()
+        };
         let icon = if view.warning {
-            Icon::new(IconName::TriangleAlert).color(Tone::Warning)
+            still(IconName::TriangleAlert, Tone::Warning.into())
         } else if view.ready {
-            Icon::new(IconName::CircleCheck).color(Tone::Success)
+            still(IconName::CircleCheck, Tone::Success.into())
+        } else if view.off {
+            still(IconName::CircleOff, TextColor::Muted)
         } else {
-            Icon::new(IconName::LoaderCircle).color(TextColor::Muted)
+            Spinner::new().into_any_element()
         };
         let words: Vec<&str> = [Some(view.summary.as_str()), view.detail.as_deref()]
             .into_iter()
@@ -566,7 +615,7 @@ impl RemoteAccessPage {
             .role(Role::Image)
             .aria_label(SharedString::from(format!("Status: {}", view.summary)))
             .tab_index(0)
-            .child(icon.size(IconSize::Small))
+            .child(icon)
             .tooltip(Tooltip::text(words.join("\n")))
             .into_any_element()
     }
@@ -580,8 +629,6 @@ impl RemoteAccessPage {
             .w_full()
             .items_start()
             .gap_2()
-            .px_3()
-            .py_2()
             .child(div().text_color(warning).child(view.summary))
             .children(
                 view.detail
@@ -630,51 +677,123 @@ impl RemoteAccessPage {
 
     // ---------- connect a device ----------
 
-    /// One code, to scan or to copy.
-    fn connect(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        self.sync_pairing(cx);
-        let apps_only = self.remote["method"] == "iroh" && self.address().is_some();
+    /// One code, to scan or to copy, or its empty layout while there is none.
+    fn connect(&mut self, method: &model::Method, cx: &mut Context<Self>) -> AnyElement {
+        let reachable = self.reachable(cx);
+        if reachable {
+            self.sync_pairing(cx);
+        } else {
+            self.pairing = None;
+        }
+        // A server that always listens offers its other addresses meanwhile.
+        let apps_only = method.id == "iroh" && (self.address(cx).is_some() || !reachable);
         let section = SettingsSection::new("remote-connect", "Connect a device").description(
             if apps_only {
-                "Scan the code inside the Nerve app, or enter the address and code there. The phone's camera and browsers can't open it."
+                "Scan the code inside the Nerve app, not with the phone's camera, or enter the address and code there."
             } else {
                 "Scan the code with the Nerve app or the phone's camera, or enter the address and code yourself."
             },
         );
-        let muted = cx.theme().colors.text.muted;
-        let error = self.pairing.as_ref().and_then(|p| p.error.clone());
-        if let Some(error) = error {
-            let retry = self.new_code_button("Try again", cx);
-            return section
-                .bare()
-                .row(Callout::new("remote-code-error", Tone::Destructive, error).action(retry))
-                .into_any_element();
+        let body = match self.code(method, reachable, cx) {
+            Ok((code, links)) => self.code_body(&code, &links, cx),
+            Err(none) => self.no_code_body(method, none, cx),
+        };
+        let body = body
+            .w_full()
+            .min_h(rems(CONNECT_HEIGHT))
+            .flex_wrap()
+            .items_center()
+            .justify_center()
+            .gap_6()
+            .p_4();
+        section.row(body).into_any_element()
+    }
+
+    /// The code to show with its links, or why there is none.
+    fn code(
+        &self,
+        method: &model::Method,
+        reachable: bool,
+        cx: &mut Context<Self>,
+    ) -> Result<(Value, Vec<Value>), NoCode> {
+        let waiting = |caption: &str| NoCode {
+            caption: caption.into(),
+            instead: None,
+        };
+        if !reachable {
+            let view = self.view(method, cx);
+            if view.off {
+                return Err(waiting("Remote access is off"));
+            }
+            if view.warning {
+                return Err(NoCode {
+                    caption: "No code yet".into(),
+                    instead: Some(self.problem(view, cx)),
+                });
+            }
+            return Err(waiting(&view.summary));
         }
-        let Some(code) = self.pairing.as_ref().and_then(|p| p.code.clone()) else {
-            return section
-                .row(
-                    div()
-                        .px_3()
-                        .py_2()
-                        .text_color(muted)
-                        .child("Creating a code…"),
-                )
-                .into_any_element();
+        let pairing = self.pairing.as_ref();
+        if let Some(error) = pairing.and_then(|p| p.error.clone()) {
+            let retry = self.new_code_button("Try again", cx);
+            let error = Callout::new("remote-code-error", Tone::Destructive, error).action(retry);
+            return Err(NoCode {
+                caption: "No code yet".into(),
+                instead: Some(error.into_any_element()),
+            });
+        }
+        let Some(code) = pairing.and_then(|p| p.code.clone()) else {
+            return Err(waiting("Creating a code…"));
         };
         let links = model::pairing_links(&code, &self.origin);
         if links.is_empty() {
-            return section
-                .bare()
-                .row(
-                    EmptyState::new(
-                        "Other devices can't reach Nerve yet",
-                        "Open Nerve through an address that starts with https, or turn on remote access above.",
-                    )
-                    .card(),
-                )
-                .into_any_element();
+            let text = EmptyState::new(
+                "Other devices can't reach Nerve yet",
+                "Open Nerve through an address that starts with https, or turn on remote access above.",
+            );
+            return Err(NoCode {
+                caption: "No code yet".into(),
+                instead: Some(text.into_any_element()),
+            });
         }
-        let chosen = model::default_link(&links, self.network.as_deref(), &self.origin);
+        Ok((code, links))
+    }
+
+    /// The layout of [`Self::code_body`] with nothing in it.
+    fn no_code_body(
+        &self,
+        method: &model::Method,
+        none: NoCode,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        let qr = v_flex()
+            .items_center()
+            .gap_2()
+            .child(qr_placeholder(cx))
+            .child(
+                div()
+                    .text_role(TextRole::Caption)
+                    .text_color(cx.theme().colors.text.muted)
+                    .child(none.caption),
+            );
+        let details = v_flex().flex_1().min_w(rems(16.)).gap_4();
+        let details = match none.instead {
+            Some(instead) => details.child(instead),
+            None => details
+                .when(method.id == "lan", |el| {
+                    el.child(empty_field("Network", cx))
+                        .child(self.setup_choice(true, cx))
+                })
+                .child(empty_field("Server address", cx))
+                .child(empty_field("Pairing code", cx))
+                .child(h_flex().child(self.new_code_button("New code", cx).disabled(true))),
+        };
+        h_flex().child(qr).child(details)
+    }
+
+    fn code_body(&self, code: &Value, links: &[Value], cx: &mut Context<Self>) -> gpui::Div {
+        let muted = cx.theme().colors.text.muted;
+        let chosen = model::default_link(links, self.network.as_deref(), &self.origin);
         let link = &links[chosen];
         let setup_url = link["setupUrl"].as_str();
         let first_time = self.first_time();
@@ -683,7 +802,7 @@ impl RemoteAccessPage {
             .filter(|_| first_time)
             .or(link["url"].as_str())
             .unwrap_or_default();
-        let left = seconds_left(&code);
+        let left = seconds_left(code);
         let expired = left == 0;
         let qr = v_flex()
             .items_center()
@@ -707,13 +826,13 @@ impl RemoteAccessPage {
                     }),
             );
         let address = model::link_address(link).to_string();
-        let digits = text(&code, "code");
+        let digits = text(code, "code");
         let details = v_flex()
             .flex_1()
             .min_w(rems(16.))
             .gap_4()
-            .children(self.network_choice(&links, chosen, cx))
-            .children(setup_url.map(|_| self.setup_choice(cx)))
+            .children(self.network_choice(links, chosen, cx))
+            .children(setup_url.map(|_| self.setup_choice(false, cx)))
             .child(copy_field(
                 "Server address",
                 "remote-address",
@@ -729,19 +848,7 @@ impl RemoteAccessPage {
                 cx,
             ))
             .child(h_flex().child(self.new_code_button("New code", cx)));
-        section
-            .row(
-                h_flex()
-                    .w_full()
-                    .flex_wrap()
-                    .items_center()
-                    .justify_center()
-                    .gap_6()
-                    .p_4()
-                    .child(qr)
-                    .child(details),
-            )
-            .into_any_element()
+        h_flex().child(qr).child(details)
     }
 
     fn new_code_button(&self, label: &'static str, cx: &mut Context<Self>) -> Button {
@@ -759,7 +866,8 @@ impl RemoteAccessPage {
         chosen: usize,
         cx: &mut Context<Self>,
     ) -> Option<FormField> {
-        if links.len() < 2 {
+        // Same network always names it, as its empty layout does.
+        if links.len() < 2 && links[chosen]["setupUrl"].is_null() {
             return None;
         }
         let label = |link: &Value| SharedString::from(text(link, "label"));
@@ -791,12 +899,12 @@ impl RemoteAccessPage {
 
     /// Same-network addresses use Nerve's own certificate, which a phone has
     /// to install once.
-    fn setup_choice(&self, cx: &mut Context<Self>) -> FormField {
+    fn setup_choice(&self, disabled: bool, cx: &mut Context<Self>) -> FormField {
         let weak = cx.weak_entity();
         let choice = SegmentedControl::new("remote-pair-setup", "Certificate")
             .size(ControlSize::Medium)
-            .option(SegmentOption::new("ready", "Installed"))
-            .option(SegmentOption::new("setup", "First time"))
+            .option(SegmentOption::new("ready", "Installed").disabled(disabled))
+            .option(SegmentOption::new("setup", "First time").disabled(disabled))
             .selected(Some(if self.first_time() { "setup" } else { "ready" }))
             .on_select(move |next, _, cx| {
                 let setup = next.as_ref() == "setup";
@@ -990,10 +1098,8 @@ impl RemoteAccessPage {
             let section = SettingsSection::new("remote-always", "This server").row(row);
             blocks.push(("always", section.into_any_element()));
         }
-        if self.reachable(cx) {
-            blocks.push(("connect", self.connect(cx)));
-        } else {
-            self.pairing = None;
+        if let Some(method) = self.chosen(cx) {
+            blocks.push(("connect", self.connect(method, cx)));
         }
         blocks
     }
@@ -1154,6 +1260,18 @@ impl RemoteAccessPage {
         }
         blocks
     }
+}
+
+/// The place of a [`copy_field`] that has no value yet.
+fn empty_field(label: &'static str, cx: &App) -> FormField {
+    FormField::new(label).control(
+        div()
+            .w_full()
+            .h(ControlSize::Large.height())
+            .rounded(radius::MD)
+            .bg(cx.theme().colors.surface.field)
+            .opacity(0.5),
+    )
 }
 
 /// A value to copy into another device.

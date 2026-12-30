@@ -101,6 +101,10 @@ fn a_port_that_conflicts_gives_way_to_the_saved_one(cx: &mut TestAppContext) {
 fn a_code_is_made_once_and_again_after_a_device_paired(cx: &mut TestAppContext) {
     let hub = fake::hub(cx);
     let api = fake::fake();
+    api.configuration
+        .replace(Some(json!({ "application": { "network": {
+        "remoteEnabled": leaf(json!(true)), "remoteMethod": leaf(json!("iroh")),
+    } } })));
     api.answers
         .borrow_mut()
         .push((Method::Status, json!({
