@@ -11,9 +11,6 @@ use super::page::{ModelsPage, Open};
 use super::setup::{ListChange, Use, UseKind};
 use crate::composer::settings::{ModelRef, provider_display_name};
 
-/// More profiles than this that follow the default share one button.
-const FOLLOWERS: usize = 3;
-
 pub(super) fn use_icon(kind: UseKind) -> IconName {
     match kind {
         UseKind::Default => IconName::Star,
@@ -25,16 +22,11 @@ pub(super) fn use_icon(kind: UseKind) -> IconName {
 impl ModelsPage {
     fn chip(&self, used: &Use, cx: &mut Context<Self>) -> AnyElement {
         let level = self.level(used).label();
-        let detail = if used.model.is_none() {
-            format!("{level} · follows default")
-        } else {
-            level.to_string()
-        };
         let open = Open::Use(used.key.clone());
         let click = open.clone();
         let trigger = ButtonLike::new(
             SharedString::from(format!("model-use-{}", used.key)),
-            format!("{}: {detail}", used.label),
+            format!("{}: {level}", used.label),
         )
         .style(ButtonStyle::Soft)
         .size(ControlSize::Small)
@@ -48,7 +40,7 @@ impl ModelsPage {
                 .max_w(rems(11.))
                 .child(Label::new(used.label.clone()).truncate()),
         )
-        .child(Label::new(detail).color(TextColor::Muted));
+        .child(Label::new(level).color(TextColor::Muted));
         let id = format!("model-use-popover-{}", used.key);
         self.with_picker(open, id, trigger, PopoverPlacement::BelowStart, cx)
     }
@@ -83,37 +75,13 @@ impl ModelsPage {
         self.with_picker(open, id, trigger, PopoverPlacement::BelowStart, cx)
     }
 
-    fn chips(&self, users: &[&Use], cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let mut chips: Vec<AnyElement> = users.iter().map(|u| self.chip(u, cx)).collect();
-        if !users.iter().any(|u| u.kind == UseKind::Default) {
-            return chips;
-        }
-        let followers = self.setup.followers();
-        if followers.len() <= FOLLOWERS || self.expanded {
-            chips.extend(followers.into_iter().map(|u| self.chip(u, cx)));
-        } else {
-            let label = format!("{} more follow the default", followers.len());
-            chips.push(
-                Button::new("models-followers", label)
-                    .style(ButtonStyle::Ghost)
-                    .size(ControlSize::Small)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.expanded = true;
-                        cx.notify();
-                    }))
-                    .into_any_element(),
-            );
-        }
-        chips
-    }
-
     fn row(&self, model: &ModelRef, cx: &mut Context<Self>) -> PageItem {
         let ModelRef { provider, model_id } = model;
         let id = format!("{provider}-{model_id}");
         let name = self.name(model);
         let users = self.setup.users(model);
         let problem = self.problem(model);
-        let mut chips = self.chips(&users, cx);
+        let mut chips: Vec<AnyElement> = users.iter().map(|u| self.chip(u, cx)).collect();
         if problem.is_none() {
             chips.push(self.use_for(model, &id, users.is_empty(), cx));
         }

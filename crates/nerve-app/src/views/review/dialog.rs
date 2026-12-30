@@ -1,9 +1,8 @@
 //! The one review dialog for every kind of configuration (the web's
 //! `ConfigurationReviewDialog.svelte` and its host): what the item can do,
 //! where its source is, and the decision on exactly this version. Several
-//! items show in a list beside the one being reviewed. Its size does not
-//! follow the item, so the buttons stay in place, and it decides only on an
-//! explicit click.
+//! items are steps of the same dialog, shown in its header; its size does not
+//! change between them. It decides only on an explicit click.
 
 use std::rc::Rc;
 use std::time::Duration;
@@ -21,7 +20,6 @@ use nerve_ui::components::{DialogShell, DialogSize, ModalLayer, ModalOptions};
 use nerve_ui::prelude::*;
 use web_time::Instant;
 
-use super::list::item_list;
 use super::sections::{OpenSource, capability_list, source_block};
 use crate::hub::Hub;
 use crate::review::format::{change_line, kind_line};
@@ -29,11 +27,9 @@ use crate::review::queue::{Decision, Load, Outcome, Queue, refusal};
 use crate::review::target::{icon, settings_page};
 use crate::trust::{TrustDecisionActions, TrustStateBadge};
 
-/// The height with several items. One item keeps its natural height, because
-/// there is nothing to step to.
+/// The height with several items, so nothing moves between the steps. One item
+/// keeps its natural height, because there is nothing to step to.
 const HEIGHT: f32 = 32.;
-/// Below this window width there is no room for the list.
-const LIST_MIN_WIDTH: f32 = 50.;
 /// Trust stays under the pointer when the next item shows. A click this soon
 /// after was meant for the previous one.
 const GUARD: Duration = Duration::from_millis(350);
@@ -54,7 +50,6 @@ pub struct ReviewDialog {
     slow: bool,
     slow_timer: Option<Task<()>>,
     body_scroll: ScrollHandle,
-    list_scroll: ScrollHandle,
 }
 
 /// The daemon's own words, without the protocol's error code.
@@ -77,7 +72,6 @@ impl ReviewDialog {
             slow: false,
             slow_timer: None,
             body_scroll: ScrollHandle::new(),
-            list_scroll: ScrollHandle::new(),
         }
     }
 
@@ -109,42 +103,18 @@ impl ReviewDialog {
             ModalLayer::open(view, options, window, cx)
         });
         self.shown = true;
-        self.describe_others(cx);
         self.follow(load, window, cx);
     }
 
     /// After a change to the queue: reads the next item, or closes.
     fn follow(&mut self, load: Option<Load>, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(load) = load {
-            self.list_scroll.scroll_to_item(self.queue.index);
             self.read(load, window, cx);
         } else if !self.queue.is_open() && self.shown {
             // Deferred: closing runs `on_close`, which updates this view.
             window.defer(cx, ModalLayer::close);
         }
         cx.notify();
-    }
-
-    /// Reads the names and risks the list shows of the items not yet open.
-    fn describe_others(&self, cx: &mut Context<Self>) {
-        let current = self.queue.index;
-        for (ix, entry) in self.queue.entries.iter().enumerate() {
-            if ix == current {
-                continue;
-            }
-            let client = self.hub.read(cx).client();
-            let target = entry.target.clone();
-            cx.spawn(async move |this, cx| {
-                // Without an answer the list shows the item's id.
-                if let Ok(review) = client.request::<ConfigurationReview>(&target).await {
-                    let _ = this.update(cx, |this, cx| {
-                        this.queue.describe(review);
-                        cx.notify();
-                    });
-                }
-            })
-            .detach();
-        }
     }
 
     /// Dims the content if what was just started takes long.
@@ -386,43 +356,19 @@ impl Render for ReviewDialog {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         nerve_ui::perf_rendered!();
         let review = self.queue.review.clone();
-        let (index, total) = (self.queue.index, self.queue.entries.len());
         let pending = self.queue.busy || self.queue.loading;
         // A quick answer changes nothing in between, so nothing flickers. The
         // queue refuses decisions meanwhile either way.
         let dimmed = self.slow && pending;
-        let several = total > 1;
-        let list = several
-            && window.viewport_size().width >= rems(LIST_MIN_WIDTH).to_pixels(window.rem_size());
         let title = match &review {
             Some(r) if r.state == TrustState::Trusted => format!("“{}”", r.name),
             Some(r) => format!("Trust “{}”?", r.name),
             None => "Review".to_string(),
         };
         let mut shell = DialogShell::new("configuration-review", &self.focus, title)
-            .size(if list {
-                DialogSize::Default
-            } else {
-                DialogSize::Medium
-            })
+            .size(DialogSize::Medium)
             .scroll(&self.body_scroll)
             .close_label("Close review");
-        if several {
-            shell = shell.height(rems(HEIGHT));
-        }
-        if list {
-            let this = cx.weak_entity();
-            shell = shell.sidebar(item_list(
-                &self.queue,
-                &self.list_scroll,
-                move |ix, window, cx| {
-                    let _ = this.update(cx, |this, cx| {
-                        this.step(|queue| queue.select(ix), window, cx)
-                    });
-                },
-                cx,
-            ));
-        }
         if let Some(review) = &review {
             shell = shell
                 .leading(
@@ -430,7 +376,7 @@ impl Render for ReviewDialog {
                         .size(IconSize::Medium)
                         .color(TextColor::Muted),
                 )
-                // In the body: beside the queue controls the title would be cut.
+                // In the body: beside the steps the title would be cut.
                 .child(
                     h_flex()
                         .gap_2()
@@ -445,32 +391,39 @@ impl Render for ReviewDialog {
                         ),
                 );
         }
-        if several && !list {
-            shell = shell.header_action(
+        let (index, total) = (self.queue.index, self.queue.entries.len());
+        if total > 1 {
+            let arrow = |id: &'static str, icon, name, to: Option<usize>| {
+                IconButton::new(id, icon, name)
+                    .size(ControlSize::Small)
+                    .disabled(to.is_none() || dimmed)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        if let Some(to) = to {
+                            this.step(|queue| queue.select(to), window, cx)
+                        }
+                    }))
+            };
+            let next = Some(index + 1).filter(|ix| *ix < total);
+            shell = shell.height(rems(HEIGHT)).header_action(
                 h_flex()
                     .flex_none()
                     .gap_1()
+                    .mr_2()
+                    .child(arrow(
+                        "review-previous",
+                        IconName::ChevronLeft,
+                        "Previous",
+                        index.checked_sub(1),
+                    ))
+                    // Wide enough that the digits do not move the button.
                     .child(
-                        Label::new(format!("{} of {total}", index + 1))
-                            .role(TextRole::Caption)
-                            .color(TextColor::Muted),
+                        h_flex().min_w(rems(3.)).justify_center().child(
+                            Label::new(format!("{} of {total}", index + 1))
+                                .role(TextRole::Caption)
+                                .color(TextColor::Muted),
+                        ),
                     )
-                    .child(
-                        IconButton::new("review-previous", IconName::ChevronLeft, "Previous")
-                            .size(ControlSize::Small)
-                            .disabled(!self.queue.has_previous() || dimmed)
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.step(Queue::previous, window, cx)
-                            })),
-                    )
-                    .child(
-                        IconButton::new("review-next", IconName::ChevronRight, "Next")
-                            .size(ControlSize::Small)
-                            .disabled(!self.queue.has_next() || dimmed)
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.step(Queue::next, window, cx)
-                            })),
-                    ),
+                    .child(arrow("review-next", IconName::ChevronRight, "Next", next)),
             );
         }
         // Launch definitions have no page.

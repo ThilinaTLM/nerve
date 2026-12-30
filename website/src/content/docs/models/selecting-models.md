@@ -11,7 +11,7 @@ User/project `config/agent.json` stores model/thinking defaults; remember-last-s
 
 ## Switch to another model
 
-**Settings → Models** lists your models. Under each one you see what uses it, with its reasoning level: the default model, agent profiles and sub-agents.
+**Settings → Models** lists your models. Under each one you see what uses it, with its reasoning level: the default model, and the agent profiles and sub-agents with a model of their own. The others follow the default model and aren't listed.
 
 - **Replace** moves everything that uses a model to another one. Check the list, clear what should stay, and confirm once. A level the new model doesn't support moves to a supported one, which the list shows first.
 - **Use for** gives a model to the default, an agent profile or a sub-agent, with a reasoning level.

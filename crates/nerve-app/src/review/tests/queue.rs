@@ -48,10 +48,10 @@ fn keeps_the_order_drops_duplicates_and_starts_where_asked() {
     let ids: Vec<_> = queue.entries.iter().map(|e| e.target.id.as_str()).collect();
     assert_eq!(ids, ["a", "b", "c"]);
     assert_eq!(name(&queue), Some("b"));
-    let load = queue.previous();
+    let load = queue.select(0);
     answer(&mut queue, load);
     assert_eq!(name(&queue), Some("a"));
-    assert_eq!(queue.previous(), None);
+    assert_eq!(queue.select(0), None);
 }
 
 #[test]
@@ -128,7 +128,7 @@ fn a_failed_read_shows_the_error_and_retry_reads_again() {
 fn answers_after_closing_or_moving_on_are_ignored() {
     let mut queue = Queue::default();
     let first = queue.start(vec![target("a"), target("b")], 0).unwrap();
-    let second = queue.next().unwrap();
+    let second = queue.select(1).unwrap();
     queue.loaded(first.request, Ok(review("a", "x")));
     assert_eq!(queue.review, None);
     queue.close();
@@ -147,7 +147,7 @@ fn the_previous_item_stays_until_the_next_arrives_and_cannot_be_decided() {
     assert_eq!(queue.decide(true).unwrap().params.target, target("b"));
     // Nor can the user leave while the decision is saved.
     assert_eq!(queue.select(0), None);
-    assert_eq!(queue.previous(), None);
+    assert_eq!(queue.select(0), None);
     assert_eq!(queue.skip(), None);
     assert!(queue.is_open() && queue.busy);
 }
@@ -164,18 +164,7 @@ fn it_goes_round_to_untouched_items_and_not_to_skipped_ones() {
     assert_eq!(name(&queue), Some("a"));
     let decided: Vec<_> = queue.entries.iter().map(|e| e.trusted).collect();
     assert_eq!(decided, [None, None, Some(false)]);
-    assert_eq!(queue.undecided(), 2);
     let decision = queue.decide(true).unwrap();
     queue.decided(decision.request, Outcome::Decided);
     assert!(!queue.is_open());
-}
-
-#[test]
-fn describing_an_item_names_it_in_the_list_only() {
-    let mut queue = open(&["a", "b"], 0);
-    queue.describe(review("b", "sha256:b"));
-    queue.describe(review("a", "sha256:newer"));
-    queue.describe(review("gone", "sha256:gone"));
-    assert!(queue.entries.iter().all(|e| e.review.is_some()));
-    assert_eq!(queue.decide(true).unwrap().params.digest, "sha256:a");
 }

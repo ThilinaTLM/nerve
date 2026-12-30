@@ -62,7 +62,7 @@ Each item is **Needs review**, **Trusted**, or **Declined**. Changing an approve
 
 Every kind of item opens the same dialog, from **Review** on a notification or on the item's page:
 
-- With several items, a list on the left shows everything that waits. A warning mark means broad access; a check or a struck circle shows what you decided since the dialog opened. Choose an item to review it. In a narrow window or on a phone, arrows at the top step through the items instead.
+- With several items, the dialog goes through them one at a time. The top shows which one you are on, with arrows to go back and forward.
 - **What it can do** lists the item's effect in plain words, with anything broad first (for example "Runs without asking" or "Can run scripts"). When a trusted item changed, what is new comes first and is marked **New**.
 - **Source** lists the files it comes from, with their paths and an **Open** button. Nerve doesn't show the source inside the dialog.
 - **Not now** moves to the next item and leaves this one waiting. The dialog closes when you have been through all of them. **Decline** stops Nerve using it and asking again. **Trust** approves exactly what you reviewed, so a later change asks again. The gear at the top opens the item's Settings page.

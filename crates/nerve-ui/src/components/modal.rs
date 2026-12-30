@@ -273,7 +273,6 @@ pub struct DialogShell {
     actions: Vec<AnyElement>,
     size: DialogSize,
     height: Option<gpui::Rems>,
-    sidebar: Option<AnyElement>,
     scroll: Option<ScrollHandle>,
     close_label: SharedString,
     body: Vec<AnyElement>,
@@ -297,7 +296,6 @@ impl DialogShell {
             actions: Vec::new(),
             size: DialogSize::default(),
             height: None,
-            sidebar: None,
             scroll: None,
             close_label: "Close dialog".into(),
             body: Vec::new(),
@@ -352,12 +350,6 @@ impl DialogShell {
     /// place when the content changes. The window still limits it.
     pub fn height(mut self, height: gpui::Rems) -> Self {
         self.height = Some(height);
-        self
-    }
-
-    /// A column over the full height on the left. Needs a [`Self::height`].
-    pub fn sidebar(mut self, sidebar: impl IntoElement) -> Self {
-        self.sidebar = Some(sidebar.into_any_element());
         self
     }
 
@@ -514,7 +506,7 @@ impl RenderOnce for DialogShell {
             });
         div()
             .flex()
-            .when(self.sidebar.is_none(), |el| el.flex_col())
+            .flex_col()
             .id(self.id)
             .track_focus(&self.focus)
             .role(Role::Dialog)
@@ -527,7 +519,6 @@ impl RenderOnce for DialogShell {
             .overflow_hidden()
             .text_role(TextRole::Ui)
             .text_color(c.text.default)
-            .children(self.sidebar)
             .child(content)
     }
 }

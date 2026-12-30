@@ -1439,15 +1439,6 @@ impl PersistScope {
             Self::User => "Always approve for user",
         }
     }
-
-    /// The menu item's tooltip, naming what is remembered.
-    pub fn title(self, target: &str) -> String {
-        match self {
-            Self::Conversation => format!("Allow {target} in this conversation"),
-            Self::Project => format!("Always approve {target} in this project"),
-            Self::User => format!("Always approve {target} for this user"),
-        }
-    }
 }
 
 /// A pending approval of a call.
@@ -1490,51 +1481,6 @@ impl ApprovalPrompt {
             &[]
         } else {
             &PersistScope::ALL
-        }
-    }
-
-    /// What a durable grant covers (`reviewedRuleLabel`).
-    pub fn reviewed_target(&self) -> String {
-        let tools = |rule: &Value| -> Option<Vec<String>> {
-            rule.get("when")?.get("toolNames")?.as_array().map(|n| {
-                n.iter()
-                    .filter_map(|v| v.as_str().map(str::to_string))
-                    .collect()
-            })
-        };
-        if !self.rules.is_empty()
-            && self.rules.iter().all(|r| {
-                tools(r).and_then(|t| t.first().cloned()).as_deref() == Some("quick_script")
-            })
-        {
-            return self
-                .rules
-                .iter()
-                .map(|r| {
-                    text(r.get("description"))
-                        .or_else(|| text(r.get("id")))
-                        .unwrap_or_default()
-                })
-                .collect::<Vec<_>>()
-                .join("; ");
-        }
-        let Some(rule) = self.rules.first() else {
-            return "this request".into();
-        };
-        let tool = tools(rule)
-            .map(|t| t.join(", "))
-            .unwrap_or_else(|| "matching tools".into());
-        let primary = rule.get("when").and_then(|w| w.get("primaryArgument"));
-        match primary {
-            Some(p) if p.get("operator").and_then(Value::as_str) == Some("equals") => {
-                let value = match p.get("value") {
-                    Some(Value::String(s)) => s.clone(),
-                    Some(other) => other.to_string(),
-                    None => String::new(),
-                };
-                format!("{tool}: exact {value}")
-            }
-            _ => tool,
         }
     }
 }
