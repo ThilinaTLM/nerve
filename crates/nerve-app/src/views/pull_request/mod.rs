@@ -19,8 +19,8 @@ use std::collections::HashMap;
 
 use gpui::{
     AnyElement, App, AppContext as _, Context, Entity, FocusHandle, Focusable, InteractiveElement,
-    IntoElement, ParentElement, Render, ScrollHandle, SharedString, StatefulInteractiveElement,
-    Styled, Subscription, Window, div, prelude::FluentBuilder,
+    IntoElement, KeyDownEvent, ParentElement, Render, ScrollHandle, SharedString,
+    StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder,
 };
 use nerve_client::contracts::operations::{
     GithubPrChecksGet, GithubPrCommitsGet, GithubPrConversationGet, GithubPrFileDiffGet,
@@ -47,6 +47,7 @@ use crate::model::assign;
 use crate::project_index::ConversationsChanged;
 use crate::tabs::PullRequestTab;
 use crate::views::github_item::{Linked, WIDE_PANE};
+use crate::views::page_select::{Area, PageSelect};
 
 use file_tree::{FileKey, FileRows};
 
@@ -133,6 +134,7 @@ pub struct PullRequestPane {
     linked: Vec<Linked>,
     linked_all: bool,
     diff_view: Entity<DiffView>,
+    select: PageSelect,
     scroll: HashMap<PrTab, ScrollHandle>,
     file_tree: Entity<TreeView<FileKey>>,
     file_rows: FileRows,
@@ -219,6 +221,7 @@ impl PullRequestPane {
             linked: Vec::new(),
             linked_all: false,
             diff_view,
+            select: PageSelect::new(),
             scroll: HashMap::new(),
             file_tree,
             file_rows,
@@ -574,6 +577,26 @@ impl PullRequestPane {
 
     // ---------- rendering ----------
 
+    /// The scrolling content of a tab, whose texts can be selected.
+    fn selectable_body(&self, content: impl IntoElement, cx: &Context<Self>) -> impl IntoElement {
+        self.select
+            .layer(Area::Body, content, |this: &mut Self| &mut this.select, cx)
+    }
+
+    /// Call after building the content: the header, whose texts can be
+    /// selected too.
+    fn finish_select(
+        &mut self,
+        header: AnyElement,
+        window: &mut Window,
+        cx: &Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let scroll = self.scroll_handle(self.current);
+        self.select.frame(&scroll, window);
+        self.select
+            .layer(Area::Header, header, |this: &mut Self| &mut this.select, cx)
+    }
+
     fn tab(&self, tab: PrTab, label: &'static str, cx: &mut Context<Self>) -> SectionTab {
         SectionTab::new(SharedString::from(format!("pr-tab-{tab:?}")), label)
             .selected(self.current == tab)
@@ -678,7 +701,7 @@ impl Focusable for PullRequestPane {
 }
 
 impl Render for PullRequestPane {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         nerve_ui::perf_rendered!();
         let c = cx.theme().colors.clone();
         let summary = self
@@ -687,10 +710,16 @@ impl Render for PullRequestPane {
             .pr(&self.tab.repo, self.tab.number)
             .cloned();
         let pane = cx.entity().downgrade();
+        self.select.begin();
         let root = v_flex()
             .id("pull-request-pane")
             .key_context("PullRequestPane")
             .track_focus(&self.focus)
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                if this.select.key(event, &this.docs, cx) {
+                    cx.notify();
+                }
+            }))
             .relative()
             .size_full()
             .min_w_0()
@@ -703,10 +732,13 @@ impl Render for PullRequestPane {
                     }
                 });
             }));
-        if self.core.data.is_none() {
+        let core = self.core.data.clone();
+        let header = self.header(core.as_ref(), summary.as_ref(), cx);
+        if core.is_none() {
+            let header = self.finish_select(header, window, cx);
             if self.core.failed && !self.core.loading {
                 return root
-                    .child(self.header(None, summary.as_ref(), cx))
+                    .child(header)
                     .child(
                         EmptyState::new("Pull request unavailable", "")
                             .icon(IconName::TriangleAlert)
@@ -722,18 +754,18 @@ impl Render for PullRequestPane {
                     .into_any_element();
             }
             return root
-                .child(self.header(None, summary.as_ref(), cx))
+                .child(header)
                 .child(self.skeleton("Loading pull request", 6, cx))
                 .into_any_element();
         }
-        let core = self.core.data.clone();
         let body = match self.current {
             PrTab::Conversation => self.conversation_tab(cx),
             PrTab::Commits => self.commits_tab(cx),
             PrTab::Checks => self.checks_tab(cx),
             PrTab::Files => self.files_tab(cx),
         };
-        root.child(self.header(core.as_ref(), summary.as_ref(), cx))
+        let header = self.finish_select(header, window, cx);
+        root.child(header)
             .child(self.tabs_strip(cx))
             .child(div().flex_1().min_h_0().child(body))
             .into_any_element()

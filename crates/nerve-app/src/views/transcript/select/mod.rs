@@ -15,7 +15,7 @@
 //! and release that end a drag are consumed (no click follows a selection).
 
 mod cards;
-mod copy;
+pub(crate) mod copy;
 pub(super) mod slots;
 mod touch;
 

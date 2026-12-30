@@ -3,9 +3,9 @@
 //! answering hover with a stronger tint of its own tone.
 
 use gpui::{
-    App, ClickEvent, Easing, ElementId, Hsla, InteractiveElement, IntoElement, ParentElement, Rems,
-    RenderOnce, SharedString, StatefulInteractiveElement, Styled, TimedTransformation,
-    Transformation, Window, div, prelude::FluentBuilder, rems, svg,
+    AnyElement, App, ClickEvent, Easing, ElementId, Hsla, InteractiveElement, IntoElement,
+    ParentElement, Rems, RenderOnce, SharedString, StatefulInteractiveElement, Styled,
+    TimedTransformation, Transformation, Window, div, prelude::FluentBuilder, rems, svg,
 };
 
 use crate::icon::{Icon, IconName};
@@ -20,6 +20,7 @@ type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 #[derive(IntoElement)]
 pub struct Badge {
     label: SharedString,
+    text: Option<AnyElement>,
     icon: Option<IconName>,
     dot: Option<Hsla>,
     tone: Tone,
@@ -31,12 +32,19 @@ impl Badge {
     pub fn new(label: impl Into<SharedString>) -> Self {
         Self {
             label: label.into(),
+            text: None,
             icon: None,
             dot: None,
             tone: Tone::Neutral,
             mono: false,
             action: None,
         }
+    }
+
+    /// Draws the label through `text`, e.g. one that can be selected.
+    pub fn text(mut self, text: impl IntoElement) -> Self {
+        self.text = Some(text.into_any_element());
+        self
     }
 
     pub fn tone(mut self, tone: Tone) -> Self {
@@ -97,8 +105,9 @@ impl RenderOnce for Badge {
                 el.gap_1()
                     .child(div().flex_none().size(rems(0.5)).rounded_full().bg(color))
             });
+        let text = (self.text).unwrap_or_else(|| self.label.clone().into_any_element());
         let Some((id, handler)) = self.action else {
-            return base.child(self.label).into_any_element();
+            return base.child(text).into_any_element();
         };
         let (hover_bg, hover_fg) = if self.tone == Tone::Neutral {
             (c.text.default.opacity(0.15), c.text.default)
@@ -108,13 +117,13 @@ impl RenderOnce for Badge {
         let focus = c.border.focused;
         base.id(id)
             .role(gpui::Role::Link)
-            .aria_label(self.label.clone())
+            .aria_label(self.label)
             .tab_index(0)
             .cursor_pointer()
             .hover(move |st| st.bg(hover_bg).text_color(hover_fg))
             .focus_visible(move |st| st.border_1().border_color(focus))
             .on_click(handler)
-            .child(self.label)
+            .child(text)
             .into_any_element()
     }
 }

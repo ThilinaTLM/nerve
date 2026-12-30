@@ -144,7 +144,6 @@ impl MarkdownDoc {
         }
     }
 
-    #[cfg(test)]
     pub fn source(&self) -> &str {
         &self.source
     }

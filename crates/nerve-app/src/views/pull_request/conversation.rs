@@ -46,12 +46,15 @@ impl PullRequestPane {
             .relative()
             .size_full()
             .child(
-                div()
-                    .id("pr-conversation-scroll")
-                    .size_full()
-                    .overflow_y_scroll()
-                    .track_scroll(&handle)
-                    .child(content),
+                self.selectable_body(
+                    div()
+                        .id("pr-conversation-scroll")
+                        .size_full()
+                        .overflow_y_scroll()
+                        .track_scroll(&handle)
+                        .child(content),
+                    cx,
+                ),
             )
             .vertical_scrollbar("pr-conversation-scrollbar", &handle)
             .into_any_element()
@@ -122,11 +125,15 @@ impl PullRequestPane {
             .into_any_element()
     }
 
-    fn description(&self, conversation: &GithubPrConversation, cx: &Context<Self>) -> AnyElement {
+    fn description(
+        &self,
+        conversation: &GithubPrConversation,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         match self.docs.get("body") {
             Some(doc) if !conversation.body.trim().is_empty() => div()
                 .text_role(TextRole::Body)
-                .child(doc.render(cx))
+                .child(self.select.body.markdown("body", doc, cx))
                 .into_any_element(),
             _ => Label::new("No description provided.")
                 .color(TextColor::Muted)
@@ -217,9 +224,9 @@ impl PullRequestPane {
             at: entry.at().to_string(),
             note: review.map(|(label, tone)| (label.to_string(), review_color(tone))),
             url: entry.url().map(str::to_string),
-            body: doc.map(|doc| doc.render(cx).into_any_element()),
+            body: doc,
         }
-        .render(now, cx)
+        .render(&self.select.body, now, cx)
     }
 
     /// Follows the project's conversations; repaints only when what the

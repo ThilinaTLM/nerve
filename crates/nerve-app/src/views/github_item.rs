@@ -24,6 +24,8 @@ use crate::conversation_item::{ConversationItem, reference_tag, tooltip_lines};
 use crate::conversation_list as model;
 use crate::github::detail::{date_time, relative_age};
 use crate::hub::Hub;
+use crate::markdown::MarkdownDoc;
+use crate::views::page_select::Region;
 
 const VISIBLE_LINKED: usize = 3;
 /// The reading column is never wider.
@@ -35,84 +37,103 @@ pub const WIDE_PANE: f32 = 50.;
 type Handler = Box<dyn Fn(&mut Window, &mut App) + 'static>;
 
 /// The title with its number, beside copy link, open in browser and refresh.
-pub fn title_row(
-    prefix: &'static str,
-    title: String,
-    number: u64,
-    url: Option<String>,
-    refreshing: bool,
-    on_refresh: impl Fn(&mut Window, &mut App) + 'static,
-    cx: &App,
-) -> AnyElement {
-    let c = &cx.theme().colors;
-    let id = move |part: &str| SharedString::from(format!("{prefix}-{part}"));
-    // One run of text, so that the number wraps with the title.
-    let mut heading = title;
-    let number_at = heading.len();
-    heading.push_str(&format!(" #{number}"));
-    let number_style = HighlightStyle {
-        color: Some(c.text.muted),
-        ..Default::default()
-    };
-    let copy_url = url.clone().unwrap_or_default();
-    h_flex()
-        .items_start()
-        .gap_2()
-        .child(
-            div()
-                .id(id("title"))
-                .role(gpui::Role::Heading)
-                .aria_label(heading.clone())
-                .flex_1()
-                .min_w_0()
-                .text_role(TextRole::Heading)
-                .text_color(c.text.default)
-                .child(
-                    StyledText::new(heading.clone())
-                        .with_highlights([(number_at..heading.len(), number_style)]),
-                ),
-        )
-        .child(
-            h_flex()
-                .flex_none()
-                .child(
-                    CopyButton::new(id("copy-link"), copy_url)
-                        .label("Copy link")
-                        .icon(IconName::Link),
-                )
-                .child(
-                    IconButton::new(
-                        id("open-browser"),
-                        IconName::ExternalLink,
-                        "Open in browser",
+pub struct TitleRow {
+    pub prefix: &'static str,
+    pub title: String,
+    pub number: u64,
+    pub url: Option<String>,
+    pub refreshing: bool,
+}
+
+impl TitleRow {
+    pub fn render(
+        self,
+        select: &Region,
+        on_refresh: impl Fn(&mut Window, &mut App) + 'static,
+        cx: &App,
+    ) -> AnyElement {
+        let Self {
+            prefix,
+            title,
+            number,
+            url,
+            refreshing,
+        } = self;
+        let c = &cx.theme().colors;
+        let id = move |part: &str| SharedString::from(format!("{prefix}-{part}"));
+        // One run of text, so that the number wraps with the title.
+        let mut heading = title;
+        let number_at = heading.len();
+        heading.push_str(&format!(" #{number}"));
+        let number_style = HighlightStyle {
+            color: Some(c.text.muted),
+            ..Default::default()
+        };
+        let copy_url = url.clone().unwrap_or_default();
+        h_flex()
+            .items_start()
+            .gap_2()
+            .child(
+                div()
+                    .id(id("title"))
+                    .role(gpui::Role::Heading)
+                    .aria_label(heading.clone())
+                    .flex_1()
+                    .min_w_0()
+                    .text_role(TextRole::Heading)
+                    .text_color(c.text.default)
+                    .child(
+                        select.styled(
+                            "title",
+                            heading.clone().into(),
+                            StyledText::new(heading.clone())
+                                .with_highlights([(number_at..heading.len(), number_style)]),
+                        ),
+                    ),
+            )
+            .child(
+                h_flex()
+                    .flex_none()
+                    .child(
+                        CopyButton::new(id("copy-link"), copy_url)
+                            .label("Copy link")
+                            .icon(IconName::Link),
                     )
-                    .on_click(move |_, _, cx| {
-                        if let Some(url) = &url {
-                            crate::markdown::links::open_web(url, cx);
-                        }
-                    }),
-                )
-                .child(
-                    IconButton::new(id("refresh"), IconName::RefreshCw, "Refresh")
-                        .disabled(refreshing)
-                        .on_click(move |_, window, cx| on_refresh(window, cx)),
-                ),
-        )
-        .into_any_element()
+                    .child(
+                        IconButton::new(
+                            id("open-browser"),
+                            IconName::ExternalLink,
+                            "Open in browser",
+                        )
+                        .on_click(move |_, _, cx| {
+                            if let Some(url) = &url {
+                                crate::markdown::links::open_web(url, cx);
+                            }
+                        }),
+                    )
+                    .child(
+                        IconButton::new(id("refresh"), IconName::RefreshCw, "Refresh")
+                            .disabled(refreshing)
+                            .on_click(move |_, window, cx| on_refresh(window, cx)),
+                    ),
+            )
+            .into_any_element()
+    }
 }
 
 /// The time something was opened, with the date on hover.
-pub fn opened_at(prefix: &'static str, at: &str, now: i64) -> impl IntoElement {
+pub fn opened_at(prefix: &'static str, select: &Region, at: &str, now: i64) -> AnyElement {
     div()
         .id(SharedString::from(format!("{prefix}-created")))
         .flex_none()
         .whitespace_nowrap()
         .tooltip(Tooltip::text(date_time(Some(at))))
-        .child(relative_age(Some(at), now))
+        .child(select.text("created", relative_age(Some(at), now)))
+        .into_any_element()
 }
 
 /// A comment or review: who and when above its text.
-pub struct CommentCard {
+pub struct CommentCard<'a> {
     pub prefix: &'static str,
     pub id: String,
     pub author: Option<String>,
@@ -120,14 +141,16 @@ pub struct CommentCard {
     /// A review's verdict.
     pub note: Option<(String, TextColor)>,
     pub url: Option<String>,
-    pub body: Option<AnyElement>,
+    /// Its text, a document of the page by `id`.
+    pub body: Option<&'a MarkdownDoc>,
 }
 
-impl CommentCard {
-    pub fn render(self, now: i64, cx: &App) -> AnyElement {
+impl CommentCard<'_> {
+    pub fn render(self, select: &Region, now: i64, cx: &mut App) -> AnyElement {
         let c = cx.theme().colors.clone();
         let (prefix, id) = (self.prefix, self.id);
         let name = |part: &str| ElementId::Name(format!("{prefix}-entry-{part}{id}").into());
+        let text = |part: &str, text: String| select.text(format!("{part}-{id}"), text);
         h_flex()
             .id(name(""))
             .items_start()
@@ -155,16 +178,21 @@ impl CommentCard {
                             .px_3()
                             .py_1()
                             .bg(c.element.background)
-                            .child(self.author.unwrap_or_else(|| "Deleted user".into()))
+                            .child(text(
+                                "author",
+                                self.author.unwrap_or_else(|| "Deleted user".into()),
+                            ))
                             .when_some(self.note, |el, (label, color)| {
-                                el.child(Label::new(label).color(color))
+                                el.child(
+                                    div().text_color(color.hsla(cx)).child(text("note", label)),
+                                )
                             })
                             .child(
                                 div()
                                     .id(name("time-"))
                                     .text_color(c.text.muted)
                                     .tooltip(Tooltip::text(date_time(Some(&self.at))))
-                                    .child(relative_age(Some(&self.at), now)),
+                                    .child(text("time", relative_age(Some(&self.at), now))),
                             )
                             .child(div().flex_1())
                             .when_some(self.url, |el, url| {
@@ -180,10 +208,13 @@ impl CommentCard {
                                 )
                             }),
                     )
-                    .children(
-                        self.body
-                            .map(|body| div().px_3().py_2().text_role(TextRole::Body).child(body)),
-                    ),
+                    .children(self.body.map(|doc| {
+                        div()
+                            .px_3()
+                            .py_2()
+                            .text_role(TextRole::Body)
+                            .child(select.markdown(&id, doc, cx))
+                    })),
             )
             .into_any_element()
     }
