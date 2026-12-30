@@ -105,3 +105,14 @@ fn extent_excludes_marks_around_the_text() {
     assert_eq!(b.finish().extent(), Some(2..5));
     assert_eq!(SourceMap::default().extent(), None);
 }
+
+#[test]
+fn a_replaced_part_stands_for_its_source_as_one_piece() {
+    // "see alt end" from the source, "alt" shown as 8 bytes.
+    let map = SourceMap::identity(11, 100).replace(4..7, 8);
+    assert_eq!(map.text_range(100..111), 0..16);
+    assert_eq!(map.text_range(104..107), 4..12);
+    assert_eq!(map.to_source(5), 104);
+    assert_eq!(map.to_source(11), 107);
+    assert_eq!(map.to_source(13), 108);
+}

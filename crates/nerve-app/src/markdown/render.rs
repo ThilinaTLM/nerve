@@ -3,18 +3,20 @@
 use gpui::StyledImage as _;
 use std::borrow::Cow;
 use std::ops::Range;
+use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, ClickEvent, ElementId, Font, FontStyle, FontWeight, Hsla, InteractiveElement,
-    InteractiveText, IntoElement, ParentElement, Rems, SharedString, StatefulInteractiveElement,
-    StrikethroughStyle, Styled, StyledText, TextLayout, TextRun, UnderlineStyle, div,
-    prelude::FluentBuilder, px, rems,
+    InteractiveText, IntoElement, ParentElement, Rems, RenderImage, Role, SharedString,
+    StatefulInteractiveElement, StrikethroughStyle, Styled, StyledText, TextLayout, TextRun,
+    UnderlineStyle, div, prelude::FluentBuilder, px, rems,
 };
 use nerve_ui::components::{CodeBlock, Tooltip};
 use nerve_ui::selection::{Selectable, TextKind, TextSlot};
 use nerve_ui::style::{FONT_MONO_INLINE, FONT_SANS, radius};
 use nerve_ui::{ActiveTheme, Icon, IconName, IconSize, StyledExt, TextRole, Tone};
 
+use super::chips::{self, Label};
 use super::decor::{self, StreamDecor, TrailingCaret};
 use super::env::{DocEnv, ImageState};
 use super::frames::{Chip, Frame, Framed, take_frames};
@@ -120,6 +122,8 @@ pub struct Walk<'a> {
     pub decor: Option<&'a StreamDecor>,
     /// Reasoning text: muted italic prose.
     pub thinking: bool,
+    /// Text of a table's cell.
+    pub cell: bool,
     /// The selectable text this document's texts belong to; `None` when the
     /// document is not part of the selection.
     pub select: Option<&'a TextSlot>,
@@ -213,7 +217,7 @@ fn block(b: &Block, walk: Walk) -> AnyElement {
     let at = b.range.start;
     match &b.kind {
         BlockKind::Paragraph(inline) if walk.env.is_some() && image_only(inline) => {
-            image_row(inline, walk)
+            image_row(inline, at, walk)
         }
         BlockKind::Paragraph(inline) => {
             let (inline, base) = prose(inline, walk);
@@ -322,7 +326,7 @@ pub fn collect_images(block: &Block, out: &mut Vec<String>) {
 
 /// A row of pictures at their own size, shrunk to the column. A picture
 /// inside a link opens it.
-fn image_row(inline: &Inline, walk: Walk) -> AnyElement {
+fn image_row(inline: &Inline, at: usize, walk: Walk) -> AnyElement {
     let Some(env) = walk.env else {
         return div().into_any_element();
     };
@@ -332,18 +336,27 @@ fn image_row(inline: &Inline, walk: Walk) -> AnyElement {
         .flex_wrap()
         .items_center()
         .gap_2()
-        .children(inline.images.iter().enumerate().map(|(ix, image)| {
-            let alt = inline.text[image.range.clone()].to_string();
-            let picture = picture(image, &alt, env, walk);
+        .children(inline.images.iter().map(|image| {
+            // The text is no longer than its source, so this is unique.
+            let id = |kind| walk.id(kind, at + image.range.start);
             let link = inline
                 .links
                 .iter()
                 .find(|l| l.range.start <= image.range.start && image.range.end <= l.range.end);
+            let ImageState::Ready {
+                image: shown,
+                width,
+                height,
+            } = (env.image)(&image.src, walk.cx)
+            else {
+                return image_chip(inline, image, link, id("md-image"), walk);
+            };
+            let picture = picture(shown, width, height);
             match link {
                 Some(link) => {
                     let (href, open) = (link.href.clone(), env.open_link.clone());
                     div()
-                        .id(walk.id("md-image-link", image.range.start ^ (ix << 20)))
+                        .id(id("md-image-link"))
                         .max_w_full()
                         .cursor_pointer()
                         .on_click(move |_, _, cx| open(&href, cx))
@@ -357,37 +370,58 @@ fn image_row(inline: &Inline, walk: Walk) -> AnyElement {
         .into_any_element()
 }
 
-fn picture(image: &InlineImage, alt: &str, env: &DocEnv, walk: Walk) -> AnyElement {
-    let c = &walk.cx.theme().colors;
-    match (env.image)(&image.src, walk.cx) {
-        ImageState::Ready {
-            image,
-            width,
-            height,
-        } => div()
-            .w(px(width as f32))
-            .max_w_full()
-            .aspect_ratio(width as f32 / height.max(1) as f32)
-            .child(
-                gpui::img(gpui::ImageSource::Render(image))
-                    .size_full()
-                    .object_fit(gpui::ObjectFit::Contain),
-            )
-            .into_any_element(),
-        state => div()
-            .px_2()
-            .py_0p5()
-            .rounded(radius::SM)
-            .bg(c.surface.well)
-            .text_role(TextRole::Ui)
-            .text_color(if matches!(state, ImageState::Loading) {
-                c.text.disabled
-            } else {
-                c.text.muted
+fn picture(image: Arc<RenderImage>, width: u32, height: u32) -> AnyElement {
+    div()
+        .w(px(width as f32))
+        .max_w_full()
+        .aspect_ratio(width as f32 / height.max(1) as f32)
+        .child(
+            gpui::img(gpui::ImageSource::Render(image))
+                .size_full()
+                .object_fit(gpui::ObjectFit::Contain),
+        )
+        .into_any_element()
+}
+
+/// The chip of a picture that is loading or cannot be shown.
+fn image_chip(
+    inline: &Inline,
+    image: &InlineImage,
+    link: Option<&Link>,
+    id: ElementId,
+    walk: Walk,
+) -> AnyElement {
+    let text = inline.text[image.range.clone()].to_string();
+    let range = 0..text.len();
+    let alone = Inline {
+        segments: vec![Segment {
+            len: text.len(),
+            style: Style::IMAGE,
+        }],
+        links: link
+            .map(|l| Link {
+                range: range.clone(),
+                ..l.clone()
             })
-            .child(SharedString::from(alt.to_string()))
-            .into_any_element(),
-    }
+            .into_iter()
+            .collect(),
+        images: vec![InlineImage {
+            range,
+            ..image.clone()
+        }],
+        text,
+        ..Inline::default()
+    };
+    self::inline(
+        &alone,
+        Walk {
+            select: None,
+            decor: None,
+            ..walk
+        },
+        id,
+        &InlineBase::body(walk.cx),
+    )
 }
 
 /// A Mermaid block's frame on the page (the web's `mermaid-block h-80`).
@@ -705,28 +739,42 @@ pub fn inline(inline: &Inline, walk: Walk, id: ElementId, base: &InlineBase) -> 
     if inline.text.is_empty() {
         return div().into_any_element();
     }
-    let inline = &*framed(inline);
+    let source = inline;
+    let (inline, labels) = framed(source, walk.cell, walk.cx);
+    let inline = &*inline;
     let mut runs = runs(inline, base, walk.cx);
-    if let Some(decor) = walk.decor {
-        runs = decor::fade_runs(runs, &decor.text_fades(&inline.text));
-    }
+    let fades = walk
+        .decor
+        .map(|decor| decor.text_fades(&inline.text))
+        .unwrap_or_default();
+    runs = decor::fade_runs(runs, &fades);
     let mut frames = take_frames(&mut runs);
     let c = &walk.cx.theme().colors;
     // See-through, so the selection painted behind the text shows.
     let mut tint = c.text.default;
     tint.a = 0.07;
-    frames.extend(inline.images.iter().map(|image| Frame {
-        range: image.range.clone(),
-        color: tint,
-        chip: Some(Chip {
-            border: c.border.default,
-            icon: walk.cx.theme().status(Tone::Info).fg,
-        }),
+    frames.extend(inline.images.iter().zip(&labels).map(|(image, label)| {
+        let alpha = fades
+            .iter()
+            .find(|(range, _)| range.contains(&image.range.start))
+            .map_or(1., |(_, alpha)| *alpha);
+        let faded = |color: Hsla| color.opacity(alpha);
+        Frame {
+            range: image.range.clone(),
+            color: faded(tint),
+            chip: Some(Chip {
+                border: faded(c.border.default),
+                icon: faded(walk.cx.theme().status(Tone::Info).fg),
+                label: label.clone(),
+                text: faded(base.color),
+            }),
+        }
     }));
+    let titles = image_titles(source, inline, &labels);
     let text = StyledText::new(SharedString::from(inline.text.clone())).with_runs(runs);
     let layout = text.layout().clone();
     let open = walk.env.map(|env| env.open_link.clone());
-    let element = linked(inline, text, id, layout.clone(), open);
+    let element = linked(inline, &source.text, titles, text, id, layout.clone(), open);
     let element = if frames.is_empty() {
         element
     } else {
@@ -760,29 +808,51 @@ pub fn inline(inline: &Inline, walk: Walk, id: ElementId, base: &InlineBase) -> 
     }
 }
 
-/// `text`, with its links clickable. An image's chip names its file on hover.
+/// What hovering the chips of `shown` says: the whole alt text if the label is
+/// cut, and the image's address unless the image is in the text itself.
+fn image_titles(
+    source: &Inline,
+    shown: &Inline,
+    labels: &[Label],
+) -> Vec<(Range<usize>, SharedString)> {
+    source
+        .images
+        .iter()
+        .zip(&shown.images)
+        .zip(labels)
+        .filter_map(|((image, shown), label)| {
+            let alt = label.cut.then(|| &source.text[image.range.clone()]);
+            let src = links::can_open_image(&image.src).then_some(image.src.as_str());
+            let lines: Vec<&str> = alt.into_iter().chain(src).collect();
+            (!lines.is_empty()).then(|| (shown.range.clone(), lines.join("\n").into()))
+        })
+        .collect()
+}
+
+/// `text`, with its links clickable and `titles` shown over their ranges on
+/// hover. `plain` is the text for screen readers, which cannot read the chips.
 fn linked(
     inline: &Inline,
+    plain: &str,
+    titles: Vec<(Range<usize>, SharedString)>,
     text: StyledText,
     id: ElementId,
     layout: TextLayout,
     open: Option<super::env::LinkHandler>,
 ) -> AnyElement {
-    if inline.links.is_empty() {
+    if inline.links.is_empty() && titles.is_empty() {
         return text.into_any_element();
     }
     let ranges: Vec<_> = inline.links.iter().map(|l| l.range.clone()).collect();
     let links: Vec<Link> = inline.links.clone();
-    let titles: Vec<_> = links
-        .iter()
-        .filter(|l| l.image)
-        .map(|l| (l.range.clone(), SharedString::from(l.href.clone())))
-        .collect();
     // `InteractiveText` only shows the pointing hand over links here. Its own
     // click needs a frame between press and release, so a touchpad tap
     // (press and release together) would be lost; the wrapper's click is not.
     div()
         .id(id.clone())
+        .when(!inline.images.is_empty(), |el| {
+            el.role(Role::Group).aria_label(plain.to_string())
+        })
         .child(
             InteractiveText::new(id, text)
                 .on_click(ranges, |_, _, _| {})
@@ -820,73 +890,102 @@ fn linked(
 /// Pads each end of an inline code span inside its background, like the web's
 /// `padding: 0 0.3rem`. Text runs cannot pad, so the padding is a no-break
 /// space in the sans font (about 0.2em).
-const PAD: char = '\u{a0}';
+pub const PAD: char = '\u{a0}';
 const PAD_STR: &str = "\u{a0}";
-/// Spaces around an image's alt text: room for the chip's icon, and its end.
-const CHIP_START: usize = 7;
-const CHIP_END: usize = 2;
 
-/// `inline` with [`PAD`]s around each code span and image, as segments of the
-/// same style. The ranges of links and images move with the text and include
-/// the padding of a span they start or end with. An image outside a link
-/// becomes a link to itself.
-pub fn framed(inline: &Inline) -> Cow<'_, Inline> {
-    // Where padding goes, before the text at an offset or after the text that
-    // ends there: (offset, spaces, style).
-    let (mut starts, mut ends) = (Vec::new(), Vec::new());
-    for image in &inline.images {
-        starts.push((image.range.start, CHIP_START, Style::IMAGE));
-        ends.push((image.range.end, CHIP_END, Style::IMAGE));
-    }
-    let mut at = 0;
-    for s in &inline.segments {
-        if s.len > 0 && s.style.has(Style::CODE) && !s.style.has(Style::IMAGE) {
-            starts.push((at, 1, s.style));
-            ends.push((at + s.len, 1, s.style));
-        }
-        at += s.len;
-    }
-    if starts.is_empty() {
-        return Cow::Borrowed(inline);
-    }
+/// `inline` as it is laid out, and the labels of its images: a [`PAD`] around
+/// each code span, and the text of each image replaced by the spaces that keep
+/// room for its chip. The ranges of links and images move with the text; a
+/// link includes the padding of a span it starts or ends with. An image outside
+/// a link becomes a link to itself.
+pub fn framed<'a>(inline: &'a Inline, cell: bool, cx: &App) -> (Cow<'a, Inline>, Vec<Label>) {
+    let labels: Vec<Label> = inline
+        .images
+        .iter()
+        .map(|image| chips::label(&inline.text[image.range.clone()], cell, cx))
+        .collect();
+    let spaces: Vec<usize> = labels.iter().map(|l| l.spaces).collect();
+    (padded(inline, &spaces), labels)
+}
+
+/// [`framed`], with the `chips` as wide as so many spaces.
+fn padded<'a>(inline: &'a Inline, chips: &[usize]) -> Cow<'a, Inline> {
+    let pad = PAD.len_utf8();
+    let chips: Vec<(&Range<usize>, usize)> = inline
+        .images
+        .iter()
+        .zip(chips)
+        .map(|(image, spaces)| {
+            let source = inline.map.source_len(&image.range);
+            // As long as its source, it would count as a copy of it.
+            let same = spaces * pad == source;
+            (&image.range, spaces + usize::from(same))
+        })
+        .collect();
+    let in_chip = |at: usize| chips.iter().any(|(range, _)| range.contains(&at));
 
     let mut text = String::with_capacity(inline.text.len() + 16);
     let mut segments = Vec::with_capacity(inline.segments.len() + 4);
+    let mut code: Vec<Range<usize>> = Vec::new();
     let mut at = 0;
     for s in inline.segments.iter().filter(|s| s.len > 0) {
-        let end = at + s.len;
-        for (_, spaces, style) in starts.iter().filter(|p| p.0 == at) {
-            push_pads(&mut text, &mut segments, *spaces, *style);
+        let range = at..at + s.len;
+        at = range.end;
+        if let Some((_, spaces)) = chips.iter().find(|(chip, _)| chip.start == range.start) {
+            push_pads(&mut text, &mut segments, *spaces, Style::IMAGE);
         }
-        text.push_str(&inline.text[at..end]);
+        if in_chip(range.start) {
+            continue;
+        }
+        let framed = s.style.has(Style::CODE);
+        push_pads(&mut text, &mut segments, usize::from(framed), s.style);
+        text.push_str(&inline.text[range.clone()]);
         segments.push(*s);
-        for (_, spaces, style) in ends.iter().filter(|p| p.0 == end) {
-            push_pads(&mut text, &mut segments, *spaces, *style);
+        push_pads(&mut text, &mut segments, usize::from(framed), s.style);
+        if framed {
+            code.push(range);
         }
-        at = end;
+    }
+    if code.is_empty() && chips.is_empty() {
+        return Cow::Borrowed(inline);
     }
 
-    // The padding has no source of its own; later offsets first, so earlier
-    // ones keep their place.
-    let mut pads: Vec<(usize, usize)> = starts.iter().chain(&ends).map(|p| (p.0, p.1)).collect();
-    pads.sort_unstable_by(|a, b| b.cmp(a));
-    let map = pads
+    // Later changes first, so earlier offsets keep their place.
+    let mut changes: Vec<(Range<usize>, usize)> = code
+        .iter()
+        .flat_map(|c| [(c.start..c.start, 1), (c.end..c.end, 1)])
+        .chain(chips.iter().map(|(range, n)| ((*range).clone(), *n)))
+        .collect();
+    changes.sort_by_key(|(range, _)| std::cmp::Reverse((range.start, range.end)));
+    let map = changes
         .into_iter()
-        .fold(inline.map.clone(), |map, (at, spaces)| {
-            map.insert(at, spaces * PAD.len_utf8())
+        .fold(inline.map.clone(), |map, (range, spaces)| {
+            if range.is_empty() {
+                map.insert(range.start, spaces * pad)
+            } else {
+                map.replace(range, spaces * pad)
+            }
         });
     let shift = |o: usize| {
-        let before = starts.iter().filter(|p| p.0 < o);
-        let spaces: usize = before
-            .chain(ends.iter().filter(|p| p.0 <= o))
-            .map(|p| p.1)
-            .sum();
-        o + spaces * PAD.len_utf8()
+        let pads = code.iter().filter(|c| c.start < o).count()
+            + code.iter().filter(|c| c.end <= o).count();
+        chips
+            .iter()
+            .filter(|(range, _)| range.end <= o)
+            .fold(o + pads * pad, |o, (range, spaces)| {
+                o + spaces * pad - range.len()
+            })
     };
     let shifted = |range: &Range<usize>| shift(range.start)..shift(range.end);
     let mut links: Vec<Link> = inline
         .links
         .iter()
+        // A link in an image's text went with it.
+        .filter(|l| {
+            !chips.iter().any(|(chip, _)| {
+                chip.start <= l.range.start && l.range.end <= chip.end && **chip != l.range
+            })
+        })
         .map(|l| Link {
             range: shifted(&l.range),
             ..l.clone()

@@ -6,10 +6,13 @@ use std::ops::Range;
 
 use gpui::{
     AnyElement, App, Bounds, Element, ElementId, GlobalElementId, Hsla, InspectorElementId,
-    LayoutId, Pixels, Point, SharedString, TextLayout, TextRun, TransformationMatrix, Window, fill,
-    point, px, size,
+    LayoutId, Pixels, Point, SharedString, TextAlign, TextLayout, TextRun, TransformationMatrix,
+    Window, fill, font, point, px, size,
 };
 use nerve_ui::IconName;
+use nerve_ui::style::FONT_SANS;
+
+use super::chips::{GAP_EM, ICON_EM, LEFT_EM, Label, RIGHT_EM};
 
 /// Height of a frame, in ems of the line's font size: the web's inline
 /// `code` box, Iosevka's 1.18em content area at 0.9em plus 0.05rem padding
@@ -19,11 +22,8 @@ const HEIGHT_EM: f32 = 1.17;
 /// Corner radius.
 const RADIUS: Pixels = px(3.);
 /// The same for an image's chip, which looks like the composer's.
-const CHIP_HEIGHT_EM: f32 = 1.35;
+const CHIP_HEIGHT_EM: f32 = 1.27;
 const CHIP_RADIUS: Pixels = px(4.);
-/// The chip's icon and the space before it, in ems.
-const ICON_EM: f32 = 0.85;
-const ICON_LEFT_EM: f32 = 0.35;
 
 /// A background behind a byte range of the text.
 #[derive(Clone, Debug, PartialEq)]
@@ -33,12 +33,14 @@ pub struct Frame {
     pub chip: Option<Chip>,
 }
 
-/// What a frame that stands for an image has besides its background. The text
-/// keeps room for the icon.
+/// What a frame that stands for an image shows on its background. The text
+/// under it is only spaces.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Chip {
     pub border: Hsla,
     pub icon: Hsla,
+    pub label: Label,
+    pub text: Hsla,
 }
 
 /// Moves the runs' backgrounds out of `runs` into frames; neighbouring runs
@@ -68,6 +70,74 @@ pub struct Framed {
     pub child: AnyElement,
     pub layout: TextLayout,
     pub frames: Vec<Frame>,
+}
+
+impl Chip {
+    fn paint(
+        &self,
+        bounds: Bounds<Pixels>,
+        background: Hsla,
+        font_size: Pixels,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        window.paint_quad(
+            fill(bounds, background)
+                .corner_radii(CHIP_RADIUS)
+                .border_widths(px(1.))
+                .border_color(self.border),
+        );
+        let small = font_size * self.label.em;
+        let shape = |text: SharedString, window: &Window| {
+            let run = TextRun {
+                len: text.len(),
+                font: font(FONT_SANS),
+                color: self.text,
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            };
+            window.text_system().shape_line(text, small, &[run], None)
+        };
+        let around = font_size * (LEFT_EM + ICON_EM + GAP_EM + RIGHT_EM);
+        let room = bounds.size.width - around;
+        let mut label = shape(self.label.text.clone(), window);
+        // Measuring sums glyph widths, so allow for rounding.
+        if label.width() > room + px(1.) {
+            let dots = shape("…".into(), window).width();
+            let end = label.index_for_x((room - dots).max(px(0.))).unwrap_or(0);
+            label = shape(
+                format!("{}…", self.label.text[..end].trim_end()).into(),
+                window,
+            );
+        }
+        // What rounding up to whole spaces added goes to both sides.
+        let slack = ((room - label.width()) / 2.).max(px(0.));
+        let left = bounds.left() + slack + font_size * LEFT_EM;
+        let side = font_size * ICON_EM;
+        let _ = window.paint_svg(
+            Bounds::new(
+                point(left, bounds.top() + (bounds.size.height - side) / 2.),
+                size(side, side),
+            ),
+            SharedString::from(IconName::Image.path()),
+            None,
+            TransformationMatrix::unit(),
+            self.icon,
+            cx,
+        );
+        // Both sizes of text stand on one baseline: the smaller line is
+        // centred like the larger, whose baseline is lower by this much.
+        let drop = (label.ascent - label.descent) * (1. / self.label.em - 1.) / 2.;
+        let _ = label.paint(
+            point(left + side + font_size * GAP_EM, bounds.top() + drop),
+            bounds.size.height,
+            TextAlign::Left,
+            None,
+            window,
+            cx,
+        );
+    }
 }
 
 impl Framed {
@@ -178,25 +248,13 @@ impl Element for Framed {
                 }
                 continue;
             };
-            for bounds in &boxes {
-                window.paint_quad(
-                    fill(*bounds, frame.color)
-                        .corner_radii(CHIP_RADIUS)
-                        .border_widths(px(1.))
-                        .border_color(chip.border),
-                );
-            }
-            if let Some(first) = boxes.first() {
-                let side = font_size * ICON_EM;
-                let at = point(font_size * ICON_LEFT_EM, (first.size.height - side) / 2.);
-                let _ = window.paint_svg(
-                    Bounds::new(first.origin + at, size(side, side)),
-                    SharedString::from(IconName::Image.path()),
-                    None,
-                    TransformationMatrix::unit(),
-                    chip.icon,
-                    cx,
-                );
+            // A chip wider than the whole line is broken over several: only
+            // its widest part shows, with what fits of the label.
+            let widest = boxes
+                .into_iter()
+                .reduce(|a, b| if b.size.width > a.size.width { b } else { a });
+            if let Some(bounds) = widest {
+                chip.paint(bounds, frame.color, font_size, window, cx);
             }
         }
         self.child.paint(window, cx);

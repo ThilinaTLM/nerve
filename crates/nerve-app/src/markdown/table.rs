@@ -136,7 +136,7 @@ impl Texts {
                         let Some(cell) = row.get(column) else {
                             return Default::default();
                         };
-                        let cell = framed(cell);
+                        let (cell, _) = framed(cell, true, cx);
                         let runs = runs(&cell, base, cx);
                         (SharedString::from(cell.text.clone()), runs)
                     })
@@ -266,7 +266,11 @@ pub fn render(table: &Table, at: usize, walk: Walk) -> AnyElement {
                         .text_role(TextRole::Ui)
                         .when(align == Align::Center, |el| el.text_center())
                         .when(align == Align::Right, |el| el.text_right())
-                        .children(cells.get(column).map(|text| inline(text, walk, id, base)))
+                        .children(
+                            cells
+                                .get(column)
+                                .map(|text| inline(text, Walk { cell: true, ..walk }, id, base)),
+                        )
                 })
                 .collect()
         })

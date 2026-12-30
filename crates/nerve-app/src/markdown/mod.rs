@@ -6,6 +6,7 @@
 //! blank line outside a fence) and of the live tail. Appending re-parses only
 //! from the split; any other change re-parses everything.
 
+mod chips;
 mod column_widths;
 mod decor;
 mod env;
@@ -204,6 +205,7 @@ impl MarkdownDoc {
             open_last: self.streaming && !self.tail.is_empty(),
             decor,
             thinking: options.thinking,
+            cell: false,
             select: slot.as_ref(),
             env,
             cx,
