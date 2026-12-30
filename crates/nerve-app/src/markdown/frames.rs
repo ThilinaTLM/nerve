@@ -12,7 +12,7 @@ use gpui::{
 use nerve_ui::IconName;
 use nerve_ui::style::FONT_SANS;
 
-use super::chips::{GAP_EM, ICON_EM, LEFT_EM, Label, RIGHT_EM};
+use super::chips::{GAP_EM, ICON_EM, LEFT_EM, Label, RIGHT_EM, shorten_to};
 
 /// Height of a frame, in ems of the line's font size: the web's inline
 /// `code` box, Iosevka's 1.18em content area at 0.9em plus 0.05rem padding
@@ -104,12 +104,8 @@ impl Chip {
         let mut label = shape(self.label.text.clone(), window);
         // Measuring sums glyph widths, so allow for rounding.
         if label.width() > room + px(1.) {
-            let dots = shape("…".into(), window).width();
-            let end = label.index_for_x((room - dots).max(px(0.))).unwrap_or(0);
-            label = shape(
-                format!("{}…", self.label.text[..end].trim_end()).into(),
-                window,
-            );
+            let (short, _) = shorten_to(&self.label.alt, room.max(px(0.)) / small, cx);
+            label = shape(short.into(), window);
         }
         // What rounding up to whole spaces added goes to both sides.
         let slack = ((room - label.width()) / 2.).max(px(0.));
