@@ -74,6 +74,41 @@ pub fn zoom_at(current: Transform, scale: f32, px: f32, py: f32) -> Transform {
     }
 }
 
+/// Whether `content` is larger than the `viewport`, so that there is something
+/// to pan to.
+pub fn overflows(view: Transform, viewport: Extent, content: Extent) -> bool {
+    // Fitted content can be a rounding error larger.
+    content.width * view.scale > viewport.width + 1.
+        || content.height * view.scale > viewport.height + 1.
+}
+
+/// Moves `view` by `(dx, dy)`, as far as `content` still fills the `viewport`
+/// up to `margin`, or stays inside it where it is smaller. A finger has no
+/// other way back to content it pushed out of sight. Content that is already
+/// further out can only come back.
+pub fn pan_within(
+    view: Transform,
+    (dx, dy): (f32, f32),
+    viewport: Extent,
+    content: Extent,
+    margin: f32,
+) -> Transform {
+    let along = |at: f32, by: f32, room: f32, size: f32| {
+        let (low, high) = if size > room {
+            (room - size - margin, margin)
+        } else {
+            (0., room - size)
+        };
+        (at + by).clamp(low.min(at), high.max(at))
+    };
+    let (width, height) = (content.width * view.scale, content.height * view.scale);
+    Transform {
+        scale: view.scale,
+        x: along(view.x, dx, viewport.width, width),
+        y: along(view.y, dy, viewport.height, height),
+    }
+}
+
 /// The scale factor for a wheel movement of `delta_y` pixels (positive is
 /// towards the user, zooming in): the web's `exp(-deltaY * 0.001)`.
 pub fn wheel_factor(delta_y: f32) -> f32 {

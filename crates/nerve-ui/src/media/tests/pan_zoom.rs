@@ -50,3 +50,33 @@ fn zoom_clamps_the_scale() {
     assert_eq!(zoom_at(t, 0., 0., 0.).scale, MIN_SCALE);
     assert_eq!(zoom_at(t, f32::NAN, 0., 0.).scale, 1.);
 }
+
+#[test]
+fn a_pan_keeps_content_in_the_viewport() {
+    let viewport = Extent {
+        width: 100.,
+        height: 100.,
+    };
+    // Twice as wide as the viewport and half as high.
+    let content = Extent {
+        width: 200.,
+        height: 50.,
+    };
+    let view = Transform {
+        scale: 1.,
+        x: -50.,
+        y: 25.,
+    };
+    assert!(overflows(view, viewport, content));
+    let to = |view, by| {
+        let view = pan_within(view, by, viewport, content, 10.);
+        (view.x, view.y)
+    };
+    assert_eq!(to(view, (-20., 5.)), (-70., 30.));
+    assert_eq!(to(view, (900., 900.)), (10., 50.));
+    assert_eq!(to(view, (-900., -900.)), (-110., 0.));
+    // A pinch left it further out.
+    let outside = Transform { x: 60., ..view };
+    assert_eq!(to(outside, (5., 0.)), (60., 25.));
+    assert_eq!(to(outside, (-20., 0.)), (40., 25.));
+}
