@@ -79,8 +79,6 @@ pub struct ModelsPage {
     picker: Entity<Picker>,
     targets: Entity<Picker>,
     levels: Entity<Picker>,
-    /// Every profile that follows the default is shown.
-    pub(super) expanded: bool,
     /// The model one use moved away from, and the one it moved to.
     offer: Option<(ModelRef, ModelRef)>,
     done: Option<String>,
@@ -163,7 +161,6 @@ impl ModelsPage {
             picker,
             targets,
             levels,
-            expanded: false,
             offer: None,
             done: None,
             generation: 0,
@@ -546,9 +543,8 @@ impl ModelsPage {
                 current = used.model.as_ref();
                 if used.kind != UseKind::Default {
                     let default = self.setup.uses.first().and_then(|u| u.model.as_ref());
-                    let mut follow = PickerItem::new(FOLLOW, "Same as default")
-                        .icon(IconName::Star)
-                        .checked(used.model.is_none());
+                    let mut follow =
+                        PickerItem::new(FOLLOW, "Same as default").icon(IconName::Star);
                     if let Some(default) = default {
                         follow = follow.trailing(self.name(default));
                     }

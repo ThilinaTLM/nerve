@@ -199,12 +199,12 @@ fn actions(row: &ToolRow, id: &str, view: EntityId, cx: &mut App) -> Option<AnyE
     let scopes = prompt.persist_scopes();
     let mut menu = Vec::new();
     if !scopes.is_empty() {
-        // The web names the remembered target in each item's tooltip; menu
-        // items have no tooltips here, so a header above them names it once.
+        // The card already shows the call, and a rule for a script covers its
+        // operations, so the header does not say what is remembered.
         menu.extend([
             MenuEntry::item("Approve once", on_decide(Decision::Approve(None))),
             MenuEntry::Separator,
-            MenuEntry::Header(format!("Remember {}", prompt.reviewed_target()).into()),
+            MenuEntry::Header("Don't ask again".into()),
         ]);
     }
     for scope in scopes {

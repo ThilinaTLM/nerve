@@ -50,12 +50,10 @@ pub fn refusal(error: String, shown: &str, current: Option<Detail>) -> Outcome {
     }
 }
 
-/// One item of the queue, as the dialog's list shows it.
+/// One item of the queue: a step of the dialog.
 #[derive(Debug)]
 pub struct Entry {
     pub target: Target,
-    /// Its last read review; the item is known by its id until then.
-    pub review: Option<Detail>,
     /// What the user decided while the dialog is open.
     pub trusted: Option<bool>,
     /// "Not now": the queue does not come back to it by itself.
@@ -89,14 +87,6 @@ impl Queue {
         self.entries.get(self.index).map(|e| &e.target)
     }
 
-    pub fn has_previous(&self) -> bool {
-        self.index > 0
-    }
-
-    pub fn has_next(&self) -> bool {
-        self.index + 1 < self.entries.len()
-    }
-
     /// Opens on `targets` (duplicates dropped), at `start`.
     pub fn start(&mut self, targets: Vec<Target>, start: usize) -> Option<Load> {
         let mut unique: Vec<Target> = Vec::with_capacity(targets.len());
@@ -114,7 +104,6 @@ impl Queue {
             .into_iter()
             .map(|target| Entry {
                 target,
-                review: None,
                 trusted: None,
                 skipped: false,
             })
@@ -123,40 +112,11 @@ impl Queue {
         self.show(start)
     }
 
-    /// Records what an item is called and can do, for the list. It never
-    /// changes what the user decides on.
-    pub fn describe(&mut self, review: Detail) {
-        if let Some(entry) = self
-            .entries
-            .iter_mut()
-            .find(|e| same(&e.target, &review.target))
-        {
-            entry.review = Some(review);
-        }
-    }
-
-    /// Items without a decision.
-    pub fn undecided(&self) -> usize {
-        self.entries.iter().filter(|e| e.trusted.is_none()).count()
-    }
-
     pub fn close(&mut self) {
         *self = Self {
             request: self.request + 1,
             ..Self::default()
         };
-    }
-
-    pub fn previous(&mut self) -> Option<Load> {
-        self.has_previous()
-            .then(|| self.index - 1)
-            .and_then(|i| self.select(i))
-    }
-
-    pub fn next(&mut self) -> Option<Load> {
-        self.has_next()
-            .then(|| self.index + 1)
-            .and_then(|i| self.select(i))
     }
 
     /// The item the queue goes to by itself: the next one that was neither
@@ -222,7 +182,6 @@ impl Queue {
         self.loading = false;
         match result {
             Ok(review) => {
-                self.describe(review.clone());
                 self.review = Some(review);
             }
             Err(e) => {

@@ -19,7 +19,7 @@ A value comes from the project, else from the user, else it is the built-in defa
 
 ## Models
 
-The page (`models/`) starts from a model, not from a setting, because switching to a new model is the task it exists for: one list of the user's models, each with the uses that run it (the default model, lead agents, sub-agents) and their reasoning levels. General and the profile pages show the same values.
+The page (`models/`) starts from a model, not from a setting, because switching to a new model is the task it exists for: one list of the user's models, each with the uses that run it (the default model, lead agents, sub-agents) and their reasoning levels. A profile that follows the default model is not listed: the default stands for it, and Use for gives it a model of its own. General and the profile pages show the same values.
 
 - It writes the existing files: `agent.json`, the profile files and the conversation defaults. Changing a built-in profile saves the user's own copy, as Customize does.
 - Model and reasoning level are separate settings, so a profile can follow the default's model and have a level of its own.

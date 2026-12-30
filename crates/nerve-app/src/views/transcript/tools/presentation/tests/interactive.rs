@@ -574,13 +574,11 @@ fn approval_row(rules: Value) -> ToolRow {
 fn durable_grants_need_a_suggested_rule() {
     let bare = ApprovalPrompt::of(&approval_row(json!([]))).expect("pending");
     assert!(bare.persist_scopes().is_empty());
-    assert_eq!(bare.reviewed_target(), "this request");
 
     let rule = json!([{ "id": "r1", "effect": "allow",
         "when": { "toolNames": ["bash"], "primaryArgument": { "operator": "equals", "value": "rm -rf build" } } }]);
     let prompt = ApprovalPrompt::of(&approval_row(rule)).unwrap();
     assert_eq!(prompt.persist_scopes(), PersistScope::ALL);
-    assert_eq!(prompt.reviewed_target(), "bash: exact rm -rf build");
 
     let malformed = ApprovalPrompt::of(&approval_row(json!(["not a rule"]))).unwrap();
     assert!(malformed.persist_scopes().is_empty());

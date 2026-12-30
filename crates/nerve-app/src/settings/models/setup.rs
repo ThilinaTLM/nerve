@@ -134,14 +134,6 @@ impl Setup {
             .collect()
     }
 
-    /// The profiles that run the default model.
-    pub fn followers(&self) -> Vec<&Use> {
-        self.uses
-            .iter()
-            .filter(|u| u.kind != UseKind::Default && u.model.is_none())
-            .collect()
-    }
-
     /// Every model in use, once.
     pub fn used(&self) -> Vec<ModelRef> {
         let mut used = Vec::new();

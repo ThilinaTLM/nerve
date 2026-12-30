@@ -51,7 +51,8 @@ fn model_and_level_follow_the_default_on_their_own() {
     assert_eq!(setup.level(plan), ThinkingLevel::High);
     let review = setup.find("review").expect("listed");
     assert_eq!(setup.level(review), ThinkingLevel::Medium);
-    assert_eq!(setup.followers().len(), 2);
+    // The default is the only use the page shows with the model.
+    assert_eq!(setup.users(&model("a")).len(), 1);
 }
 
 #[test]
