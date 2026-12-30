@@ -177,15 +177,6 @@ clap = "4.6"
 json5 = "1.3"
 process-wrap = "11"
 
-# Line tables keep file and line numbers in backtraces. Full debug info makes
-# the large crates exceed the memory a Nerve launch may use. For local
-# variables in a debugger, build with `--config 'profile.dev.package.X.debug=true'`.
-[profile.dev]
-debug = "line-tables-only"
-
-[profile.dev.package."*"]
-debug = false
-
 # The script engine is C: unoptimised, a script that takes a second needs a minute.
 [profile.dev.package.rquickjs-sys]
 opt-level = 3
