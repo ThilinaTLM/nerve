@@ -1,4 +1,5 @@
-//! File content, media, attachments, uploads, HTML previews and project icons.
+//! File content, media, attachments, uploads, HTML previews, project icons and
+//! the badges in Markdown files.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -13,6 +14,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{any, delete, get, post};
 use nerve_contracts::{FilesystemFileQuery, HtmlPreviewRevokeRequest};
 use nerve_workspace::ServiceError;
+use nerve_workspace::badges::Badges;
 use nerve_workspace::files::content::{
     ATTACHMENT_BODY_LIMIT, file_content, save_attachment, save_file_content,
 };
@@ -34,6 +36,7 @@ pub struct Routes {
     pub images: PathBuf,
     pub previews: HtmlPreviews,
     pub icons: ProjectIcons,
+    pub badges: Badges,
     pub projects: Arc<dyn Projects>,
 }
 
@@ -50,6 +53,7 @@ pub fn router(routes: Routes) -> Router {
         .route("/api/filesystem/html-preview/{id}", delete(preview_revoke))
         .route("/html-preview/{*rest}", any(preview_resource))
         .route("/api/projects/{project}/icon", get(icon))
+        .route("/api/badge", get(badge))
         .with_state(routes)
 }
 
@@ -407,6 +411,28 @@ async fn icon(
     }
     shared.push(("content-type", icon.mime_type.clone()));
     reply(200, shared, icon.bytes.clone().into())
+}
+
+/// The badge at `url`, from the web.
+async fn badge(
+    State(routes): State<Routes>,
+    Query(pairs): Query<Vec<(String, String)>>,
+) -> Result<Response, Failed> {
+    let query = first_values(pairs);
+    let address = query.get("url").and_then(Value::as_str).unwrap_or_default();
+    let badge = routes.badges.get(address).await?;
+    let headers = vec![
+        ("content-type", badge.mime_type.to_string()),
+        ("cache-control", "private, max-age=300".into()),
+        ("x-content-type-options", "nosniff".into()),
+        // An SVG that a browser opens as a page runs nothing.
+        (
+            "content-security-policy",
+            "default-src 'none'; sandbox".into(),
+        ),
+        ("content-disposition", "attachment".into()),
+    ];
+    reply(200, headers, badge.bytes.clone().into())
 }
 
 #[cfg(test)]

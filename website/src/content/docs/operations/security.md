@@ -29,7 +29,9 @@ Resource containment protects daemon availability; it is not a security sandbox.
 
 Provider, Tavily, Atlassian, and other secrets, including extension account credentials (API tokens, OAuth tokens), use encrypted storage where implemented; accounts are encrypted in the Nerve home's database with the local master key. Project files select an extension account by ID and never contain its secret. At execution time, the selected service or child process necessarily receives credentials. Logs, artifacts, prompts, imported project instructions, and external tool output can still expose sensitive information.
 
-Network-capable paths include model calls, OAuth, Git remotes, web tools, Jira/Confluence, the Kroki diagram server, image generation and explanation, voice transcription, and commands/Python. Local-first is not offline-only.
+Network-capable paths include model calls, OAuth, Git remotes, web tools, Jira/Confluence, the Kroki diagram server, image generation and explanation, voice transcription, badges in Markdown previews, and commands/Python. Local-first is not offline-only.
+
+Opening a Markdown file in a preview loads pictures from the project only. The exception is status badges (a CI run, a package version): the server requests an HTTPS address that names a badge, from public hosts only and without anything about you, and shows the answer if it is a small picture. Other web pictures, and pictures an agent embeds in its replies, appear as chips that load nothing until you click them. Scripts, styles, and frames in a file's HTML are ignored.
 
 ## Remote access
 

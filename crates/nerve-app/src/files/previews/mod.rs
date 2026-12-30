@@ -26,6 +26,8 @@ mod paths;
 mod svg_view;
 
 pub use chrome::{Chrome, ChromeSlot};
+#[cfg(test)]
+pub(crate) use decode::svg_renderer;
 pub use decode::{Decoded, MAX_TEXTURE_SIDE, decode, format_size};
 pub use image_view::{ImageView, ImageViewEvent};
 pub use loader::{ResourceLoader, SharedLoader};

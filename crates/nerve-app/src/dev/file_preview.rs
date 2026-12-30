@@ -41,6 +41,10 @@ impl ResourceLoader for LocalLoader {
             Ok(Arc::from(bytes))
         })
     }
+
+    fn load_badge(&self, _: &str, _: &mut App) -> Task<Result<Arc<[u8]>>> {
+        Task::ready(Err(anyhow::anyhow!("badges need a server")))
+    }
 }
 
 type Updater = Box<dyn Fn(&[u8], &mut App)>;

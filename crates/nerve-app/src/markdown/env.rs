@@ -1,6 +1,6 @@
 //! What a document needs from the view hosting it: where its links go and
-//! the images it shows. The transcript has neither (links open in the
-//! browser, images stay as alt text); a file tab supplies both.
+//! the images it shows. The transcript has neither (`links` opens its
+//! links, images are chips that open them); a file tab supplies both.
 
 use std::rc::Rc;
 use std::sync::Arc;

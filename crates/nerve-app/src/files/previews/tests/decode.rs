@@ -37,3 +37,13 @@ fn sizes_are_human_readable() {
     assert_eq!(format_size(1536), "1.5 KB");
     assert_eq!(format_size(5 * 1024 * 1024), "5.0 MB");
 }
+
+#[test]
+fn a_badge_is_small() {
+    let svg = |size: &str| format!(r#"<svg xmlns="http://www.w3.org/2000/svg" {size}/>"#);
+    assert!(decode_badge(svg(r#"width="90" height="20""#).as_bytes()).is_ok());
+    assert!(decode_badge(svg(r#"width="90000" height="20""#).as_bytes()).is_err());
+    assert!(decode_badge(svg("").as_bytes()).is_err());
+    assert!(decode_badge(&png(90, 20)).is_ok());
+    assert!(decode_badge(&png(90, 200)).is_err());
+}

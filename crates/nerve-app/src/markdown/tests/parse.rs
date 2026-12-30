@@ -93,7 +93,7 @@ fn parses_tables_with_alignment() {
 }
 
 #[test]
-fn images_show_their_alt_text_in_a_frame() {
+fn images_show_their_alt_text() {
     let BlockKind::Paragraph(p) = &kinds("![A shot](https://x.test/a.png)")[0] else {
         panic!()
     };
@@ -123,11 +123,10 @@ fn unclosed_fence_keeps_its_text() {
     assert!(matches!(&blocks[0], BlockKind::Code(c) if c.text == "let x"));
 }
 
-/// The web renderer left raw HTML out (`remark-rehype` without it).
 #[test]
-fn leaves_out_raw_html() {
+fn leaves_out_raw_html_except_images() {
     let blocks = kinds(
-        "<!-- template -->\n\n<details>\n<summary>Log</summary>\n\nKept **body**.\n\n</details>\n\n<img src=\"x.png\">\n\na <b>bold</b> word<br>next",
+        "<!-- template -->\n\n<details>\n<summary>Log</summary>\n\nKept **body**.\n\n</details>\n\n<p align=\"center\">gone<img src=\"x.png\" alt=\"Shot\"></p>\n\na <b>bold</b> word<br>next",
     );
     let texts: Vec<_> = blocks
         .iter()
@@ -136,5 +135,37 @@ fn leaves_out_raw_html() {
             other => panic!("{other:?}"),
         })
         .collect();
-    assert_eq!(texts, ["Kept body.", "a bold word\nnext"]);
+    assert_eq!(texts, ["Kept body.", "Shot", "a bold word\nnext"]);
+}
+
+#[test]
+fn html_images_are_images_at_their_source() {
+    let source = "> <p><a href=\"https://x.test\">\n> <img src=\"a.png\"\n>   alt=\"One\">\n> </a>\n> <img src=\"b.png\">\n";
+    let blocks = kinds(source);
+    let BlockKind::Quote(blocks) = &blocks[0] else {
+        panic!("{blocks:?}")
+    };
+    let BlockKind::Paragraph(p) = &blocks[0].kind else {
+        panic!("{blocks:?}")
+    };
+    assert_eq!(text(p), "One image");
+    let images: Vec<_> = p
+        .images
+        .iter()
+        .map(|i| (i.src.as_str(), i.has_alt))
+        .collect();
+    assert_eq!(images, [("a.png", true), ("b.png", false)]);
+    assert_eq!((p.links.len(), p.links[0].range.clone()), (1, 0..3));
+    assert_eq!(p.map.to_source(0), source.find("<img").unwrap());
+    assert_eq!(p.map.to_source(4), source.rfind("<img").unwrap());
+}
+
+#[test]
+fn inline_html_images_stay_in_the_text() {
+    let BlockKind::Paragraph(p) = &kinds("see <img src='a.png' alt='it'> and `<img src=b>`")[0]
+    else {
+        panic!()
+    };
+    assert_eq!(text(p), "see it and <img src=b>");
+    assert_eq!(p.images.len(), 1);
 }

@@ -27,7 +27,8 @@ fn a_span_and_its_padding_become_one_frame() {
         frames,
         vec![Frame {
             range: 3..9,
-            color: tint
+            color: tint,
+            chip: None,
         }]
     );
     assert!(runs.iter().all(|r| r.background_color.is_none()));

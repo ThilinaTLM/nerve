@@ -3,6 +3,10 @@
 //! pinch zooms at the pointer (any wheel while wheel zoom is on); a double
 //! click toggles fit and actual size; `+ - 0 1 f` work while it has focus.
 //!
+//! On a touchscreen one finger pans what is larger than the view, two fingers
+//! zoom and pan, and a double tap is a double click. While everything is in
+//! view, one finger scrolls the page around it.
+//!
 //! Its [`FloatingLayer`] holds the info readout (top start), the host's
 //! actions and full screen (top end), notices (bottom start) and the zoom
 //! controls (bottom end).
@@ -10,18 +14,20 @@
 use std::rc::Rc;
 use std::time::Duration;
 
+use web_time::Instant;
+
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, CursorStyle, DispatchPhase, ElementId, Entity,
-    FocusHandle, Hsla, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, ParentElement, PinchEvent, Pixels, Point, RenderOnce,
-    ScrollEvent, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, fill,
-    point, px, size,
+    FocusHandle, HitboxBehavior, Hsla, InteractiveElement, IntoElement, KeyDownEvent, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, PinchEvent, Pixels, Point,
+    RenderOnce, ScrollEvent, ScrollSource, SharedString, StatefulInteractiveElement, Styled,
+    TouchDragEvent, TouchPhase, Window, canvas, div, fill, point, px, size,
 };
 
 use super::pan_zoom::{
-    Extent, FIT_PADDING, MAX_SCALE, MIN_SCALE, Transform, ZOOM_STEP, centered, fit, wheel_factor,
-    zoom_at,
+    Extent, FIT_PADDING, MAX_SCALE, MIN_SCALE, Transform, ZOOM_STEP, centered, fit, overflows,
+    pan_within, wheel_factor, zoom_at,
 };
 use crate::components::{
     FloatingLayer, FloatingToolbar, FloatingToolbarButton, FloatingToolbarGroup,
@@ -36,6 +42,11 @@ const ZOOM_LABEL_DURATION: Duration = Duration::from_millis(1200);
 const SETTLE_DELAY: Duration = Duration::from_millis(150);
 /// How long a copy action shows its check mark.
 const COPIED_DURATION: Duration = Duration::from_millis(1500);
+/// A finger that moves less is a tap.
+const TAP_SLOP: f64 = 8.;
+/// Two taps this close in time and place are a double tap.
+const DOUBLE_TAP: Duration = Duration::from_millis(350);
+const DOUBLE_TAP_SLOP: f64 = 40.;
 /// Side of a transparency checkerboard square.
 const CHECKER: f32 = 8.;
 
@@ -226,6 +237,15 @@ struct Drag {
     view: Transform,
 }
 
+/// One finger on content that is larger than the view.
+struct Finger {
+    /// Where the pan is measured from, and the view then.
+    from: Point<Pixels>,
+    view: Transform,
+    /// It moved or was part of a pinch, so it is no tap.
+    moved: bool,
+}
+
 /// Per-view state; lives while the view is on screen.
 struct ZoomState {
     view: Transform,
@@ -239,6 +259,13 @@ struct ZoomState {
     fit_padding: f32,
     max_fit_scale: f32,
     drag: Option<Drag>,
+    finger: Option<Finger>,
+    /// The middle of the two fingers of a running pinch.
+    pinch: Option<Point<Pixels>>,
+    /// The fingers on the screen pinched: what the last one does until it
+    /// lifts does not scroll the page.
+    pinched: bool,
+    last_tap: Option<(Instant, Point<Pixels>)>,
     settled: bool,
     zoom_label: bool,
     zoom_generation: u32,
@@ -375,6 +402,96 @@ impl ZoomState {
         }
     }
 
+    /// Pans by `delta` from `view`, keeping the content in reach.
+    fn pan_from(&mut self, view: Transform, delta: Point<Pixels>) {
+        if let (Some(viewport), Some(content)) = (self.viewport_extent(), self.content) {
+            let by = (f32::from(delta.x), f32::from(delta.y));
+            self.view = pan_within(view, by, viewport, content, self.fit_padding);
+            self.auto_fit = false;
+        }
+    }
+
+    /// A finger landed. Returns whether it is this view's: if not, its moves
+    /// scroll the page and its tap is a click.
+    fn finger_down(&mut self, at: Point<Pixels>) -> bool {
+        self.pinched = false;
+        let pannable = match (self.viewport_extent(), self.content) {
+            (Some(viewport), Some(content)) => overflows(self.view, viewport, content),
+            _ => false,
+        };
+        self.finger = pannable.then_some(Finger {
+            from: at,
+            view: self.view,
+            moved: false,
+        });
+        pannable
+    }
+
+    fn finger_moved(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
+        let Some(finger) = &mut self.finger else {
+            return;
+        };
+        // The pinch moves the view, and the pan goes on from where it ends.
+        if self.pinch.is_some() {
+            finger.from = at;
+            finger.moved = true;
+            return;
+        }
+        let delta = at - finger.from;
+        if !finger.moved && delta.magnitude() < TAP_SLOP {
+            return;
+        }
+        finger.moved = true;
+        let view = finger.view;
+        self.pan_from(view, delta);
+        cx.notify();
+    }
+
+    fn finger_up(&mut self, at: Point<Pixels>, tapped: bool, cx: &mut Context<Self>) {
+        let Some(finger) = self.finger.take() else {
+            return;
+        };
+        if !tapped || finger.moved || self.pinched {
+            self.last_tap = None;
+            return;
+        }
+        let double = self.last_tap.take().is_some_and(|(when, place)| {
+            when.elapsed() < DOUBLE_TAP && (at - place).magnitude() < DOUBLE_TAP_SLOP
+        });
+        if double {
+            self.toggle_fit_actual(cx);
+        } else {
+            self.last_tap = Some((Instant::now(), at));
+        }
+    }
+
+    /// Zooms at the middle of the fingers and moves with it. A trackpad's
+    /// pinch stays at the pointer.
+    fn pinch(&mut self, e: &PinchEvent, cx: &mut Context<Self>) {
+        match e.phase {
+            TouchPhase::Started => {
+                self.pinch = Some(e.position);
+                self.pinched = true;
+            }
+            TouchPhase::Moved => {
+                // Some trackpads report no start.
+                if let Some(middle) = &mut self.pinch {
+                    let delta = e.position - *middle;
+                    *middle = e.position;
+                    self.pan_from(self.view, delta);
+                }
+            }
+            TouchPhase::Ended | TouchPhase::Cancelled => self.pinch = None,
+        }
+        if e.delta != 0. {
+            self.zoom(self.view.scale * (1. + e.delta), Some(e.position), cx);
+        }
+        if let Some(finger) = &mut self.finger {
+            finger.view = self.view;
+        }
+        cx.notify();
+    }
+
     fn copied(&mut self, cx: &mut Context<Self>) {
         self.copied = true;
         cx.spawn(async move |this, cx| {
@@ -404,6 +521,10 @@ impl RenderOnce for ZoomableMedia {
             fit_padding,
             max_fit_scale,
             drag: None,
+            finger: None,
+            pinch: None,
+            pinched: false,
+            last_tap: None,
             settled: true,
             zoom_label: false,
             zoom_generation: 0,
@@ -467,8 +588,8 @@ impl RenderOnce for ZoomableMedia {
                 .child(content(placement, window, cx))
         });
 
-        // Records the viewport's bounds after layout and paints the
-        // checkerboard; while dragging, follows the pointer anywhere.
+        // Records the viewport's bounds after layout, paints the checkerboard
+        // and follows a finger; while dragging, follows the pointer anywhere.
         let checker_color = c.ghost.hover;
         let measure = {
             let measured = state.clone();
@@ -480,11 +601,30 @@ impl RenderOnce for ZoomableMedia {
                         // it draws, so it waits for the end of this one.
                         window.defer(cx, move |_, cx| measured.update(cx, |_, cx| cx.notify()));
                     }
+                    window.insert_hitbox(bounds, HitboxBehavior::Normal)
                 },
-                move |bounds, _, window, cx| {
+                move |bounds, hitbox, window, cx| {
                     if checkerboard {
                         paint_checkerboard(bounds, checker_color, window);
                     }
+                    let touched = painting.clone();
+                    window.on_mouse_event(move |e: &TouchDragEvent, phase, window, cx| {
+                        if phase != DispatchPhase::Bubble {
+                            return;
+                        }
+                        if e.phase == TouchPhase::Started {
+                            let ours = hitbox.is_hovered(window)
+                                && touched.update(cx, |s, _| s.finger_down(e.position));
+                            if ours {
+                                crate::touch::claim(window, cx);
+                            }
+                            return;
+                        }
+                        touched.update(cx, |s, cx| match e.phase {
+                            TouchPhase::Moved => s.finger_moved(e.position, cx),
+                            phase => s.finger_up(e.position, phase == TouchPhase::Ended, cx),
+                        });
+                    });
                     if painting.read(cx).drag.is_none() {
                         return;
                     }
@@ -545,6 +685,13 @@ impl RenderOnce for ZoomableMedia {
             .on_scroll({
                 let state = state.clone();
                 move |e: &ScrollEvent, window, cx| {
+                    // A finger that is not panning: the page's, never a zoom.
+                    if e.source == ScrollSource::Touch {
+                        if state.read(cx).pinched {
+                            cx.stop_propagation();
+                        }
+                        return;
+                    }
                     let zooming = e.modifiers.control || e.modifiers.platform;
                     if !zooming && !state.read(cx).wheel_zoom {
                         return;
@@ -561,10 +708,7 @@ impl RenderOnce for ZoomableMedia {
                 let state = state.clone();
                 move |e: &PinchEvent, _, cx| {
                     cx.stop_propagation();
-                    state.update(cx, |s, cx| {
-                        let scale = s.view.scale * (1. + e.delta);
-                        s.zoom(scale, Some(e.position), cx);
-                    });
+                    state.update(cx, |s, cx| s.pinch(e, cx));
                 }
             })
             .on_key_down({

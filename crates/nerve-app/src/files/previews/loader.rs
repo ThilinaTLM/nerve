@@ -12,6 +12,10 @@ pub trait ResourceLoader {
     /// `/`-separated, as [`resolve_relative`](super::resolve_relative) gives
     /// it).
     fn load(&self, path: &str, cx: &mut App) -> Task<anyhow::Result<Arc<[u8]>>>;
+
+    /// The bytes of the badge at a web address (`contracts::badge`), the only
+    /// pictures that do not come from the project.
+    fn load_badge(&self, address: &str, cx: &mut App) -> Task<anyhow::Result<Arc<[u8]>>>;
 }
 
 pub type SharedLoader = Rc<dyn ResourceLoader>;

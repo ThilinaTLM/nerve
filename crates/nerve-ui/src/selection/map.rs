@@ -183,6 +183,60 @@ impl SourceMap {
         Self::from_runs(runs)
     }
 
+    /// How many source bytes the rendered range `text` came from.
+    pub fn source_len(&self, text: &Range<usize>) -> usize {
+        self.replace(text.clone(), 1)
+            .runs
+            .iter()
+            .find(|run| run.text.start == text.start)
+            .map_or(0, |run| run.source.len())
+    }
+
+    /// The map after the rendered range `at` is replaced by `len` bytes that
+    /// stand for its source as one piece (a chip).
+    pub fn replace(&self, at: Range<usize>, len: usize) -> Self {
+        let mut before = Vec::with_capacity(self.runs.len() + 1);
+        let mut after = Vec::new();
+        let mut source: Option<Range<usize>> = None;
+        for run in self.runs.iter() {
+            if run.text.end <= at.start {
+                before.push(run.clone());
+                continue;
+            }
+            if run.text.start >= at.end {
+                after.push(Run {
+                    text: run.text.start - at.len() + len..run.text.end - at.len() + len,
+                    source: run.source.clone(),
+                });
+                continue;
+            }
+            let mut covered = run.source.clone();
+            if run.linear() && run.text.start < at.start {
+                covered.start += at.start - run.text.start;
+                before.push(Run {
+                    text: run.text.start..at.start,
+                    source: run.source.start..covered.start,
+                });
+            }
+            if run.linear() && run.text.end > at.end {
+                covered.end -= run.text.end - at.end;
+                after.push(Run {
+                    text: at.start + len..run.text.end - at.len() + len,
+                    source: covered.end..run.source.end,
+                });
+            }
+            source = Some(source.map_or(covered.clone(), |s| s.start..covered.end));
+        }
+        if let Some(source) = source {
+            before.push(Run {
+                text: at.start..at.start + len,
+                source,
+            });
+        }
+        before.extend(after);
+        Self::from_runs(before)
+    }
+
     /// Keeps the first `len` rendered bytes.
     pub fn truncated(&self, len: usize) -> Self {
         let mut runs = Vec::with_capacity(self.runs.len());

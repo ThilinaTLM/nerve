@@ -112,7 +112,7 @@ pub fn diagram(source: &SharedString, cx: &mut App) -> Diagram {
                 1,
             );
             let tree = renderer
-                .parse_svg(parsed.as_bytes())
+                .parse_svg(&crate::svg_files::without_files(parsed.as_bytes()))
                 .map_err(|e| anyhow::anyhow!("{e}"))?;
             anyhow::Ok((svg, tree, size))
         }
