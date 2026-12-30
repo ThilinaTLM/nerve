@@ -113,13 +113,15 @@ impl ModelsPage {
             Picker::new("models-targets", PickerMode::Single, window, cx)
                 .title("Use for")
                 .dismiss_on_confirm(false)
-                .width(rems(16.))
-                .max_list_height(rems(22.))
+                .searchable("Search agents", window, cx)
+                .width(rems(20.))
+                .max_list_height(rems(18.))
+                .empty_text("No agents match.")
         });
         let levels = cx.new(|cx| {
             let mut picker = Picker::new("models-levels", PickerMode::Single, window, cx)
                 .title("Reasoning level")
-                .width(rems(16.));
+                .width(rems(20.));
             picker.set_back(true, cx);
             picker
         });
