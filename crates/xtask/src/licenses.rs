@@ -7,6 +7,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use crate::js::copy_tree;
 use crate::run::{cargo, command, repository_root, run};
 
 /// The JavaScript workspaces whose dependencies the server's bundles contain.
@@ -15,6 +16,26 @@ const BUNDLED: [(&str, bool); 2] = [
     ("@nervekit/pi-sidecar", true),
     ("@nervekit/compat-bundle", false),
 ];
+
+/// Copies the texts from `kept`, writing them there first if it has none of this
+/// crate. They are the same for every platform and take a minute, so a release
+/// that packs six platforms shares one folder. Whoever names it starts it empty.
+pub fn copy_licenses(
+    crate_name: &str,
+    javascript: bool,
+    kept: &Path,
+    folder: &Path,
+) -> Result<(), String> {
+    let texts = kept.join(crate_name);
+    if !texts.is_dir() {
+        // Renamed when complete, so that a failed run leaves nothing to reuse.
+        let partial = kept.join(format!("{crate_name}.partial"));
+        fs::create_dir_all(&partial).map_err(|e| format!("{}: {e}", partial.display()))?;
+        write_licenses(crate_name, javascript, &partial)?;
+        fs::rename(&partial, &texts).map_err(|e| format!("{}: {e}", texts.display()))?;
+    }
+    copy_tree(&texts, folder)
+}
 
 pub fn write_licenses(crate_name: &str, javascript: bool, folder: &Path) -> Result<(), String> {
     let root = repository_root();

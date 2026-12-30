@@ -35,7 +35,7 @@ const WEB_CRATES: [&str; 2] = ["nerve-web", "nerve-web-serve"];
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Plan {
-    /// Format, Clippy and policies of the backend.
+    /// Clippy and tests of the backend.
     pub rust: bool,
     /// The GPUI and client crates.
     pub desktop: bool,
@@ -299,14 +299,16 @@ fn js_systems<'a>(changed: Option<&[String]>, systems: &'a [&'a str]) -> &'a [&'
     if everywhere { systems } else { &systems[..1] }
 }
 
-/// The Rust jobs of a plan: `crates` to test, whether to `build` the program
-/// because the tests do not compile all of it, and whether to run the
-/// `scenarios`. Only selected jobs: one that starts to find out that it has
+/// The Rust jobs of a plan: `crates` to test, whether they are a `partial` set,
+/// and whether to run the `scenarios`. Only selected jobs: one that starts to find out that it has
 /// nothing to do still waits for a runner.
 ///
 /// `platform` names the crates to test on Windows and macOS; `None` is
-/// everything. That part has a name of its own because the name keys the cache:
-/// fewer crates build their dependencies with other features.
+/// everything. The part keys the cache, which these runs share because GitHub
+/// keeps only 10 GB. Fewer crates build their dependencies with other features,
+/// so the clients are always tested together, which takes no longer, and a
+/// `partial` backend run must not save the cache. It also builds the server,
+/// which its tests do not cover.
 fn rust_matrix(plan: &Plan, platform: Option<&BTreeSet<String>>, systems: &[&str]) -> Value {
     let mut jobs = Vec::new();
     for (part, selected) in [("backend", plan.rust), ("clients", plan.desktop)] {
@@ -325,15 +327,19 @@ fn rust_matrix(plan: &Plan, platform: Option<&BTreeSet<String>>, systems: &[&str
         };
         for &os in systems {
             let platform = platform.filter(|_| os != SYSTEMS[0]);
-            let crates = of_part(platform.unwrap_or(&plan.crates));
+            let mut crates = of_part(platform.unwrap_or(&plan.crates));
             if platform.is_some() && crates.is_empty() {
                 continue;
             }
+            let partial = platform.is_some() && part == "backend";
+            if platform.is_some() && part == "clients" {
+                crates = of_part(&CLIENT_PACKAGES.map(str::to_owned).into());
+            }
             jobs.push(json!({
                 "os": os,
-                "part": if platform.is_some() { format!("{part} platform") } else { part.to_owned() },
+                "part": part,
                 "crates": crates,
-                "build": platform.is_some(),
+                "partial": partial,
                 "scenarios": part == "backend" && platform.is_none() && os != SYSTEMS[0],
             }));
         }

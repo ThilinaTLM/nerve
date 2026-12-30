@@ -47,7 +47,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
       - name: Set up Rust
-        uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable 2026-08-05
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable 2026-12-10
         with:
           toolchain: 1.100.1
       - name: Set up Node.js

@@ -17,7 +17,9 @@ pub struct Slot {
 }
 
 /// 81 and 82 stay free for servers started by hand.
-const SLOTS: [u32; 9] = [72, 80, 83, 84, 85, 86, 87, 88, 89];
+const SLOTS: [u32; 20] = [
+    72, 80, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100,
+];
 
 impl Slot {
     /// Claims a free slot with a machine-wide file lock, so that runs of other
@@ -52,7 +54,7 @@ impl Slot {
                 _lock: lock,
             });
         }
-        Err("every scenario slot (72, 80, 83 to 89) is in use".to_owned())
+        Err("every scenario slot (72, 80, 83 to 100) is in use".to_owned())
     }
 }
 

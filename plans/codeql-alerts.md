@@ -48,7 +48,7 @@ Not agreed with the user yet.
 
 ## Open questions
 
-- CodeQL checks Rust only after a merge, so a pull request does not show new Rust alerts. Is a Rust scan per pull request worth its time?
+- CodeQL checks Rust only at night, so a pull request does not show new Rust alerts. Is a Rust scan per pull request worth its time?
 
 ## Tasks
 

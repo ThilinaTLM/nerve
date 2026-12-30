@@ -89,11 +89,33 @@ fn a_change_tests_everything_affected_on_linux_and_platform_code_elsewhere() {
     assert_eq!(
         jobs(&pi, Some(&["nerve-pi"]))[1..3],
         [
-            "backend platform macos-latest: nerve-pi",
-            "backend platform windows-latest: nerve-pi"
+            "backend macos-latest: nerve-pi",
+            "backend windows-latest: nerve-pi"
         ]
     );
     assert!(jobs(&of(&["docs/a.md"]), Some(&[])).is_empty());
+}
+
+/// A cache saved with other crates would fit no later run.
+#[test]
+fn only_a_partial_backend_run_differs_from_the_full_one() {
+    let plan = Plan::everything(&graph());
+    let platform = BTreeSet::from(["nerve-pi".to_owned(), "nerve-app".to_owned()]);
+    let matrix = rust_matrix(&plan, Some(&platform), &SYSTEMS);
+    let job = |part: &str, os: &str| {
+        let mut jobs = matrix["include"].as_array().unwrap().iter();
+        jobs.find(|job| job["part"] == part && job["os"] == os)
+            .unwrap()
+            .clone()
+    };
+    let clients = job("clients", "windows-latest");
+    assert_eq!(
+        clients["crates"],
+        "nerve-app nerve-client nerve-desktop nerve-ui"
+    );
+    assert_eq!(clients["partial"], false);
+    assert_eq!(job("backend", "windows-latest")["partial"], true);
+    assert_eq!(job("backend", "ubuntu-latest")["partial"], false);
 }
 
 #[test]

@@ -1,4 +1,4 @@
-//! The changed files that the JavaScript tools format and lint.
+//! Formatting the changed files, and linting the JavaScript among them.
 
 use crate::plan::changed_paths;
 use crate::run::{command, repository_root, run};
@@ -19,6 +19,20 @@ fn extension(file: &str) -> &str {
 }
 
 pub fn format_files(files: &[String], write: bool) -> Result<(), String> {
+    let rust: Vec<&String> = files
+        .iter()
+        .filter(|file| extension(file) == "rs")
+        .collect();
+    if !rust.is_empty() {
+        // One file at a time would also format the modules it declares.
+        let mut rustfmt = command("rustfmt");
+        rustfmt.args(["--edition", "2024"]);
+        if !write {
+            rustfmt.arg("--check");
+        }
+        rustfmt.args(rust);
+        run(rustfmt)?;
+    }
     let lint: Vec<&String> = files
         .iter()
         .filter(|file| matches!(extension(file), "js" | "mjs" | "ts"))

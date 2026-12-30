@@ -4,7 +4,8 @@
 //!
 //! `xtask pack server|gpui|web --triple T --bin FILE [--assets DIR]
 //! [--web-dist DIR]` packs a platform package, `xtask pack launchers` the
-//! `npx` entry points; `--out DIR` is `target/npm` unless given.
+//! `npx` entry points; `--out DIR` is `target/npm` unless given. With
+//! `--licenses DIR`, packages of the same program share its licence texts.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -12,11 +13,12 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 use crate::js::{VERSION, copy_file, copy_tree, write_manifest};
-use crate::licenses::write_licenses;
+use crate::licenses::{copy_licenses, write_licenses};
 use crate::run::{command, repository_root, run};
 
 const USAGE: &str = "usage: xtask pack server|gpui|web --triple TRIPLE --bin FILE \
-    [--assets DIR] [--web-dist DIR] [--out DIR] [--without-licenses]
+    [--assets DIR] [--web-dist DIR] [--out DIR]
+    [--licenses DIR | --without-licenses]
        xtask pack launchers [--out DIR]";
 
 /// The released platforms, as the packages name them.
@@ -46,6 +48,7 @@ struct Inputs {
     assets: Option<PathBuf>,
     web_dist: Option<PathBuf>,
     out: Option<PathBuf>,
+    licenses: Option<PathBuf>,
     without_licenses: bool,
 }
 
@@ -61,6 +64,7 @@ pub fn run_pack(args: &[String]) -> Result<(), String> {
             "--assets" => inputs.assets = Some(value()?.into()),
             "--web-dist" => inputs.web_dist = Some(value()?.into()),
             "--out" => inputs.out = Some(value()?.into()),
+            "--licenses" => inputs.licenses = Some(value()?.into()),
             "--without-licenses" => inputs.without_licenses = true,
             _ => return Err(USAGE.to_owned()),
         }
@@ -178,7 +182,15 @@ fn platform(kind: Kind, inputs: &Inputs, out: &Path) -> Result<(), String> {
             Kind::Gpui => "nerve-desktop",
             Kind::Web => "nerve-web-serve",
         };
-        write_licenses(package, kind == Kind::Server, &folder)?;
+        let javascript = kind == Kind::Server;
+        match &inputs.licenses {
+            Some(kept) => {
+                // The tools run at the repository root, not here.
+                let kept = std::path::absolute(kept).map_err(|e| e.to_string())?;
+                copy_licenses(package, javascript, &kept, &folder)?;
+            }
+            None => write_licenses(package, javascript, &folder)?,
+        }
     }
     // Last, so that it lists everything.
     if kind == Kind::Server {
