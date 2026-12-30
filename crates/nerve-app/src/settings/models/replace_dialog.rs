@@ -8,7 +8,6 @@ use gpui::{
     StatefulInteractiveElement, Styled, Subscription, Toggled, Window, div, prelude::FluentBuilder,
     rems,
 };
-use nerve_client::contracts::ModelInfo;
 use nerve_ui::components::{
     Checkbox, DialogShell, DialogSize, FormField, ModalLayer, ModalOptions, Picker, PickerEvent,
     PickerMode, Popover, PopoverPlacement,
@@ -21,12 +20,6 @@ use super::setup::DEFAULT;
 use crate::composer::settings::ModelRef;
 use crate::views::model_picker::{model_of, model_sections};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Side {
-    From,
-    To,
-}
-
 struct ReplaceDialog {
     page: Entity<ModelsPage>,
     from: ModelRef,
@@ -34,7 +27,8 @@ struct ReplaceDialog {
     /// The uses the user took out, by key.
     skipped: HashSet<String>,
     skip_list: bool,
-    open: Option<Side>,
+    /// The picker of the new model is open.
+    open: bool,
     picker: Entity<Picker>,
     focus: FocusHandle,
     _subscriptions: [Subscription; 2],
@@ -89,8 +83,8 @@ impl ReplaceDialog {
             cx.observe(&page, |_, _, cx| cx.notify()),
             cx.subscribe(&picker, |this: &mut Self, _, event, cx| {
                 match event {
-                    PickerEvent::Confirm(id) => this.choose(id),
-                    PickerEvent::Dismiss => this.open = None,
+                    PickerEvent::Confirm(id) => this.to = model_of(id),
+                    PickerEvent::Dismiss => this.open = false,
                     _ => {}
                 }
                 cx.notify();
@@ -102,102 +96,56 @@ impl ReplaceDialog {
             to,
             skipped: HashSet::new(),
             skip_list: false,
-            open: None,
+            open: false,
             picker,
             focus: cx.focus_handle(),
             _subscriptions: subscriptions,
         }
     }
 
-    fn choose(&mut self, id: &str) {
-        let Some(model) = model_of(id) else { return };
-        match self.open {
-            Some(Side::From) => {
-                if self.to.as_ref() == Some(&model) {
-                    self.to = None;
-                }
-                self.from = model;
-                self.skipped.clear();
-                self.skip_list = false;
-            }
-            Some(Side::To) => self.to = Some(model),
-            None => {}
+    fn toggle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open = !self.open;
+        if self.open {
+            let page = self.page.read(cx);
+            let mut models = page.offered();
+            models.retain(|m| model_ref(m) != self.from);
+            let sections = model_sections(&models, self.to.as_ref(), None);
+            self.picker.update(cx, |picker, cx| {
+                picker.set_sections(sections, cx);
+                picker.reset(cx);
+                picker.focus(window, cx);
+            });
         }
-    }
-
-    fn toggle(&mut self, side: Side, window: &mut Window, cx: &mut Context<Self>) {
-        if self.open == Some(side) {
-            self.open = None;
-            cx.notify();
-            return;
-        }
-        let page = self.page.read(cx);
-        // Only a model that is used or listed can be replaced.
-        let models: Vec<&ModelInfo> = page
-            .offered()
-            .into_iter()
-            .filter(|m| {
-                let model = model_ref(m);
-                match side {
-                    Side::From => {
-                        page.setup.listed.contains(&model) || !page.setup.users(&model).is_empty()
-                    }
-                    Side::To => model != self.from,
-                }
-            })
-            .collect();
-        let current = match side {
-            Side::From => Some(&self.from),
-            Side::To => self.to.as_ref(),
-        };
-        let sections = model_sections(&models, current, None);
-        self.open = Some(side);
-        self.picker.update(cx, |picker, cx| {
-            picker.set_sections(sections, cx);
-            picker.reset(cx);
-            picker.focus(window, cx);
-        });
         cx.notify();
     }
 
-    fn field(&self, side: Side, cx: &mut Context<Self>) -> AnyElement {
-        let (id, label, model) = match side {
-            Side::From => ("replace-from", "Replace", Some(&self.from)),
-            Side::To => ("replace-to", "With", self.to.as_ref()),
-        };
+    fn field(&self, cx: &mut Context<Self>) -> AnyElement {
         let page = self.page.read(cx);
-        let text = model.map_or("Choose model".to_string(), |model| page.name(model));
+        let to = self.to.as_ref();
+        let text = to.map_or("Choose model".to_string(), |model| page.name(model));
         let icon =
-            model.map(|m| Icon::new(provider_icon(&m.provider, &m.model_id)).size(IconSize::Small));
-        let trigger = ButtonLike::new(id, format!("{label}: {text}"))
+            to.map(|m| Icon::new(provider_icon(&m.provider, &m.model_id)).size(IconSize::Small));
+        let trigger = ButtonLike::new("replace-to", format!("With: {text}"))
             .style(ButtonStyle::Outlined)
             .full_width()
-            .selected(self.open == Some(side))
-            .on_click(cx.listener(move |this, _, window, cx| this.toggle(side, window, cx)))
+            .selected(self.open)
+            .on_click(cx.listener(|this, _, window, cx| this.toggle(window, cx)))
             .children(icon)
             .child(div().flex_1().min_w_0().truncate().child(text))
             .child(Icon::new(IconName::ChevronDown).size(IconSize::Small));
         let this = cx.weak_entity();
-        let popover = Popover::new(
-            SharedString::from(format!("{id}-popover")),
-            div().w_full().child(trigger),
-        )
-        .placement(PopoverPlacement::BelowStart)
-        .when(self.open == Some(side), |p| p.content(self.picker.clone()))
-        .on_dismiss(move |_, cx| {
-            let _ = this.update(cx, |this, cx| {
-                this.open = None;
-                cx.notify();
+        let popover = Popover::new("replace-to-popover", div().w_full().child(trigger))
+            .placement(PopoverPlacement::BelowStart)
+            .when(self.open, |p| p.content(self.picker.clone()))
+            .on_dismiss(move |_, cx| {
+                let _ = this.update(cx, |this, cx| {
+                    this.open = false;
+                    cx.notify();
+                });
             });
-        });
-        div()
-            .flex_1()
-            .min_w_0()
-            .child(
-                FormField::new(label)
-                    .stacked()
-                    .control(div().w_full().child(popover)),
-            )
+        FormField::new("With")
+            .stacked()
+            .control(div().w_full().child(popover))
             .into_any_element()
     }
 
@@ -222,7 +170,7 @@ impl ReplaceDialog {
             })
             .tab_index(0)
             .px_3()
-            .py_2()
+            .py_1()
             .gap_2()
             .cursor_pointer()
             .hover(|s| s.bg(hover))
@@ -242,6 +190,7 @@ impl Render for ReplaceDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         nerve_ui::perf_rendered!();
         let page = self.page.read(cx);
+        let title = format!("Replace {}", page.name(&self.from));
         let places: Vec<(String, String, String)> = page
             .setup
             .users(&self.from)
@@ -301,21 +250,19 @@ impl Render for ReplaceDialog {
             1 => "Replace in 1 place".to_string(),
             n => format!("Replace in {n} places"),
         };
-        let fields = h_flex()
-            .gap_3()
-            .child(self.field(Side::From, cx))
-            .child(self.field(Side::To, cx));
+        let field = self.field(cx);
         let (page, from, to) = (self.page.clone(), self.from.clone(), self.to.clone());
-        DialogShell::new("replace-model", &self.focus, "Replace a model")
+        DialogShell::new("replace-model", &self.focus, title)
             .description(about)
             .size(DialogSize::Small)
-            .child(fields)
+            .child(field)
             .child(
                 v_flex()
                     .w_full()
                     .rounded(radius::LG)
                     .border_1()
                     .border_color(border)
+                    .py_1()
                     .overflow_hidden()
                     .children(rows),
             )
