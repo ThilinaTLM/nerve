@@ -17,15 +17,15 @@ You can use several templates in one prompt. A path such as `/usr/bin` stays as 
 
 Nerve comes with these templates:
 
-| Command          | What it asks for                                                         |
-| ---------------- | ------------------------------------------------------------------------ |
-| `/brainstorm`    | Compare approaches and wait for your decision before changing code       |
-| `/wireframe`     | A clickable HTML mock-up before the implementation                       |
-| `/worktree`      | Work in a separate Git worktree on a new branch                          |
-| `/pr`            | Open a pull request and get its checks to pass, without merging          |
-| `/merge-with-pr` | Open a pull request, get its checks to pass, then merge it               |
-| `/debug`         | Find the root cause first, and add a test that fails without the fix     |
-| `/verify`        | Try the result like a user and show evidence, such as a screen recording |
+| Command       | What it asks for                                                         |
+| ------------- | ------------------------------------------------------------------------ |
+| `/brainstorm` | Discuss the approaches and agree on a plan before the implementation     |
+| `/wireframe`  | A clickable HTML mock-up to refine and approve before the implementation |
+| `/worktree`   | Work in a separate Git worktree on a new branch                          |
+| `/pr`         | Open a pull request and get its checks to pass, without merging          |
+| `/merge`      | Open a pull request, get its checks to pass, then merge it               |
+| `/debug`      | Find the root cause and propose a fix, without implementing it yet       |
+| `/verify`     | Try the result like a user and show evidence, such as a screen recording |
 
 ## Save your own
 
