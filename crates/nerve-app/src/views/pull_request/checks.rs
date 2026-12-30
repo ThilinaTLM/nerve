@@ -26,12 +26,15 @@ impl PullRequestPane {
             .relative()
             .size_full()
             .child(
-                div()
-                    .id("pr-checks-scroll")
-                    .size_full()
-                    .overflow_y_scroll()
-                    .track_scroll(&handle)
-                    .child(content),
+                self.selectable_body(
+                    div()
+                        .id("pr-checks-scroll")
+                        .size_full()
+                        .overflow_y_scroll()
+                        .track_scroll(&handle)
+                        .child(content),
+                    cx,
+                ),
             )
             .vertical_scrollbar("pr-checks-scrollbar", &handle)
             .into_any_element()
@@ -48,6 +51,7 @@ impl PullRequestPane {
                 .into_any_element();
         }
         let summary = summarize(&checks.runs);
+        let select = &self.select.body;
         let now = now_ms();
         let headline_icon = if summary.count(Group::Failed) > 0 {
             Icon::new(IconName::CircleX)
@@ -100,22 +104,25 @@ impl PullRequestPane {
                         h_flex().gap_2().child(headline_icon).child(
                             div()
                                 .text_role(TextRole::Heading)
-                                .child(summary.headline.clone()),
+                                .child(select.text("headline", summary.headline.clone())),
                         ),
                     )
                     .child(bar)
-                    .child(div().text_color(c.text.muted).child(format!(
-                        "{} of {} complete{}",
-                        summary.complete,
-                        summary.total,
-                        if summary.required_not_passing > 0 {
-                            format!(
-                                " \u{b7} {} required not passing",
-                                summary.required_not_passing
-                            )
-                        } else {
-                            String::new()
-                        }
+                    .child(div().text_color(c.text.muted).child(select.text(
+                        "progress",
+                        format!(
+                            "{} of {} complete{}",
+                            summary.complete,
+                            summary.total,
+                            if summary.required_not_passing > 0 {
+                                format!(
+                                    " \u{b7} {} required not passing",
+                                    summary.required_not_passing
+                                )
+                            } else {
+                                String::new()
+                            }
+                        ),
                     ))),
             )
             .children(GROUP_ORDER.into_iter().filter_map(|g| {
@@ -127,7 +134,7 @@ impl PullRequestPane {
                                 .gap_1p5()
                                 .pb_1p5()
                                 .text_color(c.text.muted)
-                                .child(g.label())
+                                .child(select.text(format!("group-{}", g.label()), g.label()))
                                 .child(runs.len().to_string()),
                         )
                         .child(
@@ -196,6 +203,10 @@ impl PullRequestPane {
                 .unwrap_or_default(),
         };
         let key = format!("{}-{ix}", run.name);
+        let text = |part: &str, text: String| {
+            let key = format!("{part}-{}-{key}", g.label());
+            self.select.body.text(key, text)
+        };
         h_flex()
             .id(ElementId::Name(format!("pr-check-{key}").into()))
             .items_start()
@@ -213,8 +224,18 @@ impl PullRequestPane {
                         h_flex()
                             .min_w_0()
                             .gap_2()
-                            .child(div().min_w_0().truncate().child(run.name.clone()))
-                            .child(div().flex_none().text_color(c.text.muted).child(secondary)),
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .child(text("name", run.name.clone())),
+                            )
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_color(c.text.muted)
+                                    .child(text("workflow", secondary)),
+                            ),
                     )
                     .when_some(
                         run.summary.clone().filter(|_| g == Group::Failed),
@@ -225,7 +246,7 @@ impl PullRequestPane {
                                     .truncate()
                                     .font_mono()
                                     .text_color(c.text.muted)
-                                    .child(summary),
+                                    .child(text("summary", summary)),
                             )
                         },
                     ),
@@ -236,7 +257,7 @@ impl PullRequestPane {
                     .flex()
                     .items_center()
                     .text_color(c.text.muted)
-                    .child(duration),
+                    .child(text("duration", duration)),
             )
             .child(match run.url.clone() {
                 Some(url) => IconButton::new(

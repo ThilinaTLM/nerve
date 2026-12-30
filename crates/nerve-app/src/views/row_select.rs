@@ -1,8 +1,8 @@
 //! Text selection across the rows of a list, through `nerve_ui::selection`.
 //! The selection is anchored to row keys, so it survives the list recycling,
 //! adding and removing rows; only the visible texts register with the host.
-//! Dragging near an edge scrolls the list. The log view and the tool call page
-//! use it.
+//! Dragging near an edge scrolls the list. The log view, the tool call page
+//! and `page_select` use it.
 
 use std::ops::Range;
 use std::rc::Rc;
@@ -226,16 +226,9 @@ impl<K: Clone + PartialEq> RowSelect<K> {
         scroll: &impl ScrollableHandle,
         window: &mut Window,
     ) -> f32 {
-        let row_of = |key: &K| rows.row_of(key);
-        if let Some(selection) = &self.selection
-            && (selection.anchor.pos(&row_of).is_none() || selection.head.pos(&row_of).is_none())
-        {
-            self.selection = None;
-            self.dragging = false;
-        }
+        self.follow(rows);
         let mut speed = 0.;
         if self.dragging {
-            self.update_head(rows);
             let bounds = scroll.viewport();
             speed = edge_scroll(self.mouse.y, bounds.top(), bounds.bottom());
             if speed == 0. {
@@ -258,6 +251,26 @@ impl<K: Clone + PartialEq> RowSelect<K> {
         }
         self.host.set_range(self.range(rows));
         speed
+    }
+
+    /// [`Self::frame`] for rows that do not scroll.
+    pub fn frame_fixed(&mut self, rows: &impl SelectRows<Key = K>) {
+        self.follow(rows);
+        self.host.set_range(self.range(rows));
+    }
+
+    /// Drops a selection whose rows are gone; a drag goes on to the pointer.
+    fn follow(&mut self, rows: &impl SelectRows<Key = K>) {
+        let row_of = |key: &K| rows.row_of(key);
+        if let Some(selection) = &self.selection
+            && (selection.anchor.pos(&row_of).is_none() || selection.head.pos(&row_of).is_none())
+        {
+            self.selection = None;
+            self.dragging = false;
+        }
+        if self.dragging {
+            self.update_head(rows);
+        }
     }
 
     /// Escape clears the selection; Copy copies it.

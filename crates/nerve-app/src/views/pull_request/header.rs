@@ -19,7 +19,7 @@ use crate::github::merge::{
     Availability, Method, allowed_methods, availability, default_method, readiness,
 };
 use crate::relative_time::now_ms;
-use crate::views::github_item::{opened_at, title_row};
+use crate::views::github_item::{TitleRow, opened_at};
 
 impl PullRequestPane {
     pub(super) fn header(
@@ -60,17 +60,21 @@ impl PullRequestPane {
         });
         let created = core.map(|c| c.created_at.clone());
         let pane = cx.entity().downgrade();
-        let title_row = title_row(
-            "pr",
-            title.unwrap_or_else(|| "Loading pull request".into()),
+        let title_row = TitleRow {
+            prefix: "pr",
+            title: title.unwrap_or_else(|| "Loading pull request".into()),
             number,
             url,
-            self.refreshing,
+            refreshing: self.refreshing,
+        }
+        .render(
+            &self.select.header,
             move |_, cx| {
                 let _ = pane.update(cx, |this, cx| this.refresh(cx));
             },
             cx,
         );
+        let text = |key: &'static str, text: String| self.select.header.text(key, text);
         let meta = h_flex()
             .flex_1()
             // Below this the actions wrap onto their own line.
@@ -83,11 +87,11 @@ impl PullRequestPane {
             })
             .when_some(author, |el, author| {
                 el.child(Avatar::new(Some(&author)))
-                    .child(div().flex_none().child(author))
+                    .child(div().flex_none().child(text("author", author)))
                     .child("\u{b7}")
             })
             .when_some(created, |el, created| {
-                el.child(opened_at("pr", &created, now_ms()))
+                el.child(opened_at("pr", &self.select.header, &created, now_ms()))
                     .child("\u{b7}")
             })
             .when_some(head.zip(base), |el, (head, base)| {
@@ -98,10 +102,10 @@ impl PullRequestPane {
                         .truncate()
                         .font_mono()
                         .tooltip(Tooltip::text(head.clone()))
-                        .child(head),
+                        .child(text("head", head)),
                 )
                 .child(Icon::new(IconName::ArrowRight).size(IconSize::XSmall))
-                .child(div().flex_none().font_mono().child(base))
+                .child(div().flex_none().font_mono().child(text("base", base)))
             })
             .when(checked_out, |el| {
                 el.child(

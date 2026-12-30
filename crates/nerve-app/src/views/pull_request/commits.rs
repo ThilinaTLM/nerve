@@ -17,6 +17,7 @@ impl PullRequestPane {
         let handle = self.scroll_handle(PrTab::Commits);
         let c = cx.theme().colors.clone();
         let now = now_ms();
+        let select = &self.select.body;
         let content = match (&self.commits.data, self.commits.failed) {
             (Some(response), _) => {
                 let days = commits_by_day(&response.commits, now);
@@ -35,7 +36,12 @@ impl PullRequestPane {
                         .py_4()
                         .children(days.into_iter().map(|(day, commits)| {
                             v_flex()
-                                .child(div().mb_1p5().text_color(c.text.muted).child(day))
+                                .child(
+                                    div()
+                                        .mb_1p5()
+                                        .text_color(c.text.muted)
+                                        .child(select.text(format!("day-{day}"), day)),
+                                )
                                 .child(
                                     v_flex()
                                         .rounded(radius::MD)
@@ -49,6 +55,9 @@ impl PullRequestPane {
                                                     .author_login
                                                     .clone()
                                                     .or_else(|| commit.author_name.clone());
+                                                let text = |part: &str, text: String| {
+                                                    select.text(format!("{part}-{}", commit.oid), text)
+                                                };
                                                 h_flex()
                                                     .id(ElementId::Name(
                                                         format!("pr-commit-{}", commit.oid).into(),
@@ -73,18 +82,19 @@ impl PullRequestPane {
                                                             .child(
                                                                 div()
                                                                     .truncate()
-                                                                    .child(commit.message_headline.clone()),
+                                                                    .child(text("headline", commit.message_headline.clone())),
                                                             )
                                                             .child(
                                                                 h_flex()
                                                                     .gap_1p5()
                                                                     .text_color(c.text.muted)
                                                                     .child(Avatar::new(author.as_deref()))
-                                                                    .child(
+                                                                    .child(text(
+                                                                        "author",
                                                                         author
                                                                             .clone()
                                                                             .unwrap_or_else(|| "Unknown author".into()),
-                                                                    )
+                                                                    ))
                                                                     .when_some(
                                                                         commit.authored_date.clone(),
                                                                         |el, date| {
@@ -95,7 +105,7 @@ impl PullRequestPane {
                                                                                             .into(),
                                                                                     ))
                                                                                     .tooltip(Tooltip::text(date_time(Some(&date))))
-                                                                                    .child(relative_age(Some(&date), now)),
+                                                                                    .child(text("time", relative_age(Some(&date), now))),
                                                                             )
                                                                         },
                                                                     ),
@@ -107,7 +117,11 @@ impl PullRequestPane {
                                                             el.child(DiffStat::new(add, del))
                                                         },
                                                     )
-                                                    .child(Badge::new(commit.abbrev.clone()).mono(true))
+                                                    .child(
+                                                        Badge::new(commit.abbrev.clone())
+                                                            .text(text("oid", commit.abbrev.clone()))
+                                                            .mono(true),
+                                                    )
                                             },
                                         )),
                                 )
@@ -122,12 +136,15 @@ impl PullRequestPane {
             .relative()
             .size_full()
             .child(
-                div()
-                    .id("pr-commits-scroll")
-                    .size_full()
-                    .overflow_y_scroll()
-                    .track_scroll(&handle)
-                    .child(content),
+                self.selectable_body(
+                    div()
+                        .id("pr-commits-scroll")
+                        .size_full()
+                        .overflow_y_scroll()
+                        .track_scroll(&handle)
+                        .child(content),
+                    cx,
+                ),
             )
             .vertical_scrollbar("pr-commits-scrollbar", &handle)
             .into_any_element()

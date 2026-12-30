@@ -8,8 +8,8 @@ use std::collections::HashMap;
 
 use gpui::{
     AnyElement, App, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    ParentElement, Render, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, Window, div, prelude::FluentBuilder, rems,
+    KeyDownEvent, ParentElement, Render, ScrollHandle, SharedString, StatefulInteractiveElement,
+    Styled, Subscription, Window, div, prelude::FluentBuilder, rems,
 };
 use nerve_client::contracts::operations::GithubIssueGet;
 use nerve_client::contracts::{
@@ -22,9 +22,10 @@ use nerve_ui::components::{
 use nerve_ui::prelude::*;
 
 use super::github_item::{
-    CommentCard, Linked, MAIN_WIDTH, SIDEBAR_WIDTH, WIDE_PANE, chevron, counts_summary,
-    details_toggle, linked_list, opened_at, section, title_row,
+    CommentCard, Linked, MAIN_WIDTH, SIDEBAR_WIDTH, TitleRow, WIDE_PANE, chevron, counts_summary,
+    details_toggle, linked_list, opened_at, section,
 };
+use super::page_select::{Area, PageSelect};
 use super::pull_request::Section;
 use crate::git_ui::issue_card::{label_chip, state_glyph};
 use crate::git_ui::pr_card;
@@ -53,6 +54,7 @@ pub struct IssuePane {
     wide: bool,
     linked: Vec<Linked>,
     linked_all: bool,
+    select: PageSelect,
     scroll: ScrollHandle,
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
@@ -91,6 +93,7 @@ impl IssuePane {
             wide: true,
             linked: Vec::new(),
             linked_all: false,
+            select: PageSelect::new(),
             scroll: ScrollHandle::new(),
             focus: cx.focus_handle(),
             _subscriptions: subscriptions,
@@ -194,9 +197,18 @@ impl IssuePane {
                 .text_color(c.text.muted)
                 .child(Badge::new(label).icon(icon).tone(tone))
                 .child(Avatar::new(author.as_deref()))
-                .child(author.unwrap_or_else(|| "Deleted user".into()))
+                .child(
+                    self.select
+                        .header
+                        .text("author", author.unwrap_or_else(|| "Deleted user".into())),
+                )
                 .child("\u{b7}")
-                .child(opened_at("issue", &issue.created_at, now_ms()))
+                .child(opened_at(
+                    "issue",
+                    &self.select.header,
+                    &issue.created_at,
+                    now_ms(),
+                ))
         });
         v_flex()
             .flex_none()
@@ -206,17 +218,22 @@ impl IssuePane {
             .pb_2()
             .border_b_1()
             .border_color(c.border.variant)
-            .child(title_row(
-                "issue",
-                title.unwrap_or_else(|| "Loading issue".into()),
-                self.tab.number,
-                issue.map(|issue| issue.url),
-                self.refreshing,
-                move |_, cx| {
-                    let _ = pane.update(cx, |this, cx| this.refresh(cx));
-                },
-                cx,
-            ))
+            .child(
+                TitleRow {
+                    prefix: "issue",
+                    title: title.unwrap_or_else(|| "Loading issue".into()),
+                    number: self.tab.number,
+                    url: issue.map(|issue| issue.url),
+                    refreshing: self.refreshing,
+                }
+                .render(
+                    &self.select.header,
+                    move |_, cx| {
+                        let _ = pane.update(cx, |this, cx| this.refresh(cx));
+                    },
+                    cx,
+                ),
+            )
             .children(meta)
             .into_any_element()
     }
@@ -264,9 +281,9 @@ impl IssuePane {
                     at: comment.created_at.clone(),
                     note: None,
                     url: comment.url.clone(),
-                    body: doc.map(|doc| doc.render(cx).into_any_element()),
+                    body: doc,
                 }
-                .render(now, cx)
+                .render(&self.select.body, now, cx)
             }))
             .into_any_element()
     }
@@ -367,7 +384,7 @@ impl IssuePane {
         let description = match self.docs.get("body") {
             Some(doc) => div()
                 .text_role(TextRole::Body)
-                .child(doc.render(cx))
+                .child(self.select.body.markdown("body", doc, cx))
                 .into_any_element(),
             None => Label::new("No description provided.")
                 .color(TextColor::Muted)
@@ -438,22 +455,29 @@ impl Focusable for IssuePane {
 }
 
 impl Render for IssuePane {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         nerve_ui::perf_rendered!();
         let background = cx.theme().colors.surface.editor;
         let pane = cx.entity().downgrade();
+        self.select.begin();
+        let header = self.header(cx);
         let content = match (&self.detail.data, self.detail.failed) {
             (Some(detail), _) => div()
                 .relative()
                 .flex_1()
                 .min_h_0()
                 .child(
-                    div()
-                        .id("issue-scroll")
-                        .size_full()
-                        .overflow_y_scroll()
-                        .track_scroll(&self.scroll)
-                        .child(self.body(detail, cx)),
+                    self.select.layer(
+                        Area::Body,
+                        div()
+                            .id("issue-scroll")
+                            .size_full()
+                            .overflow_y_scroll()
+                            .track_scroll(&self.scroll)
+                            .child(self.body(detail, cx)),
+                        |this: &mut Self| &mut this.select,
+                        cx,
+                    ),
                 )
                 .vertical_scrollbar("issue-scrollbar", &self.scroll)
                 .into_any_element(),
@@ -468,10 +492,18 @@ impl Render for IssuePane {
                 .into_any_element(),
             (None, false) => self.skeleton(cx),
         };
+        self.select.frame(&self.scroll, window);
+        let header =
+            (self.select).layer(Area::Header, header, |this: &mut Self| &mut this.select, cx);
         v_flex()
             .id("issue-pane")
             .key_context("IssuePane")
             .track_focus(&self.focus)
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                if this.select.key(event, &this.docs, cx) {
+                    cx.notify();
+                }
+            }))
             .relative()
             .size_full()
             .min_w_0()
@@ -484,7 +516,7 @@ impl Render for IssuePane {
                     }
                 });
             }))
-            .child(self.header(cx))
+            .child(header)
             .child(content)
     }
 }

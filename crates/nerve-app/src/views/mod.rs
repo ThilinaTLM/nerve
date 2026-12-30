@@ -9,6 +9,7 @@ pub mod model_field;
 pub mod model_picker;
 pub mod notification_entry;
 pub mod notifications;
+pub mod page_select;
 pub mod phone;
 pub mod profile_review;
 pub mod prompt_editor;

@@ -16,6 +16,8 @@ mod scroll;
 mod select;
 pub(crate) mod tools;
 
+pub(crate) use select::copy;
+
 pub use latest::{JumpToLatest, LatestLink};
 pub use menu::install_menu_host;
 pub(crate) use menu::is_menu_key;
