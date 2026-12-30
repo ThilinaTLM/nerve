@@ -25,6 +25,14 @@ pub enum DaemonTarget {
 }
 
 impl DaemonTarget {
+    /// Whether only this app reaches the daemon at its address: no browser does.
+    pub fn is_iroh(&self) -> bool {
+        #[cfg(not(target_family = "wasm"))]
+        return self.link().is_some();
+        #[cfg(target_family = "wasm")]
+        false
+    }
+
     /// The daemon's home directory, when it is on this machine.
     pub fn home(&self) -> Option<&Path> {
         match self {
@@ -60,6 +68,14 @@ impl DaemonTarget {
     /// watching it.
     pub(crate) fn local_home(&self) -> &Path {
         self.home().expect("a daemon of a home on this machine")
+    }
+
+    /// The iroh connection to a remote daemon that is reached that way.
+    pub(crate) fn link(&self) -> Option<&std::sync::Arc<nerve_iroh::Link>> {
+        match self {
+            Self::Home(_) => None,
+            Self::Server(remote) => remote.link(),
+        }
     }
 
     pub(crate) fn read_daemon_file(&self) -> Result<DaemonFile> {

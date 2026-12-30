@@ -14,6 +14,7 @@
         android:hardwareAccelerated="true"
         android:icon="@mipmap/ic_launcher"
         android:label="Nerve"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="true"
         android:theme="@style/NerveTheme">
         <!-- A change not listed in configChanges starts the activity again, which GPUI

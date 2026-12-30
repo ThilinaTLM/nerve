@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use futures::stream::{SplitSink, SplitStream};
 use futures::{SinkExt as _, StreamExt as _};
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::{
     self, Message,
@@ -18,7 +19,11 @@ use super::ConnectError;
 use crate::DaemonTarget;
 use crate::version::{accepts_version, refusal};
 
-type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
+/// TCP to a web address, or a stream of the iroh link.
+trait Io: AsyncRead + AsyncWrite + Send + Unpin {}
+impl<T: AsyncRead + AsyncWrite + Send + Unpin> Io for T {}
+
+type Socket = WebSocketStream<MaybeTlsStream<Box<dyn Io>>>;
 
 pub(super) struct Sender(SplitSink<Socket, Message>);
 pub(super) struct Receiver(SplitStream<Socket>);
@@ -63,8 +68,8 @@ pub(super) async fn connect(
         }
         DaemonTarget::Server(remote) => {
             // `http` to `ws`, `https` to `wss`.
-            let origin = remote.origin().replacen("http", "ws", 1);
-            (format!("{origin}{path}"), remote.credential())
+            let base = remote.base().replacen("http", "ws", 1);
+            (format!("{base}{path}"), remote.credential())
         }
     };
     let mut request = url
@@ -75,8 +80,11 @@ pub(super) async fn connect(
         .map_err(|e| ConnectError::Failed(e.to_string()))?;
     request.headers_mut().insert("authorization", bearer);
     let socket = match target {
-        DaemonTarget::Home(_) => tokio_tungstenite::connect_async(request).await,
-        DaemonTarget::Server(remote) => connect_to(request, remote.origin()).await,
+        DaemonTarget::Home(_) => connect_local(request).await,
+        DaemonTarget::Server(remote) => match remote.link() {
+            Some(link) => connect_over(request, link).await,
+            None => connect_to(request, remote.origin()).await,
+        },
     };
     match socket {
         Ok((socket, _)) => {
@@ -93,6 +101,16 @@ pub(super) async fn connect(
             {
                 return Err(ConnectError::SignedOut(remote.signed_out()));
             }
+            if let DaemonTarget::Server(remote) = target
+                && let Some(link) = remote.link()
+            {
+                return Err(if link.refused() {
+                    ConnectError::SignedOut(remote.signed_out())
+                } else {
+                    // Finding the server costs lookups: wait longer each time.
+                    ConnectError::Failed(format!("connecting to {}: {e}", remote.origin()))
+                });
+            }
             let reason = format!("connecting to {url}: {e}");
             Err(if is_unreachable(&e) {
                 ConnectError::Unreachable(reason)
@@ -101,6 +119,23 @@ pub(super) async fn connect(
             })
         }
     }
+}
+
+async fn connect_local(request: Request) -> Result<(Socket, Response), tungstenite::Error> {
+    let port = request.uri().port_u16().unwrap_or_default();
+    let stream = TcpStream::connect(("127.0.0.1", port)).await?;
+    let stream: Box<dyn Io> = Box::new(stream);
+    tokio_tungstenite::client_async_tls_with_config(request, stream, None, None).await
+}
+
+/// A socket on a stream of its own, which iroh encrypts.
+async fn connect_over(
+    request: Request,
+    link: &nerve_iroh::Link,
+) -> Result<(Socket, Response), tungstenite::Error> {
+    let stream = link.open().await.map_err(std::io::Error::other)?;
+    let stream: Box<dyn Io> = Box::new(stream);
+    tokio_tungstenite::client_async_tls_with_config(request, stream, None, None).await
 }
 
 /// A socket to a remote daemon: through the system's proxy when it names one,
@@ -125,6 +160,7 @@ async fn connect_to(
             TcpStream::connect((host, port)).await?
         }
     };
+    let stream: Box<dyn Io> = Box::new(stream);
     let connector = (url.scheme() == "https").then(tls).transpose()?;
     tokio_tungstenite::client_async_tls_with_config(request, stream, None, connector).await
 }

@@ -12,7 +12,7 @@
 {"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
 {"in":{"kind":"public","label":"read","url":"read","setupUrl":"read","unknownKey":1},"ok":true,"out":{"kind":"public","label":"read","url":"read","setupUrl":"read"}}
 {"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
-{"in":{"label":"read","url":"read","setupUrl":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["public","tunnel","lan","tailscale","vpn","other"],"path":["kind"],"message":"Invalid option: expected one of \"public\"|\"tunnel\"|\"lan\"|\"tailscale\"|\"vpn\"|\"other\""}]}
+{"in":{"label":"read","url":"read","setupUrl":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["public","tunnel","lan","tailscale","vpn","iroh","other"],"path":["kind"],"message":"Invalid option: expected one of \"public\"|\"tunnel\"|\"lan\"|\"tailscale\"|\"vpn\"|\"iroh\"|\"other\""}]}
 {"in":{"kind":"public","url":"read","setupUrl":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["label"],"message":"Invalid input: expected string, received undefined"}]}
 {"in":{"kind":"public","label":null,"url":"read","setupUrl":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["label"],"message":"Invalid input: expected string, received null"}]}
 {"in":{"kind":"public","label":7,"url":"read","setupUrl":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["label"],"message":"Invalid input: expected string, received number"}]}

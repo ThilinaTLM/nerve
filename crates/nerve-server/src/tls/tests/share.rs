@@ -22,8 +22,7 @@ fn offers_certified_networks_best_first_and_skips_bridges() {
     let offered = origins(
         &Listening {
             bound: "0.0.0.0",
-            http_port: 3747,
-            https_port: 3748,
+            port: 3748,
             certified: &certified,
         },
         &interfaces,
@@ -36,7 +35,7 @@ fn offers_certified_networks_best_first_and_skips_bridges() {
     assert_eq!(offered[0].origin, "https://192.168.1.20:3748");
     assert_eq!(
         offered[0].setup_origin.as_deref(),
-        Some("http://192.168.1.20:3747")
+        Some("http://192.168.1.20:3748")
     );
 }
 
@@ -57,8 +56,7 @@ fn offered(bound: &str, certified: &[&str]) -> Vec<ShareOrigin> {
     let certified: Vec<String> = certified.iter().map(|host| (*host).to_owned()).collect();
     let listening = Listening {
         bound,
-        http_port: 3747,
-        https_port: 3748,
+        port: 3748,
         certified: &certified,
     };
     origins(&listening, &interfaces)
@@ -86,7 +84,7 @@ fn lists_one_origin_per_reachable_network_local_first() {
         (
             label.to_owned(),
             format!("https://{address}:3748"),
-            format!("http://{address}:3747"),
+            format!("http://{address}:3748"),
         )
     });
     assert_eq!(listed, expected);

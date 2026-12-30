@@ -50,6 +50,8 @@ pub trait ShareOrigins: Send + Sync {
     /// The private tunnel's origin while it serves requests.
     fn tunnel(&self) -> Option<String>;
     fn lan(&self) -> Vec<ShareOrigin>;
+    /// The `iroh://` address while apps can connect there.
+    fn iroh(&self) -> Option<String>;
 }
 
 /// The client of a request, for the audit log.
@@ -181,6 +183,13 @@ impl AccessService {
         }
     }
 
+    /// Whether an app with this key may connect over iroh: it is paired, or a
+    /// pairing code is waiting to be used. Everyone else is turned away before
+    /// they can send a request.
+    pub fn admits_iroh_key(&self, key: &str) -> bool {
+        self.devices.knows_iroh_key(key) || self.pairing.pending((self.now)()) > 0
+    }
+
     pub fn issue_ticket(&self, principal: Principal) -> Result<String, HttpError> {
         self.tickets
             .issue(principal, (self.now)())
@@ -228,6 +237,15 @@ impl AccessService {
                 .map(|origin| format!("{origin}/mobile-setup#pair={}", code.code));
             links.push(link(share.kind, &share.label, &share.origin, setup));
         }
+        // Last: only the apps can open it, not a phone's camera or browser.
+        if let Some(address) = origins.and_then(|o| o.iroh()) {
+            links.push(link(
+                PairingLinkKind::Iroh,
+                "Direct (Nerve app)",
+                &address,
+                None,
+            ));
+        }
         Ok(PairingCode {
             code: code.code,
             expires_at: code.expires_at as f64,
@@ -256,6 +274,7 @@ impl AccessService {
                 method,
                 ip: Some(&meta.client.ip),
                 user_agent: meta.user_agent,
+                iroh_key: meta.client.iroh_key.as_deref(),
             })
             .await
             .map_err(internal)?;
@@ -509,7 +528,13 @@ impl Devices for AccessService {
         Box::pin(async move {
             let verdict = self
                 .devices
-                .authenticate(credential, Some(&client.ip), user_agent, allow_rotation)
+                .authenticate(
+                    credential,
+                    Some(&client.ip),
+                    user_agent,
+                    client.iroh_key.as_deref(),
+                    allow_rotation,
+                )
                 .await;
             match verdict {
                 Ok(Verdict::Ok { device, rotated }) => DeviceAuth::Accepted {

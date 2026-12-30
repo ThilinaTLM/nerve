@@ -1,0 +1,17 @@
+{"type":"AccessRemoteChangedNotice"}
+{"in":{"remoteAccess":{"method":"tailscale","status":{"state":"off"}}},"ok":true}
+{"in":{"remoteAccess":{"method":"tailscale","status":{"state":"starting"}}},"ok":true}
+{"in":{"remoteAccess":{"method":"tailscale","status":{"state":"certificate","address":"https://example.com/a"}}},"ok":true}
+{"in":{"remoteAccess":{"method":"tailscale","status":{"state":"ready","address":"https://example.com/a"}}},"ok":true}
+{"in":{"remoteAccess":{"method":"tailscale","status":{"state":"problem","problem":{"code":"permission_denied"}}}},"ok":true}
+{"in":{"remoteAccess":{"method":"tailscale","status":{"state":"problem","problem":{"code":"not_installed"}}}},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"remoteAccess":{"method":"tailscale","status":{"state":"off"}},"unknownKey":1},"ok":true,"out":{"remoteAccess":{"method":"tailscale","status":{"state":"off"}}}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["remoteAccess"],"message":"Invalid input: expected object, received undefined"}]}
+{"in":{"remoteAccess":{"method":"tailscale","status":null}},"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":["remoteAccess","status"],"message":"Invalid input: expected object, received null"}]}
+{"in":{"remoteAccess":{"method":"tailscale","status":{"state":"off","unknownKey":1}}},"ok":true,"out":{"remoteAccess":{"method":"tailscale","status":{"state":"off"}}}}
+{"in":{"remoteAccess":{"method":"tailscale","status":"x"}},"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":["remoteAccess","status"],"message":"Invalid input: expected object, received string"}]}
+{"in":{"remoteAccess":{"method":"tailscale","status":{}}},"ok":false,"issues":[{"code":"invalid_union","errors":[],"note":"No matching discriminator","discriminator":"state","options":["off","starting","certificate","ready","problem"],"path":["remoteAccess","status","state"],"message":"Invalid discriminator value. Expected 'off' | 'starting' | 'certificate' | 'ready' | 'problem'"}]}
+{"in":{"remoteAccess":{"method":"tailscale","status":{"state":"starting"}},"unknownKey":1},"ok":true,"out":{"remoteAccess":{"method":"tailscale","status":{"state":"starting"}}}}
+{"in":{"remoteAccess":{"method":"tailscale","status":{"state":"starting","unknownKey":1}}},"ok":true,"out":{"remoteAccess":{"method":"tailscale","status":{"state":"starting"}}}}

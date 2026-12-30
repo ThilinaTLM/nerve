@@ -155,3 +155,18 @@ fn tunnel_headers_on_the_main_listener_gain_nothing() {
     assert!(!client.secure && !client.transport_ok && !client.local_eligible);
     assert_eq!(client.ip, "127.0.0.1");
 }
+
+/// Whatever it claims, an app over iroh is a remote client named by its key.
+#[test]
+fn an_iroh_app_is_never_local() {
+    let mut headers = HeaderMap::new();
+    headers.insert("host", "127.0.0.1".parse().unwrap());
+    headers.insert("x-forwarded-for", "127.0.0.1".parse().unwrap());
+    let conn = ConnInfo {
+        iroh_key: Some("0123456789abcdef0123".into()),
+        ..ConnInfo::default()
+    };
+    let client = resolve(&headers, conn, &ClientResolution::default());
+    assert!(client.transport_ok && !client.local_eligible && !client.loopback_peer);
+    assert_eq!(client.ip, "iroh:0123456789abcdef");
+}

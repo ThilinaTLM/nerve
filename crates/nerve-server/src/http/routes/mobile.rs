@@ -1,5 +1,6 @@
-//! `/mobile-setup` and the CA download, over plain HTTP so a phone can trust the
-//! certificate. Nothing on them is secret: a pairing code stays in the fragment.
+//! `/mobile-setup` and the CA download: all that the port for the same network answers
+//! over plain HTTP, so that a phone can trust the certificate. Nothing on them is
+//! secret: a pairing code stays in the fragment.
 
 use std::sync::Arc;
 
@@ -10,15 +11,16 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 
 use crate::http::host::normalize_hostname;
+use crate::network::Network;
 
 const PAGE: &str = include_str!("mobile/setup.html");
 const STYLES: &str = include_str!("mobile/styles.css");
 
-/// What the pages say while mobile HTTPS listens.
+/// What the pages say while HTTPS for the same network listens.
 #[derive(Debug)]
 pub struct MobileHttps {
-    pub http_port: u16,
-    pub https_port: u16,
+    /// Of HTTPS and of these pages.
+    pub port: u16,
     pub primary_host: String,
     pub hosts: Vec<String>,
     pub ca_cert_pem: String,
@@ -26,14 +28,14 @@ pub struct MobileHttps {
 
 impl MobileHttps {
     pub fn app_url(&self, host: &str) -> String {
-        format!("https://{}:{}", bracketed(host), self.https_port)
+        format!("https://{}:{}", bracketed(host), self.port)
     }
 
     pub fn ca_cert_url(&self, host: &str) -> String {
         format!(
             "http://{}:{}/nerve-local-ca.pem",
             bracketed(host),
-            self.http_port
+            self.port
         )
     }
 }
@@ -54,20 +56,20 @@ fn escape(value: &str) -> String {
         .replace('"', "&quot;")
 }
 
-/// `None` answers 404, so the app's `index.html` is not served instead.
-pub fn router(https: Option<Arc<MobileHttps>>) -> Router {
+pub fn router(network: Arc<Network>) -> Router {
     Router::new()
         .route("/mobile-setup", get(setup))
         .route("/nerve-local-ca.pem", get(certificate))
-        .with_state(https)
+        .fallback(|| async { not_found() })
+        .with_state(network)
 }
 
 fn not_found() -> Response {
     (StatusCode::NOT_FOUND, "Not found").into_response()
 }
 
-async fn setup(State(https): State<Option<Arc<MobileHttps>>>, headers: HeaderMap) -> Response {
-    let Some(https) = https else {
+async fn setup(State(network): State<Arc<Network>>, headers: HeaderMap) -> Response {
+    let Some(https) = network.lan_https() else {
         return not_found();
     };
     // Stay on the network the visitor came through when the certificate covers it.
@@ -92,8 +94,8 @@ async fn setup(State(https): State<Option<Arc<MobileHttps>>>, headers: HeaderMap
         .into_response()
 }
 
-async fn certificate(State(https): State<Option<Arc<MobileHttps>>>) -> Response {
-    let Some(https) = https else {
+async fn certificate(State(network): State<Arc<Network>>) -> Response {
+    let Some(https) = network.lan_https() else {
         return not_found();
     };
     (

@@ -1,4 +1,4 @@
-{"type":"TunnelProblem"}
+{"type":"RemoteAccessProblem"}
 {"in":{"code":"not_installed"},"ok":true}
 {"in":{"code":"not_running"},"ok":true}
 {"in":{"code":"no_magic_dns"},"ok":true}

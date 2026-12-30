@@ -167,7 +167,7 @@ impl Render for ConnectPage {
                     Icon::new(IconName::Server)
                         .color(TextColor::Muted)
                         .into_any_element(),
-                    server.name().to_string().into(),
+                    server.name().into(),
                     Some("Paired".into()),
                     cx,
                 )
@@ -180,7 +180,7 @@ impl Render for ConnectPage {
             Some(origin) => h_flex()
                 .gap_2()
                 .child(Spinner::new().size(IconSize::Small).color(TextColor::Muted))
-                .child(Label::new(format!("Connecting to {origin}")).color(TextColor::Muted))
+                .child(Label::new(format!("Connecting to {}", crate::servers::name(&origin))).color(TextColor::Muted))
                 .into_any_element(),
             None => v_flex()
                 .w_full()

@@ -24,8 +24,10 @@ pub struct Bootstrap {
     pub allowed_hosts: String,
     /// `NERVE_OAUTH_REFRESH`; off leaves copied OAuth sign-ins untouched.
     pub oauth_refresh: bool,
-    /// The port of mobile HTTPS, when it is on.
+    /// The port of HTTPS for the same network, when it is on at every start.
     pub mobile_https: Option<u16>,
+    /// The HTTPS port, when a flag or variable sets it.
+    pub https_port: Option<u16>,
     /// The origin behind a reverse proxy.
     pub public_url: Option<url::Url>,
     /// Checked addresses and ranges of that proxy.
@@ -149,6 +151,7 @@ pub fn resolve(
         allowed_hosts: get("NERVE_ALLOWED_HOSTS").unwrap_or_default(),
         oauth_refresh: oauth_refresh(&get)?,
         mobile_https: values.mobile_https.then_some(values.https_port),
+        https_port: values.https_port_fixed.then_some(values.https_port),
         public_url,
         trust_proxy_peers: values.trust_proxy_peers,
         limits: Limits {

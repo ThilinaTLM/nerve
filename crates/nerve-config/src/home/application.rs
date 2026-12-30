@@ -42,6 +42,8 @@ pub struct StartupValues {
     pub allow_remote: bool,
     pub mobile_https: bool,
     pub https_port: u16,
+    /// By a flag or variable: the saved port does not count.
+    pub https_port_fixed: bool,
     /// Empty when unset.
     pub public_url: String,
     pub trust_proxy_peers: Vec<String>,
@@ -397,6 +399,7 @@ pub fn resolve_application_configuration(
         allow_remote: allow_remote.value == true,
         mobile_https: mobile_https.value == true,
         https_port: number(&https_port) as u16,
+        https_port_fixed: !https_port.editable,
         public_url: text(&public_url),
         trust_proxy_peers: trust_peers
             .value
@@ -424,11 +427,16 @@ pub fn resolve_application_configuration(
         "daemon",
         ("diagnostics", "retentionDays"),
     );
-    let tunnel = &network["tunnel"];
-    let tunnel_enabled = tunnel["enabled"].as_bool().unwrap_or(false);
-    let tunnel_port = tunnel["httpsPort"].whole_u64().unwrap_or(443);
+    let remote = &network["remoteAccess"];
+    let remote_enabled = remote["enabled"].as_bool().unwrap_or(false);
+    let remote_method = remote["method"].as_str().unwrap_or("lan");
+    let tailscale_port = remote["tailscale"]["httpsPort"].whole_u64().unwrap_or(443);
     let a = &active;
     let net = |selected, saved: Value, name| leaf(selected, saved, "daemon", a, ("network", name));
+    // Remote access applies on save, so its active value is the saved one.
+    let on_save = |selected, saved: Value, name| {
+        leaf(selected, saved, "none", &Value::Null, ("network", name))
+    };
     let res = |selected, name: &str| {
         leaf(
             selected,
@@ -491,12 +499,12 @@ pub fn resolve_application_configuration(
                 "port": net(port, network["port"].clone(), "port"),
                 "allowRemote": net(allow_remote, network["allowRemote"].clone(), "allowRemote"),
                 "mobileHttps": net(mobile_https, network["mobileHttps"].clone(), "mobileHttps"),
-                "httpsPort": net(https_port, network["httpsPort"].clone(), "httpsPort"),
+                "httpsPort": on_save(https_port, network["httpsPort"].clone(), "httpsPort"),
                 "publicUrl": net(public_url, saved_public_url.into(), "publicUrl"),
                 "trustProxyPeers": net(trust_peers, saved_peers, "trustProxyPeers"),
-                // The tunnel applies on save, so its active value is the saved one.
-                "tunnelEnabled": leaf(from_settings(tunnel_enabled), tunnel_enabled, "none", &Value::Null, ("network", "tunnelEnabled")),
-                "tunnelHttpsPort": leaf(from_settings(tunnel_port), tunnel_port, "none", &Value::Null, ("network", "tunnelHttpsPort")),
+                "remoteEnabled": on_save(from_settings(remote_enabled), remote_enabled.into(), "remoteEnabled"),
+                "remoteMethod": on_save(from_settings(remote_method), remote_method.into(), "remoteMethod"),
+                "tailscalePort": on_save(from_settings(tailscale_port), tailscale_port.into(), "tailscalePort"),
             },
             "diagnostics": {
                 "retentionDays": retention,

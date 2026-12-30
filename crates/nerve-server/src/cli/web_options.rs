@@ -158,7 +158,7 @@ pub fn connect_link(page: &str, server: &str, code: &str) -> String {
     format!("{page}/#server={server}&pair={code}")
 }
 
-/// What to do about a tunnel problem (`TunnelProblem` on the wire), for a
+/// What to do about a tunnel problem (`RemoteAccessProblem` on the wire), for a
 /// terminal.
 pub fn tunnel_problem_text(problem: &Value) -> String {
     let port = &problem["httpsPort"];

@@ -116,6 +116,7 @@ fn conn(peer: &str, tls: bool) -> ConnInfo {
         peer: Some(peer.parse().unwrap()),
         tls,
         via_tunnel: false,
+        iroh_key: None,
     }
 }
 
@@ -595,6 +596,10 @@ async fn refuses_requests_marked_as_funnel_traffic() {
 struct Tunnel(std::sync::Mutex<Option<String>>);
 
 impl ShareOrigins for Tunnel {
+    fn iroh(&self) -> Option<String> {
+        None
+    }
+
     fn tunnel(&self) -> Option<String> {
         self.0.lock().unwrap().clone()
     }

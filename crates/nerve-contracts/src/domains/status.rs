@@ -130,7 +130,8 @@ pub struct StatusResponse {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub mobile_https: ::std::option::Option<StatusResponseMobileHttps>,
-    pub tunnel: TunnelStatus,
+    #[serde(rename = "remoteAccess")]
+    pub remote_access: RemoteAccessStatus,
     pub storage: StatusResponseStorage,
     pub runtime: StatusResponseRuntime,
     #[serde(rename = "resourceContainment")]

@@ -37,6 +37,10 @@ struct Record {
     previous_hash: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     previous_until: Option<f64>,
+    /// The public key of an app paired over iroh. Its credential works with this
+    /// key only, and the credential of any other device never over iroh.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    iroh_key: Option<String>,
     /// Stays on the server; never part of `device`.
     #[serde(skip_serializing_if = "Option::is_none")]
     push_subscription: Option<PushSubscription>,
@@ -69,6 +73,7 @@ pub struct NewDevice<'a> {
     pub method: DeviceMethod,
     pub ip: Option<&'a str>,
     pub user_agent: Option<&'a str>,
+    pub iroh_key: Option<&'a str>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -211,6 +216,7 @@ impl DeviceStore {
             secret_issued_at: now as f64,
             previous_hash: None,
             previous_until: None,
+            iroh_key: new.iroh_key.map(str::to_owned),
             push_subscription: None,
         });
         self.persist().await?;
@@ -223,6 +229,7 @@ impl DeviceStore {
         credential: &str,
         ip: Option<&str>,
         user_agent: Option<&str>,
+        iroh_key: Option<&str>,
         allow_rotation: bool,
     ) -> Result<Verdict, DeviceError> {
         let Some((id, secret)) = parse_credential(credential) else {
@@ -243,7 +250,7 @@ impl DeviceStore {
                     .previous_hash
                     .as_deref()
                     .is_some_and(|hash| matches(hash, secret));
-            if !current && !previous {
+            if (!current && !previous) || record.iroh_key.as_deref() != iroh_key {
                 return Ok(Verdict::Unknown);
             }
             if !is_active(&record.device, now) {
@@ -330,6 +337,14 @@ impl DeviceStore {
             .collect();
         views.sort_by(|a, b| b.last_seen_at.total_cmp(&a.last_seen_at));
         views
+    }
+
+    /// Whether an app with this key is paired and its access has not expired.
+    pub fn knows_iroh_key(&self, key: &str) -> bool {
+        let now = (self.now)();
+        let state = self.state();
+        let mut records = state.records.iter();
+        records.any(|r| r.iroh_key.as_deref() == Some(key) && is_active(&r.device, now))
     }
 
     pub fn active_count(&self) -> usize {

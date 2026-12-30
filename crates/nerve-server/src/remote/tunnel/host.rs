@@ -6,39 +6,69 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nerve_config::home::HomeSettings;
-use nerve_contracts::TunnelStatus;
-use nerve_protocol::ports::NoticeSink;
-use serde_json::json;
+use nerve_contracts::{RemoteAccessMethod, RemoteAccessState};
 use tokio_util::sync::CancellationToken;
 
 use super::tailscale::{Cli, Tailscale, locate};
-use super::{TunnelHost, TunnelListener, Wanted};
+use super::{TunnelHost, TunnelListener, TunnelService, Wanted};
 use crate::http::app::Front;
 use crate::http::listener;
 use crate::network::Network;
-use crate::ws::hub::Hub;
+use crate::remote::{Board, Transport, network};
 
 /// The first certificate took about 35 s on a real tailnet; allow headroom.
 const WARM_UP: Duration = Duration::from_secs(120);
 const WARM_UP_ATTEMPT: Duration = Duration::from_secs(30);
 
-/// What the saved settings ask of the tunnel.
-pub fn wanted(settings: &HomeSettings) -> anyhow::Result<Wanted> {
-    let settings = serde_json::to_value(settings.current().settings()?)?;
-    let tunnel = &settings["application"]["network"]["tunnel"];
-    Ok(Wanted {
-        enabled: tunnel["enabled"].as_bool().unwrap_or(false),
-        https_port: tunnel["httpsPort"].whole_u64().unwrap_or(443),
-        listener_port: tunnel["listenerPort"]
-            .whole_u64()
-            .and_then(|port| u16::try_from(port).ok()),
-    })
+/// The tunnel as one way of remote access.
+pub struct TailscaleAccess {
+    service: TunnelService,
+    settings: HomeSettings,
+}
+
+impl TailscaleAccess {
+    pub fn new(tunnel: ServerTunnel) -> Self {
+        TailscaleAccess {
+            settings: tunnel.settings.clone(),
+            service: TunnelService::new(Arc::new(tunnel)),
+        }
+    }
+
+    fn wanted(&self, enabled: bool) -> anyhow::Result<Wanted> {
+        let network = network(&self.settings)?;
+        let tailscale = &network["remoteAccess"]["tailscale"];
+        Ok(Wanted {
+            enabled,
+            https_port: tailscale["httpsPort"].whole_u64().unwrap_or(443),
+            listener_port: tailscale["listenerPort"]
+                .whole_u64()
+                .and_then(|port| u16::try_from(port).ok()),
+        })
+    }
+}
+
+#[async_trait]
+impl Transport for TailscaleAccess {
+    fn method(&self) -> RemoteAccessMethod {
+        RemoteAccessMethod::Tailscale
+    }
+
+    async fn apply(&self, on: bool) {
+        match self.wanted(on) {
+            Ok(wanted) => self.service.apply(wanted).await,
+            Err(error) => tracing::warn!(%error, "cannot read the Tailscale settings"),
+        }
+    }
+
+    async fn close(&self) {
+        self.service.close().await;
+    }
 }
 
 pub struct ServerTunnel {
     pub front: Arc<Front>,
     pub network: Arc<Network>,
-    pub hub: Arc<Hub>,
+    pub board: Arc<Board>,
     pub settings: HomeSettings,
     pub stop: CancellationToken,
 }
@@ -75,7 +105,7 @@ impl TunnelHost for ServerTunnel {
         let port = socket.local_addr()?.port();
         let stop = self.stop.child_token();
         let front = self.front.clone();
-        tokio::spawn(listener::serve(socket, front, true, None, stop.clone()));
+        tokio::spawn(listener::serve(socket, front, true, stop.clone()));
         Ok(Box::new(Listening { port, stop }))
     }
 
@@ -83,7 +113,8 @@ impl TunnelHost for ServerTunnel {
         let current = self.settings.current().settings();
         let mut settings =
             serde_json::to_value(current.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-        settings["application"]["network"]["tunnel"]["listenerPort"] = port.into();
+        settings["application"]["network"]["remoteAccess"]["tailscale"]["listenerPort"] =
+            port.into();
         let settings = serde_json::from_value(settings).map_err(|e| e.to_string())?;
         let saved = self.settings.save_settings(settings).await;
         saved.map(drop).map_err(|e| e.to_string())
@@ -112,8 +143,8 @@ impl TunnelHost for ServerTunnel {
         self.network.set_tunnel_origin(origin);
     }
 
-    fn publish(&self, status: &TunnelStatus) {
-        self.hub
-            .publish("access.tunnel_changed", json!({ "status": status }));
+    fn publish(&self, status: &RemoteAccessState) {
+        self.board
+            .report(RemoteAccessMethod::Tailscale, status.clone());
     }
 }

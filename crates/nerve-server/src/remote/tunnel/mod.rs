@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex as StdMutex, PoisonError, Weak};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use nerve_contracts::{TunnelProblem, TunnelStatus};
+use nerve_contracts::{RemoteAccessProblem, RemoteAccessState};
 use tokio::sync::Mutex;
 
 use self::tailscale::{ServeEntry, Tailscale, funnel_exposes, node_host, serve_entry};
@@ -39,7 +39,7 @@ pub trait TunnelHost: Send + Sync {
     async fn warm_up(&self, url: &str) -> bool;
     /// The origin requests of the tunnel are resolved against.
     fn set_origin(&self, origin: Option<String>);
-    fn publish(&self, status: &TunnelStatus);
+    fn publish(&self, status: &RemoteAccessState);
 }
 
 /// What the saved settings ask for.
@@ -76,7 +76,7 @@ struct State {
 
 struct Inner {
     host: Arc<dyn TunnelHost>,
-    status: StdMutex<TunnelStatus>,
+    status: StdMutex<RemoteAccessState>,
     state: Mutex<State>,
     drift_every: Duration,
 }
@@ -84,26 +84,26 @@ struct Inner {
 #[derive(Clone)]
 pub struct TunnelService(Arc<Inner>);
 
-fn failed(detail: impl ToString) -> TunnelProblem {
-    TunnelProblem::CommandFailed {
+fn failed(detail: impl ToString) -> RemoteAccessProblem {
+    RemoteAccessProblem::CommandFailed {
         detail: detail.to_string(),
     }
 }
 
 impl Inner {
-    fn set(&self, status: TunnelStatus) {
+    fn set(&self, status: RemoteAccessState) {
         let mut held = self.status.lock().unwrap_or_else(PoisonError::into_inner);
         *held = status.clone();
         drop(held);
         self.host.publish(&status);
     }
 
-    fn fail(&self, problem: TunnelProblem) {
+    fn fail(&self, problem: RemoteAccessProblem) {
         tracing::warn!(?problem, "the private tunnel is unavailable");
-        self.set(TunnelStatus::Problem { problem });
+        self.set(RemoteAccessState::Problem { problem });
     }
 
-    fn status(&self) -> TunnelStatus {
+    fn status(&self) -> RemoteAccessState {
         let held = self.status.lock().unwrap_or_else(PoisonError::into_inner);
         held.clone()
     }
@@ -118,7 +118,7 @@ impl Inner {
     }
 
     /// Removes the Serve entry when it is ours.
-    async fn remove_entry(served: &Served) -> Result<(), TunnelProblem> {
+    async fn remove_entry(served: &Served) -> Result<(), RemoteAccessProblem> {
         let status = served.cli.serve_status().await.map_err(failed)?;
         let entry = serve_entry(
             &status,
@@ -144,8 +144,8 @@ impl Inner {
             self.fail(problem);
             return false;
         }
-        if self.status() != TunnelStatus::Off {
-            self.set(TunnelStatus::Off);
+        if self.status() != RemoteAccessState::Off {
+            self.set(RemoteAccessState::Off);
         }
         true
     }
@@ -153,14 +153,14 @@ impl Inner {
     async fn begin(
         &self,
         wanted: Wanted,
-    ) -> Result<(Box<dyn TunnelListener>, Served), TunnelProblem> {
+    ) -> Result<(Box<dyn TunnelListener>, Served), RemoteAccessProblem> {
         let cli = self.host.tailscale().await;
-        let cli = cli.ok_or(TunnelProblem::NotInstalled)?;
+        let cli = cli.ok_or(RemoteAccessProblem::NotInstalled)?;
         let node = cli.status().await.map_err(|message| {
             // `tailscale status` fails outright when tailscaled is not running.
             let lower = message.to_lowercase();
             if lower.contains("tailscaled") || lower.contains("connect") {
-                TunnelProblem::NotRunning
+                RemoteAccessProblem::NotRunning
             } else {
                 failed(message)
             }
@@ -189,7 +189,7 @@ impl Inner {
         wanted: Wanted,
         port: u16,
         served: &Served,
-    ) -> Result<(), TunnelProblem> {
+    ) -> Result<(), RemoteAccessProblem> {
         if Some(port) != wanted.listener_port {
             self.host.save_listener_port(port).await.map_err(failed)?;
         }
@@ -207,7 +207,7 @@ impl Inner {
             previous.as_deref(),
         );
         if entry == ServeEntry::Other {
-            return Err(TunnelProblem::PortInUse {
+            return Err(RemoteAccessProblem::PortInUse {
                 https_port: https_port as i64,
             });
         }
@@ -216,7 +216,7 @@ impl Inner {
                 // The problem to report is the exposure.
                 let _ = Self::remove_entry(served).await;
             }
-            return Err(TunnelProblem::FunnelEnabled {
+            return Err(RemoteAccessProblem::FunnelEnabled {
                 https_port: https_port as i64,
             });
         }
@@ -265,11 +265,11 @@ impl Inner {
             tracing::warn!(?problem, "cannot remove the Serve entry");
         }
         self.fail(if funnel {
-            TunnelProblem::FunnelEnabled {
+            RemoteAccessProblem::FunnelEnabled {
                 https_port: served.https_port as i64,
             }
         } else {
-            TunnelProblem::EntryChanged
+            RemoteAccessProblem::EntryChanged
         });
         false
     }
@@ -295,7 +295,7 @@ impl TunnelService {
     pub fn checking_every(host: Arc<dyn TunnelHost>, drift_every: Duration) -> Self {
         TunnelService(Arc::new(Inner {
             host,
-            status: StdMutex::new(TunnelStatus::Off),
+            status: StdMutex::new(RemoteAccessState::Off),
             state: Mutex::new(State {
                 active: None,
                 leftover: None,
@@ -307,7 +307,7 @@ impl TunnelService {
         }))
     }
 
-    pub fn status(&self) -> TunnelStatus {
+    pub fn status(&self) -> RemoteAccessState {
         self.0.status()
     }
 
@@ -319,13 +319,13 @@ impl TunnelService {
         let changed = wanted.enabled != state.enabled || wanted.https_port != state.https_port;
         state.enabled = wanted.enabled;
         state.https_port = wanted.https_port;
-        if !changed && !matches!(inner.status(), TunnelStatus::Problem { .. }) {
+        if !changed && !matches!(inner.status(), RemoteAccessState::Problem { .. }) {
             return;
         }
         if !inner.stop(&mut state).await || !wanted.enabled {
             return;
         }
-        inner.set(TunnelStatus::Starting);
+        inner.set(RemoteAccessState::Starting);
         let (listener, served) = match inner.begin(wanted).await {
             Ok(started) => started,
             Err(problem) => return inner.fail(problem),
@@ -342,7 +342,9 @@ impl TunnelService {
             id,
         });
         inner.host.set_origin(Some(url.clone()));
-        inner.set(TunnelStatus::Certificate { url: url.clone() });
+        inner.set(RemoteAccessState::Certificate {
+            address: url.clone(),
+        });
         watch(Arc::downgrade(inner), id, inner.drift_every);
         // Outside the lock: issuing takes tens of seconds and must not delay off.
         let inner = inner.clone();
@@ -354,7 +356,7 @@ impl TunnelService {
             }
             // After a timeout the tunnel stays up: a late certificate still works.
             if ready {
-                inner.set(TunnelStatus::Ready { url });
+                inner.set(RemoteAccessState::Ready { address: url });
             } else {
                 inner.fail(failed("Tailscale could not get a certificate"));
             }

@@ -626,7 +626,7 @@ impl FilePane {
                 cx.emit(FileEvent::CompareRequested);
             }
             PaneEvent::MoreItem(ix) => {
-                if let Some(action) = self.more_actions().get(*ix).copied() {
+                if let Some(action) = self.more_actions(cx).get(*ix).copied() {
                     self.run_more(action, window, cx);
                 }
             }

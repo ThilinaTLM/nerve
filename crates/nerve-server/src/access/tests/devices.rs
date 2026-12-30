@@ -36,12 +36,13 @@ fn phone() -> NewDevice<'static> {
         method: DeviceMethod::Pairing,
         ip: Some("10.0.0.2"),
         user_agent: None,
+        iroh_key: None,
     }
 }
 
 async fn check(store: &DeviceStore, credential: &str) -> Verdict {
     store
-        .authenticate(credential, None, None, true)
+        .authenticate(credential, None, None, None, true)
         .await
         .unwrap()
 }
@@ -211,4 +212,31 @@ async fn the_file_is_private() {
     fixture.store().await.create(phone()).await.unwrap();
     let metadata = std::fs::metadata(fixture.dir.path().join("devices.json")).unwrap();
     assert_eq!(metadata.permissions().mode() & 0o777, 0o600);
+}
+
+/// A stolen credential is useless without the key of the app it was made for.
+#[tokio::test]
+async fn an_iroh_credential_works_with_its_own_key_only() {
+    let fixture = Fixture::new();
+    let store = fixture.store().await;
+    let app = NewDevice {
+        iroh_key: Some("app"),
+        ..phone()
+    };
+    let (device, credential) = store.create(app).await.unwrap();
+    let (_, other) = store.create(phone()).await.unwrap();
+    let store = fixture.store().await;
+    for (credential, key, accepted) in [
+        (&credential, Some("app"), true),
+        (&credential, Some("stranger"), false),
+        (&credential, None, false),
+        (&other, Some("app"), false),
+        (&other, None, true),
+    ] {
+        let verdict = store.authenticate(credential, None, None, key, true).await;
+        assert_eq!(matches!(verdict, Ok(Verdict::Ok { .. })), accepted);
+    }
+    assert!(store.knows_iroh_key("app") && !store.knows_iroh_key("stranger"));
+    store.revoke(&device.id).await.unwrap();
+    assert!(!store.knows_iroh_key("app"));
 }

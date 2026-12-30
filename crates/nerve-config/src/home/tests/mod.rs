@@ -76,6 +76,50 @@ async fn retired_log_settings_do_not_make_an_old_document_invalid() {
     assert!(read().get("diagnostics").is_none());
 }
 
+#[test]
+fn earlier_remote_access_switches_become_the_chosen_method() {
+    let read = |network: Value| {
+        let mut document = defaults::USER_CONFIGURATION["daemon"].clone();
+        overlay(&mut document["network"], &network);
+        HomeDocument::Daemon.decode(&document).unwrap()["network"].clone()
+    };
+    let tunnel = json!({"enabled": true, "httpsPort": 8443, "listenerPort": 5000});
+    let lan = json!({"host": "0.0.0.0", "allowRemote": true, "mobileHttps": true});
+
+    let tailscale = json!({"httpsPort": 8443, "listenerPort": 5000});
+    let network = read(json!({"tunnel": tunnel}));
+    let expected = json!({"enabled": true, "method": "tailscale", "tailscale": tailscale});
+    assert_eq!(network["remoteAccess"], expected);
+    assert!(network["tunnel"].is_null());
+
+    let network = read(lan.clone());
+    let expected = json!({"enabled": true, "method": "lan"});
+    assert_eq!(network["remoteAccess"], expected);
+    assert_eq!(network["host"], "127.0.0.1");
+    assert_eq!(network["allowRemote"], false);
+
+    // Nobody loses a way in: with both on, the network stays open as before.
+    let mut both = lan.clone();
+    both["tunnel"] = tunnel;
+    let network = read(both);
+    assert_eq!(network["remoteAccess"]["method"], "tailscale");
+    assert_eq!(network["mobileHttps"], true);
+
+    // A reverse proxy needs the listener as it is.
+    let mut proxied = lan;
+    proxied["publicUrl"] = "https://nerve.example.com".into();
+    assert_eq!(read(proxied.clone())["host"], "0.0.0.0");
+    assert!(read(proxied)["remoteAccess"].is_null());
+    // The choice wins over what an older version left.
+    let network = read(json!({
+        "remoteAccess": {"enabled": false, "method": "iroh"}, "tunnel": {"enabled": true},
+    }));
+    assert_eq!(
+        network["remoteAccess"],
+        json!({"enabled": false, "method": "iroh"})
+    );
+}
+
 #[tokio::test]
 async fn reset_quarantines_the_original() {
     let dir = tempfile::tempdir().unwrap();

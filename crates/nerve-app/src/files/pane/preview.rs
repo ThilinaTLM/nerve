@@ -530,7 +530,7 @@ impl FilePane {
     // ---------- More actions ----------
 
     /// The More menu's actions after the editor pane's own items.
-    pub(super) fn more_actions(&self) -> Vec<MoreAction> {
+    pub(super) fn more_actions(&self, cx: &gpui::App) -> Vec<MoreAction> {
         let mut actions: Vec<MoreAction> = Vec::new();
         if self.view_has_rendered() {
             actions.push(MoreAction::ToggleDisplay);
@@ -555,7 +555,7 @@ impl FilePane {
             }
             actions.push(MoreAction::Reveal);
         }
-        if self.can_preview_html() {
+        if self.can_preview_html(cx) {
             actions.push(MoreAction::OpenInBrowser);
         }
         actions.push(MoreAction::CopyPath);
@@ -644,7 +644,7 @@ impl FilePane {
         let mut width = Vec::new();
         let mut auto_save = Vec::new();
         let mut file = Vec::new();
-        for action in self.more_actions() {
+        for action in self.more_actions(cx) {
             match action {
                 MoreAction::AutoSave(mode) => auto_save.push(MoreItem::radio(
                     self.action_label(action),
@@ -719,7 +719,7 @@ impl FilePane {
         }
         let mut view_entries = Vec::new();
         let mut file_entries = Vec::new();
-        for action in self.more_actions() {
+        for action in self.more_actions(cx) {
             if matches!(action, MoreAction::AutoSave(_)) {
                 continue;
             }
@@ -920,7 +920,7 @@ impl FilePane {
             }
             // The page's own actions are one section with the entries above.
             let mut group = 1;
-            for action in self.more_actions() {
+            for action in self.more_actions(cx) {
                 let (next, header) = match action {
                     MoreAction::ToggleDisplay => continue,
                     MoreAction::Changes | MoreAction::CopyContent => (1, None),

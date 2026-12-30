@@ -21,8 +21,8 @@ fn each_network_save_sends_only_its_own_setting(cx: &mut TestAppContext) {
     api.configuration
         .replace(Some(json!({ "application": { "network": {
         "allowRemote": leaf(json!(false)), "mobileHttps": leaf(json!(false)),
-        "httpsPort": leaf(json!(3748)), "tunnelEnabled": leaf(json!(false)),
-        "tunnelHttpsPort": leaf(json!(443)),
+        "httpsPort": leaf(json!(3748)), "remoteEnabled": leaf(json!(false)),
+        "remoteMethod": leaf(json!("lan")), "tailscalePort": leaf(json!(443)),
     } } })));
     let documents = cx.new(|cx| AgentDocuments::new(hub, api.clone(), None, cx));
     let window = cx.add_empty_window();
@@ -39,19 +39,20 @@ fn each_network_save_sends_only_its_own_setting(cx: &mut TestAppContext) {
         page.commit_port(cx);
     });
     window.run_until_parked();
-    page.update(window, |page, cx| page.set_allow_remote(true, cx));
+    page.update_in(window, |page, window, cx| {
+        page.change_access("Change", window, cx, |page, cx| page.set_method("iroh", cx));
+    });
     window.run_until_parked();
-    page.update(window, |page, cx| page.set_tunnel(true, cx));
+    page.update(window, |page, cx| page.set_enabled(true, cx));
     window.run_until_parked();
 
+    let remote = |change| json!({ "application": { "network": { "remoteAccess": change } } });
     assert_eq!(
         api.sent(Method::ApplicationConfigurationUpdate),
         [
             json!({ "application": { "network": { "httpsPort": 8443 } } }),
-            json!({ "application": { "network": { "allowRemote": true } } }),
-            json!({ "application": { "network": {
-                "tunnel": { "enabled": true, "httpsPort": 443 },
-            } } }),
+            remote(json!({ "method": "iroh" })),
+            remote(json!({ "enabled": true })),
         ]
     );
 }
@@ -100,9 +101,16 @@ fn a_port_that_conflicts_gives_way_to_the_saved_one(cx: &mut TestAppContext) {
 fn a_code_is_made_once_and_again_after_a_device_paired(cx: &mut TestAppContext) {
     let hub = fake::hub(cx);
     let api = fake::fake();
+    api.configuration
+        .replace(Some(json!({ "application": { "network": {
+        "remoteEnabled": leaf(json!(true)), "remoteMethod": leaf(json!("iroh")),
+    } } })));
     api.answers
         .borrow_mut()
-        .push((Method::Status, json!({ "origin": "http://127.0.0.1:1" })));
+        .push((Method::Status, json!({
+        "origin": "http://127.0.0.1:1",
+        "remoteAccess": { "method": "iroh", "status": { "state": "ready", "address": "iroh://a" } },
+    })));
     let documents = cx.new(|cx| AgentDocuments::new(hub.clone(), api.clone(), None, cx));
     let window = cx.add_empty_window();
     let page = window.update(|window, cx| {

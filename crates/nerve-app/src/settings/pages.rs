@@ -256,13 +256,6 @@ pub static PAGES: [Page; 22] = [
                 phone: false,
             },
             Subpage {
-                id: "network",
-                label: "Same network",
-                description: "Connect over your Wi-Fi or home network, without Tailscale.",
-                icon: IconName::Network,
-                phone: false,
-            },
-            Subpage {
                 id: "activity",
                 label: "Recent activity",
                 description: "Pairing, failed attempts and revocations.",

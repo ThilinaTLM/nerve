@@ -14,10 +14,18 @@ pub struct Server {
 
 impl Server {
     /// The address without its scheme.
-    pub fn name(&self) -> &str {
-        self.origin
-            .split_once("://")
-            .map_or(&self.origin, |(_, host)| host)
+    pub fn name(&self) -> String {
+        name(&self.origin)
+    }
+}
+
+/// An origin as the user reads it. An iroh address is a key of 64 digits, of
+/// which the first tell servers apart.
+pub fn name(origin: &str) -> String {
+    match origin.split_once("://") {
+        Some(("iroh", key)) => format!("Direct \u{b7} {}", key.get(..8).unwrap_or(key)),
+        Some((_, host)) => host.into(),
+        None => origin.into(),
     }
 }
 

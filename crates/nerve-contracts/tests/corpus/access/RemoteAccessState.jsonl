@@ -1,8 +1,8 @@
-{"type":"TunnelStatus"}
+{"type":"RemoteAccessState"}
 {"in":{"state":"off"},"ok":true}
 {"in":{"state":"starting"},"ok":true}
-{"in":{"state":"certificate","url":"https://example.com/a"},"ok":true}
-{"in":{"state":"ready","url":"https://example.com/a"},"ok":true}
+{"in":{"state":"certificate","address":"https://example.com/a"},"ok":true}
+{"in":{"state":"ready","address":"https://example.com/a"},"ok":true}
 {"in":{"state":"problem","problem":{"code":"permission_denied"}},"ok":true}
 {"in":{"state":"problem","problem":{"code":"not_installed"}},"ok":true}
 {"in":null,"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received null"}]}

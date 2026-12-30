@@ -7,6 +7,7 @@ use crate::http::host::HostSources;
 use crate::http::routes::mobile::MobileHttps;
 use crate::tls::share::{self, Listening};
 
+#[derive(Clone)]
 struct Lan {
     https: Arc<MobileHttps>,
     bound: String,
@@ -15,11 +16,14 @@ struct Lan {
 /// Filled as listeners start; read by the host allowlist and pairing links.
 #[derive(Default)]
 pub struct Network {
-    lan: OnceLock<Lan>,
+    /// While HTTPS for the same network listens.
+    lan: RwLock<Option<Lan>>,
     /// The host of `network.publicUrl`.
     public: OnceLock<String>,
     /// The private tunnel's origin while it serves requests.
     tunnel: RwLock<Option<String>>,
+    /// The `iroh://` address while apps can connect there.
+    iroh: RwLock<Option<String>>,
 }
 
 impl Network {
@@ -38,15 +42,23 @@ impl Network {
         origin.clone()
     }
 
-    pub fn set_mobile_https(&self, bound: &str, https: Arc<MobileHttps>) {
-        let _ = self.lan.set(Lan {
-            https,
-            bound: bound.to_owned(),
-        });
+    pub fn set_iroh_address(&self, address: Option<String>) {
+        *self.iroh.write().unwrap_or_else(PoisonError::into_inner) = address;
     }
 
-    pub fn mobile_https(&self) -> Option<Arc<MobileHttps>> {
-        self.lan.get().map(|lan| lan.https.clone())
+    /// The bound host, and what its certificate covers.
+    pub fn set_lan(&self, lan: Option<(String, Arc<MobileHttps>)>) {
+        let lan = lan.map(|(bound, https)| Lan { https, bound });
+        *self.lan.write().unwrap_or_else(PoisonError::into_inner) = lan;
+    }
+
+    fn current_lan(&self) -> Option<Lan> {
+        let lan = self.lan.read().unwrap_or_else(PoisonError::into_inner);
+        lan.clone()
+    }
+
+    pub fn lan_https(&self) -> Option<Arc<MobileHttps>> {
+        self.current_lan().map(|lan| lan.https)
     }
 }
 
@@ -61,8 +73,7 @@ impl HostSources for Network {
     }
 
     fn certificate_hosts(&self) -> Vec<String> {
-        self.lan
-            .get()
+        self.current_lan()
             .map_or_else(Vec::new, |lan| lan.https.hosts.clone())
     }
 }
@@ -72,13 +83,17 @@ impl ShareOrigins for Network {
         self.tunnel_origin()
     }
 
+    fn iroh(&self) -> Option<String> {
+        let address = self.iroh.read().unwrap_or_else(PoisonError::into_inner);
+        address.clone()
+    }
+
     fn lan(&self) -> Vec<ShareOrigin> {
-        self.lan.get().map_or_else(Vec::new, |lan| {
+        self.current_lan().map_or_else(Vec::new, |lan| {
             share::origins(
                 &Listening {
                     bound: &lan.bound,
-                    http_port: lan.https.http_port,
-                    https_port: lan.https.https_port,
+                    port: lan.https.port,
                     certified: &lan.https.hosts,
                 },
                 &share::interfaces(),

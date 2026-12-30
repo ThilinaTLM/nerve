@@ -10,6 +10,7 @@ default-members = [
   "crates/nerve-extensions",
   "crates/nerve-files",
   "crates/nerve-git",
+  "crates/nerve-iroh",
   "crates/nerve-log",
   "crates/nerve-media",
   "crates/nerve-net",
@@ -44,6 +45,7 @@ nerve-sandbox = { path = "crates/nerve-sandbox" }
 nerve-process = { path = "crates/nerve-process" }
 nerve-net = { path = "crates/nerve-net" }
 nerve-media = { path = "crates/nerve-media" }
+nerve-iroh = { path = "crates/nerve-iroh" }
 nerve-git = { path = "crates/nerve-git" }
 nerve-log = { path = "crates/nerve-log" }
 nerve-files = { path = "crates/nerve-files" }

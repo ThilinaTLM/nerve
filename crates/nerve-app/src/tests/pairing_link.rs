@@ -23,6 +23,15 @@ fn a_link_carries_the_code_and_may_name_another_server() {
 }
 
 #[test]
+fn a_direct_link_names_the_servers_key() {
+    let key = "ae58ff8833241ac82d6ff7611046ed67b5072d142c588d0063e942d9a75502b6";
+    let link = format!("iroh://{key}/#pair=AB-CD");
+    let address = format!("iroh://{key}");
+    assert_eq!(parse_scanned(&link), Some((address, "AB-CD".into())));
+    assert_eq!(parse("iroh://box/#pair=AB-CD"), None);
+}
+
+#[test]
 fn nothing_usable_is_refused() {
     assert_eq!(parse("  "), None);
     assert_eq!(parse("ftp://box"), None);

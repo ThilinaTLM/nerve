@@ -123,7 +123,7 @@ pub struct ApplicationConfigurationSnapshotApplicationNetworkTrustProxyPeers {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-pub struct ApplicationConfigurationSnapshotApplicationNetworkTunnelEnabled {
+pub struct ApplicationConfigurationSnapshotApplicationNetworkRemoteEnabled {
     #[serde(rename = "activeValue")]
     pub active_value: bool,
     #[serde(rename = "savedValue")]
@@ -137,7 +137,21 @@ pub struct ApplicationConfigurationSnapshotApplicationNetworkTunnelEnabled {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-pub struct ApplicationConfigurationSnapshotApplicationNetworkTunnelHttpsPort {
+pub struct ApplicationConfigurationSnapshotApplicationNetworkRemoteMethod {
+    #[serde(rename = "activeValue")]
+    pub active_value: RemoteAccessMethod,
+    #[serde(rename = "savedValue")]
+    pub saved_value: RemoteAccessMethod,
+    pub source: SettingsConfigurationSource,
+    pub editable: bool,
+    #[serde(rename = "restartTarget")]
+    pub restart_target: RestartTarget,
+    #[serde(rename = "pendingRestart")]
+    pub pending_restart: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
+pub struct ApplicationConfigurationSnapshotApplicationNetworkTailscalePort {
     #[serde(rename = "activeValue")]
     pub active_value: TunnelHttpsPort,
     #[serde(rename = "savedValue")]
@@ -164,10 +178,12 @@ pub struct ApplicationConfigurationSnapshotApplicationNetwork {
     pub public_url: ApplicationConfigurationSnapshotApplicationNetworkPublicUrl,
     #[serde(rename = "trustProxyPeers")]
     pub trust_proxy_peers: ApplicationConfigurationSnapshotApplicationNetworkTrustProxyPeers,
-    #[serde(rename = "tunnelEnabled")]
-    pub tunnel_enabled: ApplicationConfigurationSnapshotApplicationNetworkTunnelEnabled,
-    #[serde(rename = "tunnelHttpsPort")]
-    pub tunnel_https_port: ApplicationConfigurationSnapshotApplicationNetworkTunnelHttpsPort,
+    #[serde(rename = "remoteEnabled")]
+    pub remote_enabled: ApplicationConfigurationSnapshotApplicationNetworkRemoteEnabled,
+    #[serde(rename = "remoteMethod")]
+    pub remote_method: ApplicationConfigurationSnapshotApplicationNetworkRemoteMethod,
+    #[serde(rename = "tailscalePort")]
+    pub tailscale_port: ApplicationConfigurationSnapshotApplicationNetworkTailscalePort,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
@@ -434,11 +450,10 @@ pub struct TrustProxy {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-pub struct TunnelSettings {
-    #[serde(default)]
-    pub enabled: bool,
+pub struct RemoteAccessSettingsTailscale {
     #[serde(rename = "httpsPort", default = "crate::defaults::d13")]
     pub https_port: TunnelHttpsPort,
+    /// The loopback port Tailscale forwards to, kept to recognize a leftover entry.
     #[contract(int, range(min = 1, max = 65535))]
     #[serde(
         rename = "listenerPort",
@@ -446,6 +461,33 @@ pub struct TunnelSettings {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub listener_port: ::std::option::Option<u64>,
+}
+
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
+)]
+pub struct RemoteAccessSettingsIroh {
+    /// Used instead of the public relays.
+    #[contract(trim, url)]
+    #[serde(
+        rename = "relayUrl",
+        default,
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub relay_url: ::std::option::Option<::std::string::String>,
+}
+
+/// How other devices reach the server: one method at a time.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
+pub struct RemoteAccessSettings {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default = "crate::defaults::remote_method")]
+    pub method: RemoteAccessMethod,
+    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    pub tailscale: ::std::option::Option<RemoteAccessSettingsTailscale>,
+    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    pub iroh: ::std::option::Option<RemoteAccessSettingsIroh>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
@@ -476,8 +518,12 @@ pub struct ApplicationSettingsNetwork {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub trust_proxy: ::std::option::Option<TrustProxy>,
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
-    pub tunnel: ::std::option::Option<TunnelSettings>,
+    #[serde(
+        rename = "remoteAccess",
+        default,
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub remote_access: ::std::option::Option<RemoteAccessSettings>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
@@ -869,15 +915,25 @@ newtype!(SettingsGetParams, ::serde_json::Map<::std::string::String, ::serde_jso
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-pub struct ApplicationSettingsPatchNetworkTunnel {
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
-    pub enabled: ::std::option::Option<bool>,
+pub struct ApplicationSettingsPatchNetworkRemoteAccessTailscale {
     #[serde(
         rename = "httpsPort",
         default,
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub https_port: ::std::option::Option<TunnelHttpsPort>,
+}
+
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
+)]
+pub struct ApplicationSettingsPatchNetworkRemoteAccess {
+    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    pub enabled: ::std::option::Option<bool>,
+    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    pub method: ::std::option::Option<RemoteAccessMethod>,
+    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    pub tailscale: ::std::option::Option<ApplicationSettingsPatchNetworkRemoteAccessTailscale>,
 }
 
 #[derive(
@@ -922,8 +978,12 @@ pub struct ApplicationSettingsPatchNetwork {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub trust_proxy: ::std::option::Option<TrustProxy>,
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
-    pub tunnel: ::std::option::Option<ApplicationSettingsPatchNetworkTunnel>,
+    #[serde(
+        rename = "remoteAccess",
+        default,
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub remote_access: ::std::option::Option<ApplicationSettingsPatchNetworkRemoteAccess>,
 }
 
 #[derive(
@@ -1317,10 +1377,10 @@ pub struct CustomProviderConfig {
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
-pub struct DaemonConfigNetworkTunnel {
-    pub enabled: bool,
-    #[serde(rename = "httpsPort")]
+pub struct DaemonConfigNetworkRemoteAccessTailscale {
+    #[serde(rename = "httpsPort", default = "crate::defaults::d13")]
     pub https_port: TunnelHttpsPort,
+    /// The loopback port Tailscale forwards to, kept to recognize a leftover entry.
     #[contract(int, range(min = 1, max = 65535))]
     #[serde(
         rename = "listenerPort",
@@ -1328,6 +1388,35 @@ pub struct DaemonConfigNetworkTunnel {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub listener_port: ::std::option::Option<u64>,
+}
+
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
+)]
+#[contract(strict)]
+pub struct DaemonConfigNetworkRemoteAccessIroh {
+    /// Used instead of the public relays.
+    #[contract(trim, url)]
+    #[serde(
+        rename = "relayUrl",
+        default,
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub relay_url: ::std::option::Option<::std::string::String>,
+}
+
+/// How other devices reach the server: one method at a time.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
+#[contract(strict)]
+pub struct DaemonConfigNetworkRemoteAccess {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default = "crate::defaults::remote_method")]
+    pub method: RemoteAccessMethod,
+    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    pub tailscale: ::std::option::Option<DaemonConfigNetworkRemoteAccessTailscale>,
+    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    pub iroh: ::std::option::Option<DaemonConfigNetworkRemoteAccessIroh>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
@@ -1357,8 +1446,12 @@ pub struct DaemonConfigNetwork {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub trust_proxy: ::std::option::Option<TrustProxy>,
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
-    pub tunnel: ::std::option::Option<DaemonConfigNetworkTunnel>,
+    #[serde(
+        rename = "remoteAccess",
+        default,
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub remote_access: ::std::option::Option<DaemonConfigNetworkRemoteAccess>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
