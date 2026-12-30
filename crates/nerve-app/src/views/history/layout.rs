@@ -8,13 +8,17 @@ use crate::branches::Branches;
 
 /// Sizes at 100%, in logical pixels.
 pub const WIDTH: f32 = 248.;
-pub const HEIGHT: f32 = 92.;
+/// The height of a message of yours, and of a reply.
+pub const HEIGHT: f32 = 56.;
+pub const REPLY_HEIGHT: f32 = 90.;
 pub const GAP_X: f32 = 24.;
 pub const GAP_Y: f32 = 44.;
+/// A reply stays close to the message it answers.
+pub const REPLY_GAP: f32 = 18.;
 /// The height of a folded run of messages.
 pub const FOLD_HEIGHT: f32 = 26.;
-/// A run is folded from this many messages on.
-const FOLD_FROM: usize = 3;
+/// A run is folded from this many messages on, replies included.
+const FOLD_FROM: usize = 6;
 
 /// A box of the graph: a card, or a folded run.
 #[derive(Clone, Debug, PartialEq)]
@@ -60,7 +64,7 @@ pub fn layout(tree: &Branches, shown: &Shown) -> Vec<Item> {
         .map(|start| Line {
             start,
             parent: None,
-            top: 0.,
+            top: -GAP_Y,
             from: 0,
             side: 0,
         })
@@ -68,8 +72,18 @@ pub fn layout(tree: &Branches, shown: &Shown) -> Vec<Item> {
     while let Some(line) = waiting.pop() {
         let cards = longest(tree, line.start);
         let rows = fold(tree, &cards, shown);
-        let height = |folded: usize| if folded > 0 { FOLD_HEIGHT } else { HEIGHT };
-        let bottom = line.top + rows.iter().map(|(_, f)| height(*f) + GAP_Y).sum::<f32>();
+        let yours = |card: usize| tree.cards()[card].yours;
+        let height = |card: usize, folded: usize| match (folded, yours(card)) {
+            (1.., _) => FOLD_HEIGHT,
+            (0, true) => HEIGHT,
+            (0, false) => REPLY_HEIGHT,
+        };
+        let gap = |card: usize| if yours(card) { GAP_Y } else { REPLY_GAP };
+        // `line.top` is the end of the box above; the first gap counts too.
+        let bottom = line.top
+            + (rows.iter())
+                .map(|(card, folded)| gap(*card) + height(*card, *folded))
+                .sum::<f32>();
         let free = |column: i32| {
             !(taken.iter()).any(|(c, a, b)| *c == column && line.top < *b && bottom > *a)
         };
@@ -91,16 +105,17 @@ pub fn layout(tree: &Branches, shown: &Shown) -> Vec<Item> {
         };
         let (mut y, mut above) = (line.top, line.parent);
         for (card, folded) in rows {
+            y += gap(card);
             items.push(Item {
                 card,
                 folded,
                 parent: above,
                 x: column as f32,
                 y,
-                height: height(folded),
+                height: height(card, folded),
             });
             above = Some(items.len() - 1);
-            y += height(folded) + GAP_Y;
+            y += height(card, folded);
             if folded == 0 {
                 let others = (tree.cards()[card].children.iter()).filter(|c| !cards.contains(c));
                 waiting.extend(others.map(|start| Line {
@@ -140,7 +155,8 @@ fn longest(tree: &Branches, start: usize) -> Vec<usize> {
     line
 }
 
-/// The boxes of a line. Of a stretch without forks only the ends stay.
+/// The boxes of a line. Of a stretch without forks only the ends stay, each
+/// message together with its reply.
 fn fold(tree: &Branches, line: &[usize], shown: &Shown) -> Vec<(usize, usize)> {
     let plain = |ix: usize| {
         (line.get(ix)).is_some_and(|card| {
@@ -150,8 +166,15 @@ fn fold(tree: &Branches, line: &[usize], shown: &Shown) -> Vec<(usize, usize)> {
     let inner = |ix: usize| ix > 0 && plain(ix - 1) && plain(ix) && plain(ix + 1);
     let mut rows = Vec::new();
     let mut ix = 0;
+    let reply = |ix: usize| line.get(ix).is_some_and(|c| !tree.cards()[*c].yours);
     while ix < line.len() {
-        let run = (ix..line.len()).take_while(|ix| inner(*ix)).count();
+        let mut run = match reply(ix) {
+            true => 0,
+            false => (ix..line.len()).take_while(|ix| inner(*ix)).count(),
+        };
+        if run > 0 && reply(ix + run) {
+            run -= 1;
+        }
         let hidden = &line[ix..ix + run];
         if run >= FOLD_FROM
             && !shown.unfolded.contains(&line[ix])

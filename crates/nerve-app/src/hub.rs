@@ -1157,7 +1157,7 @@ impl Hub {
         }
     }
 
-    /// Opens a conversation at one of the user's messages; `head` is the end
+    /// Opens a conversation at a message, the user's or a reply; `head` is the end
     /// of the branch it is on when that is not the current one.
     pub fn show_message(
         &mut self,

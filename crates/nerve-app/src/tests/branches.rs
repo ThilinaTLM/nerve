@@ -40,13 +40,19 @@ fn forked() -> Branches {
 }
 
 #[test]
-fn a_message_and_its_run_are_one_card_and_forks_look_past_system_events() {
+fn a_message_and_its_run_are_two_cards_and_forks_look_past_system_events() {
     let t = forked();
     let texts: Vec<_> = t.cards().iter().map(|c| c.text.as_str()).collect();
-    assert_eq!(texts, ["Ask", "One", "Two", "More"]);
-    assert_eq!(t.cards()[0].reply.as_deref(), Some("Answer"));
-    assert_eq!(t.cards()[0].tools, 1);
-    assert_eq!(t.cards()[0].children, [1, 2]);
+    // The last text of a run is its reply.
+    assert_eq!(
+        texts,
+        ["Ask", "Answer", "One", "First", "Two", "Second", "More"]
+    );
+    let yours: Vec<_> = t.cards().iter().map(|c| c.yours).collect();
+    assert_eq!(yours, [true, false, true, false, true, false, true]);
+    assert_eq!((t.cards()[0].tools, t.cards()[1].tools), (0, 1));
+    assert_eq!(t.cards()[0].children, [1]);
+    assert_eq!(t.cards()[1].children, [2, 4]);
     assert_eq!(t.count(), 2);
     assert_eq!(
         (t.others("one"), t.others("two"), t.others("ask")),
@@ -59,12 +65,26 @@ fn a_message_and_its_run_are_one_card_and_forks_look_past_system_events() {
 #[test]
 fn actions_land_on_the_reply_the_branch_end_and_the_event_before() {
     let t = forked();
-    assert_eq!(t.end(0), Some("a2"));
-    assert_eq!(t.end(3), None);
-    assert_eq!(t.leaf(1), "one-a");
-    assert_eq!(t.leaf(2), "more");
-    assert_eq!(t.before(2), Some("s2"));
-    assert_eq!(t.path(3), [0, 2, 3]);
+    assert_eq!((t.end(0), t.end(1)), (None, Some("a2")));
+    assert_eq!(t.leaf(2), "one-a");
+    assert_eq!(t.leaf(4), "more");
+    assert_eq!(t.before(4), Some("s2"));
+    assert_eq!(t.path(6), [0, 1, 4, 5, 6]);
+    assert_eq!((t.text_event(0), t.text_event(1)), ("ask", "a2"));
+}
+
+#[test]
+fn a_reply_without_text_shows_at_its_message_and_a_second_try_is_a_branch() {
+    let t = tree(&[
+        ("ask", "", UserMessage, "Ask"),
+        ("a", "ask", AssistantMessage, ""),
+        ("r", "a", ToolCallResponse, ""),
+        ("b", "ask", AssistantMessage, "Again"),
+    ]);
+    assert_eq!(t.cards()[0].children, [1, 2]);
+    assert_eq!(t.count(), 2);
+    assert_eq!((t.text_event(1), t.end(1)), ("ask", Some("r")));
+    assert_eq!(t.text_event(2), "b");
 }
 
 #[test]
@@ -81,6 +101,9 @@ fn what_follows_the_head_is_set_aside() {
     );
     let both = t.set_aside("a2").unwrap();
     assert_eq!((both.branches, both.messages), (2, 3));
+    // Replies are not counted, nor do they hide where the branches start.
+    let all = t.set_aside("ask").unwrap();
+    assert_eq!((all.branches, all.messages), (2, 3));
     // The end of a branch, a closing system event, or an unknown event.
     assert_eq!(t.set_aside("more"), None);
     assert_eq!(t.set_aside("one-a"), None);

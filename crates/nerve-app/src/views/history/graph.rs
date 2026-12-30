@@ -19,15 +19,14 @@ use super::HistoryPane;
 use super::camera::{LEVEL, MAX_ZOOM, MIN_ZOOM, Placed};
 use super::layout::WIDTH;
 use crate::actions::Dismiss;
+use crate::branches::Card;
 use crate::relative_time::{RelativeStyle, now_ms, relative_time_label};
 
 const LOCKED: &str = "You can switch or fork when Nerve has finished.";
-/// Below this zoom a card shows only your message.
-const REPLY_FROM: f32 = 0.75;
 /// A press that moves further than this is a drag, not a click.
 const CLICK_SLOP: f32 = 4.;
-/// Lines of your message and of the reply in an open card.
-const OPEN_LINES: (usize, usize) = (10, 12);
+/// Lines of the text in an open card.
+const OPEN_LINES: usize = 14;
 
 /// What every card of a frame needs to know.
 struct Frame {
@@ -290,7 +289,7 @@ impl HistoryPane {
         div()
             .id(("history-card", ix))
             .role(Role::Button)
-            .aria_label(first_line(&self.tree.cards()[ix].brief))
+            .aria_label(name(&self.tree.cards()[ix]))
             .absolute()
             .left(px(x - (shown - width) / 2.))
             .top(px(y))
@@ -349,12 +348,23 @@ impl HistoryPane {
             (self.zoom, WIDTH * self.zoom)
         };
         let (font, line) = Self::text_size(scale);
-        let reply = scale / self.unit >= REPLY_FROM;
-        // Without the reply, your message has the card to itself.
-        let lines = if reply {
-            2
+        let working = self.running && self.here == Some(p.item.card);
+        let lines = if open {
+            OPEN_LINES
         } else {
-            (((p.item.height - 18.) * scale / f32::from(line)) as usize).max(1)
+            let fit = ((p.item.height - 18.) * scale / f32::from(line)) as usize;
+            fit.saturating_sub(usize::from(working)).max(1)
+        };
+        // Your messages stand out, as they do in the conversation.
+        let (color, weight) = match (card.yours, on) {
+            (true, true) => (c.text.default, FontWeight::MEDIUM),
+            (true, false) => (c.text.muted, FontWeight::MEDIUM),
+            (false, _) => (c.text.muted, FontWeight::NORMAL),
+        };
+        let icon = if card.yours {
+            IconName::User
+        } else {
+            IconName::NerveMark
         };
         v_flex()
             .absolute()
@@ -367,27 +377,30 @@ impl HistoryPane {
             .text_size(font)
             .line_height(line)
             .child(
-                div()
+                h_flex()
                     .flex_none()
                     .w_full()
-                    .text_color(if on { c.text.default } else { c.text.muted })
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_ellipsis()
-                    .line_clamp(if open { OPEN_LINES.0 } else { lines })
-                    .child(card.brief.clone()),
+                    .items_start()
+                    .gap(px(6. * scale))
+                    .child(
+                        h_flex().flex_none().h(line).child(
+                            Icon::new(icon)
+                                .size(IconSize::XSmall)
+                                .color(TextColor::Muted),
+                        ),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_color(color)
+                            .font_weight(weight)
+                            .text_ellipsis()
+                            .line_clamp(lines)
+                            .child(said(card)),
+                    ),
             )
-            .when(reply, |el| {
-                el.children(card.reply.clone().map(|reply| {
-                    div()
-                        .flex_none()
-                        .w_full()
-                        .text_color(c.text.muted)
-                        .text_ellipsis()
-                        .line_clamp(if open { OPEN_LINES.1 } else { 2 })
-                        .child(reply)
-                }))
-            })
-            .when(self.running && self.here == Some(p.item.card), |el| {
+            .when(working, |el| {
                 el.child(
                     h_flex()
                         .gap_1p5()
@@ -403,8 +416,7 @@ impl HistoryPane {
         let age = relative_time_label(Some(&card.created_at), RelativeStyle::Long, now_ms());
         let about = match card.tools {
             0 => age,
-            1 => format!("{age} · 1 tool call"),
-            tools => format!("{age} · {tools} tool calls"),
+            tools => format!("{age} · {}", tool_calls(tools)),
         };
         let on = frame.path.contains(&ix);
         let action = |name: &'static str, icon, label: &'static str, run: Run| {
@@ -438,12 +450,14 @@ impl HistoryPane {
                     Self::continue_from,
                 ))
             })
-            .child(action(
-                "history-edit",
-                IconName::Pencil,
-                "Edit and resend",
-                Self::edit,
-            ))
+            .when(card.yours, |el| {
+                el.child(action(
+                    "history-edit",
+                    IconName::Pencil,
+                    "Edit and resend",
+                    Self::edit,
+                ))
+            })
             .child(action(
                 "history-fork",
                 IconName::GitFork,
@@ -528,9 +542,12 @@ impl HistoryPane {
             item(go_label(on), go, |this, card, _, cx| this.go(card, cx))
                 .shortcut("Enter")
                 .disabled(locked && !on),
-            item("Continue from here", IconName::Undo2, Self::continue_from)
-                .disabled(locked || !self.can_continue(card)),
-            item("Edit and resend", IconName::Pencil, Self::edit).disabled(locked),
+            if self.tree.cards()[card].yours {
+                item("Edit and resend", IconName::Pencil, Self::edit).disabled(locked)
+            } else {
+                item("Continue from here", IconName::Undo2, Self::continue_from)
+                    .disabled(locked || !self.can_continue(card))
+            },
             item(
                 "Fork into a new conversation",
                 IconName::GitFork,
@@ -696,9 +713,27 @@ fn go_label(on: bool) -> &'static str {
     }
 }
 
-/// Enough to name a card.
-fn first_line(text: &str) -> SharedString {
-    text.lines().next().unwrap_or_default().to_string().into()
+/// What a card says. A reply can be tool calls alone.
+fn said(card: &Card) -> SharedString {
+    match card.tools {
+        _ if card.yours || !card.brief.is_empty() => card.brief.clone(),
+        0 => "No text".into(),
+        tools => tool_calls(tools).into(),
+    }
+}
+
+fn tool_calls(count: usize) -> String {
+    match count {
+        1 => "1 tool call".into(),
+        _ => format!("{count} tool calls"),
+    }
+}
+
+/// Who wrote it and enough to name a card.
+fn name(card: &Card) -> SharedString {
+    let who = if card.yours { "You" } else { "Nerve" };
+    let said = said(card);
+    format!("{who}: {}", said.lines().next().unwrap_or_default()).into()
 }
 
 fn small(text: impl Into<SharedString>) -> Label {

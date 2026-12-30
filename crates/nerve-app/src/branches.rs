@@ -1,5 +1,5 @@
 //! Every branch of a conversation, from `conversation.getTree`: the stored
-//! events folded into cards, one per message of yours with the reply it got.
+//! events folded into cards, one per message of yours and one per reply.
 //! Pure data, unit-tested; [`crate::views::history`] draws it.
 
 use std::collections::HashMap;
@@ -10,24 +10,27 @@ use nerve_client::contracts::{EventTreeNode, EventTreeNodeType};
 /// More of a message than a card shows.
 const BRIEF_CHARS: usize = 1200;
 
-/// A message of yours and what the agent did with it. Everything up to your
-/// next message belongs to it, tool calls and notices included.
+/// A message of yours, or the reply to it. A reply is everything the agent did
+/// up to your next message, tool calls and notices included.
 #[derive(Clone, Debug)]
 pub struct Card {
-    /// Your message's event.
+    /// Yours, not the agent's.
+    pub yours: bool,
+    /// The first event of the card.
     event: usize,
-    /// Your message as you wrote it.
+    /// The event `text` is from.
+    written: usize,
+    /// Your message as you wrote it, or the last text of the reply.
     pub text: String,
-    /// The start of your message and of the last reply, ready to draw.
+    /// The start of the text, ready to draw.
     pub brief: SharedString,
-    pub reply: Option<SharedString>,
     /// How many tool calls the agent made.
     pub tools: usize,
     pub created_at: String,
     pub parent: Option<usize>,
-    /// Your messages that follow this one, oldest first.
+    /// The cards that follow this one, oldest first.
     pub children: Vec<usize>,
-    /// The last reply or tool result: where "Continue from here" lands.
+    /// The last event of a reply: where "Continue from here" lands.
     end: Option<usize>,
     /// Cards from here down, this one included.
     pub size: usize,
@@ -73,33 +76,25 @@ impl Branches {
             let mut card = previous.and_then(|p| this.card_of[p]);
             match node.type_ {
                 EventTreeNodeType::UserMessage => {
-                    let new = this.cards.len();
-                    match card {
-                        Some(parent) => this.cards[parent].children.push(new),
-                        None => this.roots.push(new),
-                    }
-                    this.cards.push(Card {
-                        event: ix,
-                        brief: brief(&node.text),
-                        text: node.text,
-                        reply: None,
-                        tools: 0,
-                        created_at: node.created_at,
-                        parent: card,
-                        children: Vec::new(),
-                        end: None,
-                        size: 1,
-                        latest: ix,
-                    });
-                    card = Some(new);
+                    card = Some(this.add(card, true, ix, node.text, node.created_at));
                 }
                 EventTreeNodeType::AssistantMessage => {
-                    if let Some(card) = card.map(|c| &mut this.cards[c]) {
-                        if !node.text.trim().is_empty() {
-                            card.reply = Some(brief(&node.text));
-                        }
-                        card.tools += node.tool_calls as usize;
-                        card.end = Some(ix);
+                    if let Some(at) = card {
+                        let reply = if this.cards[at].yours {
+                            this.add(card, false, ix, node.text, node.created_at)
+                        } else {
+                            let reply = &mut this.cards[at];
+                            if !node.text.trim().is_empty() {
+                                reply.brief = brief(&node.text);
+                                reply.text = node.text;
+                                reply.written = ix;
+                            }
+                            reply.created_at = node.created_at;
+                            at
+                        };
+                        this.cards[reply].tools += node.tool_calls as usize;
+                        this.cards[reply].end = Some(ix);
+                        card = Some(reply);
                     }
                 }
                 EventTreeNodeType::ToolCallResponse => {
@@ -132,6 +127,37 @@ impl Branches {
         this
     }
 
+    /// A new card below `parent`, or at the top.
+    fn add(
+        &mut self,
+        parent: Option<usize>,
+        yours: bool,
+        event: usize,
+        text: String,
+        created_at: String,
+    ) -> usize {
+        let new = self.cards.len();
+        match parent {
+            Some(parent) => self.cards[parent].children.push(new),
+            None => self.roots.push(new),
+        }
+        self.cards.push(Card {
+            yours,
+            event,
+            written: event,
+            brief: brief(&text),
+            text,
+            tools: 0,
+            created_at,
+            parent,
+            children: Vec::new(),
+            end: None,
+            size: 1,
+            latest: event,
+        });
+        new
+    }
+
     pub fn cards(&self) -> &[Card] {
         &self.cards
     }
@@ -153,7 +179,7 @@ impl Branches {
         self.card_of[*self.index.get(event)?]
     }
 
-    /// The card whose message is this event.
+    /// The card that starts with this event.
     fn card_at(&self, event: &str) -> Option<usize> {
         self.card_of(event)
             .filter(|card| self.message_event(*card) == event)
@@ -163,12 +189,31 @@ impl Branches {
         &self.ids[self.cards[card].event]
     }
 
+    /// Where the conversation shows the card: its text, or your message when a
+    /// reply has none.
+    pub fn text_event(&self, card: usize) -> &str {
+        let at = &self.cards[card];
+        match at.parent {
+            Some(parent) if !at.yours && at.brief.is_empty() => self.message_event(parent),
+            _ => &self.ids[at.written],
+        }
+    }
+
+    /// Your message before the card's own.
+    fn message_above(&self, card: usize) -> Option<usize> {
+        let mut above = self.cards[card].parent;
+        while let Some(card) = above.filter(|card| !self.cards[*card].yours) {
+            above = self.cards[card].parent;
+        }
+        above
+    }
+
     /// The event before the message, where an edit of it starts.
     pub fn before(&self, card: usize) -> Option<&str> {
         self.previous[self.cards[card].event].map(|ix| self.ids[ix].as_str())
     }
 
-    /// The last reply or tool result of the card.
+    /// The last message or tool result of a reply.
     pub fn end(&self, card: usize) -> Option<&str> {
         self.cards[card].end.map(|ix| self.ids[ix].as_str())
     }
@@ -224,12 +269,12 @@ impl Branches {
         }
         let last = last?;
         after[head] = false;
-        let messages = self.cards.iter().filter(|c| after[c.event]).count();
-        let first: Vec<usize> = (0..self.cards.len())
-            .filter(|c| after[self.cards[*c].event])
+        let messages: Vec<usize> = (0..self.cards.len())
+            .filter(|c| self.cards[*c].yours && after[self.cards[*c].event])
+            .collect();
+        let first: Vec<usize> = (messages.iter().copied())
             .filter(|c| {
-                self.cards[*c]
-                    .parent
+                self.message_above(*c)
                     .is_none_or(|p| !after[self.cards[p].event])
             })
             .collect();
@@ -241,7 +286,7 @@ impl Branches {
         let newest = (first.iter().copied()).max_by_key(|card| self.cards[*card].latest);
         Some(SetAside {
             restore: self.ids[restore].clone(),
-            messages,
+            messages: messages.len(),
             branches: first.len().max(1),
             first: newest.map(|card| {
                 (
