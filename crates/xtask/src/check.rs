@@ -89,7 +89,10 @@ pub fn run_check(args: &[String]) -> Result<(), String> {
             "website" => website()?,
             "format" => match &changed {
                 Some(files) => format_files(files, false)?,
-                None => pnpm(&["exec", "oxfmt", "--check"])?,
+                None => {
+                    run(cargo(["fmt", "--all", "--check"]))?;
+                    pnpm(&["exec", "oxfmt", "--check"])?;
+                }
             },
             _ => crate::policies::run_policies()?,
         }
@@ -121,10 +124,9 @@ fn packages() -> Result<(), String> {
     ])
 }
 
-/// Generated TypeScript types, format of every crate and Clippy of the default members.
+/// Generated TypeScript types and Clippy of the default members.
 fn rust() -> Result<(), String> {
     crate::gen_ts::run_gen_ts(&["--check".to_owned()])?;
-    run(cargo(["fmt", "--all", "--check"]))?;
     run(cargo(["clippy", "--all-targets", "--", "-D", "warnings"]))
 }
 

@@ -19,7 +19,12 @@ use self::server::Implementation;
 use crate::dev::{self, Profile};
 
 /// How many scenarios run at once; each has a server, a slot and a provider of its own.
-const PARALLEL: usize = 4;
+/// On four processors, as in CI, more than four only slow each other down.
+/// `server::SLOTS` has room for two runs of ten.
+fn parallel() -> usize {
+    let processors = std::thread::available_parallelism().map_or(1, usize::from);
+    (processors / 2).clamp(4, 10)
+}
 
 pub fn run(args: Vec<String>) -> ExitCode {
     match command(args) {
@@ -92,7 +97,7 @@ fn command(args: Vec<String>) -> Result<ExitCode, String> {
                     started.elapsed(),
                 )
             })
-            .buffer_unordered(PARALLEL);
+            .buffer_unordered(parallel());
         let mut failed = false;
         while let Some((scenario, result, took)) = runs.next().await {
             match result {
