@@ -15,6 +15,7 @@ use nerve_ui::style::radius;
 
 use super::skeleton::image_frame;
 use crate::hub::DaemonAccess;
+use crate::svg_files::without_files;
 
 /// Largest image box in a card (`max-h-60 max-w-80`).
 const MAX_HEIGHT: gpui::Rems = rems(15.);
@@ -65,7 +66,13 @@ fn asset(id: &str, cx: &mut App) -> Asset {
         let result: anyhow::Result<(Vec<u8>, String)> = task.await;
         let asset = match result {
             Ok((bytes, mime)) => match format_for(mime.as_str()) {
-                Some(format) => Asset::Ready(Arc::new(Image::from_bytes(format, bytes))),
+                Some(format) => {
+                    let bytes = match format {
+                        ImageFormat::Svg => without_files(&bytes).into_owned(),
+                        _ => bytes,
+                    };
+                    Asset::Ready(Arc::new(Image::from_bytes(format, bytes)))
+                }
                 None => Asset::Failed,
             },
             Err(_) => Asset::Failed,

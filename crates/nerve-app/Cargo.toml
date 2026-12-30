@@ -34,6 +34,8 @@ chrono = { version = "0.4", default-features = false, features = [
   "std",
 ] }
 pulldown-cmark = { version = "0.13", default-features = false }
+# Finds what an SVG refers to; the version `usvg` parses with.
+roxmltree = "0.21"
 # HTTP(S) links in log output (port of the web `ansiToHtml` linkifier).
 regex = "1"
 # The speech text rules look around their matches, which `regex` cannot.

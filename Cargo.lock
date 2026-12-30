@@ -6921,6 +6921,7 @@ dependencies = [
  "qrcode",
  "regex",
  "rodio",
+ "roxmltree",
  "serde",
  "serde_json",
  "similar",

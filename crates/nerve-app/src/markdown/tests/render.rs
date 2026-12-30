@@ -19,7 +19,7 @@ fn linked(inline: &Inline) -> Vec<&str> {
 #[test]
 fn framing_pads_code_and_keeps_links_on_their_text() {
     let source = "`a` then [link](x) and [`code` link](y) end";
-    let framed = padded(&paragraph(source), &[]).into_owned();
+    let framed = padded(&paragraph(source), &[], false).into_owned();
     let pad = PAD_STR;
     assert_eq!(
         framed.text,
@@ -33,7 +33,7 @@ fn framing_pads_code_and_keeps_links_on_their_text() {
 #[test]
 fn text_without_code_is_not_copied() {
     let inline = paragraph("plain [link](x)");
-    assert!(matches!(padded(&inline, &[]), Cow::Borrowed(_)));
+    assert!(matches!(padded(&inline, &[], false), Cow::Borrowed(_)));
 }
 
 fn images(inline: &Inline) -> Vec<&str> {
@@ -52,7 +52,7 @@ fn chip(spaces: usize) -> String {
 #[test]
 fn images_become_chips_that_open_them() {
     let source = "![One **b**](a.png)![Two](/b.png) `c` end";
-    let shown = padded(&paragraph(source), &[9, 7]).into_owned();
+    let shown = padded(&paragraph(source), &[9, 7], false).into_owned();
     let (one, two) = (chip(9), chip(7));
     assert_eq!(shown.text, format!("{one}{two} {PAD}c{PAD} end"));
     assert_eq!(images(&shown), [&one, &two]);
@@ -67,7 +67,7 @@ fn a_chip_is_selected_whole() {
     let source = "a ![Some alt](a.png) b";
     // Also when the chip has as many bytes as the alt text.
     for spaces in [4, 9] {
-        let shown = padded(&paragraph(source), &[spaces]).into_owned();
+        let shown = padded(&paragraph(source), &[spaces], false).into_owned();
         let range = shown.images[0].range.clone();
         let middle = range.start + PAD.len_utf8();
         let alt = source.find("Some").unwrap();
@@ -79,10 +79,38 @@ fn a_chip_is_selected_whole() {
 
 #[test]
 fn an_image_in_a_link_opens_the_link_and_embedded_data_nothing() {
-    let badge = padded(&paragraph("[![CI](badge.svg)](https://ci.test)"), &[6]).into_owned();
+    let badge = padded(
+        &paragraph("[![CI](badge.svg)](https://ci.test)"),
+        &[6],
+        false,
+    )
+    .into_owned();
     assert_eq!(badge.links.len(), 1);
     assert_eq!(badge.links[0].href, "https://ci.test");
-    let data = padded(&paragraph("![Dot](data:image/png;base64,AAAA)"), &[6]).into_owned();
+    let data = padded(
+        &paragraph("![Dot](data:image/png;base64,AAAA)"),
+        &[6],
+        false,
+    )
+    .into_owned();
     assert_eq!(images(&data), [&chip(6)]);
     assert!(data.links.is_empty());
+}
+
+#[test]
+fn an_html_picture_opens_the_variant_of_the_theme() {
+    let html = r#"<picture><source media="(prefers-color-scheme: dark)" srcset="d.png"><img src="l.png" alt="Shot"></picture>"#;
+    let inline = paragraph(html);
+    let opens = |dark| padded(&inline, &[6], dark).links[0].href.clone();
+    assert_eq!(
+        (opens(false), opens(true)),
+        ("l.png".into(), "d.png".into())
+    );
+}
+
+#[test]
+fn a_picture_keeps_its_proportions_at_the_size_it_asks_for() {
+    assert_eq!(shown_size((800, 400), (None, None)), (800., 400.));
+    assert_eq!(shown_size((800, 400), (Some(200), None)), (200., 100.));
+    assert_eq!(shown_size((800, 400), (None, Some(20))), (40., 20.));
 }

@@ -85,6 +85,7 @@ mod settings_target;
 mod shell;
 mod start;
 mod startup_failure;
+mod svg_files;
 mod tabs;
 mod templates;
 mod transcript;

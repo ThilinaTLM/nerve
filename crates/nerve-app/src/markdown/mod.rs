@@ -12,6 +12,7 @@ mod decor;
 mod env;
 mod frames;
 pub mod highlight;
+mod html;
 pub mod links;
 pub mod parse;
 mod render;

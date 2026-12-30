@@ -28,6 +28,7 @@ use crate::conversation_list::{last_prompt_at, plain_title, recent, relative_tim
 use crate::hub::{DaemonAccess, Hub};
 use crate::model::assign;
 use crate::project_index::ConversationsChanged;
+use crate::svg_files::without_files;
 
 /// How many recent conversations the launchpad shows.
 const RECENT: usize = 5;
@@ -565,7 +566,13 @@ fn project_icon(project_id: &str, cx: &mut App) -> IconState {
     cx.spawn(async move |cx| {
         let icon = match task.await {
             Ok(Some((bytes, mime))) => match image_format(&mime) {
-                Some(format) => IconState::Ready(Arc::new(Image::from_bytes(format, bytes))),
+                Some(format) => {
+                    let bytes = match format {
+                        ImageFormat::Svg => without_files(&bytes).into_owned(),
+                        _ => bytes,
+                    };
+                    IconState::Ready(Arc::new(Image::from_bytes(format, bytes)))
+                }
                 None => IconState::Missing,
             },
             _ => IconState::Missing,

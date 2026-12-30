@@ -30,6 +30,7 @@ fn app(root: &Path) -> Router {
         images: root.join("images"),
         previews: HtmlPreviews::new(projects.clone()),
         icons: ProjectIcons::new(projects.clone()),
+        badges: Badges::new(Default::default(), nerve_net::NetworkSettings::process()),
         projects,
     })
     .layer(Extension(ConnInfo::default()))
@@ -128,4 +129,19 @@ async fn an_icon_is_cached_by_the_client_and_revalidated() {
         send(&app, "GET", path, matching, "").await.0,
         StatusCode::NOT_MODIFIED
     );
+}
+
+#[tokio::test]
+async fn only_badges_come_from_the_web() {
+    let root = tempfile::tempdir().unwrap();
+    let app = app(root.path());
+    for (address, expected) in [
+        ("https://x.test/photo.png", "NOT_A_BADGE"),
+        ("https://127.0.0.1/badge.svg", "BADGE_UNAVAILABLE"),
+    ] {
+        let uri = format!("/api/badge?url={address}");
+        let (status, _, body) = send(&app, "GET", &uri, None, "").await;
+        assert!(!status.is_success());
+        assert!(body.contains(expected), "{body}");
+    }
 }

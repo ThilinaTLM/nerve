@@ -17,6 +17,7 @@
 // The server's one-of variants differ widely in size, as the schemas do.
 #![allow(clippy::large_enum_variant)]
 
+pub mod badge;
 mod checks;
 mod error;
 mod guard;

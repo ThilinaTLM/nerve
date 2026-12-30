@@ -309,9 +309,11 @@ fn image_only(inline: &Inline) -> bool {
 pub fn collect_images(block: &Block, out: &mut Vec<String>) {
     match &block.kind {
         BlockKind::Paragraph(inline) if image_only(inline) => {
-            for image in &inline.images {
-                if !out.contains(&image.src) {
-                    out.push(image.src.clone());
+            // Both variants, so a change of theme shows the other at once.
+            let sources = inline.images.iter();
+            for src in sources.flat_map(|i| std::iter::once(&i.src).chain(&i.dark)) {
+                if !out.contains(src) {
+                    out.push(src.clone());
                 }
             }
         }
@@ -331,6 +333,7 @@ fn image_row(inline: &Inline, at: usize, walk: Walk) -> AnyElement {
         return div().into_any_element();
     };
     let c = &walk.cx.theme().colors;
+    let dark = walk.cx.theme().id.is_dark();
     div()
         .h_flex()
         .flex_wrap()
@@ -347,11 +350,11 @@ fn image_row(inline: &Inline, at: usize, walk: Walk) -> AnyElement {
                 image: shown,
                 width,
                 height,
-            } = (env.image)(&image.src, walk.cx)
+            } = (env.image)(image.address(dark), walk.cx)
             else {
                 return image_chip(inline, image, link, id("md-image"), walk);
             };
-            let picture = picture(shown, width, height);
+            let picture = picture(shown, shown_size((width, height), image.size));
             match link {
                 Some(link) => {
                     let (href, open) = (link.href.clone(), env.open_link.clone());
@@ -370,11 +373,23 @@ fn image_row(inline: &Inline, at: usize, walk: Walk) -> AnyElement {
         .into_any_element()
 }
 
-fn picture(image: Arc<RenderImage>, width: u32, height: u32) -> AnyElement {
+/// The size to show a picture of `own` size in when it asks for `wanted`; one
+/// side alone keeps the proportions.
+fn shown_size(own: (u32, u32), wanted: (Option<u32>, Option<u32>)) -> (f32, f32) {
+    let (width, height) = (own.0.max(1) as f32, own.1.max(1) as f32);
+    match (wanted.0.map(|w| w as f32), wanted.1.map(|h| h as f32)) {
+        (Some(w), Some(h)) => (w, h),
+        (Some(w), None) => (w, w * height / width),
+        (None, Some(h)) => (h * width / height, h),
+        (None, None) => (width, height),
+    }
+}
+
+fn picture(image: Arc<RenderImage>, (width, height): (f32, f32)) -> AnyElement {
     div()
-        .w(px(width as f32))
+        .w(px(width))
         .max_w_full()
-        .aspect_ratio(width as f32 / height.max(1) as f32)
+        .aspect_ratio(width / height.max(1.))
         .child(
             gpui::img(gpui::ImageSource::Render(image))
                 .size_full()
@@ -770,7 +785,7 @@ pub fn inline(inline: &Inline, walk: Walk, id: ElementId, base: &InlineBase) -> 
             }),
         }
     }));
-    let titles = image_titles(source, inline, &labels);
+    let titles = image_titles(source, inline, &labels, walk.cx.theme().id.is_dark());
     let text = StyledText::new(SharedString::from(inline.text.clone())).with_runs(runs);
     let layout = text.layout().clone();
     let open = walk.env.map(|env| env.open_link.clone());
@@ -814,6 +829,7 @@ fn image_titles(
     source: &Inline,
     shown: &Inline,
     labels: &[Label],
+    dark: bool,
 ) -> Vec<(Range<usize>, SharedString)> {
     source
         .images
@@ -822,7 +838,7 @@ fn image_titles(
         .zip(labels)
         .filter_map(|((image, shown), label)| {
             let alt = label.cut.then(|| &source.text[image.range.clone()]);
-            let src = links::can_open_image(&image.src).then_some(image.src.as_str());
+            let src = Some(image.address(dark)).filter(|src| links::can_open_image(src));
             let lines: Vec<&str> = alt.into_iter().chain(src).collect();
             (!lines.is_empty()).then(|| (shown.range.clone(), lines.join("\n").into()))
         })
@@ -905,11 +921,12 @@ pub fn framed<'a>(inline: &'a Inline, cell: bool, cx: &App) -> (Cow<'a, Inline>,
         .map(|image| chips::label(&inline.text[image.range.clone()], cell, cx))
         .collect();
     let spaces: Vec<usize> = labels.iter().map(|l| l.spaces).collect();
-    (padded(inline, &spaces), labels)
+    let dark = cx.theme().id.is_dark();
+    (padded(inline, &spaces, dark), labels)
 }
 
-/// [`framed`], with the `chips` as wide as so many spaces.
-fn padded<'a>(inline: &'a Inline, chips: &[usize]) -> Cow<'a, Inline> {
+/// [`framed`], with the `chips` as wide as so many spaces, for a `dark` theme.
+fn padded<'a>(inline: &'a Inline, chips: &[usize], dark: bool) -> Cow<'a, Inline> {
     let pad = PAD.len_utf8();
     let chips: Vec<(&Range<usize>, usize)> = inline
         .images
@@ -1003,10 +1020,10 @@ fn padded<'a>(inline: &'a Inline, chips: &[usize]) -> Cow<'a, Inline> {
         let in_link = links
             .iter()
             .any(|l| l.range.start <= image.range.start && image.range.end <= l.range.end);
-        if !in_link && links::can_open_image(&image.src) {
+        if !in_link && links::can_open_image(image.address(dark)) {
             links.push(Link {
                 range: image.range.clone(),
-                href: image.src.clone(),
+                href: image.address(dark).to_string(),
                 image: true,
             });
         }

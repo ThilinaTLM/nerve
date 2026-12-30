@@ -46,7 +46,7 @@ pub use http::{
     PROJECT_UPLOAD_MAX_FILE_BYTES, PROJECT_UPLOAD_MAX_FILES, PROJECT_UPLOAD_MAX_TOTAL_BYTES,
     ProjectUploadFile, SaveError, TranscriptionError, access_request, cancel_sign_in_flow,
     create_html_preview, daemon_origin, delete_provider_credential, dismiss_upgrade_report,
-    file_content, get_asset, get_credential_key, get_lifecycle, get_project_icon,
+    file_content, get_asset, get_badge, get_credential_key, get_lifecycle, get_project_icon,
     get_settings_health, get_sign_in_flow, get_status, get_upgrade_reports, media,
     resolve_settings_health, respond_sign_in_flow, retry_lifecycle, revoke_html_preview,
     rollback_lifecycle, save_file, set_provider_api_key, start_provider_sign_in, transcribe,

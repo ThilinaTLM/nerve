@@ -4,6 +4,8 @@
 //! - Front matter is hidden.
 //! - Relative images resolve against the file's project path and load through
 //!   the host's [`ResourceLoader`]; they are never read from the client's disk.
+//!   Of pictures on the web only badges load (`contracts::badge`), through the
+//!   daemon; the others are chips.
 //! - A link to another project file emits [`MarkdownFileEvent::OpenFile`];
 //!   web links open in the browser.
 //! - Text is selectable (the document is one row of `nerve_ui::selection`)
@@ -23,6 +25,7 @@ use gpui::{
     Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Task, Window, div, point,
     px, rems,
 };
+use nerve_client::contracts::badge::is_badge_address;
 use nerve_ui::ActiveTheme;
 use nerve_ui::components::Scrollbar;
 use nerve_ui::selection::{Pointer, PointerHandler, PointerLayer, RowScope, set_current_row};
@@ -30,7 +33,7 @@ use nerve_ui::style::{CONTENT_INSET, StyledExt as _, TextRole, h_flex, radius, v
 use serde::{Deserialize, Serialize};
 
 use super::common;
-use super::decode::decode;
+use super::decode::{decode, decode_badge};
 use super::doc_select::DocSelect;
 use super::front_matter::{Field, fields};
 use super::loader::SharedLoader;
@@ -258,18 +261,29 @@ impl MarkdownFileView {
             if self.images.borrow().contains_key(&src) {
                 continue;
             }
-            let Some(path) = resolve_relative(&self.path, &src) else {
+            let is_badge = is_badge_address(&src);
+            let (path, bytes) = if is_badge {
+                (src.clone(), self.loader.load_badge(&src, cx))
+            } else if let Some(path) = resolve_relative(&self.path, &src) {
+                let bytes = self.loader.load(&path, cx);
+                (path, bytes)
+            } else {
                 self.images.borrow_mut().insert(src, ImageState::Failed);
                 continue;
             };
             self.images
                 .borrow_mut()
                 .insert(src.clone(), ImageState::Loading);
-            let bytes = self.loader.load(&path, cx);
             self.image_tasks.push(cx.spawn(async move |this, cx| {
                 let state = match bytes.await {
                     Ok(bytes) => cx
-                        .background_spawn(async move { decode(&bytes) })
+                        .background_spawn(async move {
+                            if is_badge {
+                                decode_badge(&bytes)
+                            } else {
+                                decode(&bytes)
+                            }
+                        })
                         .await
                         .map(|d| ImageState::Ready {
                             image: d.image,

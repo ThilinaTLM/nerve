@@ -19,6 +19,7 @@ use nerve_ui::media::ZoomableMedia;
 use super::chrome::Chrome;
 use super::common;
 use super::decode::svg_renderer;
+use crate::svg_files::without_files;
 
 const DEBOUNCE: Duration = Duration::from_millis(150);
 /// gpui caps a raster's side at this many pixels.
@@ -233,7 +234,7 @@ impl SvgFileView {
 fn parse(text: &str) -> Result<Parsed, String> {
     let size = svg_size(text).ok_or("the SVG has no width, height or viewBox")?;
     let tree = svg_renderer()
-        .parse_svg(text.as_bytes())
+        .parse_svg(&without_files(text.as_bytes()))
         .map_err(|error| summary(&error.to_string()))?;
     Ok(Parsed {
         tree: Arc::new(tree),
@@ -254,16 +255,16 @@ fn number(value: f32) -> String {
 }
 
 #[derive(Debug, PartialEq)]
-struct SvgSize {
-    width: f32,
-    height: f32,
+pub(super) struct SvgSize {
+    pub width: f32,
+    pub height: f32,
     view_width: f32,
     view_height: f32,
 }
 
 /// The size of the root `<svg>`: `width` and `height` when absolute, else
 /// the `viewBox`; the readout shows the `viewBox` size when there is one.
-fn svg_size(text: &str) -> Option<SvgSize> {
+pub(super) fn svg_size(text: &str) -> Option<SvgSize> {
     let start = text.find("<svg")?;
     let tag = &text[start..start + text[start..].find('>')?];
     let attribute = |name: &str| -> Option<&str> {

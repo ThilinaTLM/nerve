@@ -5,8 +5,10 @@ use std::path::Path;
 use std::sync::Arc;
 
 use nerve_contracts::{ExternalEditorStatuses, ExternalTerminalStatus};
+use nerve_net::{NetworkSettings, UrlGuard};
 use nerve_protocol::ports::{OperationRegistry, RegisterError};
 use nerve_storage::paths::HomePaths;
+use nerve_workspace::badges::Badges;
 use nerve_workspace::files::listing::ProjectListings;
 use nerve_workspace::files::search::PathIndexes;
 use nerve_workspace::handlers::files::FileHandlers;
@@ -67,6 +69,7 @@ impl Surface {
                 images: HomePaths::new(home).images,
                 previews: HtmlPreviews::new(projects.clone()),
                 icons: ProjectIcons::new(projects.clone()),
+                badges: Badges::new(UrlGuard::default(), NetworkSettings::process()),
                 projects,
             },
             desktop,

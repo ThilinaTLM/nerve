@@ -475,6 +475,18 @@ pub async fn get_project_icon(
     Ok(Some(response.bytes_and_type()))
 }
 
+/// Gets the badge at `address` through the daemon (`GET /api/badge`), which
+/// asks the web for it: a browser may not.
+pub async fn get_badge(target: &DaemonTarget, address: &str) -> Result<Vec<u8>> {
+    let path = format!("/badge?url={}", encode_query(address));
+    let (bytes, _) = Request::new(Method::Get, path, ASSET_TIMEOUT, "fetching a badge")
+        .send(target)
+        .await?
+        .success("badge request failed")?
+        .bytes_and_type();
+    Ok(bytes)
+}
+
 const STATUS_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The daemon's status (`GET /api/client-config`'s `status`, as the web app

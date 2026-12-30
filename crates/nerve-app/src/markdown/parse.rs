@@ -8,6 +8,7 @@ use std::ops::Range;
 use nerve_ui::selection::{SourceMap, SourceMapBuilder};
 use pulldown_cmark::{Alignment, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
+use super::html::{self, Img};
 use super::table::TableLayout;
 
 /// What a run of inline text looks like. A set of flags, because spans nest
@@ -53,8 +54,22 @@ pub struct Segment {
 pub struct InlineImage {
     pub range: Range<usize>,
     pub src: String,
+    /// The address for a dark theme, from a `<picture>`.
+    pub dark: Option<String>,
+    /// The width and height an `<img>` asks for, in pixels.
+    pub size: (Option<u32>, Option<u32>),
     /// It was written with alt text; otherwise the text says "image".
     pub has_alt: bool,
+}
+
+impl InlineImage {
+    /// The address of the variant for the theme.
+    pub fn address(&self, dark: bool) -> &str {
+        match &self.dark {
+            Some(src) if dark => src,
+            _ => &self.src,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -191,6 +206,34 @@ impl InlineBuilder {
         self.map.push(text.len(), source);
     }
 
+    /// Appends an image of raw HTML, whose tag is at `source`.
+    fn push_html_image(&mut self, img: Img, source: Range<usize>) {
+        // In the alt text of a Markdown image.
+        if self.open.iter().any(|o| matches!(o, Open::Image(..))) {
+            return;
+        }
+        let has_alt = !img.alt.is_empty();
+        let start = self.text.len();
+        self.push_text(if has_alt { &img.alt } else { "image" }, source);
+        let range = start..self.text.len();
+        self.spans.push((range.clone(), Style::IMAGE));
+        let in_link = self.open.iter().any(|o| matches!(o, Open::Link(..)));
+        if let Some(href) = img.href.filter(|_| !in_link) {
+            self.links.push(Link {
+                range: range.clone(),
+                href,
+                image: false,
+            });
+        }
+        self.images.push(InlineImage {
+            range,
+            src: img.src,
+            dark: img.dark,
+            size: img.size,
+            has_alt,
+        });
+    }
+
     fn is_empty(&self) -> bool {
         self.text.is_empty()
     }
@@ -253,6 +296,8 @@ impl InlineBuilder {
                 self.images.push(InlineImage {
                     range,
                     src,
+                    dark: None,
+                    size: (None, None),
                     has_alt,
                 });
             }
@@ -265,6 +310,10 @@ struct Builder {
     frames: Vec<Frame>,
     inline: Option<(Pending, InlineBuilder)>,
     code: Option<CodeBuilder>,
+    /// The HTML block being read: its lines and where each came from.
+    html: Option<(String, Vec<(usize, usize)>)>,
+    /// Reads the inline HTML of the open text.
+    inline_html: html::Reader,
     table: Option<TableBuilder>,
     /// Where the open list item starts, until its first block does.
     item_start: Option<usize>,
@@ -292,6 +341,8 @@ impl Builder {
             frames: vec![Frame::Root(Vec::new())],
             inline: None,
             code: None,
+            html: None,
+            inline_html: html::Reader::default(),
             table: None,
             item_start: None,
             text_end: 0,
@@ -334,6 +385,7 @@ impl Builder {
     }
 
     fn begin_inline(&mut self, pending: Pending) {
+        self.inline_html = html::Reader::default();
         self.inline = Some((pending, InlineBuilder::default()));
     }
 
@@ -382,6 +434,36 @@ impl Builder {
             Some(root @ Frame::Root(_)) => self.frames.push(root),
             None => {}
         }
+    }
+
+    /// Ends an HTML block at `range`: its images become a paragraph.
+    fn end_html(&mut self, range: Range<usize>) {
+        let Some((text, lines)) = self.html.take() else {
+            return;
+        };
+        let images = html::Reader::default().read(&text);
+        if images.is_empty() {
+            return;
+        }
+        // The source from one image to the next stands for the image.
+        let source = |at: usize| {
+            let line = lines.partition_point(|(start, _)| *start <= at);
+            lines[..line]
+                .last()
+                .map_or(range.start, |(start, from)| from + (at - start))
+        };
+        let mut starts: Vec<usize> = images.iter().map(|(at, _)| source(*at)).collect();
+        starts.push(range.end.max(starts.last().copied().unwrap_or(0)));
+        self.begin_inline(Pending::Paragraph);
+        for (ix, (_, img)) in images.into_iter().enumerate() {
+            let source = self.at(starts[ix]..starts[ix + 1]);
+            let builder = self.inline_builder();
+            if ix > 0 {
+                builder.push_text(" ", source.start..source.start);
+            }
+            builder.push_html_image(img, source);
+        }
+        self.end_inline(range);
     }
 
     /// Text from `range` of this parse's source.
@@ -446,12 +528,23 @@ impl Builder {
                 let end = b.text.len();
                 b.spans.push((start..end, Style::CODE));
             }
-            // Raw HTML is left out, as the web renderer did; the text
+            // Of raw HTML only the images are shown (`html`); the text
             // between inline tags and Markdown between HTML blocks stays.
-            Event::Html(_) => {}
+            Event::Html(line) => {
+                if let Some((text, lines)) = &mut self.html {
+                    lines.push((text.len(), range.start));
+                    text.push_str(&line);
+                }
+            }
             Event::InlineHtml(html) => {
                 if is_line_break_tag(&html) {
                     self.text("\n", range);
+                    return;
+                }
+                let images = self.inline_html.read(&html);
+                let source = self.at(range);
+                for (_, img) in images {
+                    self.inline_builder().push_html_image(img, source.clone());
                 }
             }
             Event::SoftBreak => self.text(" ", range),
@@ -512,6 +605,7 @@ impl Builder {
             }
             Tag::HtmlBlock => {
                 self.flush_implicit(range);
+                self.html = Some(Default::default());
             }
             Tag::List(start) => {
                 self.flush_implicit(range);
@@ -579,6 +673,7 @@ impl Builder {
                     });
                 }
             }
+            TagEnd::HtmlBlock => self.end_html(range),
             TagEnd::TableCell => self.end_inline(range),
             TagEnd::TableHead => {
                 if let Some(table) = &mut self.table {

@@ -3,10 +3,13 @@
 //! crate gpui builds has no AVIF decoder (that needs the C library dav1d),
 //! so AVIF is reported as unsupported.
 
+use std::io::Cursor;
 use std::sync::{Arc, OnceLock};
 
+use super::svg_view::svg_size;
+use crate::svg_files::without_files;
 use gpui::{ImageFormat, RenderImage, SvgRenderer};
-use image::{Frame, ImageFormat as Sniffed, RgbaImage, imageops};
+use image::{Frame, ImageFormat as Sniffed, ImageReader, RgbaImage, imageops};
 
 /// Textures are at most this many pixels on a side, which every GPU backend
 /// gpui uses accepts. Larger images are shown from a downscaled copy; the
@@ -72,7 +75,11 @@ fn sniff(bytes: &[u8]) -> Result<(ImageFormat, &'static str), String> {
 /// Decodes `bytes`; run it off the main thread.
 pub fn decode(bytes: &[u8]) -> Result<Decoded, String> {
     let (format, format_name) = sniff(bytes)?;
-    let image = gpui::Image::from_bytes(format, bytes.to_vec())
+    let shown = match format {
+        ImageFormat::Svg => without_files(bytes),
+        _ => bytes.into(),
+    };
+    let image = gpui::Image::from_bytes(format, shown.into_owned())
         .to_image_data(svg_renderer())
         .map_err(|e| format!("{e:#}").lines().next().unwrap_or("").to_string())?;
     if image.frame_count() == 0 {
@@ -97,6 +104,28 @@ pub fn decode(bytes: &[u8]) -> Result<Decoded, String> {
         format,
         bytes: bytes.len(),
     })
+}
+
+/// The largest badge, in pixels. A page of a web address that only looks like a
+/// badge's, or a picture made to take up memory, is larger.
+const MAX_BADGE: (u32, u32) = (800, 64);
+
+/// Decodes a badge from the web, if it is as small as one.
+pub fn decode_badge(bytes: &[u8]) -> Result<Decoded, String> {
+    let size = match sniff(bytes)?.0 {
+        ImageFormat::Svg => std::str::from_utf8(bytes)
+            .ok()
+            .and_then(svg_size)
+            .map(|size| (size.width.ceil() as u32, size.height.ceil() as u32)),
+        _ => ImageReader::new(Cursor::new(bytes))
+            .with_guessed_format()
+            .ok()
+            .and_then(|reader| reader.into_dimensions().ok()),
+    };
+    match size {
+        Some((width, height)) if width <= MAX_BADGE.0 && height <= MAX_BADGE.1 => decode(bytes),
+        _ => Err("not the size of a badge".into()),
+    }
 }
 
 /// A copy of `image` (every frame) that fits [`MAX_TEXTURE_SIDE`].
