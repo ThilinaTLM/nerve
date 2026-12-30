@@ -1,4 +1,7 @@
-//! Agent › Scoped models (the web's `views/pages/models`).
+//! Agent › Models: the user's models, each with what uses it.
 
+mod list;
 pub mod page;
-mod scoped;
+mod replace_dialog;
+mod save;
+mod setup;

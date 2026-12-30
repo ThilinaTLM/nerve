@@ -14,5 +14,7 @@ mod repair;
 mod repair_dialog;
 mod summary;
 
-pub use catalog::Kind;
+pub use catalog::{Entry, Kind, Origin, Row, rows};
+pub(super) use changes::{Draft, Mode, apply, changes};
+pub(super) use list::pointer;
 pub use page::ProfilesPage;

@@ -105,8 +105,8 @@ pub(super) fn open(
                 .width(rems(28.))
                 .max_list_height(rems(18.))
                 .empty_text(
-                    "No models available. Configure a provider or adjust Scoped Models in \
-                     Settings.",
+                    "No models available. Configure a provider or add one in Settings › \
+                     Models.",
                 )
                 .footer(move |_, cx| {
                     weak.upgrade().map_or_else(
