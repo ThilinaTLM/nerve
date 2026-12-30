@@ -1,6 +1,6 @@
 {
   "name": "@nervekit/libraries",
-  "version": "0.46.0",
+  "version": "0.47.0",
   "private": true,
   "type": "module",
   "description": "The libraries a `quick_script` can use; crates/nerve-extensions/js/libraries.mjs copies them into the server's assets.",
