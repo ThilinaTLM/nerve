@@ -26,6 +26,9 @@ pub struct ResourceValues {
 pub trait ResourceSource: Send + Sync {
     /// Refreshes what has to be read from disk or servers for a project.
     async fn prepare(&self, project_id: &str) -> Result<()>;
+    /// Waits for what loads once while the server is already in use. Always awaited before
+    /// `capture`, which would otherwise miss it.
+    async fn ready(&self);
     /// The current values and what must stay unchanged for them. Memory only.
     fn capture(&self, project_id: Option<&str>) -> (ResourceValues, Fence);
 }

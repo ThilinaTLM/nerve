@@ -77,6 +77,10 @@ pub struct McpResources {
 
 #[async_trait]
 impl ResourceSource for McpResources {
+    async fn ready(&self) {
+        self.inner.ready().await;
+    }
+
     async fn prepare(&self, project_id: &str) -> Result<(), ConfigError> {
         self.inner.prepare(project_id).await?;
         if let Some(project) = self.facts.project(project_id) {

@@ -31,7 +31,7 @@ async fn states_follow_the_files_and_a_broken_edit_keeps_the_loaded_version() {
     registry.register(Box::new(SkillResources {
         home: files.paths.home.clone(),
         user_home: files.paths.user_home.clone(),
-        builtin: Arc::new(Vec::new),
+        builtin: Arc::new(|| Box::pin(async { Vec::new() })),
         trust: files.trust.clone(),
     }));
     let registry = Arc::new(registry);
@@ -120,7 +120,7 @@ async fn port() -> Port {
     registry.register(Box::new(SkillResources {
         home: files.paths.home.clone(),
         user_home: files.paths.user_home.clone(),
-        builtin: Arc::new(Vec::new),
+        builtin: Arc::new(|| Box::pin(async { Vec::new() })),
         trust: files.trust.clone(),
     }));
     Port {

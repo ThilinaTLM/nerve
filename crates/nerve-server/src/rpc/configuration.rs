@@ -316,6 +316,9 @@ impl ConfigOperations {
         let sources = self.skills.clone();
         let name = optional(&params, "name").map(str::to_owned);
         let review = method == "skill.review";
+        if !review {
+            sources.ready().await;
+        }
         let found = tokio::task::spawn_blocking(move || {
             let directory = project.as_ref().map(|p| p.directory.as_path());
             let roots = skill_roots_in(directory, &home, &user_home);
@@ -642,10 +645,14 @@ pub fn start(
         home: files.paths.home.clone(),
         user_home: files.paths.user_home.clone(),
         builtin: Arc::new(move || {
-            let mut all = shipped.nerve.as_ref().clone();
-            all.extend(shipped.agent_browser.skills());
-            all.extend(shipped.browser_valet.skills());
-            all
+            let shipped = shipped.clone();
+            Box::pin(async move {
+                shipped.ready().await;
+                let mut all = shipped.nerve.as_ref().clone();
+                all.extend(shipped.agent_browser.skills());
+                all.extend(shipped.browser_valet.skills());
+                all
+            })
         }),
         trust: files.trust.clone(),
     }));

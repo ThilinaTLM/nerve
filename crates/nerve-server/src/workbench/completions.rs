@@ -126,6 +126,7 @@ impl CompletionSources for Sources {
         let project = found_project(self.projects.as_ref(), &scope.project_id)?;
         let (sources, trust) = (self.skills.clone(), self.trust.clone());
         let home = self.home.clone();
+        sources.ready().await;
         let found = tokio::task::spawn_blocking(move || {
             let user_home = nerve_storage::paths::user_home();
             let directory = std::path::Path::new(&project.directory);

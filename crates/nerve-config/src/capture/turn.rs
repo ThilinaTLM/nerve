@@ -31,6 +31,14 @@ pub struct SkillSources {
     pub browser_valet: Arc<CliSkillCatalog>,
 }
 
+impl SkillSources {
+    /// Waits until the browser CLIs' skills are loaded, and loads them if nothing did yet.
+    /// Await it before reading them: the server starts without waiting for the CLIs.
+    pub async fn ready(&self) {
+        tokio::join!(self.agent_browser.start(), self.browser_valet.start());
+    }
+}
+
 /// What a request is built for.
 #[derive(Debug, Clone, Default)]
 pub struct TurnInput {

@@ -58,6 +58,8 @@ impl ConversationFacts for Fake {
 
 #[async_trait]
 impl ResourceSource for Fake {
+    async fn ready(&self) {}
+
     async fn prepare(&self, _: &str) -> Result<()> {
         Ok(())
     }

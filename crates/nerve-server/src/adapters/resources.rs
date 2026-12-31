@@ -21,6 +21,8 @@ pub struct AgentResources(pub Catalogue, pub Arc<ProviderSettings>);
 
 #[async_trait]
 impl ResourceSource for AgentResources {
+    async fn ready(&self) {}
+
     async fn prepare(&self, _project_id: &str) -> Result<(), ConfigError> {
         self.0.ready().await.map_err(ConfigError::msg)
     }
@@ -56,7 +58,7 @@ pub struct SkillResources {
     pub facts: Arc<Facts>,
     pub home: PathBuf,
     pub user_home: PathBuf,
-    /// Set once the catalogs are loaded.
+    /// Set before the first turn; `ready` waits for the browser CLIs' skills.
     pub shipped: Arc<OnceLock<SkillSources>>,
     /// The file skill names of each prepared project.
     pub files: Mutex<HashMap<String, Vec<String>>>,
@@ -65,6 +67,13 @@ pub struct SkillResources {
 
 #[async_trait]
 impl ResourceSource for SkillResources {
+    async fn ready(&self) {
+        self.inner.ready().await;
+        if let Some(shipped) = self.shipped.get() {
+            shipped.ready().await;
+        }
+    }
+
     async fn prepare(&self, project_id: &str) -> Result<(), ConfigError> {
         self.inner.prepare(project_id).await?;
         let Some(project) = self.facts.project(project_id) else {
