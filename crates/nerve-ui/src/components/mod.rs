@@ -68,7 +68,8 @@ pub use field_row::{CONTROL_WIDTH, FieldRow, RowGroup, RowText, ToggleRow};
 pub use find_panel::{FindPanel, FindToggle, ReplaceRow};
 pub use floating::{
     FLOATING_INSET, FloatingLayer, FloatingNotice, FloatingPanel, FloatingPanelSize,
-    FloatingToolbar, FloatingToolbarButton, FloatingToolbarGroup, FloatingToolbarText, Orientation,
+    FloatingToolbar, FloatingToolbarButton, FloatingToolbarGroup, FloatingToolbarReveals,
+    FloatingToolbarText, Orientation, floating_toolbar_height,
 };
 pub use form_field::FormField;
 pub use group_label::GroupLabel;

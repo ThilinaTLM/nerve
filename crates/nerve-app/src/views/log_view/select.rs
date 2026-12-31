@@ -72,7 +72,7 @@ impl LogView {
 
     /// Per frame, see [`crate::views::row_select::RowSelect::frame`].
     pub(super) fn prepare_selection(&mut self, window: &mut Window) {
-        (self.select).frame(&TextRows(&self.rows), &self.list, window);
+        (self.select).frame(&TextRows(&self.rows), &self.scroll.within_reach(), window);
     }
 
     /// The selected text, while the view has the focus.

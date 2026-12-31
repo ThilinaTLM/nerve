@@ -6,8 +6,11 @@
 //!   next output) the lines scroll sideways;
 //! - it follows new output while the reader is at the end;
 //! - a scroll up stops following, reaching the end again resumes it;
+//! - it scrolls on past the last line, like a code editor, so the line can be
+//!   moved clear of the host's floating controls (`scroll.rs`);
 //! - near the top it loads earlier output, keeping the reader's place;
-//! - a floating button jumps to the latest output;
+//! - the host's floating toolbar gets buttons that jump to the start and to
+//!   the latest output ([`LogView::navigation`]);
 //! - drag-select spans lines (double-click a word, triple-click a line), and
 //!   Copy copies the visible text; right-click copies the selection, line,
 //!   command or loaded output, or opens a link under the pointer.
@@ -18,6 +21,7 @@
 
 mod menu;
 mod rows;
+mod scroll;
 mod select;
 mod window;
 
@@ -33,8 +37,8 @@ use gpui::{
 };
 use nerve_ui::components::log_window::{LogLevel, LogLine};
 use nerve_ui::components::{
-    Button, ButtonStyle, FloatingLayer, FloatingNotice, FloatingToolbar, FloatingToolbarButton,
-    FloatingToolbarGroup, ScrollbarExt, code_width,
+    Button, ButtonStyle, FLOATING_INSET, FloatingLayer, FloatingNotice, FloatingToolbarButton,
+    FloatingToolbarReveals, ScrollableHandle, ScrollbarExt, code_width, floating_toolbar_height,
 };
 use nerve_ui::prelude::*;
 use nerve_ui::selection::{
@@ -43,6 +47,7 @@ use nerve_ui::selection::{
 };
 
 pub use self::rows::{Row, RowKey, RowMap};
+use self::scroll::LogScroll;
 pub use self::window::{LogFuture, LogSource, LogWindow};
 use super::transcript::{find_urls, terminal_line, visible_text};
 use crate::local_storage::LocalStorage;
@@ -58,6 +63,13 @@ const WRAP_KEY: &str = "output.wrapLines";
 /// Within this distance of the top, earlier output loads.
 const TOP_THRESHOLD: Pixels = px(48.);
 
+/// Where the reader is, for the navigation buttons.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Place {
+    at_start: bool,
+    at_latest: bool,
+}
+
 pub struct LogView {
     id: SharedString,
     logs: Entity<LogWindow>,
@@ -65,6 +77,10 @@ pub struct LogView {
     command: Option<SharedString>,
     empty_label: SharedString,
     list: ListState,
+    /// `list` with the room below its last line.
+    scroll: LogScroll,
+    /// What [`Self::navigation`] last drew.
+    shown_place: Cell<Option<Place>>,
     /// The rows `list` knows, see [`Self::sync_rows`].
     rows: Vec<RowKey>,
     /// The window's revision and rows at the last [`Self::sync_rows`].
@@ -108,6 +124,8 @@ impl LogView {
             logs,
             command: None,
             empty_label: "No output yet.".into(),
+            scroll: LogScroll::new(list.clone()),
+            shown_place: Cell::new(None),
             list,
             rows: Vec::new(),
             synced: None,
@@ -199,7 +217,23 @@ impl LogView {
         cx.notify();
     }
 
+    /// Goes to the first line. Output that is not loaded yet pages in on
+    /// the way, until the reader scrolls.
+    fn jump_to_start(&mut self, cx: &mut Context<Self>) {
+        self.scroll.seek_start();
+        cx.notify();
+    }
+
+    /// Before each layout: stays at the top while [`Self::jump_to_start`]
+    /// pages in earlier output.
+    fn keep_seeking_start(&mut self, cx: &gpui::App) {
+        let logs = self.logs.read(cx);
+        let done = !logs.state().has_more_before() || logs.earlier_error().is_some();
+        self.scroll.hold_start(done);
+    }
+
     fn jump_to_latest(&mut self, cx: &mut Context<Self>) {
+        self.scroll.stop_seeking();
         self.list.set_follow_mode(FollowMode::Tail);
         self.logs.update(cx, |logs, cx| logs.jump_to_latest(cx));
         cx.notify();
@@ -241,6 +275,69 @@ impl LogView {
         let width = code_width(lines, window) + (SIDE_PADDING.to_pixels(rem) * 2.).ceil();
         self.line_width = Some((rem, width));
         width
+    }
+
+    /// Adds the log's notices to the host's floating layer. The host needs
+    /// no observer: this view is inside it, so it renders whenever this one
+    /// does.
+    pub fn notices(&self, mut layer: FloatingLayer, cx: &mut Context<Self>) -> FloatingLayer {
+        let logs = self.logs.read(cx);
+        if logs.loading_earlier() {
+            layer = layer.bottom_start(FloatingNotice::new(
+                "log-earlier",
+                "Loading earlier output…",
+            ));
+        }
+        if let Some(message) = logs.earlier_error().map(str::to_string) {
+            let logs = self.logs.clone();
+            layer = layer.bottom_start(
+                FloatingNotice::new(
+                    "log-earlier-error",
+                    format!("Could not load earlier output: {message}"),
+                )
+                .warning()
+                .action(
+                    Button::new("log-earlier-retry", "Retry")
+                        .style(ButtonStyle::Ghost)
+                        .on_click(move |_, _, cx| {
+                            logs.update(cx, |logs, cx| logs.load_earlier(cx))
+                        }),
+                ),
+            );
+        }
+        layer
+    }
+
+    /// Jumps to the start and the end, for the end of the host's toolbar.
+    /// Each shows while the reader is not there already.
+    pub fn navigation(&self, cx: &mut Context<Self>) -> FloatingToolbarReveals {
+        let place = self.place(cx);
+        self.shown_place.set(Some(place));
+        let id = SharedString::from(format!("{}-navigation", self.id));
+        FloatingToolbarReveals::new(id, "Output navigation")
+            .button(
+                !place.at_start,
+                FloatingToolbarButton::new("log-start", "Jump to start of output")
+                    .icon(IconName::ArrowUp)
+                    .on_click(cx.listener(|this, _, _, cx| this.jump_to_start(cx))),
+            )
+            .button(
+                !place.at_latest,
+                FloatingToolbarButton::new("log-latest", "Jump to latest output")
+                    .icon(IconName::ArrowDown)
+                    .on_click(cx.listener(|this, _, _, cx| this.jump_to_latest(cx))),
+            )
+    }
+
+    fn place(&self, cx: &gpui::App) -> Place {
+        let state = self.logs.read(cx).state();
+        // Output that fits has no start to go to, also when it is scrolled
+        // clear of the controls.
+        let fits = self.list.max_offset_for_scrollbar().y <= px(0.);
+        Place {
+            at_start: !state.has_more_before() && (fits || self.scroll.offset().y >= px(0.)),
+            at_latest: state.following && self.list.is_following_tail(),
+        }
     }
 
     fn row(&self, ix: usize, view: &WeakEntity<Self>, cx: &mut gpui::App) -> AnyElement {
@@ -467,6 +564,7 @@ impl Render for LogView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         nerve_ui::perf_rendered!();
         self.sync_rows(cx);
+        self.keep_seeking_start(cx);
         let row_height = ROW_HEIGHT * window.rem_size();
         if std::mem::take(&mut self.estimate) {
             let _ = self.list.clone().with_uniform_item_height(row_height);
@@ -474,13 +572,13 @@ impl Render for LogView {
         let at_end = self.list.is_following_tail();
         self.logs.update(cx, |logs, cx| logs.hold(!at_end, cx));
         self.load_earlier_if_near_top(cx);
+        // The last line rests as far above the toolbar as above the pane's edge.
+        let rem = window.rem_size();
+        self.scroll
+            .settle(floating_toolbar_height(rem) + FLOATING_INSET.to_pixels(rem));
         self.prepare_selection(window);
         let full_width = (!self.wrap).then(|| self.full_width(window, cx));
         let c = cx.theme().colors.clone();
-        let logs = self.logs.read(cx);
-        let following = logs.state().following;
-        let loading_earlier = logs.loading_earlier();
-        let earlier_error = logs.earlier_error().map(str::to_string);
 
         let view = cx.entity().downgrade();
         let pointer_view = cx.weak_entity();
@@ -514,53 +612,26 @@ impl Render for LogView {
                 .into_any_element(),
         };
         let list = PointerLayer::new(content, pointer).host(self.select.host.clone());
-
-        let mut layer = FloatingLayer::new();
-        if loading_earlier {
-            layer = layer.bottom_start(FloatingNotice::new(
-                "log-earlier",
-                "Loading earlier output…",
-            ));
-        }
-        if let Some(message) = earlier_error {
-            let logs = self.logs.clone();
-            layer = layer.bottom_start(
-                FloatingNotice::new(
-                    "log-earlier-error",
-                    format!("Could not load earlier output: {message}"),
-                )
-                .warning()
-                .action(
-                    Button::new("log-earlier-retry", "Retry")
-                        .style(ButtonStyle::Ghost)
-                        .on_click(move |_, _, cx| {
-                            logs.update(cx, |logs, cx| logs.load_earlier(cx))
-                        }),
-                ),
-            );
-        }
-        if !at_end || !following {
-            let view = cx.entity();
-            layer = layer.bottom_end(
-                FloatingToolbar::new("log-nav", "Output navigation")
-                    .vertical()
-                    .group(
-                        FloatingToolbarGroup::new().child(
-                            FloatingToolbarButton::new("log-latest", "Jump to latest output")
-                                .icon(IconName::ArrowDown)
-                                .on_click(move |_, _, cx| {
-                                    view.update(cx, |this, cx| this.jump_to_latest(cx))
-                                }),
-                        ),
-                    ),
-            );
-        }
+        let side_scroll = (!self.wrap).then(|| self.side_scroll.clone());
+        let viewport = div()
+            .relative()
+            .size_full()
+            .overflow_hidden()
+            .child(
+                div()
+                    .relative()
+                    .top(-self.scroll.beyond())
+                    .size_full()
+                    .child(list),
+            )
+            // Over the list, so it takes the wheel first.
+            .child(self.scroll.wheel_layer(side_scroll));
 
         let bounds = self.bounds.clone();
         let (state, list_width) = (self.list.clone(), self.list_width.clone());
         let laid_out = cx.weak_entity();
         div()
-            .on_children_prepainted(move |children, window, _| {
+            .on_children_prepainted(move |children, window, cx| {
                 if let Some(first) = children.first() {
                     bounds.set(*first);
                 }
@@ -571,7 +642,14 @@ impl Render for LogView {
                     let _ = state.clone().with_uniform_item_height(row_height);
                 }
                 // The list notices only now that the reader reached the end.
-                if state.is_following_tail() != at_end {
+                // The navigation was drawn before this layout, too.
+                let moved = laid_out.upgrade().is_some_and(|view| {
+                    let view = view.read(cx);
+                    view.shown_place
+                        .get()
+                        .is_some_and(|shown| shown != view.place(cx))
+                });
+                if moved || state.is_following_tail() != at_end {
                     let view = laid_out.clone();
                     window.on_next_frame(move |_, cx| {
                         view.update(cx, |_, cx| cx.notify()).ok();
@@ -600,10 +678,10 @@ impl Render for LogView {
                 this.open_menu_at(*at, target, window, cx);
                 cx.stop_propagation();
             }))
-            .child(list)
+            .child(viewport)
             .vertical_scrollbar(
                 SharedString::from(format!("{}-scrollbar", self.id)),
-                &self.list,
+                &self.scroll,
             )
             .when(!self.wrap, |el| {
                 el.horizontal_scrollbar(
@@ -611,7 +689,6 @@ impl Render for LogView {
                     &self.side_scroll,
                 )
             })
-            .child(layer)
             .children(self.menu_overlay(cx))
     }
 }

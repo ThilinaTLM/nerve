@@ -9,6 +9,9 @@ use gpui::prelude::*;
 use gpui::{App, Bounds, Context, Render, Window, WindowBounds, WindowOptions, div, px, size};
 use gpui_platform::application;
 use nerve_ui::components::log_window::{LogAfterPage, LogLine, LogPage};
+use nerve_ui::components::{
+    FloatingLayer, FloatingToolbar, FloatingToolbarGroup, FloatingToolbarText,
+};
 use nerve_ui::{Assets, Theme, ThemeId};
 
 use crate::views::log_view::{LogFuture, LogSource, LogView, LogWindow};
@@ -17,11 +20,21 @@ use crate::views::log_view::{LogFuture, LogSource, LogView, LogWindow};
 struct Host(gpui::Entity<LogView>);
 
 impl Render for Host {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         nerve_ui::perf_rendered!();
+        let layer = self.0.update(cx, |view, cx| {
+            let layer = view.notices(FloatingLayer::new(), cx);
+            let name = FloatingToolbarGroup::new().child(FloatingToolbarText::new("Preview"));
+            layer.bottom_end(
+                FloatingToolbar::new("log-controls", "Output controls")
+                    .group(name)
+                    .reveals(view.navigation(cx)),
+            )
+        });
         nerve_ui::v_flex()
             .relative()
             .child(div().flex_1().min_h_0().child(self.0.clone()))
+            .child(layer)
     }
 }
 

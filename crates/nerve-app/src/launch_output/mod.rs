@@ -6,8 +6,9 @@
 //!
 //! The pane reads runs from the shared [`LaunchModel`] and follows its
 //! changes. Which run a tab shows is the tab's own state
-//! ([`crate::tabs::LaunchOutputTab`]); a restart switches the tab to the new
-//! run. A command tab reuses the same pieces: [`LogView`] over its own `LogSource`, [`status`] for its
+//! ([`crate::tabs::LaunchOutputTab`]): it follows the newest run, so it moves
+//! on when the launch starts again from anywhere, unless the reader picked an
+//! earlier run. A command tab reuses the same pieces: [`LogView`] over its own `LogSource`, [`status`] for its
 //! glyph and elapsed time, and the tab strip's `CentreTab`.
 
 pub mod entry;
@@ -19,9 +20,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement,
-    Pixels, Point, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
-    Window, anchored, deferred, div,
+    Anchor, AnyElement, AppContext, Context, Entity, InteractiveElement, IntoElement,
+    ParentElement, Pixels, Point, Render, SharedString, StatefulInteractiveElement, Styled,
+    Subscription, Task, Window, anchored, deferred, div,
 };
 use nerve_client::Client;
 use nerve_client::contracts::operations::{LaunchCancel, LaunchRestart};
@@ -237,6 +238,12 @@ impl LaunchOutputPane {
             })
         };
         self.error = None;
+        if self.active {
+            // Its row stays marked when the tab moves to a new run.
+            let id = run.id.clone();
+            self.launches
+                .update(cx, |m, cx| m.set_active_launch(Some(id), cx));
+        }
         self.shown = Some(Shown {
             run,
             live,
@@ -267,9 +274,9 @@ impl LaunchOutputPane {
     // ---------- actions ----------
 
     fn select_run(&mut self, run_id: &str, cx: &mut Context<Self>) {
-        let (entry, run_id) = (self.entry.clone(), run_id.to_string());
-        self.hub
-            .update(cx, |s, cx| s.show_launch_run(&entry, &run_id, cx));
+        if let Some(run) = self.launches.read(cx).launch(run_id).cloned() {
+            self.hub.update(cx, |s, cx| s.show_launch_run(&run, cx));
+        }
     }
 
     fn cancel(&mut self, force: bool, cx: &mut Context<Self>) {
@@ -306,14 +313,6 @@ impl LaunchOutputPane {
                 .request_json::<LaunchRestart>(json!({ "launchId": id }))
                 .await;
             let _ = this.update(cx, |this, cx| {
-                let restarted = result
-                    .as_ref()
-                    .ok()
-                    .and_then(|r| r["launch"]["id"].as_str().map(str::to_string));
-                // The new run is the one to watch.
-                if let Some(run_id) = restarted {
-                    this.select_run(&run_id, cx);
-                }
                 this.finish(
                     result.map(drop).map_err(|e| e.to_string()),
                     "Could not restart the launch",
@@ -409,9 +408,11 @@ impl LaunchOutputPane {
                 );
             }
         }
+        let navigation = shown.view.update(cx, |view, cx| view.navigation(cx));
         FloatingToolbar::new("launch-controls", "Launch controls")
             .group(FloatingToolbarGroup::new().child(when))
             .group(actions)
+            .reveals(navigation)
     }
 
     fn history_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -438,25 +439,30 @@ impl LaunchOutputPane {
         let out = cx.entity().downgrade();
         Some(
             deferred(
-                anchored().position(position).snap_to_window().child(
-                    div()
-                        .on_mouse_down_out(move |_, _, cx| {
-                            let _ = out.update(cx, |pane, cx| {
-                                pane.history = None;
-                                cx.notify();
-                            });
-                        })
-                        .child(
-                            ContextMenu::new("launch-history", entries)
-                                .aria_label("Run history")
-                                .on_dismiss(move |_, cx| {
-                                    let _ = dismiss.update(cx, |pane, cx| {
-                                        pane.history = None;
-                                        cx.notify();
-                                    });
-                                }),
-                        ),
-                ),
+                anchored()
+                    // The controls are at the bottom, so it opens upwards.
+                    .anchor(Anchor::BottomRight)
+                    .position(position)
+                    .snap_to_window()
+                    .child(
+                        div()
+                            .on_mouse_down_out(move |_, _, cx| {
+                                let _ = out.update(cx, |pane, cx| {
+                                    pane.history = None;
+                                    cx.notify();
+                                });
+                            })
+                            .child(
+                                ContextMenu::new("launch-history", entries)
+                                    .aria_label("Run history")
+                                    .on_dismiss(move |_, cx| {
+                                        let _ = dismiss.update(cx, |pane, cx| {
+                                            pane.history = None;
+                                            cx.notify();
+                                        });
+                                    }),
+                            ),
+                    ),
             )
             .with_priority(1)
             .into_any_element(),
@@ -482,9 +488,8 @@ impl Render for LaunchOutputPane {
                 .into_any_element();
         };
         let view = shown.view.clone();
-        let mut layer = FloatingLayer::new()
-            // Room for the log's scrollbar lane.
-            .top_end(div().pr_2().child(self.controls(shown, cx)));
+        let layer = FloatingLayer::new().bottom_end(self.controls(shown, cx));
+        let mut layer = view.update(cx, |view, cx| view.notices(layer, cx));
         if let Some(error) = self.error.clone() {
             let this = cx.entity().downgrade();
             layer = layer.top_start(

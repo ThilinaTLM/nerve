@@ -239,17 +239,19 @@ fn a_launch_entry_opens_one_tab_and_switches_runs() {
             .and_then(|l| l.run_id.as_deref()),
         Some("launch_2")
     );
-    // Opening without a run keeps the one shown.
+    // Opening without a run follows the newest one.
     tabs.open_launch_output("e1", None);
     assert_eq!(
         tabs.launch_output("e1").and_then(|l| l.run_id.as_deref()),
-        Some("launch_2")
+        None
     );
-    tabs.show_launch_run("e1", "launch_3");
+    tabs.show_launch_run("e1", Some("launch_3"));
     assert_eq!(
         tabs.launch_output("e1").and_then(|l| l.run_id.as_deref()),
         Some("launch_3")
     );
+    tabs.show_launch_run("e1", None);
+    assert_eq!(tabs.launch_output("e1").unwrap().run_id, None);
 }
 
 #[test]

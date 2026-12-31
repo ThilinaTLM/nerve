@@ -416,19 +416,15 @@ impl Session {
         self.activate(key);
     }
 
-    /// Opens (or finds) the entry's tab and activates it; `run_id` picks the
-    /// run it shows.
+    /// Opens (or finds) the entry's tab and activates it, showing `run_id`,
+    /// or the newest run and those after it.
     fn open_launch_output(&mut self, id: &str, run_id: Option<String>) {
         let key = TabKey::LaunchOutput(id.to_string());
         match self.items.iter_mut().find_map(|t| match t {
             Tab::LaunchOutput(l) if l.id == id => Some(l),
             _ => None,
         }) {
-            Some(tab) => {
-                if run_id.is_some() {
-                    tab.run_id = run_id;
-                }
-            }
+            Some(tab) => tab.run_id = run_id,
             None => self.items.push(Tab::LaunchOutput(LaunchOutputTab {
                 id: id.to_string(),
                 run_id,
@@ -1164,14 +1160,15 @@ impl Tabs {
         })
     }
 
-    /// Makes the launch tab of entry `id` show `run_id`.
-    pub fn show_launch_run(&mut self, id: &str, run_id: &str) {
+    /// Makes the launch tab of entry `id` show `run_id`; `None` follows the
+    /// entry's newest run.
+    pub fn show_launch_run(&mut self, id: &str, run_id: Option<&str>) {
         for session in self.sessions.values_mut() {
             for tab in &mut session.items {
                 if let Tab::LaunchOutput(l) = tab
                     && l.id == id
                 {
-                    l.run_id = Some(run_id.to_string());
+                    l.run_id = run_id.map(str::to_string);
                 }
             }
         }
