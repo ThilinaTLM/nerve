@@ -357,20 +357,24 @@ pub fn pr_glyph(pr: &GithubPr) -> Glyph {
 
 /// A branch whose work is in the base branch, and what is left to do with it:
 /// a linked worktree can go, the primary checkout goes back to the base.
-/// `blocked` is why the latter cannot run.
-pub fn merged_glyph(repo: &GitRepo, blocked: &str) -> Option<(Glyph, Act)> {
+/// `blocked` is why the latter cannot run. A linked worktree with uncommitted
+/// changes still holds work, so it has no action.
+pub fn merged_glyph(repo: &GitRepo, blocked: &str) -> Option<(Glyph, Option<Act>)> {
     if !repo.merged_to_base || repo.on_base_branch || !repo.has_remote {
         return None;
     }
     let base = &repo.base_branch;
     let (act, mut label) = if repo.primary_worktree {
         (
-            Act::Op(RemoteOp::SwitchBase),
+            Some(Act::Op(RemoteOp::SwitchBase)),
             format!("Merged into {base}. Click to switch to {base} and pull."),
         )
+    } else if repo.change_count > 0 {
+        let changes = plural(repo.change_count, "uncommitted change");
+        (None, format!("Merged into {base}. {changes} left here."))
     } else {
         (
-            Act::RemoveWorktree,
+            Some(Act::RemoveWorktree),
             format!("Merged into {base}. Click to remove this worktree."),
         )
     };

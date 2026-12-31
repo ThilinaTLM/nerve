@@ -547,7 +547,7 @@ impl Render for WorktreeRemoveDialog {
                         format!("Merged into {}.", t.base_branch)
                     } else {
                         format!(
-                            "Not merged into {}; its commits will be lost.",
+                            "Not merged into {}; any commits of its own will be lost.",
                             t.base_branch
                         )
                     })

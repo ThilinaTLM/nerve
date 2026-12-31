@@ -71,23 +71,55 @@ async fn a_summary_is_the_overviews_and_counts_changes() {
     assert_eq!(summary["currentBranch"], "main");
 }
 
+impl Fixture {
+    fn commit(&self, file: &str) {
+        self.write(file, file);
+        git(&self.repo, &["add", file]);
+        git(&self.repo, &["commit", "-qm", file]);
+    }
+
+    /// Runs `args` and a new commit on `main`, publishes it and goes back.
+    fn move_base(&self, args: &[&str], file: &str) {
+        git(&self.repo, &["switch", "-q", "main"]);
+        if !args.is_empty() {
+            git(&self.repo, args);
+        }
+        self.commit(file);
+        git(&self.repo, &["push", "-q", "origin", "main"]);
+        git(&self.repo, &["switch", "-q", "feature"]);
+    }
+
+    async fn merged(&self) -> bool {
+        self.service.invalidate_repo_reads("p", ".", false).await;
+        summary(self).await["mergedToBase"] == true
+    }
+}
+
 #[tokio::test]
-async fn a_branch_is_merged_only_with_commits_of_its_own_in_the_base() {
+async fn a_branch_without_commits_is_not_merged_however_far_the_base_moves() {
     let f = Fixture::new();
     git(&f.repo, &["switch", "-qc", "feature"]);
-    assert_eq!(summary(&f).await["mergedToBase"], false);
-    f.write("b.txt", "b");
-    git(&f.repo, &["add", "."]);
-    git(&f.repo, &["commit", "-qm", "work"]);
-    git(&f.repo, &["switch", "-q", "main"]);
-    git(
-        &f.repo,
-        &["merge", "-q", "--no-ff", "-m", "merge", "feature"],
-    );
-    git(&f.repo, &["push", "-q", "origin", "main"]);
-    git(&f.repo, &["switch", "-q", "feature"]);
-    f.service.invalidate_repo_reads("p", ".", false).await;
-    assert_eq!(summary(&f).await["mergedToBase"], true);
+    assert!(!f.merged().await);
+    f.move_base(&[], "b.txt");
+    assert!(!f.merged().await);
+    f.write("a.txt", "uncommitted\n");
+    assert!(!f.merged().await);
+    git(&f.repo, &["checkout", "-q", "a.txt"]);
+    git(&f.repo, &["merge", "-q", "--ff-only", "main"]);
+    f.move_base(&[], "c.txt");
+    assert!(!f.merged().await);
+}
+
+#[tokio::test]
+async fn a_branch_with_commits_in_the_base_is_merged() {
+    for merge in ["--ff-only", "--no-ff"] {
+        let f = Fixture::new();
+        git(&f.repo, &["switch", "-qc", "feature"]);
+        f.commit("work.txt");
+        assert!(!f.merged().await, "{merge}");
+        f.move_base(&["merge", "-q", merge, "feature"], "b.txt");
+        assert!(f.merged().await, "{merge}");
+    }
 }
 
 #[tokio::test]

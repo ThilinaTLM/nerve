@@ -86,6 +86,18 @@ fn glyph_button(
     cx: &App,
 ) -> AnyElement {
     let hover = cx.theme().colors.ghost.hover;
+    glyph_box(id, glyph)
+        .cursor_pointer()
+        .hover(move |s| s.bg(hover))
+        .on_click(move |_, window, cx| {
+            cx.stop_propagation();
+            on_click(window, cx)
+        })
+        .into_any_element()
+}
+
+/// A glyph with its tooltip; a click goes to the row.
+fn glyph_box(id: impl Into<ElementId>, glyph: &Glyph) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .flex_none()
@@ -94,13 +106,7 @@ fn glyph_button(
         .justify_center()
         .size(px(20.))
         .rounded_sm()
-        .cursor_pointer()
-        .hover(move |s| s.bg(hover))
         .tooltip(Tooltip::text(glyph.label.clone()))
-        .on_click(move |_, window, cx| {
-            cx.stop_propagation();
-            on_click(window, cx)
-        })
         .child(if glyph.spinner {
             Spinner::new().size(IconSize::XSmall).into_any_element()
         } else {
@@ -109,7 +115,6 @@ fn glyph_button(
                 .color(glyph.tone)
                 .into_any_element()
         })
-        .into_any_element()
 }
 
 fn change_count(
@@ -468,14 +473,18 @@ impl GitPanel {
         let mut out = Vec::new();
         if let Some((glyph, act)) = merged {
             let (this, path) = (this.clone(), path.clone());
-            out.push(glyph_button(
-                SharedString::from(format!("merged-{id}")),
-                &glyph,
-                move |window, cx| {
-                    let _ = this.update(cx, |p, cx| p.do_act(act, &path, window, cx));
-                },
-                cx,
-            ));
+            let id = SharedString::from(format!("merged-{id}"));
+            out.push(match act {
+                Some(act) => glyph_button(
+                    id,
+                    &glyph,
+                    move |window, cx| {
+                        let _ = this.update(cx, |p, cx| p.do_act(act, &path, window, cx));
+                    },
+                    cx,
+                ),
+                None => glyph_box(id, &glyph).into_any_element(),
+            });
         }
         if let Some(pr) = facts.pr(repo) {
             let number = pr.number as u64;

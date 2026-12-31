@@ -205,14 +205,22 @@ fn a_merged_branch_offers_what_is_left_to_do() {
             .extend(extra.as_object().unwrap().clone());
         repo("a", base)
     };
-    let act = |r: &GitRepo| merged_glyph(r, "").map(|(_, act)| act);
+    let act = |r: &GitRepo| merged_glyph(r, "").and_then(|(_, act)| act);
     assert_eq!(act(&branch(json!({}))), Some(Act::Op(RemoteOp::SwitchBase)));
     assert_eq!(
         act(&branch(json!({"primaryWorktree": false}))),
         Some(Act::RemoveWorktree)
     );
-    assert_eq!(act(&branch(json!({"mergedToBase": false}))), None);
-    assert_eq!(act(&branch(json!({"onBaseBranch": true}))), None);
+    // Uncommitted work is never one click from being discarded.
+    let dirty = branch(json!({"primaryWorktree": false, "changeCount": 2, "dirty": true}));
+    let (glyph, dirty_act) = merged_glyph(&dirty, "").unwrap();
+    assert_eq!(dirty_act, None);
+    assert_eq!(
+        glyph.label,
+        "Merged into main. 2 uncommitted changes left here."
+    );
+    assert!(merged_glyph(&branch(json!({"mergedToBase": false})), "").is_none());
+    assert!(merged_glyph(&branch(json!({"onBaseBranch": true})), "").is_none());
     // Why it cannot run now replaces the offer.
     let (glyph, _) = merged_glyph(&branch(json!({})), "main is checked out in b.").unwrap();
     assert_eq!(glyph.label, "Merged into main. main is checked out in b.");
