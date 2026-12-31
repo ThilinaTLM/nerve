@@ -2,9 +2,11 @@ use nerve_contracts::{
     CompletionKind, CompletionSelectParams, CompletionSelectParamsAction,
     CompletionSourceStateStatus as Status,
 };
+use nerve_files::search::SearchField;
 use tokio::sync::Notify;
 
 use super::*;
+use crate::completions::document::blank_item;
 
 /// A source whose documents and behaviour the test changes.
 #[derive(Default)]
@@ -58,9 +60,30 @@ impl CompletionProvider for Source {
         };
         Ok(paths
             .into_iter()
-            .map(|path| Document::path(&scope.project_id, format!("{prefix}{path}"), false))
+            .map(|path| document(&scope.project_id, &format!("{prefix}{path}")))
             .collect::<Vec<_>>()
             .into())
+    }
+}
+
+fn document(project_id: &str, path: &str) -> Document {
+    let kind = CompletionKind::Repository;
+    let id = completion_document_id(kind.as_str(), path);
+    Document {
+        version: id.clone(),
+        id,
+        kind,
+        project_id: project_id.to_owned(),
+        conversation_id: None,
+        fields: vec![SearchField {
+            key: "path".to_owned(),
+            text: path.to_owned(),
+        }],
+        state_boost: 0.0,
+        display_fields: vec![(0, 1)],
+        detail_fields: Vec::new(),
+        item: blank_item(kind, format!("@{path}")),
+        set_enabled: None,
     }
 }
 
@@ -87,20 +110,20 @@ async fn eventually(mut done: impl FnMut() -> bool) {
 }
 
 #[tokio::test]
-async fn overlays_swap_between_conversations_and_project_files_are_indexed_once() {
-    let files = Arc::new(source("files", &["shared.rs"]));
+async fn overlays_swap_between_conversations_and_project_sources_are_indexed_once() {
+    let tools = Arc::new(source("tools", &["shared.rs"]));
     let overlay = Arc::new(Source {
         conversation: true,
         ..source("skills", &["-note.rs"])
     });
-    let f = fixture(vec![files.clone(), overlay]);
+    let f = fixture(vec![tools.clone(), overlay]);
     let a = f.service.search(params("rs", Some("a"))).await.unwrap();
     assert_eq!(labels(&a).len(), 2);
     assert!(labels(&a).contains(&"@a-note.rs".to_owned()));
     let b = f.service.search(params("rs", Some("b"))).await.unwrap();
     assert!(labels(&b).contains(&"@b-note.rs".to_owned()));
     assert!(!labels(&b).contains(&"@a-note.rs".to_owned()));
-    assert_eq!(files.loads.load(Ordering::SeqCst), 1);
+    assert_eq!(tools.loads.load(Ordering::SeqCst), 1);
     // A third conversation evicts the least recently used one.
     let c = f.service.search(params("note", Some("c"))).await.unwrap();
     assert_eq!(labels(&c), ["@c-note.rs"]);
@@ -108,7 +131,7 @@ async fn overlays_swap_between_conversations_and_project_files_are_indexed_once(
 
 #[tokio::test]
 async fn matches_are_projected_onto_labels_and_select_records_usage() {
-    let f = fixture(vec![Arc::new(source("files", &["é🎈/main.rs"]))]);
+    let f = fixture(vec![Arc::new(source("tools", &["é🎈/main.rs"]))]);
     let result = f.service.search(params("main", None)).await.unwrap();
     let item = &result.items[0];
     // `@` shifts by one; the emoji is two UTF-16 units.
@@ -132,21 +155,6 @@ async fn matches_are_projected_onto_labels_and_select_records_usage() {
     assert!(usage.unwrap().contains("é🎈/main.rs"));
     request.action = CompletionSelectParamsAction::Disable;
     assert!(f.service.select(request).await.is_err());
-}
-
-#[tokio::test]
-async fn context_rescues_a_file_beyond_the_top_matches() {
-    let names: Vec<String> = (0..100).map(|i| format!("match{i:03}.rs")).collect();
-    let names: Vec<&str> = names.iter().map(String::as_str).collect();
-    let f = fixture(vec![Arc::new(source("files", &names))]);
-    f.history
-        .events
-        .lock()
-        .unwrap()
-        .insert("c".to_owned(), vec![user_message("c", "@match099.rs")]);
-    let result = f.service.search(params("match", Some("c"))).await.unwrap();
-    assert_eq!(result.items[0].label, "@match099.rs");
-    assert_eq!(result.items[0].kind, CompletionKind::File);
 }
 
 #[tokio::test]
@@ -194,18 +202,18 @@ async fn revoked_access_fails_closed_even_when_the_reload_fails() {
 #[tokio::test]
 async fn a_hard_invalidation_supersedes_the_running_load() {
     let gate = Arc::new(Notify::new());
-    let files = Arc::new(source("files", &["old.rs"]));
-    *files.gate.lock().unwrap() = Some(gate.clone());
-    let f = fixture(vec![files.clone()]);
+    let tools = Arc::new(source("tools", &["old.rs"]));
+    *tools.gate.lock().unwrap() = Some(gate.clone());
+    let f = fixture(vec![tools.clone()]);
     let service = f.service.clone();
     let search = tokio::spawn(async move { service.search(params("rs", None)).await });
-    eventually(|| files.loads.load(Ordering::SeqCst) == 1).await;
-    *files.paths.lock().unwrap() = vec!["new.rs".to_owned()];
+    eventually(|| tools.loads.load(Ordering::SeqCst) == 1).await;
+    *tools.paths.lock().unwrap() = vec!["new.rs".to_owned()];
     f.service.invalidate(Cause::FilesChanged {
         project_id: Some("p".to_owned()),
         uncertain: false,
     });
-    *files.gate.lock().unwrap() = None;
+    *tools.gate.lock().unwrap() = None;
     gate.notify_one();
     assert_eq!(labels(&search.await.unwrap().unwrap()), ["@new.rs"]);
 }
@@ -213,10 +221,10 @@ async fn a_hard_invalidation_supersedes_the_running_load() {
 #[tokio::test]
 async fn uncertain_polls_keep_the_data_and_coalesce_one_follow_up() {
     let gate = Arc::new(Notify::new());
-    let files = Arc::new(source("files", &["a.rs"]));
-    let f = fixture(vec![files.clone()]);
+    let tools = Arc::new(source("tools", &["a.rs"]));
+    let f = fixture(vec![tools.clone()]);
     f.service.search(params("rs", None)).await.unwrap();
-    *files.gate.lock().unwrap() = Some(gate.clone());
+    *tools.gate.lock().unwrap() = Some(gate.clone());
     f.clock.fetch_add(200_000, Ordering::SeqCst);
     let poll = || {
         f.service.invalidate(Cause::FilesChanged {
@@ -233,17 +241,17 @@ async fn uncertain_polls_keep_the_data_and_coalesce_one_follow_up() {
     gate.notify_one();
     eventually(|| !f.changes.0.lock().unwrap().is_empty()).await;
     tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    assert_eq!(files.loads.load(Ordering::SeqCst), 2);
+    assert_eq!(tools.loads.load(Ordering::SeqCst), 2);
 }
 
 #[tokio::test]
 async fn disposed_projects_and_a_closed_service() {
-    let files = Arc::new(source("files", &["a.rs"]));
-    let f = fixture(vec![files.clone()]);
+    let tools = Arc::new(source("tools", &["a.rs"]));
+    let f = fixture(vec![tools.clone()]);
     f.service.search(params("a", None)).await.unwrap();
     f.service.dispose_project("p").await;
     f.service.search(params("a", None)).await.unwrap();
-    assert_eq!(files.loads.load(Ordering::SeqCst), 2);
+    assert_eq!(tools.loads.load(Ordering::SeqCst), 2);
     // Unsafe queries and unknown projects never reach a source.
     assert!(
         f.service
@@ -252,6 +260,12 @@ async fn disposed_projects_and_a_closed_service() {
             .unwrap()
             .sources
             .is_empty()
+    );
+    assert!(
+        f.service
+            .search(params("a", Some("foreign")))
+            .await
+            .is_err()
     );
     let mut unknown = params("a", None);
     unknown.project_id = "missing".to_owned();
@@ -262,9 +276,9 @@ async fn disposed_projects_and_a_closed_service() {
 
 #[tokio::test]
 async fn a_failed_load_names_no_detail_and_the_next_query_recovers() {
-    let files = Arc::new(source("files", &["main.rs"]));
-    *files.fail.lock().unwrap() = true;
-    let f = fixture(vec![files.clone()]);
+    let tools = Arc::new(source("tools", &["main.rs"]));
+    *tools.fail.lock().unwrap() = true;
+    let f = fixture(vec![tools.clone()]);
     let failed = f.service.search(params("main", None)).await.unwrap();
     assert!(failed.items.is_empty());
     let state = &failed.sources[0];
@@ -277,7 +291,7 @@ async fn a_failed_load_names_no_detail_and_the_next_query_recovers() {
             .contains("secret")
     );
 
-    *files.fail.lock().unwrap() = false;
+    *tools.fail.lock().unwrap() = false;
     f.clock.fetch_add(31_000, Ordering::SeqCst);
     for _ in 0..1000 {
         let found = f.service.search(params("main", None)).await.unwrap();

@@ -50,6 +50,30 @@ fn a_response_is_counted_and_found_by_path() {
 }
 
 #[test]
+fn a_name_match_is_split_between_the_name_and_its_folder() {
+    let response = serde_json::json!({
+        "entries": [
+            {"path": "é/zip/app.zip", "kind": "file", "ranges": [[2, 5], [10, 13]]},
+            {"path": "zip", "kind": "directory", "ranges": [[0, 3]]},
+        ],
+        "truncated": false,
+        "searchedEntries": 9,
+    });
+    let results = NameResults::from(
+        serde_json::from_value::<FilesystemProjectEntriesSearchResult>(response).expect("valid"),
+    );
+    let file = results.entry("é/zip/app.zip").expect("listed");
+    let marked = |text: &str, ranges: &[Range<usize>]| -> Vec<String> {
+        ranges.iter().map(|r| text[r.clone()].to_string()).collect()
+    };
+    assert_eq!(marked("é/zip/", &file.in_folder), ["zip"]);
+    assert_eq!(marked("app.zip", &file.in_name), ["zip"]);
+    let folder = results.entry("zip").expect("listed");
+    assert!(folder.directory && folder.in_folder.is_empty());
+    assert_eq!(marked("zip", &folder.in_name), ["zip"]);
+}
+
+#[test]
 fn globs_are_separated_by_commas_and_lines() {
     assert_eq!(parse_globs("  "), Vec::<String>::new());
     assert_eq!(

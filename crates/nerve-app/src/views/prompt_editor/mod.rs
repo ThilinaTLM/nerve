@@ -81,7 +81,7 @@ use self::templates::{Offered, TemplateList};
 use crate::composer::completion::{highlight_ranges, quote_ranges};
 use crate::composer::mentions::{MentionKind, recognize_mentions};
 use crate::composer::state::{ComposerState, Target};
-use crate::hub::Hub;
+use crate::hub::{Hub, HubEvent};
 use crate::launches::projection::definition_label;
 use crate::local_file::LocalFile;
 pub use dictation::ToolbarState;
@@ -218,6 +218,13 @@ impl PromptEditor {
             // The mic's title and action follow whether dictation can record.
             cx.observe(&dictation, |_, _, cx| cx.notify()),
             cx.subscribe(&input, Self::on_input_event),
+            cx.subscribe(&hub, |this, _, event, cx| {
+                if let HubEvent::WorkbenchNotice { event_type, data } = event
+                    && event_type == "completion.changed"
+                {
+                    this.completions_changed(data["projectId"].as_str(), cx);
+                }
+            }),
             // Renames and catalog loads relabel launch chips already in the text.
             cx.observe(&launches, |this, _, cx| this.refresh_launch_chips(cx)),
             // Other editors' recordings enable and disable the mic.
@@ -509,6 +516,8 @@ fn mention_atoms(text: &str, launches: &HashMap<String, LaunchChip>) -> Vec<Atom
                 MentionKind::File => (IconName::File, TextColor::from(Tone::Success)),
                 MentionKind::Directory => (IconName::Folder, Tone::Info.into()),
                 MentionKind::Image => (IconName::Image, Tone::Info.into()),
+                MentionKind::Repository => (IconName::GitBranch, TextColor::Muted),
+                MentionKind::Worktree => (IconName::FolderTree, TextColor::Muted),
                 MentionKind::PullRequest => (IconName::GitPullRequest, TextColor::Muted),
                 MentionKind::Issue => (IconName::CircleDot, TextColor::Muted),
                 MentionKind::Skill => (IconName::Sparkles, TextColor::Muted),

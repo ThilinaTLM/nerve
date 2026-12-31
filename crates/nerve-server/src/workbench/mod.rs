@@ -32,7 +32,6 @@ use nerve_storage::db::{Db, DbError};
 use nerve_workspace::ServiceError;
 use nerve_workspace::activity::Activities;
 use nerve_workspace::completions::{Cause, CompletionService};
-use nerve_workspace::files::search::PathIndexes;
 use nerve_workspace::git::GitService;
 use nerve_workspace::git::issue_sync::IssueSync;
 use nerve_workspace::git::pr_sync::PrSyncService;
@@ -51,7 +50,6 @@ use crate::ws::hub::Hub;
 #[derive(Clone, Default)]
 pub struct Causes {
     completions: Arc<OnceLock<CompletionService>>,
-    indexes: PathIndexes,
 }
 
 impl Causes {
@@ -61,12 +59,6 @@ impl Causes {
             hub,
             causes: self.clone(),
         })
-    }
-
-    /// The path indexes of `@` completions and file search. The monitor applies what
-    /// changed to them.
-    pub fn path_indexes(&self) -> PathIndexes {
-        self.indexes.clone()
     }
 
     fn observe(&self, kind: &str, data: &Value) {
@@ -79,6 +71,7 @@ impl Causes {
                 project_id,
                 uncertain: data["refreshCause"] == "uncertain_poll",
             },
+            "git.workspace.changed" => Cause::RepositoriesChanged { project_id },
             "github.pr.changed" => Cause::PullRequestsChanged { project_id },
             "github.issue.changed" => Cause::IssuesChanged { project_id },
             "launch.output" => return,
@@ -176,7 +169,6 @@ pub struct Workbench {
     completions: CompletionService,
     voice: voice::Voice,
     activities: Activities,
-    indexes: PathIndexes,
 }
 
 impl Workbench {
@@ -199,7 +191,6 @@ impl Workbench {
             completions,
             voice,
             activities: dependencies.activities.clone(),
-            indexes: dependencies.causes.indexes.clone(),
         })
     }
 
@@ -223,7 +214,6 @@ impl Workbench {
         self.voice.shutdown().await;
         self.completions.close().await;
         self.launches.shutdown().await;
-        self.indexes.close_all();
     }
 
     pub fn dispose_activities(&self) {

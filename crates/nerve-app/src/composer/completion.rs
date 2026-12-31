@@ -107,7 +107,7 @@ pub struct Row {
     pub detail: Option<String>,
     /// Text that replaces the token when accepted.
     pub apply: String,
-    /// `file`, `directory`, `pull_request`, `skill`, …
+    /// `repository`, `pull_request`, `skill`, …
     pub kind: String,
     pub group: Option<String>,
     pub available: bool,
@@ -117,8 +117,9 @@ pub struct Row {
     pub reason: Option<String>,
 }
 
-/// Mention groups in popup order (the web's scope order, without files).
-const MENTION_GROUPS: [&str; 6] = [
+/// Mention groups in popup order.
+const MENTION_GROUPS: [&str; 7] = [
+    "Repositories",
     "Pull requests",
     "Issues",
     "Skills",
@@ -132,9 +133,10 @@ const GROUP_ROWS: usize = 5;
 const RECENT_ROWS: usize = 8;
 
 /// The popup group of a completion kind; `None` for kinds that are not
-/// suggested (files and folders).
+/// suggested.
 pub fn mention_group(kind: &str) -> Option<&'static str> {
     Some(match kind {
+        "repository" | "worktree" => "Repositories",
         "pull_request" => "Pull requests",
         "issue" => "Issues",
         "skill" => "Skills",
@@ -146,7 +148,7 @@ pub fn mention_group(kind: &str) -> Option<&'static str> {
 }
 
 /// A category a mention can be narrowed to with a leading `scope:`, as in
-/// `@pr:` or `@file:` (the web's `COMPLETION_SCOPES`).
+/// `@pr:` or `@repo:`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Scope {
     pub label: &'static str,
@@ -156,16 +158,12 @@ pub struct Scope {
 /// The most rows of one category.
 pub const SCOPED_ROWS: u64 = 12;
 
-const FILES: Scope = Scope {
-    label: "Files",
-    kinds: &["file", "directory"],
-};
-
 /// The scope a mention query (without the `@`) starts with.
 pub fn mention_scope(query: &str) -> Option<Scope> {
     let (name, _) = query.split_once(':')?;
     let (label, kinds): (_, &'static [&'static str]) = match name.to_ascii_lowercase().as_str() {
-        "file" => return Some(FILES),
+        "repo" => ("Repositories", &["repository", "worktree"]),
+        "worktree" => ("Worktrees", &["worktree"]),
         "pr" => ("Pull requests", &["pull_request"]),
         "issue" => ("Issues", &["issue"]),
         "skill" => ("Skills", &["skill"]),
@@ -177,12 +175,10 @@ pub fn mention_scope(query: &str) -> Option<Scope> {
     Some(Scope { label, kinds })
 }
 
-/// The rows for a mention query: one category when it names a scope or a
-/// path, else the mixed groups.
+/// The rows for a mention query: one category when it names a scope, else the
+/// mixed groups.
 pub fn mention_rows(rows: Vec<Row>, query: &str) -> Vec<Row> {
-    // A path (after a folder was accepted, say) lists files.
-    let scope = mention_scope(query).or_else(|| query.contains('/').then_some(FILES));
-    let Some(scope) = scope else {
+    let Some(scope) = mention_scope(query) else {
         return arrange_mentions(rows, query.is_empty());
     };
     let mut rows: Vec<Row> = rows

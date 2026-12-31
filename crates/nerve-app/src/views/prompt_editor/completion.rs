@@ -1,5 +1,5 @@
-//! The completion popup at the caret: `@` mentions of files, folders, pull requests,
-//! issues, skills, tools, agents and launches, searched on the workbench channel
+//! The completion popup at the caret: `@` mentions of repositories, worktrees, pull
+//! requests, issues, skills, tools, agents and launches, searched on the workbench channel
 //! (`completion.search`) and inserted as plain `@…` text. The `/` list of prompt
 //! templates (`templates.rs`) shares its keys and its place.
 
@@ -30,14 +30,18 @@ pub(super) struct CompletionPopup {
     rows: Vec<Row>,
     selected: usize,
     loading: bool,
+    /// A source was still loading when it answered: the daemon tells when more came.
+    awaiting: bool,
+    /// Something changed while the search ran, so its answer may already be old.
+    changed: bool,
     /// A source that could not answer (e.g. GitHub is not connected).
     note: Option<String>,
 }
 
 fn kind_icon(kind: &str) -> IconName {
     match kind {
-        "file" => IconName::File,
-        "directory" => IconName::Folder,
+        "repository" => IconName::GitBranch,
+        "worktree" => IconName::FolderTree,
         "pull_request" => IconName::GitPullRequest,
         "issue" => IconName::CircleDot,
         "skill" => IconName::BookOpen,
@@ -99,14 +103,33 @@ impl PromptEditor {
             rows,
             selected,
             loading: true,
+            awaiting: false,
+            changed: false,
             note: None,
         });
-        self.search_mentions(token.query, cx);
+        self.search_mentions(token.query, false, cx);
         cx.notify();
     }
 
-    /// Searches after a short pause; a newer query replaces the pending one.
-    fn search_mentions(&mut self, query: String, cx: &mut Context<Self>) {
+    /// `completion.changed`: a search does not wait for repositories, pull requests
+    /// and issues, so an open popup asks again once they arrive.
+    pub(super) fn completions_changed(&mut self, project: Option<&str>, cx: &mut Context<Self>) {
+        if self.completion.is_none() || self.context(cx).project_id.as_deref() != project {
+            return;
+        }
+        let Some(popup) = self.completion.as_mut() else {
+            return;
+        };
+        popup.changed = true;
+        if popup.awaiting && !popup.loading {
+            let query = popup.query.clone();
+            self.search_mentions(query, true, cx);
+        }
+    }
+
+    /// Searches after a short pause; a newer query replaces the pending one. An
+    /// `again` for the same query keeps the selected row.
+    fn search_mentions(&mut self, query: String, again: bool, cx: &mut Context<Self>) {
         let context = self.context(cx);
         let Some(project_id) = context.project_id else {
             return;
@@ -115,6 +138,12 @@ impl PromptEditor {
         let workbench = self.hub.read(cx).workbench.clone();
         self.completion_task = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(DEBOUNCE).await;
+            this.update(cx, |this, _| {
+                if let Some(popup) = this.completion.as_mut() {
+                    popup.changed = false;
+                }
+            })
+            .ok();
             let result = workbench
                 .request::<CompletionSearch>(&CompletionSearchParams {
                     project_id,
@@ -128,6 +157,7 @@ impl PromptEditor {
                     return;
                 };
                 popup.loading = false;
+                popup.awaiting = false;
                 match result {
                     Ok(result) => {
                         let rows = result
@@ -147,15 +177,27 @@ impl PromptEditor {
                                 kind: item.kind.to_string(),
                             })
                             .collect();
+                        let kept = popup.rows.get(popup.selected).filter(|_| again);
+                        let kept = kept.map(|row| row.apply.clone());
                         popup.rows = mention_rows(rows, &query);
+                        popup.awaiting = result
+                            .sources
+                            .iter()
+                            .any(|s| s.status.to_string() == "loading");
                         popup.note = result
                             .sources
                             .iter()
                             .find(|s| s.status.to_string() == "unavailable")
                             .and_then(|s| s.reason.clone().or(s.label.clone()));
-                        popup.selected = popup.selected.min(popup.rows.len().saturating_sub(1));
+                        popup.selected = kept
+                            .and_then(|kept| popup.rows.iter().position(|r| r.apply == kept))
+                            .unwrap_or(popup.selected)
+                            .min(popup.rows.len().saturating_sub(1));
                     }
                     Err(e) => popup.note = Some(e.to_string()),
+                }
+                if popup.awaiting && popup.changed {
+                    this.search_mentions(query, true, cx);
                 }
                 cx.notify();
             });
@@ -252,21 +294,9 @@ impl PromptEditor {
         if !text.starts_with('@') && !text.starts_with("\"@") {
             text.insert(0, '@');
         }
-        // A folder keeps the popup going for its contents.
-        let keep_open = row.kind == "directory" && text.ends_with('/');
-        if !keep_open {
-            text.push(' ');
-        }
-        self.input.update(cx, |i, cx| {
-            if keep_open {
-                i.replace_range_as_typed(popup.range, &text, cx)
-            } else {
-                i.replace_range(popup.range, &text, cx)
-            }
-        });
-        if keep_open {
-            self.update_completion(cx);
-        }
+        text.push(' ');
+        self.input
+            .update(cx, |i, cx| i.replace_range(popup.range, &text, cx));
         if row.kind == "skill" {
             self.enable_mentioned_skill(&row.apply, cx);
         }

@@ -10,6 +10,8 @@ pub enum MentionKind {
     File,
     Directory,
     Image,
+    Repository,
+    Worktree,
     PullRequest,
     Issue,
     Skill,
@@ -23,7 +25,7 @@ pub struct Mention {
     /// Byte range of the token, `@` included, trailing punctuation excluded.
     pub range: Range<usize>,
     pub kind: MentionKind,
-    /// The chip text: a base name, `#12`, a skill name.
+    /// The chip text: a base name, `#12`, a repository's folder, a skill name.
     pub label: String,
     /// The full token body (path or URL).
     pub title: String,
@@ -107,6 +109,19 @@ fn recognize_body(body: &str) -> Option<(MentionKind, String)> {
             && name.chars().all(|c| is_word(c) || ".:/-".contains(c))
         {
             return Some((kind, name.to_string()));
+        }
+        // repo:apps/web, worktree:.nerve/worktrees/fix, repo:./
+        let folder = match prefix {
+            "repo" => Some(MentionKind::Repository),
+            "worktree" => Some(MentionKind::Worktree),
+            _ => None,
+        };
+        if let Some(kind) = folder {
+            return match name.split('/').rfind(|segment| !segment.is_empty())? {
+                "." => Some((kind, "Project folder".to_string())),
+                ".." => None,
+                folder => Some((kind, folder.to_string())),
+            };
         }
         // pr:12, issue:12
         let numbered = match prefix {

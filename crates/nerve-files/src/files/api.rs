@@ -10,6 +10,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::agent_search::{self, CANCELLED_ERROR, TIMEOUT_ERROR};
 use super::content::{self, INVALID_PATTERN_CODE};
+use super::entry_search::{self, EntrySearchOutput};
 use super::listing;
 use super::{
     ContentOptions, ContentSearchOutput, DirectoryEntry, FindOptions, FindOutput, GrepOptions,
@@ -127,6 +128,18 @@ pub async fn search_content(
 ) -> Result<ContentSearchOutput, SearchError> {
     cancellable(token, None, move |cancel| {
         content::search_content(&root, options, cancel)
+    })
+    .await
+}
+
+/// The interactive search for files and folders by name, binary files included.
+pub async fn search_entries(
+    root: PathBuf,
+    options: ContentOptions,
+    token: &CancellationToken,
+) -> Result<EntrySearchOutput, SearchError> {
+    cancellable(token, None, move |cancel| {
+        entry_search::search_entries(&root, &options, &cancel)
     })
     .await
 }

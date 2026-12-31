@@ -8,23 +8,13 @@ pub struct CompletionItemScoreFactors {
     #[serde(serialize_with = "crate::num::f64")]
     pub lexical: f64,
     #[serde(serialize_with = "crate::num::f64")]
-    pub context: f64,
-    #[serde(serialize_with = "crate::num::f64")]
     pub usage: f64,
     #[serde(serialize_with = "crate::num::f64")]
     pub state: f64,
-    #[serde(
-        default,
-        skip_serializing_if = "::std::option::Option::is_none",
-        serialize_with = "crate::num::opt"
-    )]
-    pub prior: ::std::option::Option<f64>,
 }
 
 string_enum!(CompletionKind {
     Slash = "slash",
-    File = "file",
-    Directory = "directory",
     Launch = "launch",
     PullRequest = "pull_request",
     Issue = "issue",
@@ -33,6 +23,8 @@ string_enum!(CompletionKind {
     AgentProfile = "agent_profile",
     LaunchDefinition = "launch_definition",
     Subagent = "subagent",
+    Repository = "repository",
+    Worktree = "worktree",
 });
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
@@ -131,7 +123,7 @@ pub struct CompletionSearchParams {
 }
 
 string_enum!(CompletionGroup {
-    Files = "files",
+    Repositories = "repositories",
     PullRequests = "pull_requests",
     Issues = "issues",
     Skills = "skills",

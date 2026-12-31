@@ -478,18 +478,6 @@ impl TextArea {
         self.replace(range, text, Edit::Insert, cx);
     }
 
-    /// [`Self::replace_range`] as if typed: nothing becomes a chip (a token
-    /// still being completed, e.g. a folder whose contents come next).
-    pub fn replace_range_as_typed(
-        &mut self,
-        range: Range<usize>,
-        text: &str,
-        cx: &mut Context<Self>,
-    ) {
-        let range = snap_range(&self.content, range);
-        self.replace(range, text, Edit::Other, cx);
-    }
-
     /// Inserts `text` at the caret, replacing the selection. Mentions in
     /// `text` become chips.
     pub fn insert_at_cursor(&mut self, text: &str, cx: &mut Context<Self>) {

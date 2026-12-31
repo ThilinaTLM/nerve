@@ -61,6 +61,7 @@ pub fn git_service(db: Db) -> std::io::Result<GitService> {
 pub struct FilesGit {
     git: GitService,
     monitor: WorkspaceMonitor,
+    indexes: PathIndexes,
     sync: GitWorkspaceSync,
     operations: GitOperations,
     pr_sync: PrSyncService,
@@ -150,7 +151,7 @@ impl FilesGit {
                 git.clone(),
                 pr_sync.clone(),
                 late_sync.clone(),
-                indexes,
+                indexes.clone(),
             )),
             notices.clone(),
         );
@@ -206,6 +207,7 @@ impl FilesGit {
         Ok(Self {
             git,
             monitor,
+            indexes,
             sync,
             operations,
             pr_sync,
@@ -263,6 +265,7 @@ impl FilesGit {
         self.pr_sync.close().await;
         self.issue_sync.close().await;
         self.monitor.close().await;
+        self.indexes.close_all();
         self.git.close().await;
     }
 }

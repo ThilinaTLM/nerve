@@ -2,7 +2,6 @@
 //! per-conversation overlays and a ranking policy over the lexical matches.
 
 mod agent_config;
-mod context;
 mod document;
 mod providers;
 mod ranking;
@@ -14,17 +13,15 @@ mod usage;
 use nerve_contracts::CompletionKind;
 
 pub use agent_config::{AgentServiceConfiguration, CapabilityTrust};
-pub use context::{CompletionContextReader, ConversationHistory, ConversationMeta};
 pub use document::{
-    CompletionProvider, Document, DocumentItem, ProviderScope, Snapshot, SnapshotMeta, Toggle,
+    CompletionProvider, Document, ProviderScope, Snapshot, SnapshotMeta, Toggle,
     completion_document_id,
 };
 pub use providers::{
-    ChildConversation, CompletionConfiguration, CompletionSources, FileEntry, ProfileEntry,
-    RemoteRepo, RemoteSnapshot, RepoDiscovery, ScopeSettings, create_providers,
+    ChildConversation, CompletionConfiguration, CompletionSources, ProfileEntry, RemoteRepo,
+    RemoteSnapshot, RepoDiscovery, ScopeSettings, create_providers,
 };
-pub use ranking::CompletionContext;
-pub use service::{Cause, CompletionDependencies, CompletionService};
+pub use service::{Cause, CompletionDependencies, CompletionService, ConversationProjects};
 
 /// Splits a `pr:`-like prefix from the query. Unknown prefixes stay part of the text.
 pub fn parse_completion_intent(raw: &str) -> (String, Option<&'static [CompletionKind]>) {
@@ -34,7 +31,8 @@ pub fn parse_completion_intent(raw: &str) -> (String, Option<&'static [Completio
         return (token.to_owned(), None);
     };
     let kinds: &'static [Kind] = match nerve_compat::text::to_lower_case(prefix).as_ref() {
-        "file" => &[Kind::File, Kind::Directory],
+        "repo" => &[Kind::Repository, Kind::Worktree],
+        "worktree" => &[Kind::Worktree],
         "pr" => &[Kind::PullRequest],
         "issue" => &[Kind::Issue],
         "skill" => &[Kind::Skill],

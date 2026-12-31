@@ -11,7 +11,7 @@ Show the agent an image, have it generate one, dictate a prompt instead of typin
 
 Copy an image and paste it into the composer with `Mod+V`. Nerve saves a temporary copy on your computer and inserts its path at the cursor. PNG, JPEG, GIF, WebP, SVG, BMP, TIFF, and AVIF images work. A model that accepts images can then read it. Before sending, Nerve resizes or re-encodes images to fit the limits of your model's provider; an image that can't be prepared is replaced by a short text note instead of failing the run.
 
-The copy is temporary, not a project attachment. To refer to a file that already exists, drop it onto the desktop composer or use `@file:`. See [Write prompts](/guides/composer/#drop-files-and-folders).
+The copy is temporary, not a project attachment. To refer to a file that already exists, drop it onto the desktop composer or write its path. See [Write prompts](/guides/composer/#drop-files-and-folders).
 
 ## Use images with a text-only model
 

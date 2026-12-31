@@ -1,16 +1,18 @@
 //! Ignore-aware project file primitives: directory listing, a fuzzy path index
-//! and content search.
+//! and the searches in file contents and in names.
 pub mod agent_search;
 mod api;
 pub mod content;
+pub mod entry_search;
 pub mod listing;
 pub mod path_index;
 
 use std::path::{Component, Path, PathBuf};
 
 pub use agent_search::{FindOptions, FindOutput, GrepLine, GrepOptions, GrepOutput};
-pub use api::{SearchError, find_files, grep, list_directory, search_content};
+pub use api::{SearchError, find_files, grep, list_directory, search_content, search_entries};
 pub use content::{ContentOptions, ContentSearchOutput};
+pub use entry_search::{EntryMatch, EntrySearchOutput};
 pub use listing::{DirectoryEntry, EntryKind};
 pub use path_index::{PathIndex, PathKind, PathMatch, PathSearchOutput};
 

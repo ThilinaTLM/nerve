@@ -1,4 +1,4 @@
-//! The completion sources: files, GitHub items, launches, skills, tools and agents.
+//! The completion sources: repositories, GitHub items, launches, skills, tools and agents.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -7,23 +7,19 @@ use async_trait::async_trait;
 use futures::future::FutureExt;
 use nerve_contracts::{
     AvailableSkill, CompletionItem, CompletionKind, CompletionScope, CompletionSourceStateStatus,
-    GitDiscoveryResponse, GithubIssue, GithubPr, LaunchDefinitionCatalog, LaunchRecord, Project,
+    GitDiscoveryResponse, GitRepoSummary, GithubIssue, GithubPr, LaunchDefinitionCatalog,
+    LaunchRecord,
 };
 use nerve_files::search::SearchField;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use super::document::{
-    CompletionProvider, Document, DocumentItem, ProviderScope, Snapshot, SnapshotMeta, Toggle,
-    blank_item, completion_document_id, hex,
+    CompletionProvider, Document, ProviderScope, Snapshot, SnapshotMeta, Toggle, blank_item,
+    completion_document_id, hex,
 };
 use super::source_state::remote_failure;
 use crate::ServiceError;
-
-pub struct FileEntry {
-    pub relative_path: String,
-    pub directory: bool,
-}
 
 /// The cached answer of one repository.
 pub struct RemoteRepo<T> {
@@ -61,9 +57,6 @@ pub struct ChildConversation {
 /// What the other areas tell the completion sources.
 #[async_trait]
 pub trait CompletionSources: Send + Sync {
-    fn project(&self, project_id: &str) -> Option<Project>;
-    /// Every entry of the project's path index.
-    async fn files(&self, project: &Project) -> Result<Vec<FileEntry>, ServiceError>;
     async fn repositories(&self, project_id: &str) -> Result<RepoDiscovery, ServiceError>;
     /// Cached open pull requests; a read may start a refresh.
     async fn open_pull_requests(
@@ -139,7 +132,7 @@ type Config = Arc<dyn CompletionConfiguration>;
 /// All sources, in the order their states are reported.
 pub fn create_providers(sources: Sources, config: Config) -> Vec<Arc<dyn CompletionProvider>> {
     vec![
-        Arc::new(Files(sources.clone())),
+        Arc::new(RepositoryFolders(sources.clone())),
         Arc::new(PullRequests(sources.clone())),
         Arc::new(Issues(sources.clone())),
         Arc::new(Launches(sources.clone())),
@@ -210,7 +203,7 @@ fn document(
         state_boost: 0.0,
         display_fields: vec![(0, 0)],
         detail_fields: Vec::new(),
-        item: DocumentItem::Item(Box::new(item)),
+        item,
         set_enabled: None,
     }
 }
@@ -227,31 +220,78 @@ fn pointer_segment(value: &str) -> String {
     value.replace('~', "~0").replace('/', "~1")
 }
 
-struct Files(Sources);
+struct RepositoryFolders(Sources);
 
 #[async_trait]
-impl CompletionProvider for Files {
+impl CompletionProvider for RepositoryFolders {
     fn id(&self) -> &'static str {
-        "files"
+        "repositories"
+    }
+    /// Discovery also reads the status of every repository, which can take seconds.
+    fn remote(&self) -> bool {
+        true
     }
     fn ttl_ms(&self) -> u64 {
-        120_000
+        30_000
     }
     async fn load(&self, scope: &CompletionScope) -> Result<Snapshot, ServiceError> {
-        let project = self
-            .0
-            .project(&scope.project_id)
-            .filter(|project| project.id == scope.project_id)
-            .ok_or_else(|| ServiceError::internal("Wrong project completion root"))?;
-        Ok(self
-            .0
-            .files(&project)
-            .await?
-            .into_iter()
-            .map(|entry| Document::path(&scope.project_id, entry.relative_path, entry.directory))
+        let discovery = self.0.repositories(&scope.project_id).await?;
+        Ok(discovery
+            .repos
+            .iter()
+            .map(|repo| repository_folder(scope, repo))
             .collect::<Vec<_>>()
             .into())
     }
+}
+
+/// `@repo:<path>` or `@worktree:<path>`, relative to the project. The project's own
+/// folder is `./`: a final `.` would read as the end of a sentence.
+fn repository_folder(scope: &CompletionScope, repo: &GitRepoSummary) -> Document {
+    let path = match repo.relative_path.as_str() {
+        "" | "." => "./",
+        path => path,
+    };
+    let folder = repo
+        .abs_dir
+        .split(['/', '\\'])
+        .rfind(|segment| !segment.is_empty())
+        .unwrap_or(&repo.name);
+    let branch = repo.current_branch.as_deref().unwrap_or("detached");
+    // A worktree is known by its folder, and its repository tells whose it is.
+    let (kind, scheme, name, detail) = if repo.primary_worktree {
+        let detail = if path == "./" || path == repo.name {
+            branch.to_owned()
+        } else {
+            format!("{branch} · {path}")
+        };
+        (CompletionKind::Repository, "repo", &*repo.name, detail)
+    } else {
+        let detail = format!("{branch} · {}", repo.name);
+        (CompletionKind::Worktree, "worktree", folder, detail)
+    };
+    let mention = format!("@{scheme}:{path}");
+    let mut item = blank_item(kind, mention.clone());
+    if path.contains(char::is_whitespace) {
+        item.apply = Some(format!("\"{}\"", mention.replace('"', "\\\"")));
+    }
+    item.display_label = Some(name.to_owned());
+    item.detail = Some(detail);
+    item.info = Some(path.to_owned());
+    let mut result = document(
+        scope,
+        path,
+        item,
+        fields(&[
+            ("name", name),
+            ("description", branch),
+            ("path", path),
+            ("description", &repo.name),
+        ]),
+        &Value::Null,
+    );
+    result.detail_fields = vec![(1, 0)];
+    result
 }
 
 struct Repositories {

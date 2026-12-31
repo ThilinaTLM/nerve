@@ -1,17 +1,122 @@
-//! What a search in files found, ready to draw (the web's
-//! `content-search-results.ts`).
+//! What a search found, ready to draw.
 
 use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
 
 use gpui::SharedString;
-use nerve_client::contracts::FilesystemProjectContentSearchResult;
+use nerve_client::contracts::{
+    FilesystemProjectContentSearchResult, FilesystemProjectEntriesSearchResult,
+    FilesystemProjectPathMatchKind,
+};
 
-use super::highlight::byte_ranges;
+use super::highlight::{byte_ranges, split_ranges};
+use crate::files::paths::base_name;
 
 /// How much of a line stays before its first match when the rest is cut.
 const PREVIEW_LEAD: usize = 12;
+
+/// The answer to a search, cheap to clone.
+#[derive(Clone, Debug)]
+pub enum Found {
+    Text(Arc<Results>),
+    Names(Arc<NameResults>),
+}
+
+impl Found {
+    pub fn is_same(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Text(a), Self::Text(b)) => Arc::ptr_eq(a, b),
+            (Self::Names(a), Self::Names(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        match self {
+            Self::Text(results) => results.files.is_empty(),
+            Self::Names(results) => results.entries.is_empty(),
+        }
+    }
+
+    pub fn truncated(&self) -> bool {
+        match self {
+            Self::Text(results) => results.truncated,
+            Self::Names(results) => results.truncated,
+        }
+    }
+}
+
+impl From<FilesystemProjectContentSearchResult> for Found {
+    fn from(result: FilesystemProjectContentSearchResult) -> Self {
+        Self::Text(Arc::new(result.into()))
+    }
+}
+
+impl From<FilesystemProjectEntriesSearchResult> for Found {
+    fn from(result: FilesystemProjectEntriesSearchResult) -> Self {
+        Self::Names(Arc::new(result.into()))
+    }
+}
+
+/// A file or folder whose name or path matches.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NameHit {
+    pub path: Arc<str>,
+    pub directory: bool,
+    /// The matches in its name and in the path of its folder, in bytes.
+    pub in_name: Vec<Range<usize>>,
+    pub in_folder: Vec<Range<usize>>,
+}
+
+#[derive(Debug, Default)]
+pub struct NameResults {
+    pub entries: Vec<NameHit>,
+    by_path: HashMap<Arc<str>, usize>,
+    /// The result limit or the daemon's time limit was reached.
+    pub truncated: bool,
+    pub searched: u64,
+}
+
+impl NameResults {
+    pub fn entry(&self, path: &str) -> Option<&NameHit> {
+        self.entries.get(*self.by_path.get(path)?)
+    }
+}
+
+impl From<FilesystemProjectEntriesSearchResult> for NameResults {
+    fn from(result: FilesystemProjectEntriesSearchResult) -> Self {
+        let entries: Vec<NameHit> = result
+            .entries
+            .into_iter()
+            .map(|found| {
+                let units = found
+                    .ranges
+                    .iter()
+                    .map(|&(start, end)| (start as usize, end as usize));
+                let matched = byte_ranges(&found.path, units);
+                let name_at = found.path.len() - base_name(&found.path).len();
+                let (in_folder, in_name) = split_ranges(&matched, name_at);
+                NameHit {
+                    directory: found.kind == FilesystemProjectPathMatchKind::Directory,
+                    path: found.path.into(),
+                    in_name,
+                    in_folder,
+                }
+            })
+            .collect();
+        Self {
+            by_path: entries
+                .iter()
+                .enumerate()
+                .map(|(ix, entry)| (entry.path.clone(), ix))
+                .collect(),
+            entries,
+            truncated: result.truncated,
+            searched: result.searched_entries,
+        }
+    }
+}
 
 /// A matching line.
 #[derive(Clone, Debug, PartialEq)]

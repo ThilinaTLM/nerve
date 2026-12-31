@@ -1,7 +1,6 @@
 use nerve_contracts::{CompletionItem, CompletionKind};
 
 use super::*;
-use crate::completions::context::CompletionContextReader;
 use crate::completions::document::blank_item;
 use crate::completions::is_unsafe_query;
 use crate::completions::ranking::{rank_groups, usage_id};
@@ -26,28 +25,25 @@ fn intent_prefixes_and_unsafe_queries() {
         assert!(is_unsafe_query(unsafe_query), "{unsafe_query}");
     }
     assert!(!is_unsafe_query("src/..hidden"));
-    assert_eq!(completion_document_id("file", "a\"b"), r#"["file","a\"b"]"#);
-    assert!(completion_document_id("file", &"x".repeat(200)).contains("sha256"));
+    assert_eq!(completion_document_id("tool", "a\"b"), r#"["tool","a\"b"]"#);
+    assert!(completion_document_id("tool", &"x".repeat(200)).contains("sha256"));
 }
 
 #[test]
-fn ranking_boosts_context_and_caps_groups() {
+fn ranking_boosts_usage_and_caps_groups() {
     let candidates = vec![
-        item(CompletionKind::File, "a", 10.0),
-        item(CompletionKind::File, "b", 10.0),
-        item(CompletionKind::File, "c", 10.0),
-        item(CompletionKind::File, "edited", 1.0),
+        item(CompletionKind::Repository, "a", 10.0),
+        item(CompletionKind::Repository, "b", 10.0),
+        item(CompletionKind::Worktree, "c", 10.0),
+        item(CompletionKind::Worktree, "used", 1.0),
         item(CompletionKind::Tool, "tool", 1.0),
     ];
-    let context = CompletionContext {
-        edited_paths: vec!["edited".to_owned()],
-        ..CompletionContext::default()
-    };
-    let (items, groups) = rank_groups(candidates, &context, &HashMap::new(), "q", false, 21);
+    let usage = HashMap::from([(usage_id("worktree", "used"), 1.0)]);
+    let (items, groups) = rank_groups(candidates, &usage, "q", false, 21);
     let labels: Vec<_> = items.iter().map(|i| i.label.as_str()).collect();
-    assert_eq!(labels, ["edited", "a", "b", "tool"]);
+    assert_eq!(labels, ["used", "a", "b", "tool"]);
     assert_eq!(groups[0].more, 1);
-    assert_eq!(items[0].sort_score, Some(1.0 + 1280.0 + 320.0));
+    assert_eq!(items[0].sort_score, Some(1.0 + 480.0));
 }
 
 #[test]
@@ -60,19 +56,12 @@ fn empty_queries_sort_by_usage_and_unavailable_items_come_last() {
     ]);
     let candidates = vec![
         blocked,
-        item(CompletionKind::File, "file", 5000.0),
+        item(CompletionKind::Repository, "repo", 5000.0),
         item(CompletionKind::Tool, "used", 1.0),
     ];
-    let (items, _) = rank_groups(
-        candidates,
-        &CompletionContext::default(),
-        &usage,
-        "",
-        false,
-        21,
-    );
+    let (items, _) = rank_groups(candidates, &usage, "", false, 21);
     let labels: Vec<_> = items.iter().map(|i| i.label.as_str()).collect();
-    assert_eq!(labels, ["used", "file", "blocked"]);
+    assert_eq!(labels, ["used", "repo", "blocked"]);
 }
 
 #[tokio::test]
@@ -95,31 +84,6 @@ async fn usage_is_persisted_decayed_and_tolerates_corruption() {
     std::fs::write(&path, "{broken").unwrap();
     let broken = UsageStore::new(home.path().to_owned(), now);
     assert!(broken.scores("p").await.is_empty());
-}
-
-#[test]
-fn context_is_bounded_project_relative_and_cached() {
-    let history = Arc::new(History::default());
-    history.events.lock().unwrap().insert(
-        "c".to_owned(),
-        vec![
-            user_message("c", "see @file:src/a.ts, and @docs/ @pr:1 @../up @@b.ts"),
-            user_message("other", "@skip"),
-            json!({"conversationId": "c", "type": "tool_call_response", "payload": {
-                "outcome": "completed", "toolName": "edit",
-                "arguments": {"path": format!("{PROJECT}/src/b.ts")}}}),
-            json!({"conversationId": "c", "type": "tool_call_response", "payload": {
-                "outcome": "completed", "toolName": "bash",
-                "arguments": {"command": "cat secret", "paths": ["/outside", "x"]}}}),
-        ],
-    );
-    let reader = CompletionContextReader::new(history.clone());
-    let context = reader.read(&scope(Some("c"))).unwrap();
-    assert_eq!(context.referenced_paths, ["src/a.ts", "docs", "b.ts", "x"]);
-    assert_eq!(context.edited_paths, ["src/b.ts"]);
-    reader.read(&scope(Some("c"))).unwrap();
-    assert_eq!(history.reads.load(Ordering::SeqCst), 1);
-    assert!(reader.read(&scope(Some("foreign"))).is_err());
 }
 
 #[tokio::test]
@@ -158,7 +122,7 @@ async fn an_unusable_home_never_fails_a_selection() {
 fn every_source_names_its_group_and_explains_only_what_failed() {
     use nerve_contracts::CompletionSourceStateStatus as Status;
     for source in [
-        "files",
+        "repositories",
         "pull_requests",
         "issues",
         "skills",
@@ -172,10 +136,10 @@ fn every_source_names_its_group_and_explains_only_what_failed() {
         assert_eq!(state.groups.unwrap().len(), 1, "{source}");
         assert!(state.reason.is_none());
     }
-    let state = public_state("files", Status::Unavailable, false, None, None, None);
+    let state = public_state("repositories", Status::Unavailable, false, None, None, None);
     assert_eq!(
         state.reason.as_deref(),
-        Some("Files couldn’t be loaded. Try again.")
+        Some("Repositories couldn’t be loaded. Try again.")
     );
     assert!(state.action.is_none());
     let state = public_state("issues", Status::Stale, false, None, None, None);

@@ -40,7 +40,7 @@ use crate::mermaid::{MermaidCanvas, OpenInTab};
 use crate::model::assign;
 use crate::panels::{
     ConversationsPanel, FilesPanel, GitPanel, IssuesPanel, LaunchesPanel, NotesPanel,
-    PullRequestsPanel, SearchPanel,
+    PullRequestsPanel, SearchPanel, SearchPanelEvent,
 };
 use crate::project_index::ConversationsChanged;
 use crate::read_aloud::{self, Source};
@@ -227,6 +227,14 @@ impl Workspace {
         let files_panel = cx.new(|cx| FilesPanel::new(hub.clone(), window, cx));
         let conversations_panel = cx.new(|cx| ConversationsPanel::new(hub.clone(), cx));
         let search_panel = cx.new(|cx| SearchPanel::new(hub.clone(), cx));
+        cx.subscribe_in(&search_panel, window, |this, _, event, window, cx| {
+            let SearchPanelEvent::RevealFolder(path) = event;
+            let project = this.hub.read(cx).selected_project(cx).map(str::to_string);
+            if let Some(project) = project {
+                this.reveal_in_files(&project, path, window, cx);
+            }
+        })
+        .detach();
         let panels: Vec<Box<dyn PanelHandle>> = vec![
             Box::new(conversations_panel.clone()),
             Box::new(files_panel.clone()),

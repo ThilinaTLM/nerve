@@ -60,21 +60,21 @@ fn mention(kind: &str, label: &str, available: bool) -> Row {
 }
 
 #[test]
-fn arranges_mentions_by_group_without_files() {
+fn arranges_mentions_by_group() {
     let rows = vec![
         mention("skill", "s1", false),
-        mention("file", "f", true),
+        mention("worktree", "w1", true),
         mention("tool", "t1", true),
-        mention("directory", "d", true),
+        mention("slash", "c", true),
         mention("skill", "s2", true),
         mention("issue", "i1", true),
     ];
     let out = arrange_mentions(rows.clone(), false);
     let labels: Vec<_> = out.iter().map(|r| r.label.as_str()).collect();
-    assert_eq!(labels, ["i1", "s2", "s1", "t1"]);
+    assert_eq!(labels, ["w1", "i1", "s2", "s1", "t1"]);
     let recent = arrange_mentions(rows, true);
     assert!(recent.iter().all(|r| r.group.as_deref() == Some("Recent")));
-    assert_eq!(recent.len(), 4);
+    assert_eq!(recent.len(), 5);
 }
 
 #[test]
@@ -92,8 +92,8 @@ fn a_scope_lists_one_category() {
     let rows = || {
         vec![
             row("skill", true),
-            row("file", false),
-            row("directory", true),
+            row("repository", false),
+            row("worktree", true),
             row("subagent", true),
         ]
     };
@@ -103,8 +103,10 @@ fn a_scope_lists_one_category() {
             .map(|r| r.kind)
             .collect()
     };
-    assert_eq!(kinds("file:ma"), ["directory", "file"]);
-    assert_eq!(kinds("src/"), ["directory", "file"]);
+    assert_eq!(kinds("repo:ma"), ["worktree", "repository"]);
+    assert_eq!(kinds("worktree:"), ["worktree"]);
     assert_eq!(kinds("Profile:"), ["subagent"]);
-    assert_eq!(kinds("ma"), ["skill", "subagent"]);
+    let mixed = ["worktree", "repository", "skill", "subagent"];
+    assert_eq!(kinds("ma"), mixed);
+    assert_eq!(kinds("feature/x"), mixed);
 }

@@ -1,38 +1,51 @@
-//! The Search panel: search in the project's files, as in the web app's
-//! panel. [`SearchModel`] holds the query and what it found; this view edits
-//! the one and lists the other in a [`TreeView`], a branch per file.
+//! The Search panel: search in the text of the project's files, or for files and
+//! folders by name. [`SearchModel`] holds the query and what it found; this view
+//! edits the one and lists the other in a [`TreeView`]: a branch per file with
+//! its lines, or a row per name.
 
 use std::collections::HashSet;
-use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, Context, Entity, Focusable as _, HighlightStyle, Role, ScrollStrategy,
-    SharedString, StyledText, Subscription, Window, div,
+    AnyElement, App, Context, Entity, EventEmitter, Focusable as _, HighlightStyle, Role,
+    ScrollStrategy, SharedString, StyledText, Subscription, Window, div,
 };
 use nerve_ui::components::tree::{DropEffect, NodeSpec, TreeEvent, TreeRow, TreeView};
-use nerve_ui::components::{PANEL_BODY_BOTTOM_PADDING, panel_scroll_body};
+use nerve_ui::components::{
+    PANEL_BODY_BOTTOM_PADDING, SegmentOption, SegmentedControl, panel_scroll_body,
+};
 use nerve_ui::prelude::*;
 use nerve_ui::text_area::Down;
 use nerve_ui::{FileIcon, Spinner};
 
 use crate::files::paths::{base_name, parent_path};
 use crate::hub::Hub;
-use crate::search::results::{Hit, Results};
-use crate::search::{Query, SearchModel, Status};
+use crate::search::results::{Found, Hit, NameHit};
+use crate::search::{Query, Scope, SearchModel, Status};
 use crate::shell::dock::DockSide;
 use crate::shell::panel::Panel;
 
-/// A row: a file, or one of its matching lines by position.
+/// A row: a file, one of its matching lines by position, or a matching name.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum RowKey {
     File(Arc<str>),
     Hit(Arc<str>, usize),
+    Name(Arc<str>),
 }
+
+const TEXT_PLACEHOLDER: &str = "Search in files";
+const NAMES_PLACEHOLDER: &str = "Name, path or *.zip";
 
 /// The part of the query that a control edits.
 type Part<T> = fn(&mut Query) -> &mut T;
+
+pub enum SearchPanelEvent {
+    /// A folder was chosen: show this project-relative path in the Files panel.
+    RevealFolder(Arc<str>),
+}
+
+impl EventEmitter<SearchPanelEvent> for SearchPanel {}
 
 pub struct SearchPanel {
     hub: Entity<Hub>,
@@ -44,7 +57,7 @@ pub struct SearchPanel {
     filters: bool,
     tree: Entity<TreeView<RowKey>>,
     /// What the tree lists.
-    listed: Option<Rc<Results>>,
+    listed: Option<Found>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -72,7 +85,7 @@ impl SearchPanel {
                     .placeholder(placeholder)
             })
         };
-        let query = field("Search in files", "Search in files");
+        let query = field("Search in files", TEXT_PLACEHOLDER);
         let include = field("Files to include", "Include: src/**, *.ts");
         let exclude = field("Files to exclude", "Exclude: **/*.test.ts");
         let mut subscriptions = vec![
@@ -113,7 +126,7 @@ impl SearchPanel {
         }
     }
 
-    /// Focuses the query, and searches for `text` when there is one.
+    /// Focuses the query, and searches files for `text` when there is one.
     pub fn search_for(
         &mut self,
         text: Option<String>,
@@ -121,10 +134,22 @@ impl SearchPanel {
         cx: &mut Context<Self>,
     ) {
         if let Some(text) = text {
+            self.set_scope(Scope::Text, cx);
             self.query.update(cx, |query, cx| query.set_text(text, cx));
         }
         self.query.update(cx, |query, cx| query.select_all_text(cx));
         self.focus_query(window, cx);
+    }
+
+    fn set_scope(&mut self, scope: Scope, cx: &mut Context<Self>) {
+        let placeholder = match scope {
+            Scope::Text => TEXT_PLACEHOLDER,
+            Scope::Names => NAMES_PLACEHOLDER,
+        };
+        self.query
+            .update(cx, |query, cx| query.set_placeholder(placeholder, cx));
+        self.model
+            .update(cx, |model, cx| model.edit(|query| query.scope = scope, cx));
     }
 
     fn focus_query(&self, window: &mut Window, cx: &mut App) {
@@ -137,7 +162,7 @@ impl SearchPanel {
     fn list_results(&mut self, cx: &mut Context<Self>) {
         let results = self.model.read(cx).results().cloned();
         let same = match (&results, &self.listed) {
-            (Some(new), Some(old)) => Rc::ptr_eq(new, old),
+            (Some(new), Some(old)) => new.is_same(old),
             (None, None) => true,
             _ => false,
         };
@@ -153,12 +178,19 @@ impl SearchPanel {
                     .filter(|key| !tree.is_expanded(key))
                     .cloned()
                     .collect();
-                let files = results.as_ref().map_or(&[][..], |results| &results.files);
+                let (files, names) = match &results {
+                    Some(Found::Text(results)) => (&results.files[..], &[][..]),
+                    Some(Found::Names(results)) => (&[][..], &results.entries[..]),
+                    None => (&[][..], &[][..]),
+                };
                 tree.batch(|tree| {
                     let specs = files
                         .iter()
                         .map(|file| NodeSpec::branch(RowKey::File(file.path.clone()), &*file.path));
-                    tree.set_children(None, specs.collect());
+                    let names = names
+                        .iter()
+                        .map(|name| NodeSpec::leaf(RowKey::Name(name.path.clone()), &*name.path));
+                    tree.set_children(None, specs.chain(names).collect());
                     for file in files {
                         let lines = file.hits.iter().enumerate().map(|(ix, hit)| {
                             NodeSpec::leaf(
@@ -194,19 +226,26 @@ impl SearchPanel {
             TreeEvent::Secondary(key) => (key, true),
             _ => return,
         };
-        let RowKey::Hit(path, ix) = key else { return };
-        let Some(line) = self
-            .listed
-            .as_ref()
-            .and_then(|results| Some(results.file(path)?.hits.get(*ix)?.line))
-        else {
-            return;
+        let (path, line) = match (key, &self.listed) {
+            (RowKey::Hit(path, ix), Some(Found::Text(results))) => {
+                let hit = results.file(path).and_then(|file| file.hits.get(*ix));
+                let Some(hit) = hit else { return };
+                (path, Some(hit.line))
+            }
+            (RowKey::Name(path), Some(Found::Names(results))) => {
+                if results.entry(path).is_some_and(|entry| entry.directory) {
+                    cx.emit(SearchPanelEvent::RevealFolder(path.clone()));
+                    return;
+                }
+                (path, None)
+            }
+            _ => return,
         };
         self.hub.update(cx, |hub, cx| {
             if keep {
-                hub.open_file(path, Some(line), cx);
+                hub.open_file(path, line, cx);
             } else {
-                hub.open_file_preview(path, Some(line), cx);
+                hub.open_file_preview(path, line, cx);
             }
         });
     }
@@ -244,6 +283,7 @@ impl SearchPanel {
                 |query| {
                     *query = Query {
                         text: std::mem::take(&mut query.text),
+                        scope: query.scope,
                         ..Default::default()
                     }
                 },
@@ -260,6 +300,7 @@ impl SearchPanel {
         let query = model.query();
         let filtered = !query.include.trim().is_empty() || !query.exclude.trim().is_empty();
         let (has_project, blank) = (model.has_project(), query.text.is_empty());
+        let selected = query.scope;
         let filters = IconButton::new(
             "search-filters",
             IconName::SlidersHorizontal,
@@ -285,7 +326,29 @@ impl SearchPanel {
                 this.query.update(cx, |query, cx| query.clear(cx));
                 this.focus_query(window, cx);
             }));
-        PanelHeader::new("Search").actions([filters.into_any_element(), clear.into_any_element()])
+        let this = cx.entity().downgrade();
+        let switch = SegmentedControl::new("search-scope", "Search for")
+            .chips()
+            .size(ControlSize::Small)
+            .options([
+                SegmentOption::new("text", "Text"),
+                SegmentOption::new("names", "Files"),
+            ])
+            .selected(Some(match selected {
+                Scope::Text => "text",
+                Scope::Names => "names",
+            }))
+            .on_select(move |id, _, cx| {
+                let scope = match id.as_ref() {
+                    "names" => Scope::Names,
+                    _ => Scope::Text,
+                };
+                this.update(cx, |this, cx| this.set_scope(scope, cx)).ok();
+            });
+        // Short labels: the header must fit the narrowest dock.
+        PanelHeader::new("Search")
+            .actions(has_project.then(|| switch.into_any_element()))
+            .actions([filters.into_any_element(), clear.into_any_element()])
     }
 
     fn fields(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -350,14 +413,17 @@ impl SearchPanel {
     }
 
     /// What was found, and whether more is coming or was left out.
-    fn summary(&self, results: &Results, searching: bool) -> impl IntoElement + use<> {
+    fn summary(&self, results: &Found, searching: bool) -> impl IntoElement + use<> {
         let plural = |n: usize, word: &str| format!("{n} {word}{}", if n == 1 { "" } else { "s" });
-        let mut text = format!(
-            "{} in {}",
-            plural(results.hits, "result"),
-            plural(results.files.len(), "file")
-        );
-        if results.truncated {
+        let mut text = match results {
+            Found::Text(results) => format!(
+                "{} in {}",
+                plural(results.hits, "result"),
+                plural(results.files.len(), "file")
+            ),
+            Found::Names(results) => plural(results.entries.len(), "result"),
+        };
+        if results.truncated() {
             text.push_str(" · Results limited");
         }
         if searching {
@@ -390,10 +456,48 @@ impl SearchPanel {
             .on_click(cx.listener(|this, _, _, cx| this.reset_options(cx)))
     }
 
+    /// What to say when nothing matched, and what may help.
+    fn no_results(&self, results: &Found, cx: &mut Context<Self>) -> EmptyState {
+        let query = self.model.read(cx).query();
+        let options = query.options();
+        let mut message = match results {
+            Found::Text(results) => match results.searched_files {
+                1 => "Nothing matched in 1 searched file.".to_string(),
+                n => format!("Nothing matched in {n} searched files."),
+            },
+            Found::Names(_) => "No file or folder has a matching name.".to_string(),
+        };
+        // Archives, app packages and other build output are usually ignored.
+        let ignored = matches!(results, Found::Names(_)) && !query.include_ignored;
+        if ignored {
+            message.push_str(" Ignored files were left out.");
+        }
+        if let Some(options) = &options {
+            message.push_str(&format!(" {options}."));
+        }
+        let state = EmptyState::new("No results", message).icon(IconName::Search);
+        if ignored {
+            let include = Button::new("search-include-ignored", "Include ignored files")
+                .style(ButtonStyle::Outlined)
+                .size(ControlSize::Small)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.model.update(cx, |model, cx| {
+                        model.edit(|query| query.include_ignored = true, cx)
+                    });
+                }));
+            state.action(include)
+        } else if options.is_some() {
+            state.action(self.reset_button(cx))
+        } else {
+            state
+        }
+    }
+
     fn body(&self, cx: &mut Context<Self>) -> AnyElement {
         let model = self.model.read(cx);
         let status = model.status().clone();
         let options = model.query().options();
+        let scope = model.query().scope;
         if let Status::Failed(message) = status {
             return EmptyState::new("Search failed", message)
                 .icon(IconName::TriangleAlert)
@@ -414,27 +518,26 @@ impl SearchPanel {
                         .icon(IconName::Search)
                         .action(self.reset_button(cx))
                         .into_any_element(),
-                    None => EmptyState::new(
-                        "Search in files",
-                        "Type to search the text of the files in this project.",
-                    )
-                    .icon(IconName::Search)
-                    .into_any_element(),
+                    None => {
+                        let (title, hint) = match scope {
+                            Scope::Text => (
+                                "Search in files",
+                                "Type to search the text of the files in this project.",
+                            ),
+                            Scope::Names => (
+                                "Find files and folders",
+                                "Type a name to find any file, also images and archives, or a folder.",
+                            ),
+                        };
+                        EmptyState::new(title, hint)
+                            .icon(IconName::Search)
+                            .into_any_element()
+                    }
                 },
             };
         };
-        let body = if results.files.is_empty() {
-            let searched = match results.searched_files {
-                1 => "Nothing matched in 1 searched file.".to_string(),
-                n => format!("Nothing matched in {n} searched files."),
-            };
-            match options {
-                Some(options) => EmptyState::new("No results", format!("{searched} {options}."))
-                    .action(self.reset_button(cx)),
-                None => EmptyState::new("No results", searched),
-            }
-            .icon(IconName::Search)
-            .into_any_element()
+        let body = if results.is_empty() {
+            self.no_results(&results, cx).into_any_element()
         } else {
             let handle = self.tree.read(cx).scroll_handle().clone();
             panel_scroll_body("search-scrollbar", &handle, self.tree.clone()).into_any_element()
@@ -444,7 +547,7 @@ impl SearchPanel {
             .min_h_0()
             // The empty state says it when nothing was found.
             .when(
-                !results.files.is_empty() || results.truncated || searching,
+                !results.is_empty() || results.truncated() || searching,
                 |el| el.child(self.summary(&results, searching)),
             )
             .child(body)
@@ -453,15 +556,30 @@ impl SearchPanel {
 }
 
 fn render_row(row: &TreeRow<RowKey>, model: &Entity<SearchModel>, cx: &mut App) -> AnyElement {
-    let (Some(key), Some(results)) = (&row.key, model.read(cx).results().cloned()) else {
-        return div().into_any_element();
+    let results = model.read(cx).results().cloned();
+    let row = match (&row.key, &results) {
+        (Some(RowKey::File(path)), Some(Found::Text(results))) => {
+            let hits = results.file(path).map_or(0, |file| file.hits.len());
+            Some(file_row(path, hits))
+        }
+        (Some(RowKey::Hit(path, ix)), Some(Found::Text(results))) => results
+            .file(path)
+            .and_then(|file| file.hits.get(*ix))
+            .map(|hit| hit_row(hit, cx)),
+        (Some(RowKey::Name(path)), Some(Found::Names(results))) => {
+            results.entry(path).map(|entry| name_row(entry, cx))
+        }
+        _ => None,
     };
-    match key {
-        RowKey::File(path) => file_row(path, results.file(path).map_or(0, |f| f.hits.len())),
-        RowKey::Hit(path, ix) => match results.file(path).and_then(|file| file.hits.get(*ix)) {
-            Some(hit) => hit_row(hit, cx),
-            None => div().into_any_element(),
-        },
+    row.unwrap_or_else(|| div().into_any_element())
+}
+
+/// How a match looks in the text of a row.
+fn mark(cx: &App) -> HighlightStyle {
+    HighlightStyle {
+        background_color: Some(cx.theme().status(Tone::Warning).background),
+        color: Some(cx.theme().colors.text.default),
+        ..Default::default()
     }
 }
 
@@ -497,11 +615,7 @@ fn file_row(path: &str, count: usize) -> AnyElement {
 }
 
 fn hit_row(hit: &Hit, cx: &App) -> AnyElement {
-    let mark = HighlightStyle {
-        background_color: Some(cx.theme().status(Tone::Warning).background),
-        color: Some(cx.theme().colors.text.default),
-        ..Default::default()
-    };
+    let mark = mark(cx);
     h_flex()
         .w_full()
         .gap_2()
@@ -512,6 +626,42 @@ fn hit_row(hit: &Hit, cx: &App) -> AnyElement {
             ),
         )
         .child(trailing(hit.line))
+        .into_any_element()
+}
+
+/// A matching name and the folder it is in.
+fn name_row(entry: &NameHit, cx: &App) -> AnyElement {
+    let name = base_name(&entry.path).to_string();
+    let folder = parent_path(&entry.path).to_string();
+    let mark = mark(cx);
+    let marked = |text: String, ranges: &[std::ops::Range<usize>]| {
+        let length = text.len();
+        // The separator after the folder can match too, but is not shown.
+        let ranges: Vec<_> = ranges
+            .iter()
+            .map(|range| (range.start.min(length)..range.end.min(length), mark))
+            .filter(|(range, _)| !range.is_empty())
+            .collect();
+        StyledText::new(text).with_highlights(ranges)
+    };
+    h_flex()
+        .w_full()
+        .gap_1p5()
+        .child(FileIcon::new(&name, entry.directory, false).size(IconSize::Medium))
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .child(marked(name, &entry.in_name)),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .text_color(cx.theme().colors.text.muted)
+                .child(marked(folder, &entry.in_folder)),
+        )
         .into_any_element()
 }
 

@@ -45,6 +45,18 @@ fn recognises_named_and_numbered_mentions() {
 }
 
 #[test]
+fn recognises_repositories_and_worktrees_by_path() {
+    assert_eq!(
+        kinds("@repo:apps/web, @worktree:.nerve/worktrees/fix-1 @repo:./ @repo: @repo:.."),
+        vec![
+            (MentionKind::Repository, "web".into()),
+            (MentionKind::Worktree, "fix-1".into()),
+            (MentionKind::Repository, "Project folder".into()),
+        ]
+    );
+}
+
+#[test]
 fn ignores_bare_words_emails_and_mid_word_at() {
     assert!(recognize_mentions("@alice").is_empty());
     assert!(recognize_mentions("me@example.com").is_empty());
