@@ -106,7 +106,9 @@ impl FieldRow {
 }
 
 impl RenderOnce for FieldRow {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
+        // The control's column would leave no room for the text.
+        self.stacked |= crate::phone::is_phone(window);
         let row = if self.stacked {
             v_flex().gap_1p5()
         } else {

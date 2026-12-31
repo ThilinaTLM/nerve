@@ -483,7 +483,12 @@ impl ConversationsPanel {
         let rename = move |_: &mut Window, cx: &mut App| {
             let _ = panel.update(cx, |p, cx| p.start_rename(&renamed, cx));
         };
-        let entries = conversation_entries(&self.hub, &conv, rename);
+        let (hub, id) = (self.hub.clone(), conv.id.clone());
+        let open = MenuEntry::item("Open", move |_, cx| {
+            hub.update(cx, |s, cx| s.open_conversation(id.clone(), cx));
+        });
+        let mut entries = vec![open.icon(IconName::MessageSquareText)];
+        entries.extend(conversation_entries(&self.hub, &conv, rename));
         let this = cx.entity().downgrade();
         Some(
             deferred(
@@ -531,13 +536,6 @@ pub fn conversation_entries(
             });
         }
     };
-    let open = {
-        let hub = hub.clone();
-        let id = id.clone();
-        move |_: &mut Window, cx: &mut App| {
-            hub.update(cx, |s, cx| s.open_conversation(id.clone(), cx));
-        }
-    };
     let pinned = conv.pinned_at.is_some();
     let done = conv.completed_at.is_some();
     let delete = {
@@ -561,13 +559,15 @@ pub fn conversation_entries(
         }
     };
     let mut entries = vec![
-        MenuEntry::item("Open", open).icon(IconName::MessageSquareText),
         MenuEntry::item("New chat", |window, cx| {
             window.dispatch_action(Box::new(NewConversation), cx)
         })
-        .icon(IconName::MessageSquarePlus),
+        .icon(IconName::MessageSquarePlus)
+        .tile(),
         MenuEntry::Separator,
-        MenuEntry::item("Rename", rename).icon(IconName::NotebookPen),
+        MenuEntry::item("Rename", rename)
+            .icon(IconName::NotebookPen)
+            .tile(),
         MenuEntry::item(
             if pinned { "Unpin" } else { "Pin" },
             update(ConversationUpdateParamsPatch {
@@ -579,7 +579,8 @@ pub fn conversation_entries(
             IconName::PinOff
         } else {
             IconName::Pin
-        }),
+        })
+        .tile(),
         MenuEntry::item(
             if done { "Reopen" } else { "Mark done" },
             update(ConversationUpdateParamsPatch {
@@ -591,7 +592,8 @@ pub fn conversation_entries(
             IconName::RotateCcw
         } else {
             IconName::CircleCheck
-        }),
+        })
+        .tile(),
     ];
     if matches!(Indicator::of(conv), Indicator::Error | Indicator::Aborted) {
         entries.push(
@@ -711,7 +713,12 @@ impl Render for ConversationsPanel {
                     }
                 })
                 .size_full()
-                .pb(PANEL_BODY_BOTTOM_PADDING),
+                .pb(if touch_sizes() {
+                    // A phone's New button lies over the end.
+                    gpui::rems(5.)
+                } else {
+                    PANEL_BODY_BOTTOM_PADDING
+                }),
             )
             .id("conversation-list")
             .role(Role::List)

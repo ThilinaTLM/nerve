@@ -9,11 +9,13 @@ use gpui::{
 use crate::components::{ButtonLike, ButtonStyle};
 use crate::icon::{Icon, IconName};
 use crate::label::{Label, TextColor};
-use crate::style::{ControlSize, Elevation, IconSize, StyledExt, TextRole, radius};
+use crate::style::{ControlSize, Elevation, IconSize, StyledExt, TextRole};
 
 /// The least height of an item's content in a phone's sheet, where items are
 /// cards to tap.
 const SHEET_ROW: gpui::Rems = rems(2.5);
+const SHEET_TILE: gpui::Rems = rems(3.75);
+const SHEET_RADIUS: gpui::Pixels = gpui::px(8.);
 
 type MenuHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
 
@@ -34,12 +36,147 @@ impl MenuCheck {
     }
 }
 
+/// How a phone's sheet shows an item. Elsewhere all are rows.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum OnPhone {
+    /// Part of the card that the items between two separators share.
+    #[default]
+    Row,
+    Tile,
+    Card {
+        detail: SharedString,
+        note: SharedString,
+    },
+    Pinned,
+}
+
+/// A sheet's cards, in the order they are drawn.
+struct SheetCards {
+    line: gpui::Hsla,
+    surface: gpui::Hsla,
+    group: Vec<AnyElement>,
+    tiles: Vec<AnyElement>,
+    /// Where the row of tiles goes: at the first one.
+    tiles_at: usize,
+    blocks: Vec<AnyElement>,
+    /// Set apart at the end, so that they are not hit by accident.
+    destructive: Vec<AnyElement>,
+    pinned: Vec<AnyElement>,
+}
+
+impl SheetCards {
+    fn new(cx: &App) -> Self {
+        let c = &crate::ActiveTheme::theme(cx).colors;
+        Self {
+            line: c.border.variant,
+            surface: c.surface.card,
+            group: Vec::new(),
+            tiles: Vec::new(),
+            tiles_at: 0,
+            blocks: Vec::new(),
+            destructive: Vec::new(),
+            pinned: Vec::new(),
+        }
+    }
+
+    fn frame(&self) -> gpui::Div {
+        div()
+            .flex_none()
+            .w_full()
+            .rounded(SHEET_RADIUS)
+            .border_1()
+            .border_color(self.line)
+            .bg(self.surface)
+    }
+
+    fn end_group(&mut self) {
+        let rows = std::mem::take(&mut self.group);
+        if rows.is_empty() {
+            return;
+        }
+        let line = self.line;
+        let rows = rows.into_iter().enumerate().map(|(ix, row)| {
+            div()
+                .w_full()
+                .when(ix > 0, |el| el.border_t_1().border_color(line))
+                .child(row)
+        });
+        let card = self.frame().v_flex().children(rows).mb(rems(0.375));
+        self.blocks.push(card.into_any_element());
+    }
+
+    fn header(&mut self, label: SharedString) {
+        self.end_group();
+        let first = self.blocks.is_empty() && self.tiles.is_empty();
+        let label = if first {
+            div()
+                .pb_1p5()
+                .child(Label::new(label).role(TextRole::Heading).truncate())
+        } else {
+            div().pt_1().child(
+                Label::new(label)
+                    .role(TextRole::Caption)
+                    .color(TextColor::Muted),
+            )
+        };
+        self.blocks.push(label.flex_none().into_any_element());
+    }
+
+    fn item(&mut self, row: AnyElement, place: OnPhone, destructive: bool) {
+        match place {
+            OnPhone::Row => {
+                if destructive {
+                    self.destructive.push(row);
+                } else {
+                    self.group.push(row);
+                }
+            }
+            OnPhone::Tile => {
+                if self.tiles.is_empty() {
+                    self.end_group();
+                    self.tiles_at = self.blocks.len();
+                }
+                let tile = self.frame().flex_1().min_w_0().child(row);
+                self.tiles.push(tile.into_any_element());
+            }
+            OnPhone::Card { .. } => {
+                self.end_group();
+                self.blocks.push(self.frame().child(row).into_any_element());
+            }
+            OnPhone::Pinned => self.pinned.push(self.frame().child(row).into_any_element()),
+        }
+    }
+
+    /// The scrolling part, and what stays below it.
+    fn finish(mut self) -> (Vec<AnyElement>, Option<AnyElement>) {
+        self.end_group();
+        self.group = std::mem::take(&mut self.destructive);
+        self.end_group();
+        if !self.tiles.is_empty() {
+            let tiles = div().h_flex().flex_none().w_full().gap_2().mb(rems(0.375));
+            let tiles = tiles.children(self.tiles).into_any_element();
+            self.blocks.insert(self.tiles_at, tiles);
+        }
+        let pinned = (!self.pinned.is_empty()).then(|| {
+            div()
+                .v_flex()
+                .px_4()
+                .pt_2()
+                .gap_1p5()
+                .children(self.pinned)
+                .into_any_element()
+        });
+        (self.blocks, pinned)
+    }
+}
+
 pub enum MenuEntry {
     Item {
         label: SharedString,
         icon: Option<IconName>,
         /// Drawn in place of `icon`.
         leading: Option<AnyElement>,
+        phone: OnPhone,
         check: Option<MenuCheck>,
         disabled: bool,
         destructive: bool,
@@ -60,6 +197,7 @@ impl MenuEntry {
             label: label.into(),
             icon: None,
             leading: None,
+            phone: OnPhone::Row,
             check: None,
             disabled: false,
             destructive: false,
@@ -81,6 +219,33 @@ impl MenuEntry {
             *leading = Some(element.into_any_element());
         }
         self
+    }
+
+    fn on_phone(mut self, place: OnPhone) -> Self {
+        if let MenuEntry::Item { phone, .. } = &mut self {
+            *phone = place;
+        }
+        self
+    }
+
+    /// In a phone's sheet, one of the few most used actions: a tile beside
+    /// the others at the top.
+    pub fn tile(self) -> Self {
+        self.on_phone(OnPhone::Tile)
+    }
+
+    /// In a phone's sheet, a card of its own that looks like the things the
+    /// menu lists, with a line of detail and a note at its end.
+    pub fn card(self, detail: impl Into<SharedString>, note: impl Into<SharedString>) -> Self {
+        self.on_phone(OnPhone::Card {
+            detail: detail.into(),
+            note: note.into(),
+        })
+    }
+
+    /// In a phone's sheet, stays below the list while that scrolls.
+    pub fn pinned(self) -> Self {
+        self.on_phone(OnPhone::Pinned)
     }
 
     /// Marks the item as a checkbox, drawn with a check circle and the
@@ -235,32 +400,44 @@ impl RenderOnce for ContextMenu {
         let as_sheet = !self.compact && crate::phone::is_phone(window);
         let colors = crate::ActiveTheme::theme(cx).colors.clone();
         let mut next_handle = handles.iter().cloned();
+        let mut cards = SheetCards::new(cx);
         let rows: Vec<AnyElement> = self
             .entries
             .into_iter()
             .enumerate()
-            .map(|(ix, entry)| match entry {
-                // The cards stand apart already; a group stands further apart.
-                MenuEntry::Separator if as_sheet => div().h_1().flex_none().into_any_element(),
-                MenuEntry::Separator => div()
-                    .my_1()
-                    .mx_neg_1()
-                    .h(gpui::px(1.))
-                    .bg(gpui::transparent_black())
-                    .border_t_1()
-                    .border_color(colors.border.variant)
-                    .into_any_element(),
-                MenuEntry::Header(label) => div()
-                    .px_2()
-                    .pt_1()
-                    .pb_0p5()
-                    .child(
-                        Label::new(label)
-                            .role(TextRole::Caption)
-                            .color(TextColor::Muted),
-                    )
-                    .into_any_element(),
+            .filter_map(|(ix, entry)| match entry {
+                MenuEntry::Separator if as_sheet => {
+                    cards.end_group();
+                    None
+                }
+                MenuEntry::Header(label) if as_sheet => {
+                    cards.header(label);
+                    None
+                }
+                MenuEntry::Separator => Some(
+                    div()
+                        .my_1()
+                        .mx_neg_1()
+                        .h(gpui::px(1.))
+                        .bg(gpui::transparent_black())
+                        .border_t_1()
+                        .border_color(colors.border.variant)
+                        .into_any_element(),
+                ),
+                MenuEntry::Header(label) => Some(
+                    div()
+                        .px_2()
+                        .pt_1()
+                        .pb_0p5()
+                        .child(
+                            Label::new(label)
+                                .role(TextRole::Caption)
+                                .color(TextColor::Muted),
+                        )
+                        .into_any_element(),
+                ),
                 MenuEntry::Item {
+                    phone,
                     label,
                     icon,
                     leading,
@@ -302,7 +479,10 @@ impl RenderOnce for ContextMenu {
                         }
                         (None, Some(icon)) => Some(
                             Icon::new(icon)
-                                .size(IconSize::Small)
+                                .size(match phone {
+                                    OnPhone::Tile if as_sheet => IconSize::Large,
+                                    _ => IconSize::Small,
+                                })
                                 .color(if destructive || disabled {
                                     color
                                 } else {
@@ -332,23 +512,15 @@ impl RenderOnce for ContextMenu {
                             dismiss(window, cx);
                         }
                     })
-                    .child(
+                    .child(if as_sheet {
+                        sheet_item(label, glyph, color, &phone)
+                    } else {
                         div()
                             .h_flex()
                             .w_full()
-                            .map(|el| {
-                                if as_sheet {
-                                    el.min_h(SHEET_ROW).gap_3()
-                                } else {
-                                    el.gap_2()
-                                }
-                            })
+                            .gap_2()
                             .children(glyph)
-                            .child(
-                                Label::new(label)
-                                    .color(color)
-                                    .when(as_sheet, |l| l.weight(FontWeight::MEDIUM)),
-                            )
+                            .child(Label::new(label).color(color))
                             .when_some(
                                 shortcut.filter(|_| !crate::phone::touch_sizes()),
                                 |el, hint| {
@@ -358,24 +530,22 @@ impl RenderOnce for ContextMenu {
                                             .color(TextColor::Muted),
                                     )
                                 },
-                            ),
-                    );
-                    if !as_sheet {
-                        return row.into_any_element();
+                            )
+                    });
+                    if as_sheet {
+                        cards.item(row.into_any_element(), phone, destructive);
+                        None
+                    } else {
+                        Some(row.into_any_element())
                     }
-                    // A card, which shows where to tap.
-                    div()
-                        .flex_none()
-                        .w_full()
-                        .rounded(radius::MD)
-                        .border_1()
-                        .border_color(colors.border.variant)
-                        .bg(colors.surface.editor)
-                        .child(row)
-                        .into_any_element()
                 }
             })
             .collect();
+        let (rows, pinned) = if as_sheet {
+            cards.finish()
+        } else {
+            (rows, None)
+        };
         let sheet_id = self.id.clone();
         let menu = div()
             .id(self.id)
@@ -415,8 +585,52 @@ impl RenderOnce for ContextMenu {
                 dismiss(window, cx);
             }
         };
-        crate::phone::sheet(sheet_id, None, menu, close, window, cx)
+        crate::phone::sheet(sheet_id, None, menu, pinned, close, window, cx)
     }
+}
+
+/// What an item shows in a phone's sheet.
+fn sheet_item(
+    label: SharedString,
+    glyph: Option<AnyElement>,
+    color: TextColor,
+    place: &OnPhone,
+) -> gpui::Div {
+    let muted = |text: &SharedString| {
+        Label::new(text.clone())
+            .role(TextRole::Caption)
+            .color(TextColor::Muted)
+    };
+    if *place == OnPhone::Tile {
+        return div()
+            .v_flex()
+            .w_full()
+            .min_h(SHEET_TILE)
+            .items_center()
+            .justify_center()
+            .gap_1()
+            .children(glyph)
+            .child(Label::new(label).role(TextRole::Caption).color(color));
+    }
+    let name = Label::new(label).color(color).truncate();
+    let row = div()
+        .h_flex()
+        .w_full()
+        .min_h(SHEET_ROW)
+        .gap_3()
+        .children(glyph);
+    let OnPhone::Card { detail, note } = place else {
+        return row.child(div().flex_1().min_w_0().child(name));
+    };
+    row.child(
+        div()
+            .v_flex()
+            .flex_1()
+            .min_w_0()
+            .child(name.weight(FontWeight::MEDIUM))
+            .child(muted(detail).truncate()),
+    )
+    .child(div().flex_none().child(muted(note)))
 }
 
 #[cfg(test)]

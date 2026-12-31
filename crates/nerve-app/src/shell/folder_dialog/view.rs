@@ -9,22 +9,25 @@ use gpui::{
     AnyElement, App, ClickEvent, Context, FontWeight, MouseButton, Rems, Role, SharedString,
     Window, anchored, deferred, div, relative, rems, uniform_list,
 };
-use nerve_ui::phone::{is_phone, touch_sizes, visible};
+use nerve_ui::phone::{is_phone, safe_area, touch_sizes, visible};
 use nerve_ui::platform::Platform;
 use nerve_ui::prelude::*;
+use nerve_ui::press::{CardColors, press_card};
 use nerve_ui::style::radius;
 
 use super::rows::Item;
 use super::{Editing, FailureKind, FolderDialog, Reason};
 use crate::actions::FocusComposer;
 use crate::views::launchpad::ProjectAvatar;
+use crate::views::phone::{LOGO, nav_card};
 
 /// The dialog's body, and the header, footer and margins around it.
 const BODY_HEIGHT: f32 = 32.;
 const BODY_CHROME: f32 = 9.;
 
 /// What a phone's rows, places and buttons keep from the screen's sides.
-const PHONE_SIDE: Rems = rems(0.75);
+const PHONE_SIDE: Rems = rems(1.);
+const CARD_RADIUS: gpui::Pixels = gpui::px(8.);
 
 /// From a place's edge to its text: a button's padding and border.
 const PLACE_INSET: Rems = rems(0.5625);
@@ -81,11 +84,10 @@ impl FolderDialog {
                 )
                 .into_any_element();
         }
-        let size = if phone {
-            ControlSize::Small
-        } else {
-            ControlSize::Medium
-        };
+        if phone {
+            return self.location(cx);
+        }
+        let size = ControlSize::Medium;
         let last = self.crumbs.len().saturating_sub(1);
         let crumbs = self.crumbs.iter().enumerate().map(|(ix, crumb)| {
             let path = crumb.path.clone();
@@ -124,19 +126,17 @@ impl FolderDialog {
         h_flex()
             .w_full()
             .gap_1()
-            .when(!phone, |el| {
-                el.child(
-                    IconButton::new("folder-up", IconName::ArrowUp, "Parent folder")
-                        .size(size)
-                        .tooltip(Some(if Platform::current().is_mac() {
-                            "⌥↑".into()
-                        } else {
-                            "Alt+Up".into()
-                        }))
-                        .disabled(self.path().and_then(super::parent).is_none())
-                        .on_click(cx.listener(|this, _, window, cx| this.up(window, cx))),
-                )
-            })
+            .child(
+                IconButton::new("folder-up", IconName::ArrowUp, "Parent folder")
+                    .size(size)
+                    .tooltip(Some(if Platform::current().is_mac() {
+                        "⌥↑".into()
+                    } else {
+                        "Alt+Up".into()
+                    }))
+                    .disabled(self.path().and_then(super::parent).is_none())
+                    .on_click(cx.listener(|this, _, window, cx| this.up(window, cx))),
+            )
             .child(
                 h_flex()
                     .id("folder-crumbs")
@@ -147,27 +147,119 @@ impl FolderDialog {
                     .children(crumbs),
             )
             .when(busy, |el| el.child(Spinner::new()))
-            .when(!phone, |el| el.children(self.tools(size, cx)))
+            .child(self.search_button(size, cx))
+            .child(self.more_button(size, cx))
             .into_any_element()
     }
 
-    /// Search and the menu.
-    fn tools(&self, size: ControlSize, cx: &mut Context<Self>) -> [IconButton; 2] {
-        [
-            IconButton::new("folder-search", IconName::Search, "Search in this folder")
-                .size(size)
-                .tooltip(None)
-                .on_click(
-                    cx.listener(|this, _, window, cx| this.edit(Editing::Search, window, cx)),
-                ),
-            IconButton::new("folder-more", IconName::Ellipsis, "More")
-                .size(size)
-                .tooltip(None)
-                .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
-                    this.menu = Some(event.position());
-                    cx.notify();
-                })),
-        ]
+    /// A phone's row above the folders: back to the folder around this one,
+    /// where this one is, and the search, which takes the row over.
+    fn location(&self, cx: &mut Context<Self>) -> AnyElement {
+        let path = self.path().unwrap_or_default();
+        let place = crate::projects::short_path(path, self.home());
+        let slow = self.loading.as_ref().is_some_and(|loading| loading.slow);
+        h_flex()
+            .w_full()
+            // As high as the search, so that nothing moves when it opens.
+            .h(rems(2.625))
+            .gap_1()
+            .child(
+                IconButton::new("folder-up", IconName::ArrowLeft, "Parent folder")
+                    .size(beside_field())
+                    .disabled(self.path().and_then(super::parent).is_none())
+                    .on_click(cx.listener(|this, _, window, cx| this.up(window, cx))),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(Label::new(place).weight(FontWeight::MEDIUM).truncate()),
+            )
+            .when(slow, |el| el.child(Spinner::new()))
+            .child(self.search_button(beside_field(), cx))
+            .into_any_element()
+    }
+
+    /// Where folders often are, as cards in a row that scrolls sideways.
+    fn place_cards(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.places.is_empty() || self.editing.is_some() {
+            return None;
+        }
+        let c = &cx.theme().colors;
+        let current = self.path();
+        // Those that hold projects come first: a new one is likely beside them.
+        let (projects, others): (Vec<_>, Vec<_>) =
+            self.places.iter().partition(|place| place.projects);
+        let cards = projects
+            .into_iter()
+            .chain(others)
+            .enumerate()
+            .map(|(ix, place)| {
+                let on = current == Some(place.path.as_str());
+                let colors = CardColors {
+                    background: match on {
+                        true => c.surface.card.blend(c.text.accent.opacity(0.14)),
+                        false => c.surface.card,
+                    },
+                    border: match on {
+                        true => c.text.accent.opacity(0.6),
+                        false => c.border.variant,
+                    },
+                };
+                let path = place.path.clone();
+                h_flex()
+                    .id(("folder-place", ix))
+                    .role(Role::Button)
+                    .aria_label(place.label.clone())
+                    .aria_selected(on)
+                    .relative()
+                    .flex_none()
+                    .h(rems(2.5))
+                    .px_3()
+                    .gap_2()
+                    .cursor_pointer()
+                    .child(press_card(colors, CARD_RADIUS))
+                    .child(Icon::new(IconName::Folder).color(match on {
+                        true => TextColor::Accent,
+                        false => TextColor::Muted,
+                    }))
+                    .child(place.label.clone())
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.go(Some(path.clone()), Reason::Browse, window, cx)
+                    }))
+            });
+        let cards: Vec<_> = cards.collect();
+        let row = div()
+            .id("folder-places")
+            .flex_none()
+            .w_full()
+            .overflow_x_scroll()
+            .child(
+                h_flex()
+                    .w_auto()
+                    .px(PHONE_SIDE)
+                    .pt_3()
+                    .gap_2()
+                    .children(cards),
+            );
+        Some(row.into_any_element())
+    }
+
+    fn search_button(&self, size: ControlSize, cx: &mut Context<Self>) -> IconButton {
+        IconButton::new("folder-search", IconName::Search, "Search in this folder")
+            .size(size)
+            .tooltip(None)
+            .on_click(cx.listener(|this, _, window, cx| this.edit(Editing::Search, window, cx)))
+    }
+
+    fn more_button(&self, size: ControlSize, cx: &mut Context<Self>) -> IconButton {
+        IconButton::new("folder-more", IconName::Ellipsis, "More")
+            .size(size)
+            .tooltip(None)
+            .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
+                this.menu = Some(event.position());
+                cx.notify();
+            }))
     }
 
     fn menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -184,6 +276,7 @@ impl FolderDialog {
                 "Type a path",
                 act(|this, window, cx| this.edit(Editing::Path, window, cx)),
             )
+            .icon(IconName::TextCursorInput)
             .shortcut(shortcut("L")),
             MenuEntry::item(
                 "Show hidden folders",
@@ -191,19 +284,17 @@ impl FolderDialog {
             )
             .checked(self.show_hidden),
         ];
-        // A phone has no list of places beside the folders.
+        // The desktop has a button for it.
         if touch_sizes() {
-            entries.push(MenuEntry::Separator);
-            entries.push(MenuEntry::Header("Go to".into()));
-            let current = self.path();
-            for place in (self.places.iter()).filter(|place| current != Some(place.path.as_str())) {
-                let (this, path) = (this.clone(), place.path.clone());
-                entries.push(MenuEntry::item(place.label.clone(), move |window, cx| {
-                    let _ = this.update(cx, |this, cx| {
-                        this.go(Some(path.clone()), Reason::Browse, window, cx)
-                    });
-                }));
-            }
+            entries.insert(
+                0,
+                MenuEntry::item(
+                    "New folder",
+                    act(|this, window, cx| this.edit(Editing::NewFolder, window, cx)),
+                )
+                .icon(IconName::FolderPlus)
+                .disabled(self.target().is_none()),
+            );
         }
         let dismiss = this.clone();
         let menu = ContextMenu::new("folder-menu", entries).on_dismiss(move |_, cx| {
@@ -292,6 +383,10 @@ impl FolderDialog {
         // Inside the list, so that it scrolls away.
         .when(phone, |el| el.py_2())
         .size_full();
+        let list = match phone {
+            true => RubberBand::new("folder-list-band", &self.list_scroll, list).into_any_element(),
+            false => list.into_any_element(),
+        };
         div()
             .id("folder-list-box")
             .role(Role::List)
@@ -307,35 +402,79 @@ impl FolderDialog {
             .into_any_element()
     }
 
+    /// A folder on a phone: a card that says what it is.
+    fn folder_card(&self, ix: usize, row: usize, cx: &mut Context<Self>) -> AnyElement {
+        let row = &self.rows[row];
+        let logo = match &row.project {
+            Some(id) => {
+                ProjectAvatar::new(id.clone(), row.name.to_string(), LOGO).into_any_element()
+            }
+            None => h_flex()
+                .flex_none()
+                .size(LOGO)
+                .justify_center()
+                .child(
+                    Icon::new(if row.git {
+                        IconName::FolderTree
+                    } else {
+                        IconName::Folder
+                    })
+                    .size(IconSize::Large)
+                    .color(TextColor::Muted),
+                )
+                .into_any_element(),
+        };
+        let kind = match (&row.project, row.git) {
+            (Some(_), _) => "Already in Nerve",
+            (_, true) => "Git repository",
+            _ => "",
+        };
+        let detail: Vec<&str> = [kind, row.detail.as_ref()]
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .collect();
+        let detail = (!detail.is_empty()).then(|| detail.join(" \u{b7} ").into());
+        let loading = (self.loading.as_ref())
+            .is_some_and(|loading| loading.slow && loading.path.as_ref() == Some(&row.path));
+        let path = row.path.clone();
+        let card = nav_card(
+            format!("folder-row-{ix}"),
+            logo,
+            row.name.clone(),
+            detail,
+            cx,
+        )
+        .h_full()
+        .when(row.hidden, |el| el.opacity(0.7))
+        .child(match loading {
+            true => Spinner::new().into_any_element(),
+            false => Icon::new(IconName::ChevronRight)
+                .size(IconSize::Small)
+                .color(TextColor::Muted)
+                .into_any_element(),
+        })
+        .on_click(cx.listener(move |this, _, window, cx| {
+            this.go(Some(path.clone()), Reason::Browse, window, cx)
+        }));
+        div()
+            .w_full()
+            .h(row_height(true))
+            .px(PHONE_SIDE)
+            .pb(rems(0.375))
+            .child(card)
+            .into_any_element()
+    }
+
     fn folder_row(&self, ix: usize, row: usize, phone: bool, cx: &mut Context<Self>) -> AnyElement {
+        if phone {
+            return self.folder_card(ix, row, cx);
+        }
         let c = &cx.theme().colors;
         let row = &self.rows[row];
         let searching = !self.query.trim().is_empty();
-        let highlighted = !phone
-            && ix == self.highlighted
-            && matches!(self.editing, None | Some(Editing::Search));
+        let highlighted =
+            ix == self.highlighted && matches!(self.editing, None | Some(Editing::Search));
         let (hover, pressed, selected) = (c.ghost.hover, c.ghost.active, c.ghost.selected);
-        let block = c.surface.field;
-        let follows = |ix: Option<usize>| {
-            matches!(ix.and_then(|ix| self.shown.get(ix)), Some(Item::Folder(_)))
-        };
-        // What one is here for: no need to go into it first.
-        let open = (phone && (row.git || row.project.is_some())).then(|| {
-            let path = row.path.clone();
-            let label = if row.project.is_some() {
-                "Go to"
-            } else {
-                "Open"
-            };
-            ButtonLike::new(("folder-row-open", ix), format!("{label} {}", row.name))
-                .size(ControlSize::Compact)
-                .style(ButtonStyle::Soft)
-                .child(label)
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    cx.stop_propagation();
-                    this.open_path(path.clone(), window, cx)
-                }))
-        });
         let name = [
             Some(row.name.to_string()),
             row.project.as_ref().map(|_| "project".to_string()),
@@ -365,14 +504,7 @@ impl FolderDialog {
             .h_full()
             .gap_2()
             .px_2()
-            .map(|el| match phone {
-                // The rows of a group are one block.
-                true => el
-                    .bg(block)
-                    .when(!follows(ix.checked_sub(1)), |el| el.rounded_t(radius::MD))
-                    .when(!follows(Some(ix + 1)), |el| el.rounded_b(radius::MD)),
-                false => el.rounded(radius::MD),
-            })
+            .rounded(radius::MD)
             .text_role(TextRole::Ui)
             .cursor_pointer()
             .when(highlighted, |el| el.bg(selected))
@@ -397,28 +529,17 @@ impl FolderDialog {
             .when(!row.detail.is_empty(), |el| {
                 el.child(caption(row.detail.clone()))
             })
-            // Otherwise their group says so, or the button on a phone.
-            .when(!phone && searching && row.project.is_some(), |el| {
+            // Otherwise their group says so.
+            .when(searching && row.project.is_some(), |el| {
                 el.child(caption("In Nerve".into()))
             })
-            .when(
-                !phone && searching && row.git && row.project.is_none(),
-                |el| el.child(caption("Git".into())),
-            )
-            .map(|el| match (loading, phone) {
-                (true, _) => el.child(Spinner::new()),
-                (false, true) if open.is_some() => el.children(open),
-                (false, true) => el.child(
-                    Icon::new(IconName::ChevronRight)
-                        .size(IconSize::Small)
-                        .color(TextColor::Muted),
-                ),
-                (false, false) => el,
-            });
+            .when(searching && row.git && row.project.is_none(), |el| {
+                el.child(caption("Git".into()))
+            })
+            .when(loading, |el| el.child(Spinner::new()));
         div()
             .w_full()
             .h(row_height(phone))
-            .when(phone, |el| el.px(PHONE_SIDE))
             .child(line)
             .into_any_element()
     }
@@ -675,9 +796,8 @@ impl FolderDialog {
 
     fn page(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let c = cx.theme().colors.clone();
-        let edges = visible(window);
-        let size = window.viewport_size();
-        let (left, right) = (edges.left(), size.width - edges.right());
+        let safe = safe_area(window);
+        let (left, right) = (safe.left, safe.right);
         let header = h_flex()
             .h(rems(3.))
             .w_full()
@@ -701,16 +821,13 @@ impl FolderDialog {
                             .truncate(),
                     ),
             )
-            .children(self.tools(ControlSize::Large, cx));
+            .child(self.more_button(ControlSize::Large, cx));
         let field = matches!(self.editing, Some(Editing::Path | Editing::Search));
-        let actions = h_flex()
-            .w_full()
-            .gap_2()
-            .px(PHONE_SIDE)
-            .py_2()
-            .justify_between()
-            .child(self.new_folder_button(ControlSize::Large, cx))
-            .child(self.open_button(ControlSize::Large, cx));
+        let actions = h_flex().w_full().px(PHONE_SIDE).py_2().child(
+            self.open_button(ControlSize::Large, cx)
+                .full_width()
+                .center_content(),
+        );
         v_flex()
             .id("folder-dialog")
             .track_focus(&self.focus)
@@ -723,7 +840,7 @@ impl FolderDialog {
                 div()
                     .flex_none()
                     .w_full()
-                    .pt(edges.top())
+                    .pt(safe.top)
                     .pl(left)
                     .pr(right)
                     .bg(c.surface.chrome)
@@ -733,10 +850,8 @@ impl FolderDialog {
                     .child(
                         div().px(PHONE_SIDE).pb_2().child(
                             div()
-                                // The path, as if in a field.
-                                .when(!field, |el| {
-                                    el.px_1().rounded(radius::MD).bg(c.surface.field)
-                                })
+                                // As if in a field, which it turns into.
+                                .when(!field, |el| el.rounded(radius::MD).bg(c.surface.field))
                                 .child(self.path_bar(true, cx)),
                         ),
                     ),
@@ -758,6 +873,7 @@ impl FolderDialog {
                                 .child(self.new_folder(cx)),
                         )
                     })
+                    .children(self.place_cards(cx))
                     .child(div().flex_1().min_h_0().child(self.list(true, cx))),
             )
             .child(
@@ -767,7 +883,7 @@ impl FolderDialog {
                     .pl(left)
                     .pr(right)
                     // Above the home indicator, or on the keyboard.
-                    .pb(size.height - edges.bottom())
+                    .pb(safe.bottom)
                     .bg(c.surface.chrome)
                     .border_t_1()
                     .border_color(c.border.default)
@@ -779,7 +895,7 @@ impl FolderDialog {
 
 /// Every line of the list has this height.
 fn row_height(phone: bool) -> Rems {
-    if phone { rems(2.125) } else { rems(1.875) }
+    if phone { rems(3.875) } else { rems(1.875) }
 }
 
 fn group_row(title: &'static str, count: usize, phone: bool) -> AnyElement {

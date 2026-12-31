@@ -254,9 +254,7 @@ impl Render for AnswerPanel {
                     .w_full()
                     .justify_end()
                     .px_4()
-                    .pt_2()
-                    // Clear of the rounded screen corners.
-                    .pb_4()
+                    .py_2()
                     .child(waiting.actions),
             )
     }

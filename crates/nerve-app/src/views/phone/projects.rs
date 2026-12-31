@@ -4,19 +4,21 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, AppContext as _, Context, Entity, IntoElement, ParentElement, Render,
-    StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div, px,
+    AnyElement, AppContext as _, Context, Entity, IntoElement, ParentElement, Render, ScrollHandle,
+    StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div,
 };
 use nerve_ui::components::{Badge, SearchField};
 use nerve_ui::prelude::*;
 
-use super::{LOGO, card, chevron, list, nav_card, section, waiting_card, waits};
+use super::{
+    CardKind, LOGO, NEW_BUTTON, card, chevron, list, nav_card, nav_card_of, section, waits,
+};
 use crate::activity::Indicator;
 use crate::conversation_item::ConversationItem;
 use crate::conversation_list::{last_prompt_at, plain_title, relative_time};
 use crate::hub::Hub;
 use crate::project_index::ConversationsChanged;
-use crate::projects::tilde_path;
+use crate::projects::place_label;
 use crate::shell::workspace::Workspace;
 use crate::shell::workspace::phone::Page;
 use crate::views::launchpad::ProjectAvatar;
@@ -28,6 +30,7 @@ pub struct Projects {
     hub: Entity<Hub>,
     workspace: WeakEntity<Workspace>,
     search: Entity<TextArea>,
+    scroll: ScrollHandle,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -52,6 +55,7 @@ impl Projects {
             hub,
             workspace,
             search,
+            scroll: ScrollHandle::new(),
             _subscriptions: subscriptions,
         }
     }
@@ -82,21 +86,26 @@ impl Projects {
             .map(|(indicator, project, conv)| {
                 let id = conv.id.clone();
                 let logo = ProjectAvatar::new(conv.project_id.clone(), project.clone(), LOGO);
-                card(format!("found-{id}"), plain_title(&conv.title).into(), cx)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.hub
-                            .update(cx, |hub, cx| hub.open_conversation(id.clone(), cx))
-                    }))
-                    .child(
-                        ConversationItem::new(Rc::new(conv), indicator)
-                            .avatar(logo)
-                            .tags([Label::new(project)
-                                .role(TextRole::Caption)
-                                .color(TextColor::Muted)
-                                .truncate()
-                                .into_any_element()]),
-                    )
-                    .into_any_element()
+                card(
+                    format!("found-{id}"),
+                    plain_title(&conv.title).into(),
+                    CardKind::Plain,
+                    cx,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.hub
+                        .update(cx, |hub, cx| hub.open_conversation(id.clone(), cx))
+                }))
+                .child(
+                    ConversationItem::new(Rc::new(conv), indicator)
+                        .avatar(logo)
+                        .tags([Label::new(project)
+                            .role(TextRole::Caption)
+                            .color(TextColor::Muted)
+                            .truncate()
+                            .into_any_element()]),
+                )
+                .into_any_element()
             })
             .collect()
     }
@@ -125,7 +134,7 @@ impl Render for Projects {
                         .count();
                     let last = conversations.iter().map(last_prompt_at).max();
                     let last = last.map(relative_time).unwrap_or_default();
-                    let place = tilde_path(&item.project.directory, index.home());
+                    let place = place_label(&item.project.directory, index.home());
                     (item, waiting, running, last, place)
                 })
                 .collect()
@@ -141,16 +150,14 @@ impl Render for Projects {
         }
         for (item, waiting, running, last, place) in items {
             let id = item.project.id.clone();
-            let mut card = nav_card(
+            let card = nav_card_of(
+                CardKind::waiting(waiting > 0),
                 format!("project-{id}"),
                 ProjectAvatar::new(id.clone(), item.label.clone(), LOGO).into_any_element(),
                 item.label.into(),
                 Some(place.into()),
                 cx,
             );
-            if waiting > 0 {
-                card = waiting_card(card, cx);
-            }
             let state = match (waiting, running) {
                 (0, 0) => Label::new(last)
                     .role(TextRole::Caption)
@@ -201,6 +208,6 @@ impl Render for Projects {
                 rows.extend(found);
             }
         }
-        list("phone-project-list", rows).pb(px(84.))
+        list("phone-project-list", &self.scroll, rows, NEW_BUTTON)
     }
 }

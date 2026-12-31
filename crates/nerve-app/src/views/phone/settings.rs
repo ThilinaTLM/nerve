@@ -2,8 +2,8 @@
 //! tools are set up on a computer.
 
 use gpui::{
-    Context, IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
-    WeakEntity, Window, div, prelude::FluentBuilder, px,
+    Context, IntoElement, ParentElement, Render, ScrollHandle, SharedString,
+    StatefulInteractiveElement, Styled, WeakEntity, Window, div, prelude::FluentBuilder, px,
 };
 use nerve_ui::ThemeId;
 use nerve_ui::components::{ChoiceCard, ChoiceCards};
@@ -21,6 +21,7 @@ const TEXT_SIZES: [(&str, &str, f32); 3] = [
 
 pub struct PhoneSettings {
     pub(super) workspace: WeakEntity<Workspace>,
+    scroll: ScrollHandle,
     /// The daemon's remote access status; the inner `None` until it is read.
     pub(super) access: Option<Option<serde_json::Value>>,
     #[cfg(any(target_family = "wasm", target_os = "android"))]
@@ -40,6 +41,7 @@ impl PhoneSettings {
             .detach();
         Self {
             workspace,
+            scroll: ScrollHandle::new(),
             access: None,
             #[cfg(any(target_family = "wasm", target_os = "android"))]
             device: Default::default(),
@@ -164,6 +166,6 @@ impl Render for PhoneSettings {
                 )
                 .into_any_element(),
         );
-        list("phone-settings-list", rows).pb_6()
+        list("phone-settings-list", &self.scroll, rows, px(24.))
     }
 }

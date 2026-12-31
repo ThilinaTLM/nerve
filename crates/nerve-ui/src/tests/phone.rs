@@ -58,7 +58,7 @@ fn a_menu_is_a_sheet_on_a_phone(cx: &mut TestAppContext) {
     assert_eq!(sheets(), 1);
 
     // Its row is at the bottom of the window, whatever was pressed.
-    cx.simulate_click(point(px(60.), px(775.)), Modifiers::default());
+    cx.simulate_click(point(px(60.), px(760.)), Modifiers::default());
     settle(cx);
     owner.read_with(cx, |o, _| assert_eq!((o.chosen, o.open), (1, false)));
     assert_eq!(sheets(), 0);

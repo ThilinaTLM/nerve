@@ -37,7 +37,9 @@ impl Tooltip {
     ) -> impl Fn(&mut Window, &mut App) -> AnyView {
         let text: SharedString = text.into();
         move |_, cx| {
-            let (lines, shortcut) = (lines(&text), shortcut.clone());
+            // Keys mean nothing to a finger.
+            let shortcut = shortcut.clone().filter(|_| !crate::phone::touch_sizes());
+            let lines = lines(&text);
             cx.new(|_| Tooltip {
                 lines,
                 shortcut,

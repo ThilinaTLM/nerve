@@ -470,6 +470,14 @@ impl Composer {
         if compacting {
             return "Compacting context…";
         }
+        // One line, beside the buttons.
+        if is_phone_layout() {
+            return if hub.is_busy(cx) {
+                "Queue a prompt"
+            } else {
+                "Ask Nerve"
+            };
+        }
         if hub.is_busy(cx) {
             return "Queue a prompt for the next agent turn";
         }

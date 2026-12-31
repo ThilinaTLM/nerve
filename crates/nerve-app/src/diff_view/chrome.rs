@@ -5,13 +5,14 @@
 
 use gpui::{
     AnyElement, Context, Entity, InteractiveElement, IntoElement, ParentElement, SharedString,
-    Styled, anchored, deferred, div,
+    Styled, anchored, deferred, div, prelude::FluentBuilder,
 };
 use nerve_ui::components::{
     ContextMenu, FindPanel, FindToggle, FloatingLayer, FloatingToolbar, FloatingToolbarButton,
     FloatingToolbarGroup, MenuEntry, SegmentOption, SegmentedControl,
 };
 use nerve_ui::icon::IconName;
+use nerve_ui::phone::touch_sizes;
 
 use super::{DiffView, Layout, Loaded, Menu, Shown};
 
@@ -83,9 +84,13 @@ impl DiffView {
                     .on_click(cx.listener(|this, _, _, cx| this.step(true, cx))),
                 ),
         )
-        .group(
-            FloatingToolbarGroup::new().child(
-                SegmentedControl::new(SharedString::from(format!("{id}-layout")), "Diff layout")
+        .when(!touch_sizes(), |bar| {
+            bar.group(
+                FloatingToolbarGroup::new().child(
+                    SegmentedControl::new(
+                        SharedString::from(format!("{id}-layout")),
+                        "Diff layout",
+                    )
                     .options([
                         SegmentOption::new("unified", "Unified"),
                         SegmentOption::new("split", "Split"),
@@ -99,8 +104,9 @@ impl DiffView {
                         };
                         view.update(cx, |this, cx| this.set_layout(layout, cx));
                     }),
-            ),
-        )
+                ),
+            )
+        })
         .group(actions);
 
         let mut layer = layer
@@ -254,9 +260,14 @@ impl DiffView {
             .icon(IconName::ChevronDown)
             .disabled(none),
         );
-        entries.push(MenuEntry::Separator);
-        entries.push(MenuEntry::Header("Layout".into()));
-        for option in [Layout::Unified, Layout::Split] {
+        let layouts: &[Layout] = if touch_sizes() {
+            &[]
+        } else {
+            entries.push(MenuEntry::Separator);
+            entries.push(MenuEntry::Header("Layout".into()));
+            &[Layout::Unified, Layout::Split]
+        };
+        for &option in layouts {
             entries.push(
                 MenuEntry::item(
                     match option {

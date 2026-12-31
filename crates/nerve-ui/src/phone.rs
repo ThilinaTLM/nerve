@@ -9,10 +9,10 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, DispatchPhase, ElementId, Entity, HitboxBehavior, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, Pixels, SharedString, StatefulInteractiveElement,
-    Styled, TouchDragEvent, TouchPhase, Window, anchored, canvas, deferred, div, point,
-    prelude::FluentBuilder, px, rems,
+    AnyElement, App, Bounds, DispatchPhase, Edges, ElementId, Entity, HitboxBehavior,
+    InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, SharedString,
+    StatefulInteractiveElement, Styled, TouchDragEvent, TouchPhase, Window, anchored, canvas,
+    deferred, div, point, prelude::FluentBuilder, px, rems,
 };
 
 use crate::label::Label;
@@ -56,6 +56,30 @@ pub fn is_phone(window: &Window) -> bool {
 /// indicator. Content goes here; only backgrounds reach the window's edges.
 pub fn visible(window: &Window) -> Bounds<Pixels> {
     window.fully_visible_bounds()
+}
+
+/// What content keeps from the window's bottom where nothing covers it: a
+/// screen's rounded corners would cut it off.
+const LEAST_BOTTOM: Pixels = px(16.);
+
+/// The margins that keep content clear of the notch, the home indicator, the
+/// keyboard and the screen's rounded corners. Every page, sheet and dialog of
+/// a phone takes its margins from here; only backgrounds reach further.
+pub fn safe_area(window: &Window) -> Edges<Pixels> {
+    let size = window.viewport_size();
+    let visible = visible(window);
+    let covered = size.height - visible.bottom();
+    Edges {
+        top: visible.top(),
+        right: size.width - visible.right(),
+        // The keyboard has no corners to keep clear of.
+        bottom: if keyboard_open(window) {
+            covered
+        } else {
+            covered.max(LEAST_BOTTOM)
+        },
+        left: visible.left(),
+    }
 }
 
 /// Whether the on-screen keyboard takes part of the window. A browser reports
@@ -223,6 +247,8 @@ pub fn sheet(
     id: impl Into<ElementId>,
     title: Option<SharedString>,
     content: impl IntoElement,
+    // Stays below the content while that scrolls.
+    footer: Option<AnyElement>,
     dismiss: impl Fn(&mut Window, &mut App) + 'static,
     window: &mut Window,
     cx: &mut App,
@@ -237,8 +263,8 @@ pub fn sheet(
     state.read(cx).register(dismiss.clone());
     let dragged = state.read(cx).dragged;
     let size = window.viewport_size();
+    let safe = safe_area(window);
     let visible = visible(window);
-    let covered = size.height - visible.bottom();
     let c = cx.theme().colors.clone();
     let on_scrim = dismiss.clone();
     let titled = title.is_some();
@@ -259,13 +285,16 @@ pub fn sheet(
                 .relative()
                 .top(dragged)
                 .w_full()
-                .max_h(visible.size.height * 0.85 + covered)
-                .pb(covered + px(8.))
-                .pl(visible.left())
-                .pr(size.width - visible.right())
+                .max_h(visible.size.height * 0.85 + safe.bottom)
+                .pb(safe.bottom + px(8.))
+                .pl(safe.left)
+                .pr(safe.right)
                 .v_flex()
-                .bg(c.surface.elevated)
-                .rounded_t(crate::style::radius::LG)
+                // The page's own colour, so that cards look as they do there.
+                .bg(c.surface.editor)
+                .border_t_1()
+                .border_color(c.border.default)
+                .rounded_t(px(16.))
                 .on_click(|_, _, cx| cx.stop_propagation())
                 .child(grabber(state, dismiss, cx))
                 .when_some(title, |el, title| {
@@ -286,7 +315,8 @@ pub fn sheet(
                         .v_flex()
                         .overflow_y_scroll()
                         .child(content),
-                ),
+                )
+                .children(footer.map(|footer| div().flex_none().w_full().child(footer))),
         )
         .into_any_element()
 }
@@ -300,7 +330,7 @@ pub fn floating_sheet(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    let sheet = sheet(id, title, content, dismiss, window, cx);
+    let sheet = sheet(id, title, content, None, dismiss, window, cx);
     deferred(anchored().position(point(px(0.), px(0.))).child(sheet))
         .with_priority(2)
         .into_any_element()

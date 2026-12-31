@@ -28,6 +28,7 @@ pub mod motion;
 pub mod perf;
 pub mod phone;
 pub mod platform;
+pub mod press;
 pub mod provider_icon;
 pub mod search;
 pub mod selection;

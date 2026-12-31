@@ -31,6 +31,9 @@ pub use crate::views::transcript::tools::{
     SkeletonVariant, ToolCard,
 };
 
+/// The frames of items in a phone's lists.
+pub use crate::views::phone::{CardKind, card, nav_card};
+
 // Views that read a `Hub`: give them an `OfflineHub`'s.
 pub use crate::hub::Hub;
 pub use crate::panels::{

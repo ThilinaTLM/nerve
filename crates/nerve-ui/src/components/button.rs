@@ -10,6 +10,7 @@ use gpui::{
 
 use crate::components::Tooltip;
 use crate::icon::{Icon, IconName};
+use crate::press::press_tint;
 use crate::style::{ControlSize, IconSize, StyledExt, TextRole, radius};
 use crate::theme::{ActiveTheme, Tone};
 
@@ -357,7 +358,7 @@ impl ParentElement for ButtonLike {
 }
 
 impl RenderOnce for ButtonLike {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let mut s = self.style.colors(cx);
         let c = &cx.theme().colors;
         let mut focus = c.border.focused;
@@ -470,6 +471,11 @@ impl RenderOnce for ButtonLike {
                     .active(move |st| st.bg(active))
                     .focus_visible(move |st| st.border_color(focus))
                     .when_some(self.on_click, |el, handler| el.on_click(handler))
+            })
+            // Below the text and icons.
+            .when(!self.disabled && crate::phone::touch_sizes(), |el| {
+                el.relative()
+                    .child(press_tint(radius::MD.to_pixels(window.rem_size())))
             })
             .children(self.children)
     }

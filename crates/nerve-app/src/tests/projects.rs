@@ -73,6 +73,42 @@ fn orders_by_visit_then_activity_and_quick_tabs_are_alphabetical() {
 }
 
 #[test]
+fn a_place_is_the_folder_around_the_project() {
+    let home = Some("/home/me");
+    assert_eq!(place_label("/home/me/Projects/api", home), "~/Projects");
+    assert_eq!(place_label("/home/me/api", home), "~");
+    assert_eq!(place_label("/api", home), "/");
+    assert_eq!(place_label("/srv/www/site", home), "/srv/www");
+    assert_eq!(place_label(r"D:\api", None), r"D:\");
+}
+
+#[test]
+fn a_long_place_loses_whole_folders_from_its_middle() {
+    let home = Some("/home/me");
+    assert_eq!(
+        place_label("/home/me/work/clients/acme/platform/services/api", home),
+        "~/work/…/platform/services"
+    );
+    assert_eq!(
+        place_label("/var/lib/containers/storage/volumes/data/api", home),
+        "/var/…/storage/volumes/data"
+    );
+    assert_eq!(
+        place_label(
+            r"C:\Users\me\work\clients\acme\platform\api",
+            Some(r"C:\Users\me")
+        ),
+        r"~\work\clients\acme\platform"
+    );
+    // Nothing to drop between the first folder and the last.
+    let long = "/a-folder-with-a-really-long-name-in-it/api";
+    assert_eq!(
+        place_label(long, home),
+        "/a-folder-with-a-really-long-name-in-it"
+    );
+}
+
+#[test]
 fn windows_paths_shorten_like_unix_ones() {
     let home = Some(r"C:\Users\me");
     let directory = r"C:\Users\me\Projects\api";

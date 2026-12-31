@@ -5,13 +5,13 @@ use std::rc::Rc;
 
 use chrono::Local;
 use gpui::{
-    AnyElement, Context, Entity, IntoElement, ParentElement, Pixels, Point, Render, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, px,
+    AnyElement, Context, Entity, IntoElement, ParentElement, Pixels, Point, Render, ScrollHandle,
+    SharedString, StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window,
 };
 use nerve_client::contracts::ConversationSummary;
 use nerve_ui::prelude::*;
 
-use super::{LOGO, card, chevron, list, nav_card, section, waiting_card, waits};
+use super::{CardKind, LOGO, NEW_BUTTON, card, chevron, list, nav_card, section, waits};
 use crate::activity::Indicator;
 use crate::conversation_item::ConversationItem;
 use crate::conversation_list::{SectionKey, date_section, last_prompt_at, plain_title};
@@ -31,6 +31,7 @@ pub struct Inbox {
     running: Vec<Entry>,
     /// By day.
     recent: Vec<(SectionKey, Vec<Entry>)>,
+    scroll: ScrollHandle,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -56,6 +57,7 @@ impl Inbox {
             workspace,
             waiting: Vec::new(),
             running: Vec::new(),
+            scroll: ScrollHandle::new(),
             recent: Vec::new(),
             _subscriptions: subscriptions,
         };
@@ -112,15 +114,13 @@ impl Inbox {
     fn conversation(&self, entry: &Entry, cx: &mut Context<Self>) -> AnyElement {
         let conv = &entry.conversation;
         let (open, menu) = (conv.id.clone(), conv.id.clone());
-        let mut card = card(
+        card(
             format!("inbox-{}", conv.id),
             plain_title(&conv.title).into(),
+            CardKind::waiting(waits(conv)),
             cx,
-        );
-        if waits(conv) {
-            card = waiting_card(card, cx);
-        }
-        card.on_click(cx.listener(move |this, _, _, cx| {
+        )
+        .on_click(cx.listener(move |this, _, _, cx| {
             this.hub
                 .update(cx, |hub, cx| hub.open_conversation(open.clone(), cx))
         }))
@@ -225,7 +225,6 @@ impl Render for Inbox {
             rows.push(section(day.label(), None));
             rows.extend(entries.iter().map(|e| self.conversation(e, cx)));
         }
-        // Room for the New button.
-        list("phone-inbox-list", rows).pb(px(84.))
+        list("phone-inbox-list", &self.scroll, rows, NEW_BUTTON)
     }
 }
