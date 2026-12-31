@@ -68,6 +68,11 @@ impl Engine {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn is_warming(&self, conversation_id: &str) -> bool {
+        self.warmer().entries().contains_key(conversation_id)
+    }
+
     pub(crate) fn close_warming(&self) {
         for (_, token) in self.warmer().entries().drain() {
             token.cancel();

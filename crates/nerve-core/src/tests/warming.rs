@@ -129,17 +129,14 @@ async fn the_phase_and_mode_are_read_again_when_a_refresh_is_due() {
 #[tokio::test]
 async fn refreshes_stop_at_the_maximum_age_of_the_real_request() {
     let w = warm("idle").await;
+    w.record(&w.id);
+    eventually!(w.sent() >= 1);
+    // Set only now: on a slow machine the first refresh may come after this age.
     w.h.fakes.knobs().warm_limits = Some(WarmingLimits {
         max_age_ms: DELAY * 4,
         max_idle_age_ms: DELAY * 4,
     });
-    w.record(&w.id);
-    several_delays().await;
-    several_delays().await;
-    let sent = w.sent();
-    assert!((1..=3).contains(&sent), "{sent}");
-    several_delays().await;
-    assert_eq!(w.sent(), sent);
+    eventually!(!w.h.engine.is_warming(&w.id));
 }
 
 #[tokio::test]
@@ -164,7 +161,8 @@ async fn a_changed_model_or_a_failed_refresh_ends_the_warming() {
     let failed = warm("idle").await;
     failed.h.fakes.knobs().warm_error = true;
     failed.record(&failed.id);
-    several_delays().await;
+    eventually!(!changed.h.engine.is_warming(&changed.id));
+    eventually!(!failed.h.engine.is_warming(&failed.id));
     assert_eq!(changed.sent(), 0);
     assert_eq!(failed.sent(), 1);
     assert_eq!(failed.persisted().await, 0);
@@ -196,7 +194,8 @@ async fn an_idle_conversation_is_refreshed_without_reordering_it_until_the_next_
     let w = warm("idle").await;
     let h = &w.h;
     let id = &w.id;
-    h.fakes.knobs().warm_plan = Some(plan(150));
+    // Each refresh waits for the test, so a slow machine cannot fit in another one.
+    h.fakes.knobs().hold_warm = true;
     let answer = |words: &str| {
         let mut answer = text(words);
         answer["usage"]["input"] = 100.into();
@@ -214,7 +213,9 @@ async fn an_idle_conversation_is_refreshed_without_reordering_it_until_the_next_
     h.prompt(id, "in_1", "Hi").await;
     let before = answered(1).await.conversation.updated_at;
     eventually!(w.sent() == 1);
-    eventually!(w.persisted().await >= 2);
+    h.fakes.finish_executions();
+    // The next refresh starts only after the first is stored.
+    eventually!(w.sent() == 2);
     let events = h.events(id).await;
     let warmed = events.last().unwrap();
     assert_eq!(warmed.payload["subtype"], "cache_warm");
@@ -226,26 +227,26 @@ async fn an_idle_conversation_is_refreshed_without_reordering_it_until_the_next_
     assert_eq!(usage["own"]["responseCount"], 1);
     assert_eq!(usage["own"]["cacheWarmCount"], 1);
 
-    // The next real request replaces the entry; a changed mode applies when one is due.
+    // The next real request ends the refresh in flight.
     h.respond(answer("Second"));
     h.prompt(id, "in_2", "Again").await;
     answered(2).await;
+    assert!(h.fakes.knobs().warms[1].1.is_cancelled());
+
+    // A changed mode applies when a refresh is due. Nothing runs between these lines.
+    w.record(id);
     h.fakes.knobs().warm_mode = Some("streaming");
     let sent = w.sent();
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    eventually!(!h.engine.is_warming(id));
     assert_eq!(w.sent(), sent);
 
     // A lead keeps warming while a sub-agent still works.
-    // Due only once the child runs, also on a slow machine.
-    h.fakes.knobs().warm_plan = Some(plan(1000));
-    h.respond(answer("Third"));
-    h.prompt(id, "in_3", "Delegate").await;
-    answered(3).await;
     let child = h.child(id).await;
     h.engine
         .unit(move |unit| unit.start_execution(&child))
         .await
         .unwrap();
+    w.record(id);
     eventually!(w.sent() > sent);
     assert_eq!(
         h.fakes.knobs().warms[sent].0.session_id.as_deref(),
