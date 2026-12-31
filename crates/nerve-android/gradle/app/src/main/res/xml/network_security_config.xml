@@ -1,8 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Remote access from the same network uses Nerve's own certificate, which the user
-     installs once. Apps trust those only when they say so. -->
+     installs once. Apps trust those only when they say so.
+
+     Clear text is for the certificate check (rustls-platform-verifier): authorities such
+     as Let's Encrypt publish their revocation lists only over HTTP, and a list that cannot
+     be fetched counts as "Revoked". The library's own configuration allows this, but this
+     file replaces it. Nerve's connections are made in Rust, which this file does not
+     affect. -->
 <network-security-config>
-    <base-config>
+    <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />
             <certificates src="user" />
