@@ -2,7 +2,7 @@
 //! daemon and usage page, and the banner when something needs attention.
 
 use chrono::{DateTime, Utc};
-use gpui::{AnyElement, App, IntoElement, ParentElement, Styled};
+use gpui::{AnyElement, App, IntoElement, ParentElement, Styled, div, rems};
 use nerve_ui::prelude::*;
 
 use super::usage::provider_label;
@@ -63,7 +63,7 @@ impl StatusBar {
             .child(header("Nerve daemon", uptime.map(|t| format!("Up {t}"))))
             .child(check("Connection", health.tone(), health.summary()))
             .child(check("Search index", index.0, index.1))
-            .children(version.map(|v| check("Version", Tone::Neutral, v)));
+            .children(version.map(|v| fact("Version", v)));
         let now = Utc::now();
         let mut blocks = vec![daemon.into_any_element()];
         blocks.extend(self.usage.iter().map(|u| {
@@ -78,6 +78,17 @@ impl StatusBar {
         }));
         blocks
     }
+}
+
+/// Something to know that is neither good nor bad, in line with the text of
+/// the [`check`]s.
+fn fact(name: &'static str, value: String) -> impl IntoElement {
+    h_flex()
+        .h(rems(1.5))
+        .gap_2()
+        .child(div().flex_none().size(IconSize::Medium.rems()))
+        .child(div().flex_1().child(name))
+        .child(Label::new(value).color(TextColor::Muted))
 }
 
 #[cfg(test)]

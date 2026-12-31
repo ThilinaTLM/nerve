@@ -14,7 +14,9 @@ use super::{Composer, Panel};
 use crate::actions::{CycleModel, CyclePermissions, CycleProfile};
 use crate::composer::settings::{ModelRef, ThinkingLevel, escape, skill_kind};
 use crate::composer::state::{AgentView, ComposerState, Target};
-use crate::views::model_picker::{model_name, model_of, model_sections, reasoning_footer};
+use crate::views::model_picker::{
+    model_name, model_of, model_sections, reasoning_footer, short_model_name,
+};
 
 pub(super) struct Pickers {
     profile: Entity<Picker>,
@@ -567,6 +569,16 @@ impl Composer {
             return;
         };
         match event {
+            // On a phone the sheet slides away first.
+            PickerEvent::Dismiss if nerve_ui::phone::sheets() > 0 => {
+                let this = cx.weak_entity();
+                window.defer(cx, move |window, cx| {
+                    let close = move |window: &mut Window, cx: &mut gpui::App| {
+                        let _ = this.update(cx, |this, cx| this.close_panel(window, cx));
+                    };
+                    nerve_ui::phone::leave_sheet(close, window, cx);
+                });
+            }
             PickerEvent::Dismiss => self.close_panel(window, cx),
             PickerEvent::Back => self.open_settings(window, cx),
             PickerEvent::Confirm(id) => self.confirm(panel, &target, id, cx),
@@ -663,6 +675,11 @@ impl Composer {
                 Vec::new(),
             ),
             None => ("Select model".to_string(), Vec::new()),
+        };
+        let model_label = if nerve_ui::phone::touch_sizes() {
+            short_model_name(&model_label)
+        } else {
+            model_label
         };
         let level = r.reasoning();
         let suffix = (levels.len() > 1 && level != ThinkingLevel::Off)

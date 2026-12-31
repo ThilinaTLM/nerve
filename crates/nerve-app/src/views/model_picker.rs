@@ -18,6 +18,35 @@ pub fn model_name(m: &ModelInfo) -> String {
     }
 }
 
+/// A model's name for a narrow toolbar, without the parts that say least: the
+/// provider before a slash or colon, a note in brackets and a release date.
+/// `Anthropic: Claude Opus 4.5 (latest)` becomes `Claude Opus 4.5`.
+pub fn short_model_name(name: &str) -> String {
+    let short = name.split(" (").next().unwrap_or(name);
+    let short = short.rsplit(['/', ':']).next().unwrap_or(short).trim();
+    let is_date = |word: &str| {
+        let digits = word.chars().filter(char::is_ascii_digit).count();
+        digits >= 4 && word.chars().all(|c| c.is_ascii_digit() || c == '-')
+    };
+    let mut words: Vec<&str> = short.split(' ').collect();
+    while words.len() > 1 && words.last().is_some_and(|word| is_date(word)) {
+        words.pop();
+    }
+    let mut short = words.join(" ");
+    // In an id the date follows a hyphen: `claude-opus-4-5-20251101`.
+    if let Some((rest, last)) = short.rsplit_once('-')
+        && last.len() >= 6
+        && is_date(last)
+    {
+        short = rest.to_string();
+    }
+    if short.is_empty() {
+        name.to_string()
+    } else {
+        short
+    }
+}
+
 /// The models grouped by provider; rows are identified as `provider/model`.
 pub fn model_sections(
     models: &[&ModelInfo],
@@ -124,3 +153,7 @@ pub fn compact_tokens(tokens: u64) -> String {
     let text = format!("{value:.1}");
     format!("{}{unit}", text.trim_end_matches(".0"))
 }
+
+#[cfg(test)]
+#[path = "tests/model_picker.rs"]
+mod tests;

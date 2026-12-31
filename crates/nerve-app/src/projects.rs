@@ -55,6 +55,56 @@ pub fn tilde_path(directory: &str, home: Option<&str>) -> String {
     }
 }
 
+/// About what fits beside a logo or two buttons on a narrow phone.
+const MOST: usize = 30;
+
+/// A folder's path for a narrow line: `~/work/…/services/api`.
+pub fn short_path(directory: &str, home: Option<&str>) -> String {
+    drop_middle(&tilde_path(directory, home), MOST)
+}
+
+/// Where a project's folder is, for a place that already shows its name:
+/// `/home/me/Projects/api` is in `~/Projects`.
+pub fn place_label(directory: &str, home: Option<&str>) -> String {
+    let path = tilde_path(directory, home);
+    let parent = match path.rfind(['/', '\\']) {
+        // The root and a drive keep their separator.
+        Some(0) => &path[..1],
+        Some(at) if path[..at].ends_with(':') => &path[..=at],
+        Some(at) => &path[..at],
+        None => &path,
+    };
+    drop_middle(parent, MOST)
+}
+
+/// A path of at most `most` characters, if whole folders between its first and
+/// its last make that possible: `~/work/clients/acme/apps` becomes
+/// `~/work/…/apps`. The folders at the end say most, so they stay longest.
+fn drop_middle(path: &str, most: usize) -> String {
+    let separator = if path.contains('/') { "/" } else { "\\" };
+    let segments: Vec<&str> = path.split(separator).collect();
+    let fits = |text: &String| text.chars().count() <= most;
+    let whole = path.to_string();
+    if fits(&whole) {
+        return whole;
+    }
+    // `~`, a drive or the empty start of `/srv` is no folder by itself.
+    let mut shortest = None;
+    for head in [2, 1] {
+        for tail in (1..segments.len().saturating_sub(head)).rev() {
+            let mut kept = segments[..head].to_vec();
+            kept.push("\u{2026}");
+            kept.extend(&segments[segments.len() - tail..]);
+            let text = kept.join(separator);
+            if fits(&text) {
+                return text;
+            }
+            shortest = Some(text);
+        }
+    }
+    shortest.unwrap_or(whole)
+}
+
 /// `~/Projects/work/api` becomes `~/P/w/api`: every segment but the last
 /// shortened to its first letter.
 pub fn short_label(directory: &str, home: Option<&str>) -> String {

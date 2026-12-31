@@ -45,7 +45,10 @@ fn settle(cx: &mut gpui::VisualTestContext) {
 
 #[gpui::test]
 fn a_menu_is_a_sheet_on_a_phone(cx: &mut TestAppContext) {
-    cx.update(|cx| crate::theme::set_theme(crate::theme::ThemeId::ALL[0], cx));
+    cx.update(|cx| {
+        crate::theme::set_theme(crate::theme::ThemeId::ALL[0], cx);
+        cx.set_reduce_motion(true);
+    });
     let (owner, cx) = cx.add_window_view(|_, _| Owner {
         open: true,
         chosen: 0,
@@ -58,7 +61,7 @@ fn a_menu_is_a_sheet_on_a_phone(cx: &mut TestAppContext) {
     assert_eq!(sheets(), 1);
 
     // Its row is at the bottom of the window, whatever was pressed.
-    cx.simulate_click(point(px(60.), px(775.)), Modifiers::default());
+    cx.simulate_click(point(px(60.), px(760.)), Modifiers::default());
     settle(cx);
     owner.read_with(cx, |o, _| assert_eq!((o.chosen, o.open), (1, false)));
     assert_eq!(sheets(), 0);
@@ -79,5 +82,33 @@ fn a_menu_is_a_sheet_on_a_phone(cx: &mut TestAppContext) {
     show(cx);
     cx.update(|window, cx| close_sheets(1, window, cx));
     settle(cx);
+    assert_eq!(sheets(), 0);
+}
+
+#[gpui::test]
+fn a_sheet_slides_away_before_what_was_tapped_runs(cx: &mut TestAppContext) {
+    cx.update(|cx| crate::theme::set_theme(crate::theme::ThemeId::ALL[0], cx));
+    let (owner, cx) = cx.add_window_view(|_, _| Owner {
+        open: true,
+        chosen: 0,
+    });
+    cx.simulate_resize(size(px(390.), px(800.)));
+    // It is measured, then its clock starts, then it is in place.
+    settle(cx);
+    settle(cx);
+    cx.executor().advance_clock(SHEET_ENTER);
+    settle(cx);
+
+    let tap = |cx: &mut gpui::VisualTestContext| {
+        cx.simulate_click(point(px(60.), px(760.)), Modifiers::default())
+    };
+    tap(cx);
+    // Gone for Back, and a second tap does not choose again.
+    assert_eq!(sheets(), 0);
+    tap(cx);
+    owner.read_with(cx, |o, _| assert_eq!((o.chosen, o.open), (0, true)));
+    cx.executor().advance_clock(SHEET_LEAVE);
+    settle(cx);
+    owner.read_with(cx, |o, _| assert_eq!((o.chosen, o.open), (1, false)));
     assert_eq!(sheets(), 0);
 }

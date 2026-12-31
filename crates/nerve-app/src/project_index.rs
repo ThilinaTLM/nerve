@@ -74,6 +74,14 @@ impl ProjectIndex {
         self.home.as_deref()
     }
 
+    /// The home directory on the server, which may be another machine or run
+    /// as another user. Until it is known, this machine's is used.
+    pub fn set_home(&mut self, home: &str, cx: &mut Context<Self>) {
+        if assign(&mut self.home, Some(home.to_string())) {
+            cx.notify();
+        }
+    }
+
     /// The project's conversation list, once it is known.
     pub fn list(&self, project_id: &str) -> Option<&Entity<ConversationList>> {
         self.lists.get(project_id)

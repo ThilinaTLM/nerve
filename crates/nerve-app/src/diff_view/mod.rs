@@ -33,6 +33,7 @@ use nerve_ui::components::{
     code_width,
 };
 use nerve_ui::icon::IconName;
+use nerve_ui::phone::touch_sizes;
 use nerve_ui::prelude::*;
 use nerve_ui::selection::{
     Pointer, PointerHandler, PointerLayer, RowScope, Selectable, SourceMap, TextKind, TextSlot,
@@ -171,7 +172,8 @@ impl Focusable for DiffView {
 impl DiffView {
     pub fn new(id: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
         let layout = match LocalStorage::get::<String>(cx, LAYOUT_KEY).as_deref() {
-            Some("split") => Layout::Split,
+            // Two columns of code have no room on a phone.
+            Some("split") if !touch_sizes() => Layout::Split,
             _ => Layout::Unified,
         };
         let input = cx.new(|cx| TextArea::new(cx).single_line(true).placeholder("Find"));
@@ -191,7 +193,7 @@ impl DiffView {
             list: ListState::new(0, ListAlignment::Top, OVERDRAW),
             estimate: false,
             list_width: Rc::default(),
-            wrap: LocalStorage::get(cx, WRAP_KEY).unwrap_or(false),
+            wrap: LocalStorage::get(cx, WRAP_KEY).unwrap_or_else(touch_sizes),
             side_scroll: SideScroll::default(),
             task: None,
             highlight_task: None,

@@ -313,6 +313,13 @@ impl Hub {
             }
         });
         let index = cx.new(|cx| ProjectIndex::new(cx));
+        cx.observe(&connection, |hub: &mut Self, connection, cx| {
+            let connection = connection.read(cx);
+            if let Some(home) = connection.status().map(|s| s.storage.user_home.clone()) {
+                hub.index.update(cx, |index, cx| index.set_home(&home, cx));
+            }
+        })
+        .detach();
         let send_state = cx.new(|_| SendState::default());
         let open = cx.new(|_| OpenTabs::default());
         cx.observe(&open, |hub: &mut Self, _, cx| hub.load_shown(cx))

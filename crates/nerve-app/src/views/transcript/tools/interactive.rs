@@ -92,7 +92,9 @@ pub fn waiting(
             .enumerate()
             .flat_map(|(ix, section)| super::sections::render(&id, ix, section, true, cx))
             .collect();
-        let what = pres.primary.filter(|_| sections.is_empty());
+        let what = (pres.primary)
+            // A file is not named by the text that goes into it.
+            .filter(|what| sections.is_empty() || what.open_path.is_some());
         sections.insert(
             0,
             card::section()
@@ -101,15 +103,19 @@ pub fn waiting(
                 .children(what.map(|what| div().font_mono().child(what.text)))
                 .into_any_element(),
         );
-        sections.extend(approval::reason(row).map(|reason| {
-            card::section()
-                .child(
-                    Label::new(reason)
-                        .role(TextRole::Ui)
-                        .color(TextColor::Muted),
-                )
-                .into_any_element()
-        }));
+        sections.extend(
+            approval::reason(row)
+                .filter(|reason| !names_a_rule(reason))
+                .map(|reason| {
+                    card::section()
+                        .child(
+                            Label::new(reason)
+                                .role(TextRole::Ui)
+                                .color(TextColor::Muted),
+                        )
+                        .into_any_element()
+                }),
+        );
         sections
     });
     Some(Waiting {
@@ -124,6 +130,13 @@ pub fn waiting(
         sections,
         actions: overlay.actions,
     })
+}
+
+/// Whether the reason is only the one the policy makes up for a rule without a
+/// description (`nerve-tools`, `policy/evaluate.rs`). It has the rule's id,
+/// which tells the user nothing they can decide by.
+fn names_a_rule(reason: &str) -> bool {
+    reason.starts_with("Rule '") && reason.ends_with(" requires approval for this request.")
 }
 
 /// The parts of an interactive tool's card, or `None` for the shared card.

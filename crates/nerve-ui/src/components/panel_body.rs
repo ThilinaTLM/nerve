@@ -1,5 +1,7 @@
+use gpui::prelude::FluentBuilder;
 use gpui::{Div, ParentElement, Rems, Styled, div, rems};
 
+use crate::components::rubber_band::RubberBand;
 use crate::components::scrollbar::{ScrollableHandle, ScrollbarExt};
 
 /// Space after the last row of a side panel's list, inside the scrolling
@@ -27,6 +29,13 @@ pub fn panel_scroll_body<H: ScrollableHandle>(
         .min_h_0()
         .relative()
         .px_2()
-        .child(content)
+        .map(|el| match crate::phone::touch_sizes() {
+            true => el.child(RubberBand::new(
+                gpui::SharedString::from(format!("{scrollbar_id}-band")),
+                handle,
+                content,
+            )),
+            false => el.child(content),
+        })
         .vertical_scrollbar(scrollbar_id, handle)
 }

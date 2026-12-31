@@ -3,26 +3,31 @@
 //! as the desktop layout, under a header of its own.
 //!
 //! This is the one place that knows the covered edges of the window: header,
-//! page and composer are laid out inside [`visible`], and only backgrounds
+//! page and composer are laid out inside [`safe_area`], and only backgrounds
 //! reach further. Pages add no padding for a notch or the keyboard.
 
 mod nav;
+mod turn;
+
+use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, AppContext as _, Context, Entity, FocusHandle, Focusable, FontWeight,
-    InteractiveElement, IntoElement, ParentElement, Pixels, Point, Render, SharedString,
-    StatefulInteractiveElement, StyleRefinement, Styled, Subscription, Window, div,
-    prelude::FluentBuilder, px, rems,
+    AnyElement, App, AppContext as _, Context, DispatchPhase, Entity, FocusHandle, Focusable,
+    FontWeight, HitboxBehavior, InteractiveElement, IntoElement, ParentElement, Pixels, Point,
+    Render, ScrollEvent, SharedString, StatefulInteractiveElement, StyleRefinement, Styled,
+    Subscription, Window, canvas, div, prelude::FluentBuilder, px, rems,
 };
 use nerve_client::contracts::ConversationUpdateParamsPatch;
-use nerve_ui::components::{ModalLayer, ModalOptions, SegmentOption, SegmentedControl};
-use nerve_ui::phone::{self, TOUCH_TARGET, is_phone, keyboard_open, visible};
+use nerve_ui::components::{ModalLayer, ModalOptions};
+use nerve_ui::phone::{self, TOUCH_TARGET, is_phone, keyboard_open, safe_area};
 use nerve_ui::prelude::*;
+use nerve_ui::press::{CardColors, Fade, press_card};
 use nerve_ui::style::{DEFAULT_REM_SIZE, radius};
 
 pub use self::nav::{Page, Root, Work};
+use self::turn::{Shown, Turn, TurnKind};
 use super::{MenuKind, Workspace};
-use crate::conversation_list::plain_title;
+use crate::conversation_list::{last_prompt_at, plain_title, relative_time};
 use crate::panels::conversation_dialogs::{RenameEvent, RenameForm};
 use crate::panels::conversations::conversation_entries;
 use crate::panels::{
@@ -40,6 +45,9 @@ use crate::views::transcript::answer::AnswerPanel;
 const PHONE_REM_SIZE: f32 = 17.;
 const HEADER_HEIGHT: Pixels = px(52.);
 const TAB_BAR_HEIGHT: Pixels = px(56.);
+/// How much of the other tab is there from the start.
+const SWAP_FROM: f32 = 0.35;
+const NEW_BUTTON_FADE: Duration = Duration::from_millis(160);
 
 /// The phone layout's own menus.
 #[derive(Clone)]
@@ -62,6 +70,11 @@ pub struct Phone {
     settings: Option<Entity<PhoneSettings>>,
     /// Of the conversation on screen.
     answer: Option<(Entity<AnswerPanel>, Subscription)>,
+    /// What the last frame showed, and the change to it while that is drawn.
+    shown: Option<Shown>,
+    turn: Option<Turn>,
+    /// The New button, which makes room for the list while that scrolls down.
+    new_button: Option<Fade>,
     /// The keyboard has been open since the composer was focused.
     keyboard: bool,
 }
@@ -117,6 +130,7 @@ impl Workspace {
             return;
         }
         self.phone.on = on;
+        self.phone.shown = None;
         phone::set_touch_sizes(on);
         if self.layout.rem_size.is_none() {
             window.set_rem_size(px(if on { PHONE_REM_SIZE } else { DEFAULT_REM_SIZE }));
@@ -242,6 +256,7 @@ impl Workspace {
         // A focus left on the previous page would keep the keyboard open.
         window.focus(&self.focus_handle, cx);
         self.menu = None;
+        self.phone.new_button = None;
         self.phone_shown(cx);
     }
 
@@ -287,22 +302,34 @@ impl Workspace {
                         rename_dialog(&hub, &conv.id, &conv.title, window, cx)
                     }
                 };
-                let mut entries = vec![
+                let mut entries = vec![MenuEntry::Header(plain_title(&conv.title).into())];
+                entries.extend(conversation_entries(&self.hub, &conv, rename));
+                entries.push(
                     MenuEntry::item(format!("Go to {}", project.name), go)
                         .icon(IconName::ArrowRight),
-                ];
-                entries.extend(conversation_entries(&self.hub, &conv, rename));
+                );
                 entries
             }
             PhoneMenu::New => {
                 let mut entries = vec![MenuEntry::Header("New conversation in".into())];
-                for item in hub.index.read(cx).items(cx) {
+                let index = hub.index.read(cx);
+                for item in index.items(cx) {
+                    let last = (index.conversations(&item.project.id, cx).iter())
+                        .map(last_prompt_at)
+                        .max()
+                        .map(relative_time)
+                        .unwrap_or_default();
+                    let place = crate::projects::place_label(&item.project.directory, index.home());
                     let (this, id) = (this.clone(), item.project.id.clone());
                     let logo = ProjectAvatar::new(id.clone(), item.label.clone(), LOGO);
                     let start = move |_: &mut Window, cx: &mut App| {
                         let _ = this.update(cx, |this, cx| this.phone_new_draft(id.clone(), cx));
                     };
-                    entries.push(MenuEntry::item(item.label.clone(), start).leading(logo));
+                    entries.push(
+                        MenuEntry::item(item.label.clone(), start)
+                            .leading(logo)
+                            .card(place, last),
+                    );
                 }
                 entries.push(MenuEntry::Separator);
                 let open = move |window: &mut Window, cx: &mut App| {
@@ -314,7 +341,11 @@ impl Workspace {
                     .size(LOGO)
                     .justify_center()
                     .child(Icon::new(IconName::FolderOpen).color(TextColor::Muted));
-                entries.push(MenuEntry::item("Open folder", open).leading(icon));
+                entries.push(
+                    MenuEntry::item("Open another folder", open)
+                        .leading(icon)
+                        .pinned(),
+                );
                 entries
             }
             PhoneMenu::Servers => {
@@ -343,13 +374,120 @@ impl Workspace {
     // ---------- drawing ----------
 
     pub(super) fn phone_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let now = Shown {
+            page: self.phone.nav.top().cloned(),
+            root: self.phone.nav.root,
+            depth: self.phone.nav.depth(),
+        };
+        if self.phone.shown.as_ref() != Some(&now) {
+            let before = self.phone.shown.replace(now.clone());
+            self.phone.turn = before.and_then(|before| Turn::new(before, &now));
+        }
+        let time = cx.background_executor().now();
+        let step = match &mut self.phone.turn {
+            Some(turn) if !cx.reduce_motion() => turn.step(time),
+            _ => None,
+        };
+        let Some((kind, level)) = step else {
+            self.phone.turn = None;
+            return self.phone_layer(&now, px(0.), 1., window, cx);
+        };
+        window.request_animation_frame();
+        if kind == TurnKind::Swap {
+            // Not from nothing, which would flash.
+            let fade = SWAP_FROM + (1. - SWAP_FROM) * level;
+            return self.phone_layer(&now, px(0.), fade, window, cx);
+        }
+        let before = (self.phone.turn.as_ref())
+            .map(|turn| turn.from.clone())
+            .filter(|before| self.phone_can_draw(before, &now, cx));
+        let width = window.viewport_size().width;
+        // How far the page on top is from its place, and the one below, which
+        // moves less.
+        let away = match kind {
+            TurnKind::Forward => 1. - level,
+            _ => level,
+        };
+        let (over, under) = (width * away, width * (-0.25 * (1. - away)));
+        let (now_at, before_at) = match kind {
+            TurnKind::Forward => (over, under),
+            _ => (under, over),
+        };
+        let now = self.phone_layer(&now, now_at, 1., window, cx);
+        let before = before.map(|page| self.phone_layer(&page, before_at, 1., window, cx));
+        let shade = div().absolute().inset_0().bg(cx
+            .theme()
+            .colors
+            .scrim
+            .opacity(0.6 * (1. - away)));
+        // Nothing on the page that goes can be tapped any more.
+        let shield = div().absolute().inset_0().occlude();
+        let pages = div().relative().size_full().overflow_hidden().bg(cx
+            .theme()
+            .colors
+            .surface
+            .editor);
+        match kind {
+            TurnKind::Forward => pages.children(before).child(shade).child(shield).child(now),
+            _ => pages.child(now).child(shade).children(before).child(shield),
+        }
+        .into_any_element()
+    }
+
+    /// Whether `page`, which was on screen before `now`, can still be drawn
+    /// beside it: both need views of their own, and a tab is drawn only while
+    /// it is the active one.
+    fn phone_can_draw(&self, page: &Shown, now: &Shown, cx: &App) -> bool {
+        if page.kind() == now.kind() {
+            return false;
+        }
+        let hub = self.hub.read(cx);
+        let Some(top) = &page.page else { return true };
+        if top
+            .project()
+            .is_some_and(|id| hub.selected_project(cx) != Some(id))
+        {
+            return false;
+        }
+        match top {
+            Page::Tab(_, key) => hub.tabs(cx).active() == Some(key),
+            _ => true,
+        }
+    }
+
+    /// A page with its header and footer, `left` of its place. `fade` is how
+    /// much of what a tab shows is there.
+    fn phone_layer(
+        &mut self,
+        shown: &Shown,
+        left: Pixels,
+        fade: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        div()
+            // Element states are kept by this name, moving or not.
+            .id(shown.kind())
+            .absolute()
+            .top_0()
+            .left(left)
+            .size_full()
+            .child(self.phone_layer_content(shown, fade, window, cx))
+            .into_any_element()
+    }
+
+    fn phone_layer_content(
+        &mut self,
+        shown: &Shown,
+        fade: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let c = cx.theme().colors.clone();
-        let edges = visible(window);
-        let size = window.viewport_size();
-        let below = size.height - edges.bottom();
-        let page = self.phone.nav.top().cloned();
+        let safe = safe_area(window);
+        let page = shown.page.clone();
         let (header, body, footer) = match &page {
-            None => self.phone_root(window, cx),
+            None => self.phone_root(shown.root, fade, window, cx),
             Some(Page::Settings) => {
                 let settings = self
                     .phone
@@ -381,7 +519,7 @@ impl Workspace {
                 )
             }
             Some(Page::Project(id)) => self.phone_project(id, window, cx),
-            Some(Page::Work(id, part)) => self.phone_work(id, *part, window, cx),
+            Some(Page::Work(id, part)) => self.phone_work(id, *part, fade, window, cx),
             Some(Page::Tab(project, key)) => self.phone_tab(project, key, window, cx),
         };
         let strip = match &page {
@@ -398,9 +536,9 @@ impl Workspace {
                 div()
                     .flex_none()
                     .w_full()
-                    .pt(edges.top())
-                    .pl(edges.left())
-                    .pr(size.width - edges.right())
+                    .pt(safe.top)
+                    .pl(safe.left)
+                    .pr(safe.right)
                     .bg(c.surface.chrome)
                     .border_b_1()
                     .border_color(c.border.default)
@@ -413,21 +551,21 @@ impl Workspace {
                     .min_h_0()
                     .w_full()
                     .v_flex()
-                    .pl(edges.left())
-                    .pr(size.width - edges.right())
+                    .pl(safe.left)
+                    .pr(safe.right)
                     .child(body),
             )
             .children(footer.map(|footer| {
                 div()
                     .flex_none()
                     .w_full()
-                    .pl(edges.left())
-                    .pr(size.width - edges.right())
+                    .pl(safe.left)
+                    .pr(safe.right)
                     .bg(strip)
                     .child(footer)
             }))
             // Under the home indicator, or behind the keyboard.
-            .child(div().flex_none().w_full().h(below).bg(strip))
+            .child(div().flex_none().w_full().h(safe.bottom).bg(strip))
             .into_any_element()
     }
 
@@ -468,10 +606,11 @@ impl Workspace {
 
     fn phone_root(
         &mut self,
+        root: Root,
+        fade: f32,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (AnyElement, AnyElement, Option<AnyElement>) {
-        let root = self.phone.nav.root;
         let this = cx.weak_entity();
         let hub = self.hub.clone();
         let server = crate::servers::known(cx)
@@ -479,7 +618,9 @@ impl Workspace {
             .find(|server| server.current);
         let header =
             h_flex()
-                .h(HEADER_HEIGHT)
+                // The server's name keeps clear of the line below it.
+                .h(HEADER_HEIGHT + px(6.))
+                .pb_1p5()
                 .w_full()
                 .pl_4()
                 .pr_1()
@@ -538,8 +679,9 @@ impl Workspace {
                     .relative()
                     .flex_1()
                     .min_h_0()
-                    .child(body)
-                    .child(self.phone_new_button(None, cx)),
+                    .child(div().size_full().opacity(fade).child(body))
+                    .child(self.phone_scroll_watch(cx))
+                    .children(self.phone_new_button(None, window, cx)),
             )
             .into_any_element();
         let bar = (!keyboard_open(window)).then(|| self.phone_tab_bar(root, cx));
@@ -615,12 +757,58 @@ impl Workspace {
             .into_any_element()
     }
 
+    /// Hides the New button while the list beside this scrolls down, and brings
+    /// it back once it scrolls up. Add it after the list.
+    fn phone_scroll_watch(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let this = cx.weak_entity();
+        canvas(
+            |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+            move |_, hitbox, window, _| {
+                window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+                    // A list at its end keeps the event, see `RubberBand`.
+                    if phase != DispatchPhase::Bubble || !hitbox.should_handle_scroll(window) {
+                        return;
+                    }
+                    let by = event.delta.pixel_delta(px(20.)).y;
+                    // Less is a finger that rests.
+                    if by.abs() < px(1.5) {
+                        return;
+                    }
+                    let _ = this.update(cx, |this, cx| {
+                        let now = cx.background_executor().now();
+                        let fade = this.phone.new_button.get_or_insert_with(|| {
+                            Fade::new(true, NEW_BUTTON_FADE, NEW_BUTTON_FADE, now)
+                        });
+                        if fade.set(by > px(0.), now) {
+                            cx.notify();
+                        }
+                    });
+                });
+            },
+        )
+        .absolute()
+        .inset_0()
+    }
+
     /// Starts a conversation in `project`, or asks in which.
-    fn phone_new_button(&self, project: Option<String>, cx: &mut Context<Self>) -> AnyElement {
-        div()
+    fn phone_new_button(
+        &self,
+        project: Option<String>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let level = match &self.phone.new_button {
+            Some(fade) => fade.level(window, cx),
+            None => 1.,
+        };
+        if level == 0. {
+            return None;
+        }
+        let button = div()
             .absolute()
             .right_4()
-            .bottom_4()
+            .bottom(px(16. - 24. * (1. - level)))
+            .opacity(level)
             .rounded(radius::MD)
             .shadow_lg()
             // The list below must not take the tap too.
@@ -634,8 +822,8 @@ impl Workspace {
                         Some(project) => this.phone_new_draft(project.clone(), cx),
                         None => this.phone_menu(PhoneMenu::New, Point::default(), window, cx),
                     })),
-            )
-            .into_any_element()
+            );
+        Some(button.into_any_element())
     }
 
     fn phone_tab_bar(&self, root: Root, cx: &mut Context<Self>) -> AnyElement {
@@ -722,6 +910,7 @@ impl Workspace {
 
     fn phone_root_selected(&mut self, root: Root, cx: &mut Context<Self>) {
         self.phone.nav.select_root(root);
+        self.phone.new_button = None;
         self.phone_shown(cx);
     }
 
@@ -763,90 +952,101 @@ impl Workspace {
             .project(id, cx)
             .map(|p| (p.name.clone(), p.directory.clone()))
             .unwrap_or_default();
-        let label = crate::projects::tilde_path(&directory, hub.index.read(cx).home());
+        let label = crate::projects::place_label(&directory, hub.index.read(cx).home());
         let (branch, changes) = self.phone_git(cx);
         let detail = match branch {
             Some(branch) => format!("{branch} \u{b7} {label}"),
             None => label,
         };
         let header = self.phone_header(name.into(), Some(detail.into()), Vec::new(), cx);
-        let tiles = WORK.map(|(part, id_, label)| {
-            let page = Page::Work(id.to_string(), part);
-            let badge = (part == Work::Changes && changes > 0).then_some(changes);
-            work_tile(id_, part, label, badge, cx).on_click(
-                cx.listener(move |this, _, window, cx| this.phone_open(page.clone(), window, cx)),
-            )
-        });
         let list = cached_fill(self.conversations_panel.clone(), window);
         let body = v_flex()
             .relative()
             .size_full()
+            .child(self.phone_work_tiles(id, None, changes, cx))
             .child(
-                // Two rows of three: six in one row have no room for a label.
                 div()
-                    .grid()
-                    .grid_cols(3)
-                    .flex_none()
-                    .w_full()
-                    .px_4()
-                    .pt_3()
-                    .pb_1()
-                    .gap_2()
-                    .children(tiles),
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .px_3()
+                    .child(list)
+                    .child(self.phone_scroll_watch(cx)),
             )
-            .child(div().flex_1().min_h_0().px_3().child(list))
-            .child(self.phone_new_button(Some(id.to_string()), cx))
+            .children(self.phone_new_button(Some(id.to_string()), window, cx))
             .into_any_element();
         (header, body, None)
+    }
+
+    /// The ways into the parts of a project's work, of which `current` is
+    /// shown. They are in the same place on the project's page and on theirs.
+    fn phone_work_tiles(
+        &self,
+        id: &str,
+        current: Option<Work>,
+        changes: u64,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let tiles = WORK.map(|(part, id_, label)| {
+            let page = Page::Work(id.to_string(), part);
+            let badge = (part == Work::Changes && changes > 0).then_some(changes);
+            let on = current == Some(part);
+            work_tile(id_, part, label, badge, on, cx).on_click(cx.listener(
+                move |this, _, window, cx| {
+                    if current.is_some() {
+                        this.phone.nav.replace(page.clone());
+                        this.phone_shown(cx);
+                    } else {
+                        this.phone_open(page.clone(), window, cx);
+                    }
+                },
+            ))
+        });
+        // Two rows of three: six in one row have no room for a label.
+        div()
+            .grid()
+            .grid_cols(3)
+            .flex_none()
+            .w_full()
+            .px_4()
+            .pt_3()
+            .pb_2()
+            .gap_2()
+            .children(tiles)
+            .into_any_element()
     }
 
     fn phone_work(
         &mut self,
         id: &str,
         part: Work,
+        fade: f32,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (AnyElement, AnyElement, Option<AnyElement>) {
         let hub = self.hub.read(cx);
         let name = hub.project(id, cx).map(|p| p.name.clone());
-        let (branch, _) = self.phone_git(cx);
+        let (branch, changes) = self.phone_git(cx);
         let header = self.phone_header(
             name.unwrap_or_default().into(),
             branch.map(Into::into),
             Vec::new(),
             cx,
         );
-        let this = cx.weak_entity();
-        let project = id.to_string();
-        let selected = WORK
-            .iter()
-            .find(|(work, ..)| *work == part)
-            .map(|(_, id, _)| *id);
-        let parts = SegmentedControl::new("phone-work-parts", "Show")
-            .full_width()
-            .size(ControlSize::Medium)
-            // Icons, those of the project's tiles: six labels are wider than a phone.
-            .options(
-                WORK.map(|(part, id, label)| SegmentOption::new(id, label).icon(work_icon(part))),
-            )
-            .selected(selected)
-            .on_select(move |picked, _, cx| {
-                let Some((part, ..)) = WORK.iter().find(|(_, id, _)| *id == picked.as_ref()) else {
-                    return;
-                };
-                let _ = this.update(cx, |this, cx| {
-                    let page = Page::Work(project.clone(), *part);
-                    this.phone.nav.replace(page);
-                    this.phone_shown(cx);
-                });
-            });
         let panel = self
             .panel(panel_of(part))
             .map(|panel| cached_view(panel.view(), StyleRefinement::default().size_full(), window));
         let body = v_flex()
             .size_full()
-            .child(div().flex_none().w_full().px_4().py_2().child(parts))
-            .child(div().flex_1().min_h_0().px_2().children(panel))
+            .child(self.phone_work_tiles(id, Some(part), changes, cx))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .px_2()
+                    .opacity(fade)
+                    .children(panel),
+            )
             .into_any_element();
         (header, body, None)
     }
@@ -967,10 +1167,20 @@ fn work_tile(
     part: Work,
     label: &'static str,
     badge: Option<u64>,
+    on: bool,
     cx: &App,
 ) -> gpui::Stateful<gpui::Div> {
     let c = &cx.theme().colors;
-    let pressed = c.surface.elevated;
+    let colors = CardColors {
+        background: match on {
+            true => c.surface.card.blend(c.text.accent.opacity(0.14)),
+            false => c.surface.card,
+        },
+        border: match on {
+            true => c.text.accent.opacity(0.6),
+            false => c.border.variant,
+        },
+    };
     let name = match badge {
         Some(changes) => changes_label(changes).into(),
         None => SharedString::from(label),
@@ -979,23 +1189,22 @@ fn work_tile(
         .id(SharedString::from(format!("phone-tile-{id}")))
         .role(gpui::Role::Button)
         .aria_label(name)
+        .aria_selected(on)
+        .relative()
         .min_w_0()
-        .h(rems(2.25))
+        .h(rems(2.5))
         .px_2()
         .gap_1p5()
         .justify_center()
-        .rounded(radius::LG)
-        .border_1()
-        .border_color(c.border.variant)
-        .bg(c.surface.card)
         .cursor_pointer()
-        .active(move |s| s.bg(pressed))
+        .child(press_card(colors, px(8.)))
         .child(
             Icon::new(work_icon(part))
                 .size(IconSize::Large)
-                .color(match badge {
-                    Some(_) => TextColor::Status(Tone::Warning),
-                    None => TextColor::Muted,
+                .color(match (on, badge) {
+                    (true, _) => TextColor::Accent,
+                    (_, Some(_)) => TextColor::Status(Tone::Warning),
+                    _ => TextColor::Muted,
                 }),
         )
         .child(Label::new(label).role(TextRole::Caption))

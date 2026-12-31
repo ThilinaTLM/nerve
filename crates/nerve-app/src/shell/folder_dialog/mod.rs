@@ -23,6 +23,7 @@ use nerve_client::contracts::{
     FilesystemDirectoriesListParams, FilesystemDirectoriesListResult, FilesystemLocationsGet,
     FilesystemLocationsGetParams, FilesystemLocationsGetResult,
 };
+use nerve_ui::phone::touch_sizes;
 use nerve_ui::prelude::*;
 use nerve_ui::text_area::{Backspace, Down, Escape, ForceSubmit, Up};
 
@@ -414,14 +415,23 @@ impl FolderDialog {
         if let Some(listing) = &self.listing {
             let index = self.hub.read(cx).index.clone();
             self.rows = folder_rows(listing, index.read(cx).projects());
-            self.shown = items(&self.rows, &self.query);
+            self.shown = self.lines();
         }
+    }
+
+    fn lines(&self) -> Vec<Item> {
+        let mut lines = items(&self.rows, &self.query);
+        // A card says itself what the folder is.
+        if touch_sizes() {
+            lines.retain(|line| matches!(line, Item::Folder(_)));
+        }
+        lines
     }
 
     fn filter_changed(&mut self, cx: &mut Context<Self>) {
         self.query = self.filter.read(cx).text().to_string();
         self.typed = typed_path(&self.query, self.home());
-        self.shown = items(&self.rows, &self.query);
+        self.shown = self.lines();
         self.path_changed();
         self.highlight(0, cx);
         // The first line can be a group's name.
