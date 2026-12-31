@@ -19,7 +19,8 @@ fn template(name: &str, text: &str) -> PromptTemplate {
     }
 }
 
-fn editor(cx: &mut TestAppContext) -> (Entity<PromptEditor>, &mut VisualTestContext) {
+/// An editor whose templates have not been read, without a server.
+fn offline_editor(cx: &mut TestAppContext) -> (Entity<PromptEditor>, &mut VisualTestContext) {
     let (_, conversations) = unbounded();
     let (_, workbench) = unbounded();
     cx.update(|cx| {
@@ -38,6 +39,18 @@ fn editor(cx: &mut TestAppContext) -> (Entity<PromptEditor>, &mut VisualTestCont
         });
         PromptEditor::new(hub, "", Rc::new(|_| PromptContext::default()), cx).with_templates(cx)
     });
+    cx.update(|window, cx| window.focus(&editor.focus_handle(cx), cx));
+    (editor, cx)
+}
+
+fn editor(cx: &mut TestAppContext) -> (Entity<PromptEditor>, &mut VisualTestContext) {
+    let (editor, cx) = offline_editor(cx);
+    set_templates(&editor, cx);
+    cx.run_until_parked();
+    (editor, cx)
+}
+
+fn set_templates(editor: &Entity<PromptEditor>, cx: &mut VisualTestContext) {
     editor.update(cx, |editor, cx| {
         let templates = editor.hub.read(cx).templates.clone();
         templates.update(cx, |t, cx| {
@@ -51,9 +64,6 @@ fn editor(cx: &mut TestAppContext) -> (Entity<PromptEditor>, &mut VisualTestCont
             )
         });
     });
-    cx.update(|window, cx| window.focus(&editor.focus_handle(cx), cx));
-    cx.run_until_parked();
-    (editor, cx)
 }
 
 fn text(editor: &Entity<PromptEditor>, cx: &mut VisualTestContext) -> String {
@@ -116,4 +126,25 @@ fn placeholders_take_the_caret_and_the_copied_text(cx: &mut TestAppContext) {
             if notice.text == "The clipboard has no text to insert.")
     });
     assert!(told);
+}
+
+#[gpui::test]
+fn a_failed_read_is_not_repeated_and_the_list_opens_once_there_are_templates(
+    cx: &mut TestAppContext,
+) {
+    let (editor, cx) = offline_editor(cx);
+    let failed = Rc::new(Cell::new(0));
+    let _failures = editor.update(cx, |editor, cx| {
+        let (templates, failed) = (editor.hub.read(cx).templates.clone(), failed.clone());
+        cx.observe(&templates, move |_, _, _| failed.set(failed.get() + 1))
+    });
+    editor.update(cx, |editor, cx| editor.set_text("/", cx));
+    // Bounded: reading again on every failure would never park.
+    for _ in 0..200 {
+        cx.executor().tick();
+    }
+    assert_eq!(failed.get(), 1);
+    set_templates(&editor, cx);
+    cx.run_until_parked();
+    editor.read_with(cx, |editor, _| assert!(editor.template_list.is_some()));
 }

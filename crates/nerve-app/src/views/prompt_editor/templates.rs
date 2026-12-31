@@ -137,7 +137,16 @@ impl PromptEditor {
                 self.show_templates(list.token, Some(&row.name), cx);
                 self.intercept_keys(cx);
             }
-            None => self.update_completion(cx),
+            // Only typing `/` reads the templates: a read that failed also gets here, and
+            // reading again would never end.
+            None if self.completion_dismissed.is_none() => {
+                let input = self.input.read(cx);
+                if let Some(token) = command_at(input.text(), input.cursor_offset()) {
+                    self.show_templates(token, None, cx);
+                    self.intercept_keys(cx);
+                }
+            }
+            None => {}
         }
     }
 

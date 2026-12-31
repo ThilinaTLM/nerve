@@ -19,7 +19,8 @@ pub fn run_policies() -> Result<(), String> {
     let root = repository_root();
     let files = git(&["ls-files", "--cached", "--others", "--exclude-standard"])?;
     let mut violations = crate_graph::violations(&graph()?);
-    for file in files.lines() {
+    // `vendor/` holds other projects' code, which follows their rules.
+    for file in files.lines().filter(|f| !f.starts_with("vendor/")) {
         // A file can be listed and already deleted.
         let Ok(text) = fs::read_to_string(root.join(file)) else {
             continue;

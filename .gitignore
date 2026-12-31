@@ -9,6 +9,7 @@ dist/
 /packages/extension-api/NOTICE
 /packages/extension-sdk/NOTICE
 target/
+vendor/*/Cargo.lock
 /release/
 /local/
 # Dev homes from before `local/`. They hold secrets, so stay ignored until all are moved.
