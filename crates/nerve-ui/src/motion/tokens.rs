@@ -78,6 +78,15 @@ pub const TOOLBAR_REVEAL: Duration = Duration::from_millis(180);
 /// `transition-[grid-template-rows] duration-300 ease-out`).
 pub const ACTIVITY_REVEAL: Duration = Duration::from_millis(300);
 
+/// A phone's sheet, or a dialog that is a page there, coming up from the bottom
+/// and going down again.
+pub const SHEET_ENTER: Duration = Duration::from_millis(280);
+pub const SHEET_LEAVE: Duration = Duration::from_millis(170);
+/// A phone's page sliding over the one before it, or off it.
+pub const PAGE_TURN: Duration = Duration::from_millis(300);
+/// The other tab of a phone's page fading in.
+pub const PAGE_SWAP: Duration = Duration::from_millis(140);
+
 /// Rise of a standard entrance, in pixels (`translateY(0.25rem)`); see
 /// `MotionProfile::enter_rise`.
 pub const ENTER_RISE_PX: f32 = 4.;

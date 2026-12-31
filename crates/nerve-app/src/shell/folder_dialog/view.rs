@@ -12,7 +12,7 @@ use gpui::{
 use nerve_ui::phone::{is_phone, safe_area, touch_sizes, visible};
 use nerve_ui::platform::Platform;
 use nerve_ui::prelude::*;
-use nerve_ui::press::{CardColors, press_card};
+use nerve_ui::press::{CardColors, press_card, press_tint};
 use nerve_ui::style::radius;
 
 use super::rows::Item;
@@ -162,21 +162,44 @@ impl FolderDialog {
             .w_full()
             // As high as the search, so that nothing moves when it opens.
             .h(rems(2.625))
-            .gap_1()
+            .gap_2()
             .child(
                 IconButton::new("folder-up", IconName::ArrowLeft, "Parent folder")
+                    .style(ButtonStyle::Filled)
                     .size(beside_field())
                     .disabled(self.path().and_then(super::parent).is_none())
                     .on_click(cx.listener(|this, _, window, cx| this.up(window, cx))),
             )
             .child(
-                div()
+                h_flex()
+                    .id("folder-path")
+                    .role(Role::Button)
+                    .aria_label(format!("{place}, type a path"))
+                    .relative()
                     .flex_1()
                     .min_w_0()
-                    .child(Label::new(place).weight(FontWeight::MEDIUM).truncate()),
+                    .h_full()
+                    .px_3()
+                    .gap_2()
+                    .rounded(radius::MD)
+                    .bg(cx.theme().colors.surface.field)
+                    .cursor_pointer()
+                    .child(press_tint(gpui::px(4.)))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(Label::new(place).weight(FontWeight::MEDIUM).truncate()),
+                    )
+                    .when(slow, |el| el.child(Spinner::new()))
+                    .on_click(
+                        cx.listener(|this, _, window, cx| this.edit(Editing::Path, window, cx)),
+                    ),
             )
-            .when(slow, |el| el.child(Spinner::new()))
-            .child(self.search_button(beside_field(), cx))
+            .child(
+                self.search_button(beside_field(), cx)
+                    .style(ButtonStyle::Filled),
+            )
             .into_any_element()
     }
 
@@ -233,15 +256,13 @@ impl FolderDialog {
             .id("folder-places")
             .flex_none()
             .w_full()
+            // The cards are its own children: it scrolls as far as those reach.
+            .h_flex()
             .overflow_x_scroll()
-            .child(
-                h_flex()
-                    .w_auto()
-                    .px(PHONE_SIDE)
-                    .pt_3()
-                    .gap_2()
-                    .children(cards),
-            );
+            .px(PHONE_SIDE)
+            .pt_3()
+            .gap_2()
+            .children(cards);
         Some(row.into_any_element())
     }
 
@@ -822,7 +843,6 @@ impl FolderDialog {
                     ),
             )
             .child(self.more_button(ControlSize::Large, cx));
-        let field = matches!(self.editing, Some(Editing::Path | Editing::Search));
         let actions = h_flex().w_full().px(PHONE_SIDE).py_2().child(
             self.open_button(ControlSize::Large, cx)
                 .full_width()
@@ -847,14 +867,7 @@ impl FolderDialog {
                     .border_b_1()
                     .border_color(c.border.default)
                     .child(header)
-                    .child(
-                        div().px(PHONE_SIDE).pb_2().child(
-                            div()
-                                // As if in a field, which it turns into.
-                                .when(!field, |el| el.rounded(radius::MD).bg(c.surface.field))
-                                .child(self.path_bar(true, cx)),
-                        ),
-                    ),
+                    .child(div().px(PHONE_SIDE).pb_2().child(self.path_bar(true, cx))),
             )
             .child(
                 v_flex()

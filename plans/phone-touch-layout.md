@@ -17,6 +17,8 @@ The phone layout (Android app and phone browsers) gets touch feedback, one safe 
 - **Sheets and Open project have separate cards** (user, 2026-12-31), with the common conversation actions as tiles and Delete by itself at the end.
 - **Open project has one row for back, the path and search** (user, 2026-12-31). Search takes the row over until it is closed.
 - **The parts of a project's work keep the labelled tiles of the project page** on their own pages too, with the current one marked. The user asked for labels, corners that are not fully round, and liked these tiles because they are easy to find.
+- **Back, the path and search are three separate boxes in that row** (user, 2026-12-31). Tapping the path lets the user type one.
+- **Pages, sheets and full-page dialogs move** (user, 2026-12-31). A page slides over the one before it and off it again, a sheet and Open folder come up from the bottom, and the tabs of a page fade. What was tapped in a sheet runs once the sheet has slid away, because GPUI cannot draw a menu that its owner has dropped (`nerve_ui::phone::leave_sheet`). Popovers that close themselves on a choice, other than the composer's, still vanish at once.
 - **New floats over the list and hides while it scrolls down** (user, 2026-12-31).
 
 ## Tasks
@@ -26,4 +28,5 @@ The phone layout (Android app and phone browsers) gets touch feedback, one safe 
 - [x] Open project page in the chosen design. Done when: a folder can be found, browsed and opened on a phone paired with another machine.
 - [x] Work tabs with labels. Done when: every part has a visible name.
 - [x] New button that hides while the list scrolls down.
+- [x] Motion between pages and of sheets, and a check of what redraws: nothing while idle, no draw over 7 ms (optimised desktop build at phone size, 2026-12-31).
 - [ ] A pass on a real phone. Done when: the pressed look, the rubber band and the rounded corners were tried, and what is wrong is listed here.

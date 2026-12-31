@@ -507,9 +507,17 @@ impl RenderOnce for ContextMenu {
                     .when(as_sheet, |b| b.auto_height())
                     .disabled(disabled)
                     .on_click(move |_, window, cx| {
-                        handler(window, cx);
-                        if let Some(dismiss) = &dismiss {
-                            dismiss(window, cx);
+                        let (handler, dismiss) = (handler.clone(), dismiss.clone());
+                        let run = move |window: &mut Window, cx: &mut App| {
+                            handler(window, cx);
+                            if let Some(dismiss) = &dismiss {
+                                dismiss(window, cx);
+                            }
+                        };
+                        if as_sheet {
+                            crate::phone::leave_sheet(run, window, cx);
+                        } else {
+                            run(window, cx);
                         }
                     })
                     .child(if as_sheet {

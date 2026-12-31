@@ -569,6 +569,16 @@ impl Composer {
             return;
         };
         match event {
+            // On a phone the sheet slides away first.
+            PickerEvent::Dismiss if nerve_ui::phone::sheets() > 0 => {
+                let this = cx.weak_entity();
+                window.defer(cx, move |window, cx| {
+                    let close = move |window: &mut Window, cx: &mut gpui::App| {
+                        let _ = this.update(cx, |this, cx| this.close_panel(window, cx));
+                    };
+                    nerve_ui::phone::leave_sheet(close, window, cx);
+                });
+            }
             PickerEvent::Dismiss => self.close_panel(window, cx),
             PickerEvent::Back => self.open_settings(window, cx),
             PickerEvent::Confirm(id) => self.confirm(panel, &target, id, cx),

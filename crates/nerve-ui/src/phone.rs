@@ -7,15 +7,18 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::time::Duration;
+use web_time::Instant;
 
 use gpui::{
     AnyElement, App, Bounds, DispatchPhase, Edges, ElementId, Entity, HitboxBehavior,
     InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, SharedString,
-    StatefulInteractiveElement, Styled, TouchDragEvent, TouchPhase, Window, anchored, canvas,
-    deferred, div, point, prelude::FluentBuilder, px, rems,
+    StatefulInteractiveElement, Styled, TouchDragEvent, TouchPhase, WeakEntity, Window, anchored,
+    canvas, deferred, div, point, prelude::FluentBuilder, px, rems,
 };
 
 use crate::label::Label;
+use crate::motion::{ENTER, SHEET_ENTER, SHEET_LEAVE, STANDARD};
 use crate::style::{StyledExt, TextRole};
 use crate::theme::ActiveTheme;
 
@@ -37,11 +40,21 @@ type Dismiss = Rc<dyn Fn(&mut Window, &mut App)>;
 type Watcher = Rc<dyn Fn()>;
 type Opener = Rc<dyn Fn()>;
 
+/// Something open that Back closes.
+struct Entry {
+    id: u64,
+    dismiss: Dismiss,
+    /// Set for a sheet, which slides away first.
+    sheet: Option<WeakEntity<Open>>,
+}
+
 thread_local! {
     static TOUCH_SIZES: Cell<bool> = const { Cell::new(false) };
-    static SHEETS: RefCell<Vec<(u64, Dismiss)>> = const { RefCell::new(Vec::new()) };
+    static SHEETS: RefCell<Vec<Entry>> = const { RefCell::new(Vec::new()) };
     static OPENER: RefCell<Option<Opener>> = const { RefCell::new(None) };
     static WATCHER: RefCell<Option<Watcher>> = const { RefCell::new(None) };
+    /// A sheet is on its way out, for something that was tapped.
+    static LEAVING: Cell<bool> = const { Cell::new(false) };
     static SETTLING: Cell<bool> = const { Cell::new(false) };
     static PAGES: Cell<usize> = const { Cell::new(0) };
     static NEXT: Cell<u64> = const { Cell::new(0) };
@@ -128,13 +141,92 @@ pub fn sheets() -> usize {
 
 /// Closes the `count` sheets opened last.
 pub fn close_sheets(count: usize, window: &mut Window, cx: &mut App) {
-    let closing: Vec<Dismiss> = SHEETS.with_borrow(|sheets| {
+    let closing: Vec<(Dismiss, Option<WeakEntity<Open>>)> = SHEETS.with_borrow(|sheets| {
         let last = sheets.iter().rev().take(count);
-        last.map(|(_, dismiss)| dismiss.clone()).collect()
+        last.map(|entry| (entry.dismiss.clone(), entry.sheet.clone()))
+            .collect()
     });
-    for dismiss in closing {
-        dismiss(window, cx);
+    for (dismiss, sheet) in closing {
+        leave(sheet, move |window, cx| dismiss(window, cx), window, cx);
     }
+}
+
+/// Slides the sheet on top away and then runs `then`, which must close it for
+/// its owner. Without a sheet it runs `then` now. For what a sheet offers to
+/// tap: the action and the next page come when the sheet is gone.
+pub fn leave_sheet(
+    then: impl FnOnce(&mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    // A second tap on what is leaving.
+    if LEAVING.get() {
+        return;
+    }
+    let sheet = SHEETS.with_borrow(|sheets| sheets.last().and_then(|entry| entry.sheet.clone()));
+    leave(sheet, then, window, cx);
+}
+
+fn leave(
+    sheet: Option<WeakEntity<Open>>,
+    then: impl FnOnce(&mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let Some(sheet) = sheet.and_then(|sheet| sheet.upgrade()) else {
+        return then(window, cx);
+    };
+    let still = cx.reduce_motion();
+    let now = cx.background_executor().now();
+    let id = sheet.update(cx, |open, _| {
+        if open.leaving {
+            return None;
+        }
+        if !still {
+            open.leaving = true;
+            open.slide = Slide::Leaving {
+                from: open.slide.offset(now, open.height),
+                since: now,
+            };
+        }
+        Some(open.id)
+    });
+    // It is on its way already, for something else that was tapped.
+    let Some(id) = id else { return };
+    if still {
+        return then(window, cx);
+    }
+    // For Back it is gone from now on.
+    forget(id);
+    LEAVING.set(true);
+    changed();
+    window.refresh();
+    let sheet = sheet.downgrade();
+    window
+        .spawn(cx, async move |cx| {
+            cx.background_executor().timer(SHEET_LEAVE).await;
+            LEAVING.set(false);
+            let _ = cx.update(|window, cx| {
+                then(window, cx);
+                // Its owner may show another menu in it.
+                let _ = sheet.update(cx, |open, cx| {
+                    open.leaving = false;
+                    open.slide = Slide::Entering(None);
+                    cx.notify();
+                });
+                window.refresh();
+            });
+        })
+        .detach();
+}
+
+fn forget(id: u64) {
+    // The thread may be ending.
+    let _ = SHEETS.try_with(|sheets| {
+        if let Ok(mut sheets) = sheets.try_borrow_mut() {
+            sheets.retain(|entry| entry.id != id);
+        }
+    });
 }
 
 /// How many pages lie below the one on screen.
@@ -171,10 +263,51 @@ fn changed() {
     }
 }
 
+/// How far below its place a sheet is drawn.
+#[derive(Clone, Copy, Debug)]
+enum Slide {
+    /// Coming up, from the first frame after its height was measured.
+    Entering(Option<Instant>),
+    Still,
+    Dragged(Pixels),
+    /// Let go before it was far enough down to close.
+    Returning {
+        from: Pixels,
+        since: Instant,
+    },
+    Leaving {
+        from: Pixels,
+        since: Instant,
+    },
+}
+
+impl Slide {
+    /// `height` is the sheet's, once it is known.
+    fn offset(self, now: Instant, height: Option<Pixels>) -> Pixels {
+        let part = |since: Instant, time: Duration| {
+            (now.saturating_duration_since(since).as_secs_f32() / time.as_secs_f32()).min(1.)
+        };
+        // Out of sight, on any screen.
+        let height = height.unwrap_or(px(10_000.));
+        match self {
+            Slide::Entering(None) => height,
+            Slide::Entering(Some(since)) => height * (1. - ENTER.ease(part(since, SHEET_ENTER))),
+            Slide::Still => px(0.),
+            Slide::Dragged(by) => by,
+            Slide::Returning { from, since } => from * (1. - ENTER.ease(part(since, SHEET_LEAVE))),
+            Slide::Leaving { from, since } => {
+                from + (height - from).max(px(0.)) * STANDARD.ease(part(since, SHEET_LEAVE))
+            }
+        }
+    }
+}
+
 /// Lives as long as the sheet is drawn.
 struct Open {
     id: u64,
-    dragged: Pixels,
+    slide: Slide,
+    height: Option<Pixels>,
+    leaving: bool,
 }
 
 impl Open {
@@ -183,19 +316,50 @@ impl Open {
         NEXT.set(id + 1);
         Self {
             id,
-            dragged: px(0.),
+            slide: Slide::Entering(None),
+            height: None,
+            leaving: false,
         }
     }
 
-    fn register(&self, dismiss: Dismiss) {
+    /// Where this frame draws the sheet. Asks for another while it moves.
+    fn offset(&mut self, window: &Window, cx: &App) -> Pixels {
+        let now = cx.background_executor().now();
+        if cx.reduce_motion() && matches!(self.slide, Slide::Entering(_)) {
+            self.slide = Slide::Still;
+        }
+        if let Slide::Entering(since @ None) = &mut self.slide
+            && self.height.is_some()
+        {
+            *since = Some(now);
+        }
+        let offset = self.slide.offset(now, self.height);
+        match self.slide {
+            Slide::Entering(Some(_)) | Slide::Returning { .. } if offset <= px(0.) => {
+                self.slide = Slide::Still;
+            }
+            Slide::Still | Slide::Dragged(_) => {}
+            _ => window.request_animation_frame(),
+        }
+        offset
+    }
+
+    fn register(&self, dismiss: Dismiss, sheet: Option<WeakEntity<Open>>) {
+        if self.leaving {
+            return;
+        }
         let new = SHEETS.with_borrow_mut(|sheets| {
-            match sheets.iter_mut().find(|(id, _)| *id == self.id) {
-                Some(open) => {
-                    open.1 = dismiss;
+            match sheets.iter_mut().find(|entry| entry.id == self.id) {
+                Some(entry) => {
+                    entry.dismiss = dismiss;
                     false
                 }
                 None => {
-                    sheets.push((self.id, dismiss));
+                    sheets.push(Entry {
+                        id: self.id,
+                        dismiss,
+                        sheet,
+                    });
                     true
                 }
             }
@@ -208,12 +372,7 @@ impl Open {
 
 impl Drop for Open {
     fn drop(&mut self) {
-        // The thread may be ending.
-        let _ = SHEETS.try_with(|sheets| {
-            if let Ok(mut sheets) = sheets.try_borrow_mut() {
-                sheets.retain(|(id, _)| *id != self.id);
-            }
-        });
+        forget(self.id);
         let _ = WATCHER.try_with(|_| changed());
     }
 }
@@ -227,7 +386,7 @@ pub(crate) fn register(
     cx: &mut App,
 ) {
     let state = window.use_keyed_state(id, cx, |_, _| Open::new());
-    state.read(cx).register(Rc::new(dismiss));
+    state.read(cx).register(Rc::new(dismiss), None);
 }
 
 /// The width of a panel that opens from a button: a phone's sheet is as wide
@@ -260,8 +419,15 @@ pub fn sheet(
         |_, _| Open::new(),
     );
     let dismiss: Dismiss = Rc::new(dismiss);
-    state.read(cx).register(dismiss.clone());
-    let dragged = state.read(cx).dragged;
+    let weak = state.downgrade();
+    (state.read(cx)).register(dismiss.clone(), Some(weak.clone()));
+    let offset = state.update(cx, |open, cx| open.offset(window, cx));
+    let shown = match state.read(cx).height {
+        Some(height) if height > px(0.) => (1. - offset / height).clamp(0., 1.),
+        _ if offset > px(0.) => 0.,
+        _ => 1.,
+    };
+    let measured = state.clone();
     let size = window.viewport_size();
     let safe = safe_area(window);
     let visible = visible(window);
@@ -275,15 +441,24 @@ pub fn sheet(
         .h(size.height)
         .v_flex()
         .justify_end()
-        .bg(c.scrim)
+        .overflow_hidden()
+        .bg(c.scrim.opacity(shown))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_click(move |_, window, cx| on_scrim(window, cx))
+        .on_click(move |_, window, cx| {
+            let dismiss = on_scrim.clone();
+            leave(
+                Some(weak.clone()),
+                move |window, cx| dismiss(window, cx),
+                window,
+                cx,
+            )
+        })
         .child(
             div()
                 .id("sheet")
                 .occlude()
                 .relative()
-                .top(dragged)
+                .top(offset)
                 .w_full()
                 .max_h(visible.size.height * 0.85 + safe.bottom)
                 .pb(safe.bottom + px(8.))
@@ -296,6 +471,24 @@ pub fn sheet(
                 .border_color(c.border.default)
                 .rounded_t(px(16.))
                 .on_click(|_, _, cx| cx.stop_propagation())
+                // A sheet comes up by its own height, known after its layout.
+                .child(
+                    canvas(
+                        move |bounds, window, cx| {
+                            let height = bounds.size.height;
+                            let first = measured.update(cx, |open, _| {
+                                open.height.replace(height).is_none()
+                                    && matches!(open.slide, Slide::Entering(_))
+                            });
+                            if first {
+                                window.request_animation_frame();
+                            }
+                        },
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .inset_0(),
+                )
                 .child(grabber(state, dismiss, cx))
                 .when_some(title, |el, title| {
                     el.child(
@@ -369,13 +562,30 @@ fn grabber(state: Entity<Open>, dismiss: Dismiss, cx: &App) -> impl IntoElement 
                         }
                         let by = (event.position.y - event.start_position.y).max(px(0.));
                         let ended = event.phase != TouchPhase::Moved;
-                        if ended && event.phase == TouchPhase::Ended && by > DRAG_TO_CLOSE {
-                            dismiss(window, cx);
-                        }
+                        let now = cx.background_executor().now();
                         state.update(cx, |open, cx| {
-                            open.dragged = if ended { px(0.) } else { by };
+                            if open.leaving {
+                                return;
+                            }
+                            open.slide = match ended {
+                                true if !cx.reduce_motion() => Slide::Returning {
+                                    from: by,
+                                    since: now,
+                                },
+                                true => Slide::Still,
+                                false => Slide::Dragged(by),
+                            };
                             cx.notify();
                         });
+                        if event.phase == TouchPhase::Ended && by > DRAG_TO_CLOSE {
+                            let dismiss = dismiss.clone();
+                            leave(
+                                Some(state.downgrade()),
+                                move |window, cx| dismiss(window, cx),
+                                window,
+                                cx,
+                            );
+                        }
                         window.refresh();
                         cx.stop_propagation();
                     });

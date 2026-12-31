@@ -7,6 +7,8 @@
 //! and gives focus back to where it was when it closes.
 
 use std::rc::Rc;
+use std::time::Duration;
+use web_time::Instant;
 
 use gpui::{
     AnyElement, AnyView, App, AppContext, ElementId, Entity, FocusHandle, Focusable, FontWeight,
@@ -18,6 +20,7 @@ use gpui::{
 
 use crate::components::{Button, IconButton, Scrollbar};
 use crate::icon::IconName;
+use crate::motion::{ENTER, SHEET_ENTER, SHEET_LEAVE, STANDARD};
 use crate::style::{ControlSize, Elevation, StyledExt, TextRole};
 use crate::theme::ActiveTheme;
 use crate::window_frame::{CornersExt, FrameGeometry};
@@ -50,6 +53,15 @@ struct Active {
     dismiss_outside: bool,
     page_on_phone: bool,
     on_close: Option<CloseHandler>,
+    /// When the first frame showed it, on a phone.
+    shown: Option<Instant>,
+}
+
+/// A closed dialog that a phone still shows on its way out.
+struct Leaving {
+    view: AnyView,
+    page: bool,
+    since: Instant,
 }
 
 /// The open dialog, if any. Render [`ModalLayer::render`] once at the root
@@ -57,6 +69,7 @@ struct Active {
 #[derive(Default)]
 pub struct ModalLayer {
     active: Option<Active>,
+    leaving: Option<Leaving>,
 }
 
 impl Global for ModalLayer {}
@@ -83,13 +96,16 @@ impl ModalLayer {
             Some(open) => open.restore.clone(),
             None => window.focused(cx),
         };
-        cx.default_global::<Self>().active = Some(Active {
+        let layer = cx.default_global::<Self>();
+        layer.leaving = None;
+        layer.active = Some(Active {
             view: view.into(),
             focus: focus.clone(),
             restore,
             dismiss_outside: !options.keep_on_outside_click,
             page_on_phone: false,
             on_close: options.on_close,
+            shown: None,
         });
         window.focus(&focus, cx);
         window.refresh();
@@ -120,6 +136,14 @@ impl ModalLayer {
         else {
             return;
         };
+        if crate::phone::is_phone(window) && !cx.reduce_motion() {
+            let since = cx.background_executor().now();
+            cx.global_mut::<Self>().leaving = Some(Leaving {
+                view: active.view.clone(),
+                page: active.page_on_phone,
+                since,
+            });
+        }
         if let Some(restore) = &active.restore {
             window.focus(restore, cx);
         }
@@ -133,13 +157,90 @@ impl ModalLayer {
         cx.try_global::<Self>().is_some_and(|l| l.active.is_some())
     }
 
+    /// The dialog on its way out: the same elements without what they do.
+    fn leaving(
+        view: AnyView,
+        page: bool,
+        level: f32,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
+        let size = window.viewport_size();
+        let visible = crate::phone::visible(window);
+        let edge = px(8.);
+        let content = div().max_h_full().max_w_full().min_w_0().flex();
+        deferred(
+            anchored().position(point(px(0.), px(0.))).child(
+                div()
+                    .id("modal-layer")
+                    .occlude()
+                    .w(size.width)
+                    .h(size.height)
+                    .bg(cx.theme().colors.scrim.opacity(level))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .when(!page, |el| {
+                        el.pt(edge + visible.top())
+                            .pb(edge + size.height - visible.bottom())
+                            .pl(edge + visible.left())
+                            .pr(edge + size.width - visible.right())
+                    })
+                    .child(entering(
+                        content.when(page, |el| el.size_full()).child(view),
+                        page,
+                        level,
+                        size.height,
+                    )),
+            ),
+        )
+        .with_priority(0)
+        .into_any_element()
+    }
+
     /// The scrim and the centred dialog, when one is open.
     pub fn render(window: &mut Window, cx: &mut App) -> Option<AnyElement> {
-        let layer = cx.try_global::<Self>()?;
-        let active = layer.active.as_ref()?;
+        cx.try_global::<Self>()?;
+        let phone = crate::phone::is_phone(window);
+        let now = cx.background_executor().now();
+        let still = !phone || cx.reduce_motion();
+        let part = |since: Instant, time: Duration| {
+            (now.saturating_duration_since(since).as_secs_f32() / time.as_secs_f32()).min(1.)
+        };
+        let layer = cx.global_mut::<Self>();
+        if layer.active.is_none() {
+            let leaving = layer.leaving.as_ref()?;
+            let left = part(leaving.since, SHEET_LEAVE);
+            if still || left >= 1. {
+                layer.leaving = None;
+                return None;
+            }
+            window.request_animation_frame();
+            let level = 1. - STANDARD.ease(left);
+            return Some(Self::leaving(
+                leaving.view.clone(),
+                leaving.page,
+                level,
+                window,
+                cx,
+            ));
+        }
+        let active = layer.active.as_mut()?;
+        let level = match active.shown {
+            _ if still => 1.,
+            Some(since) => ENTER.ease(part(since, SHEET_ENTER)),
+            // The clock starts with the next frame: this one lays the dialog
+            // out, which can take a while.
+            None => 0.,
+        };
+        active.shown.get_or_insert(now);
+        if level < 1. {
+            window.request_animation_frame();
+        }
         let view = active.view.clone();
         let focus = active.focus.clone();
         let dismiss_outside = active.dismiss_outside;
+        let page = phone && active.page_on_phone;
         // Cover the visible window, not a client-side frame's shadow margin.
         let frame = FrameGeometry::of(window);
         let size = window.viewport_size();
@@ -147,8 +248,6 @@ impl ModalLayer {
         let height = size.height - frame.inset.top - frame.inset.bottom;
         // The dialog keeps clear of the notch and the keyboard.
         let visible = crate::phone::visible(window);
-        let phone = crate::phone::is_phone(window);
-        let page = phone && active.page_on_phone;
         let edge = if phone { px(8.) } else { px(16.) };
         if phone {
             crate::phone::register("modal-as-sheet", ModalLayer::close, window, cx);
@@ -181,7 +280,7 @@ impl ModalLayer {
                             .w(width)
                             .h(height)
                             .corners(frame.radius)
-                            .bg(scrim)
+                            .bg(scrim.opacity(level))
                             .flex()
                             .items_center()
                             .justify_center()
@@ -205,6 +304,7 @@ impl ModalLayer {
                                     .min_w_0()
                                     .flex()
                                     .when(page, |el| el.size_full())
+                                    .when(level < 1., |el| entering(el, page, level, height))
                                     .on_mouse_down(MouseButton::Left, |_, _, cx| {
                                         cx.stop_propagation()
                                     })
@@ -224,6 +324,16 @@ impl ModalLayer {
             .with_priority(0)
             .into_any_element(),
         )
+    }
+}
+
+/// A page comes up from the window's bottom, a dialog fades in.
+fn entering(el: gpui::Div, page: bool, level: f32, height: Pixels) -> gpui::Div {
+    let el = el.relative();
+    if page {
+        el.top(height * (1. - level))
+    } else {
+        el.top(px(24.) * (1. - level)).opacity(level)
     }
 }
 

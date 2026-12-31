@@ -7,6 +7,7 @@
 //! reach further. Pages add no padding for a notch or the keyboard.
 
 mod nav;
+mod turn;
 
 use std::time::Duration;
 
@@ -24,6 +25,7 @@ use nerve_ui::press::{CardColors, Fade, press_card};
 use nerve_ui::style::{DEFAULT_REM_SIZE, radius};
 
 pub use self::nav::{Page, Root, Work};
+use self::turn::{Shown, Turn, TurnKind};
 use super::{MenuKind, Workspace};
 use crate::conversation_list::{last_prompt_at, plain_title, relative_time};
 use crate::panels::conversation_dialogs::{RenameEvent, RenameForm};
@@ -43,6 +45,8 @@ use crate::views::transcript::answer::AnswerPanel;
 const PHONE_REM_SIZE: f32 = 17.;
 const HEADER_HEIGHT: Pixels = px(52.);
 const TAB_BAR_HEIGHT: Pixels = px(56.);
+/// How much of the other tab is there from the start.
+const SWAP_FROM: f32 = 0.35;
 const NEW_BUTTON_FADE: Duration = Duration::from_millis(160);
 
 /// The phone layout's own menus.
@@ -66,6 +70,9 @@ pub struct Phone {
     settings: Option<Entity<PhoneSettings>>,
     /// Of the conversation on screen.
     answer: Option<(Entity<AnswerPanel>, Subscription)>,
+    /// What the last frame showed, and the change to it while that is drawn.
+    shown: Option<Shown>,
+    turn: Option<Turn>,
     /// The New button, which makes room for the list while that scrolls down.
     new_button: Option<Fade>,
     /// The keyboard has been open since the composer was focused.
@@ -123,6 +130,7 @@ impl Workspace {
             return;
         }
         self.phone.on = on;
+        self.phone.shown = None;
         phone::set_touch_sizes(on);
         if self.layout.rem_size.is_none() {
             window.set_rem_size(px(if on { PHONE_REM_SIZE } else { DEFAULT_REM_SIZE }));
@@ -366,11 +374,120 @@ impl Workspace {
     // ---------- drawing ----------
 
     pub(super) fn phone_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let now = Shown {
+            page: self.phone.nav.top().cloned(),
+            root: self.phone.nav.root,
+            depth: self.phone.nav.depth(),
+        };
+        if self.phone.shown.as_ref() != Some(&now) {
+            let before = self.phone.shown.replace(now.clone());
+            self.phone.turn = before.and_then(|before| Turn::new(before, &now));
+        }
+        let time = cx.background_executor().now();
+        let step = match &mut self.phone.turn {
+            Some(turn) if !cx.reduce_motion() => turn.step(time),
+            _ => None,
+        };
+        let Some((kind, level)) = step else {
+            self.phone.turn = None;
+            return self.phone_layer(&now, px(0.), 1., window, cx);
+        };
+        window.request_animation_frame();
+        if kind == TurnKind::Swap {
+            // Not from nothing, which would flash.
+            let fade = SWAP_FROM + (1. - SWAP_FROM) * level;
+            return self.phone_layer(&now, px(0.), fade, window, cx);
+        }
+        let before = (self.phone.turn.as_ref())
+            .map(|turn| turn.from.clone())
+            .filter(|before| self.phone_can_draw(before, &now, cx));
+        let width = window.viewport_size().width;
+        // How far the page on top is from its place, and the one below, which
+        // moves less.
+        let away = match kind {
+            TurnKind::Forward => 1. - level,
+            _ => level,
+        };
+        let (over, under) = (width * away, width * (-0.25 * (1. - away)));
+        let (now_at, before_at) = match kind {
+            TurnKind::Forward => (over, under),
+            _ => (under, over),
+        };
+        let now = self.phone_layer(&now, now_at, 1., window, cx);
+        let before = before.map(|page| self.phone_layer(&page, before_at, 1., window, cx));
+        let shade = div().absolute().inset_0().bg(cx
+            .theme()
+            .colors
+            .scrim
+            .opacity(0.6 * (1. - away)));
+        // Nothing on the page that goes can be tapped any more.
+        let shield = div().absolute().inset_0().occlude();
+        let pages = div().relative().size_full().overflow_hidden().bg(cx
+            .theme()
+            .colors
+            .surface
+            .editor);
+        match kind {
+            TurnKind::Forward => pages.children(before).child(shade).child(shield).child(now),
+            _ => pages.child(now).child(shade).children(before).child(shield),
+        }
+        .into_any_element()
+    }
+
+    /// Whether `page`, which was on screen before `now`, can still be drawn
+    /// beside it: both need views of their own, and a tab is drawn only while
+    /// it is the active one.
+    fn phone_can_draw(&self, page: &Shown, now: &Shown, cx: &App) -> bool {
+        if page.kind() == now.kind() {
+            return false;
+        }
+        let hub = self.hub.read(cx);
+        let Some(top) = &page.page else { return true };
+        if top
+            .project()
+            .is_some_and(|id| hub.selected_project(cx) != Some(id))
+        {
+            return false;
+        }
+        match top {
+            Page::Tab(_, key) => hub.tabs(cx).active() == Some(key),
+            _ => true,
+        }
+    }
+
+    /// A page with its header and footer, `left` of its place. `fade` is how
+    /// much of what a tab shows is there.
+    fn phone_layer(
+        &mut self,
+        shown: &Shown,
+        left: Pixels,
+        fade: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        div()
+            // Element states are kept by this name, moving or not.
+            .id(shown.kind())
+            .absolute()
+            .top_0()
+            .left(left)
+            .size_full()
+            .child(self.phone_layer_content(shown, fade, window, cx))
+            .into_any_element()
+    }
+
+    fn phone_layer_content(
+        &mut self,
+        shown: &Shown,
+        fade: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let c = cx.theme().colors.clone();
         let safe = safe_area(window);
-        let page = self.phone.nav.top().cloned();
+        let page = shown.page.clone();
         let (header, body, footer) = match &page {
-            None => self.phone_root(window, cx),
+            None => self.phone_root(shown.root, fade, window, cx),
             Some(Page::Settings) => {
                 let settings = self
                     .phone
@@ -402,7 +519,7 @@ impl Workspace {
                 )
             }
             Some(Page::Project(id)) => self.phone_project(id, window, cx),
-            Some(Page::Work(id, part)) => self.phone_work(id, *part, window, cx),
+            Some(Page::Work(id, part)) => self.phone_work(id, *part, fade, window, cx),
             Some(Page::Tab(project, key)) => self.phone_tab(project, key, window, cx),
         };
         let strip = match &page {
@@ -489,10 +606,11 @@ impl Workspace {
 
     fn phone_root(
         &mut self,
+        root: Root,
+        fade: f32,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (AnyElement, AnyElement, Option<AnyElement>) {
-        let root = self.phone.nav.root;
         let this = cx.weak_entity();
         let hub = self.hub.clone();
         let server = crate::servers::known(cx)
@@ -500,7 +618,9 @@ impl Workspace {
             .find(|server| server.current);
         let header =
             h_flex()
-                .h(HEADER_HEIGHT)
+                // The server's name keeps clear of the line below it.
+                .h(HEADER_HEIGHT + px(6.))
+                .pb_1p5()
                 .w_full()
                 .pl_4()
                 .pr_1()
@@ -559,7 +679,7 @@ impl Workspace {
                     .relative()
                     .flex_1()
                     .min_h_0()
-                    .child(body)
+                    .child(div().size_full().opacity(fade).child(body))
                     .child(self.phone_scroll_watch(cx))
                     .children(self.phone_new_button(None, window, cx)),
             )
@@ -900,6 +1020,7 @@ impl Workspace {
         &mut self,
         id: &str,
         part: Work,
+        fade: f32,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (AnyElement, AnyElement, Option<AnyElement>) {
@@ -918,7 +1039,14 @@ impl Workspace {
         let body = v_flex()
             .size_full()
             .child(self.phone_work_tiles(id, Some(part), changes, cx))
-            .child(div().flex_1().min_h_0().px_2().children(panel))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .px_2()
+                    .opacity(fade)
+                    .children(panel),
+            )
             .into_any_element();
         (header, body, None)
     }
