@@ -4,8 +4,8 @@ use grep_matcher::LineTerminator;
 use grep_matcher::Matcher;
 use grep_regex::{RegexMatcher, RegexMatcherBuilder};
 use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder, Sink, SinkMatch};
-use ignore::WalkState;
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
+use ignore::{WalkBuilder, WalkState};
 use nerve_compat::path::RealPath as _;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -90,21 +90,9 @@ pub fn search_content(
     let root = root
         .realpath()
         .map_err(|error| format!("Could not resolve project root: {error}"))?;
-    let mut builder = RegexMatcherBuilder::new();
-    builder
-        .case_insensitive(!options.case_sensitive)
-        .word(options.whole_word)
-        .fixed_strings(!options.regex)
-        // `$` also matches before `\r\n`; a match never holds either byte.
-        .multi_line(true)
-        .crlf(true);
-    let matcher = builder
-        .build(&options.query)
-        .map_err(|error| invalid_pattern_error(&error.to_string(), &options.query))?;
     let include = globs(&root, &options.include)?;
-    let exclude = globs(&root, &options.exclude)?;
     let shared = Shared {
-        matcher,
+        matcher: matcher(&options, &options.query, !options.regex)?,
         preview: options
             .max_preview_chars
             .unwrap_or(DEFAULT_PREVIEW_CHARS)
@@ -121,37 +109,8 @@ pub fn search_content(
         results: Mutex::new(Vec::new()),
     };
 
-    let mut walker = walk_builder(&root);
-    if options.include_ignored {
-        walker
-            .ignore(false)
-            .git_ignore(false)
-            .git_global(false)
-            .git_exclude(false)
-            .parents(false);
-    }
-    walker.max_filesize(Some(MAX_FILE_SIZE)).threads(
-        std::thread::available_parallelism()
-            .map_or(2, usize::from)
-            .clamp(1, 4),
-    );
-    let filter_root = root.clone();
-    let filter_exclude = exclude.clone();
-    walker.filter_entry(move |entry| {
-        if entry.file_name() == GIT_DIRECTORY {
-            return false;
-        }
-        let Some(exclude) = &filter_exclude else {
-            return true;
-        };
-        let is_dir = entry.file_type().is_some_and(|kind| kind.is_dir());
-        match entry.path().strip_prefix(&filter_root) {
-            Ok(relative) if !relative.as_os_str().is_empty() => !exclude
-                .matched_path_or_any_parents(relative, is_dir)
-                .is_ignore(),
-            _ => true,
-        }
-    });
+    let mut walker = walker(&root, &options)?;
+    walker.max_filesize(Some(MAX_FILE_SIZE));
     walker.build_parallel().run(|| {
         let shared = &shared;
         let root = &root;
@@ -220,7 +179,60 @@ pub fn search_content(
     })
 }
 
-fn globs(root: &Path, patterns: &[String]) -> Result<Option<Gitignore>, String> {
+/// The matcher of `pattern` with the query's case and word options.
+pub(super) fn matcher(
+    options: &ContentOptions,
+    pattern: &str,
+    literal: bool,
+) -> Result<RegexMatcher, String> {
+    RegexMatcherBuilder::new()
+        .case_insensitive(!options.case_sensitive)
+        .word(options.whole_word)
+        .fixed_strings(literal)
+        // `$` also matches before `\r\n`; a match never holds either byte.
+        .multi_line(true)
+        .crlf(true)
+        .build(pattern)
+        .map_err(|error| invalid_pattern_error(&error.to_string(), pattern))
+}
+
+/// Walks what the options do not exclude. `include` is the caller's to check.
+pub(super) fn walker(root: &Path, options: &ContentOptions) -> Result<WalkBuilder, String> {
+    let exclude = globs(root, &options.exclude)?;
+    let mut walker = walk_builder(root);
+    if options.include_ignored {
+        walker
+            .ignore(false)
+            .git_ignore(false)
+            .git_global(false)
+            .git_exclude(false)
+            .parents(false);
+    }
+    walker.threads(
+        std::thread::available_parallelism()
+            .map_or(2, usize::from)
+            .clamp(1, 4),
+    );
+    let root = root.to_path_buf();
+    walker.filter_entry(move |entry| {
+        if entry.file_name() == GIT_DIRECTORY {
+            return false;
+        }
+        let Some(exclude) = &exclude else {
+            return true;
+        };
+        let is_dir = entry.file_type().is_some_and(|kind| kind.is_dir());
+        match entry.path().strip_prefix(&root) {
+            Ok(relative) if !relative.as_os_str().is_empty() => !exclude
+                .matched_path_or_any_parents(relative, is_dir)
+                .is_ignore(),
+            _ => true,
+        }
+    });
+    Ok(walker)
+}
+
+pub(super) fn globs(root: &Path, patterns: &[String]) -> Result<Option<Gitignore>, String> {
     let patterns: Vec<_> = patterns
         .iter()
         .map(|pattern| pattern.trim())
@@ -303,7 +315,11 @@ impl Sink for FileSink<'_> {
 }
 
 /// Windowed preview of `line` plus UTF-16 match ranges relative to the preview.
-fn preview(matcher: &RegexMatcher, line: &str, max_chars: usize) -> (String, Vec<(u32, u32)>) {
+pub(super) fn preview(
+    matcher: &RegexMatcher,
+    line: &str,
+    max_chars: usize,
+) -> (String, Vec<(u32, u32)>) {
     let mut byte_ranges: Vec<(usize, usize)> = Vec::new();
     let _ = matcher.find_iter(line.as_bytes(), |found| {
         if found.end() > found.start() {

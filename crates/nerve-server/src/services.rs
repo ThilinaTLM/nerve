@@ -18,6 +18,7 @@ use nerve_tools::EngineCatalog;
 use nerve_tools::catalog::Catalog;
 use nerve_tools::compat_js::{CompatBundle, PolicyHost};
 use nerve_workspace::activity::{Activities, UnreadableConversations};
+use nerve_workspace::files::search::PathIndexes;
 use nerve_workspace::notes::ScratchNotes;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -318,12 +319,14 @@ impl Services {
             credentials: accounts.credentials.clone(),
         });
         parts.end("accounts");
+        // The monitor applies what changed; "Go to file" searches them.
+        let path_indexes = PathIndexes::default();
         let files_git = Arc::new(FilesGit::start(
             &mut registry,
             git.clone(),
             workspace_notices.clone(),
             &activities,
-            causes.path_indexes(),
+            path_indexes.clone(),
         )?);
         files_git.couple(&hub, &effects);
         let jobs = rpc::jobs::start(
@@ -346,7 +349,6 @@ impl Services {
                 Arc::new(files_git::StoredProjects(storage_db.clone())),
                 effects.resources.clone(),
             ));
-        let path_indexes = causes.path_indexes();
         let workbench = Workbench::start(
             &mut registry,
             workbench::Dependencies {

@@ -6,8 +6,8 @@ use std::collections::{HashMap, HashSet};
 use nerve_contracts::CompletionKind;
 use nerve_files::search::{SearchItem, SearchQuery, SearchResult};
 
-use super::document::{Document, completion_document_id};
-use super::ranking::{CompletionContext, group_kinds};
+use super::document::Document;
+use super::ranking::group_kinds;
 use crate::ServiceError;
 
 pub(super) fn index_error(error: nerve_files::search::SearchIndexError) -> ServiceError {
@@ -28,16 +28,10 @@ fn state_order(a: &StateSeed, b: &StateSeed) -> std::cmp::Ordering {
         .then_with(|| nerve_compat::order::compare_code_units(&a.id, &b.id))
 }
 
-/// Built on provider refresh, never by walking the file corpus per keystroke.
+/// Built on provider refresh, not per keystroke.
 pub(super) fn state_seeds<'a>(documents: impl Iterator<Item = &'a Document>) -> Vec<StateSeed> {
     let mut seeds: Vec<StateSeed> = documents
-        .filter(|document| {
-            !matches!(
-                document.kind,
-                CompletionKind::File | CompletionKind::Directory
-            ) && document.state_boost.is_finite()
-                && document.state_boost > 0.0
-        })
+        .filter(|document| document.state_boost.is_finite() && document.state_boost > 0.0)
         .map(|document| StateSeed {
             id: document.id.clone(),
             boost: document.state_boost,
@@ -49,7 +43,6 @@ pub(super) fn state_seeds<'a>(documents: impl Iterator<Item = &'a Document>) -> 
 }
 
 pub(super) fn seed_ids<'a>(
-    context: &CompletionContext,
     usage: &HashMap<String, f64>,
     mut state: Vec<StateSeed>,
     lookup: impl Fn(&str) -> Option<&'a Document>,
@@ -69,15 +62,6 @@ pub(super) fn seed_ids<'a>(
             ids.push(id.to_owned());
         }
     };
-    let paths = |paths: &[String], add: &mut dyn FnMut(&str, Option<&str>)| {
-        for path in paths.iter().take(SEED_LIMIT) {
-            add(&completion_document_id("file", path), None);
-            let directory = path.strip_suffix('/').unwrap_or(path);
-            add(&completion_document_id("directory", directory), None);
-        }
-    };
-    paths(&context.edited_paths, &mut add);
-    paths(&context.referenced_paths, &mut add);
     let mut used: Vec<(&String, f64)> = usage
         .iter()
         .filter(|(_, count)| count.is_finite() && **count > 0.0)
@@ -92,7 +76,6 @@ pub(super) fn seed_ids<'a>(
             add(&id, Some(&kind));
         }
     }
-    paths(&context.open_paths, &mut add);
     state.sort_by(state_order);
     for seed in &state {
         add(&seed.id, None);
@@ -101,7 +84,7 @@ pub(super) fn seed_ids<'a>(
 }
 
 /// The caller holds the project queue across all reads and the active overlay. Each
-/// category is queried on its own so that a large file corpus cannot exhaust the top-k.
+/// category is queried on its own so that a large one cannot exhaust the top-k.
 pub(super) async fn retrieve(
     index: &nerve_files::search::SearchIndex,
     text: &str,

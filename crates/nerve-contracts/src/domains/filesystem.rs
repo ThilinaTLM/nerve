@@ -497,6 +497,27 @@ pub struct FilesystemProjectContentSearchResult {
     pub searched_files: u64,
 }
 
+/// A file or folder whose name or path matches a search.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
+pub struct FilesystemProjectEntryMatch {
+    #[contract(len(min = 1))]
+    pub path: ::std::string::String,
+    pub kind: FilesystemProjectPathMatchKind,
+    /// UTF-16 `[start, end)` offsets into `path`.
+    pub ranges: ::std::vec::Vec<(u64, u64)>,
+}
+
+/// Its request is a [`FilesystemProjectContentSearchParams`]: both searches take
+/// the same options.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
+pub struct FilesystemProjectEntriesSearchResult {
+    pub entries: ::std::vec::Vec<FilesystemProjectEntryMatch>,
+    pub truncated: bool,
+    #[contract(int, range(min = 0))]
+    #[serde(rename = "searchedEntries")]
+    pub searched_entries: u64,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 pub struct AttachmentUploadRequest {
     #[contract(len(max = 1024))]

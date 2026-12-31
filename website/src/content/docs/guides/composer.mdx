@@ -23,21 +23,24 @@ The model picker shows the provider's icon and the model name. Hover it for the 
 
 Type `/` at the start of a word to insert a [prompt template](/guides/prompt-templates/), such as `/pr` or `/debug`. To save your own, select text in the composer, right-click it, and choose **Save as template**.
 
-## Reference files and more
+## Reference repositories, pull requests, and more
 
 Type `@` to search the project. A bare `@` shows recent items. Narrow the search with a prefix:
 
-| Prefix     | Finds             |
-| ---------- | ----------------- |
-| `@file:`   | Files and folders |
-| `@pr:`     | Pull requests     |
-| `@issue:`  | Issues            |
-| `@skill:`  | Skills            |
-| `@tool:`   | Tools             |
-| `@agent:`  | Agent profiles    |
-| `@launch:` | Launches          |
+| Prefix       | Finds                          |
+| ------------ | ------------------------------ |
+| `@repo:`     | Git repositories and worktrees |
+| `@worktree:` | Git worktrees                  |
+| `@pr:`       | Pull requests                  |
+| `@issue:`    | Issues                         |
+| `@skill:`    | Skills                         |
+| `@tool:`     | Tools                          |
+| `@agent:`    | Agent profiles                 |
+| `@launch:`   | Launches                       |
 
-Pick a result with the arrow keys and `Enter`. Results from GitHub can load a moment after local ones. Referencing a skill, tool, or profile turns it on for this conversation, but never bypasses permissions.
+Pick a result with the arrow keys and `Enter`. Repositories and results from GitHub can load a moment after the others. Referencing a skill, tool, or profile turns it on for this conversation, but never bypasses permissions.
+
+To point the agent at a file or folder, write its name or path; it finds the file itself. You can also right-click an entry in the Files panel and mention it.
 
 ## Quote a reply
 
@@ -54,7 +57,7 @@ Select text inside an assistant message and right-click it (on a phone, press an
 
 ## Drop files and folders
 
-On the desktop app, drag files or folders onto the composer to insert their paths. Paths inside the project are relative to it, and paths outside keep their full path. Nerve doesn't copy or upload anything; the agent reads the files where they are, within its permissions. In a browser or installed web app, use `@` instead.
+On the desktop app, drag files or folders onto the composer to insert their paths. Paths inside the project are relative to it, and paths outside keep their full path. Nerve doesn't copy or upload anything; the agent reads the files where they are, within its permissions. In a browser or installed web app, mention them from the Files panel instead.
 
 ## Choose tools, skills, and sub-agents
 

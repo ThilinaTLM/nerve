@@ -86,6 +86,7 @@ operations! {
     FilesystemProjectEntriesDelete = "filesystem.project.entries.delete", Mutation, Stateless, false, false, FilesystemProjectEntriesDeleteParams, FilesystemProjectEntriesDeleteResult;
     FilesystemProjectEntriesList = "filesystem.project.entries.list", Read, Stateless, false, false, FilesystemProjectEntriesListParams, FilesystemProjectEntriesListResult;
     FilesystemProjectEntriesMove = "filesystem.project.entries.move", Mutation, Stateless, false, false, FilesystemProjectEntriesMoveParams, FilesystemProjectEntriesMoveResult;
+    FilesystemProjectEntriesSearch = "filesystem.project.entries.search", Read, Stateless, false, false, FilesystemProjectContentSearchParams, FilesystemProjectEntriesSearchResult;
     FilesystemProjectEntriesTrash = "filesystem.project.entries.trash", Mutation, Stateless, false, false, FilesystemProjectEntriesTrashParams, FilesystemProjectEntriesTrashResult;
     FilesystemProjectMonitorClear = "filesystem.project.monitor.clear", Read, Session, false, false, FilesystemProjectMonitorClearParams, FilesystemProjectMonitorClearResult;
     FilesystemProjectMonitorSync = "filesystem.project.monitor.sync", Read, Session, false, false, FilesystemProjectMonitorSyncParams, FilesystemProjectMonitorSyncResult;

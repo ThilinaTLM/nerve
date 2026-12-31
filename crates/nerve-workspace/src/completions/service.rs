@@ -16,7 +16,6 @@ use nerve_files::search::{SearchIndex, SearchItem, SearchUpdate};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
-use super::context::{CompletionContextReader, ConversationHistory};
 use super::document::{CompletionProvider, Document, ProviderScope, Snapshot};
 use super::ranking::{rank_groups, usage_id};
 use super::seeds::{StateSeed, index_error, retrieve, seed_ids, state_seeds};
@@ -38,11 +37,18 @@ const MAX_ISSUED: usize = 128;
 const MEMORY_LOAD_GRACE: std::time::Duration = std::time::Duration::from_millis(5);
 const GLOBAL: u64 = 0;
 
+/// Which conversations and projects exist.
+pub trait ConversationProjects: Send + Sync {
+    fn project_of(&self, conversation_id: &str) -> Result<String, ServiceError>;
+    /// Fails for an unknown project.
+    fn check_project(&self, project_id: &str) -> Result<(), ServiceError>;
+}
+
 pub struct CompletionDependencies {
     /// The Nerve home, for the usage history.
     pub home: std::path::PathBuf,
     pub providers: Vec<Arc<dyn CompletionProvider>>,
-    pub history: Arc<dyn ConversationHistory>,
+    pub conversations: Arc<dyn ConversationProjects>,
     pub notices: Arc<dyn Notices>,
     pub max_projects: usize,
     pub max_contexts_per_project: usize,
@@ -54,13 +60,13 @@ impl CompletionDependencies {
     pub fn new(
         home: std::path::PathBuf,
         providers: Vec<Arc<dyn CompletionProvider>>,
-        history: Arc<dyn ConversationHistory>,
+        conversations: Arc<dyn ConversationProjects>,
         notices: Arc<dyn Notices>,
     ) -> Self {
         Self {
             home,
             providers,
-            history,
+            conversations,
             notices,
             max_projects: 8,
             max_contexts_per_project: 8,
@@ -76,6 +82,10 @@ pub enum Cause {
     FilesChanged {
         project_id: Option<String>,
         uncertain: bool,
+    },
+    /// `git.workspace.changed`: also a branch switch or a new worktree.
+    RepositoriesChanged {
+        project_id: Option<String>,
     },
     PullRequestsChanged {
         project_id: Option<String>,
@@ -122,8 +132,9 @@ impl Cause {
                 uncertain: poll,
             } => {
                 uncertain = poll;
-                (&["files", "skills", "tools", "profiles"], project_id)
+                (CAPABILITIES, project_id)
             }
+            Self::RepositoriesChanged { project_id } => (&["repositories"], project_id),
             Self::PullRequestsChanged { project_id } => (&["pull_requests"], project_id),
             Self::IssuesChanged { project_id } => (&["issues"], project_id),
             Self::LaunchesChanged { project_id } => (&["launches"], project_id),
@@ -303,7 +314,7 @@ struct Projects {
 
 struct Inner {
     providers: Vec<Arc<dyn CompletionProvider>>,
-    reader: CompletionContextReader,
+    conversations: Arc<dyn ConversationProjects>,
     usage: UsageStore,
     notices: Arc<dyn Notices>,
     now: Clock,
@@ -380,7 +391,7 @@ impl CompletionService {
         Ok(Self {
             inner: Arc::new(Inner {
                 providers: deps.providers,
-                reader: CompletionContextReader::new(deps.history),
+                conversations: deps.conversations,
                 usage: UsageStore::new(deps.home, now.clone()),
                 notices: deps.notices,
                 now,
@@ -401,6 +412,20 @@ impl CompletionService {
         let service = self.clone();
         self.detached(async move { service.run_search(request).await })
             .await
+    }
+
+    /// Rejects an unknown project and a conversation of another project.
+    fn authorize(&self, scope: &CompletionScope) -> Result<(), ServiceError> {
+        let conversations = &self.inner.conversations;
+        conversations.check_project(&scope.project_id)?;
+        if let Some(id) = &scope.conversation_id
+            && conversations.project_of(id)? != scope.project_id
+        {
+            return Err(ServiceError::internal(
+                "Conversation belongs to another project",
+            ));
+        }
+        Ok(())
     }
 
     /// Runs to the end even if the caller goes away: an index write and the revision
@@ -424,7 +449,7 @@ impl CompletionService {
             project_id: request.project_id,
             conversation_id: request.conversation_id,
         };
-        self.inner.reader.authorize(&scope)?;
+        self.authorize(&scope)?;
         let (text, kinds) = parse_completion_intent(&request.q);
         if is_unsafe_query(&text) {
             return Ok(CompletionSearchResult {
@@ -446,7 +471,6 @@ impl CompletionService {
                 .map(|(serial, provider)| settled(project, serial, provider)),
         )
         .await;
-        let signals = self.inner.reader.read(&scope)?;
         let usage = self.inner.usage.scores(&project.id).await;
         // In the old server a reload from memory finished before the results were read.
         let local = self
@@ -482,10 +506,7 @@ impl CompletionService {
                     .map(Arc::as_ref)
                     .filter(|document| in_scope(&cache.scope, document))
             };
-            (
-                seed_ids(&signals, &usage, state, lookup, kinds),
-                data.revision,
-            )
+            (seed_ids(&usage, state, lookup, kinds), data.revision)
         };
         let matches = retrieve(&project.index, &text, kinds, seeds, revision).await?;
         let mut data = project.data();
@@ -497,8 +518,7 @@ impl CompletionService {
             .ok_or_else(retired_context)?;
         let candidates = items(cache, &data.global, &matches)?;
         let limit = usize::try_from(request.limit).unwrap_or(usize::MAX);
-        let (items, groups) =
-            rank_groups(candidates, &signals, &usage, &text, kinds.is_some(), limit);
+        let (items, groups) = rank_groups(candidates, &usage, &text, kinds.is_some(), limit);
         for item in &items {
             let Some(id) = &item.document_id else {
                 continue;
@@ -546,7 +566,7 @@ impl CompletionService {
             project_id: request.project_id,
             conversation_id: request.conversation_id,
         };
-        self.inner.reader.authorize(&scope)?;
+        self.authorize(&scope)?;
         let acquired = self.acquire(&scope)?;
         let (project, context) = (&acquired.project, acquired.context);
         // Issued results stay scoped regardless of the active conversation overlay.
@@ -577,7 +597,7 @@ impl CompletionService {
                 in_scope(&scope, current) && current.version == request.expected_version
             })
             .ok_or_else(version_mismatch)?;
-        let item = current.item();
+        let item = current.item.clone();
         if current.kind != item.kind {
             return Err(version_mismatch());
         }
@@ -616,7 +636,7 @@ impl CompletionService {
                 .data()
                 .cache(serial)
                 .and_then(|cache| cache.documents.get(&current.id).cloned())
-                .map(|document| document.item());
+                .map(|document| document.item.clone());
             let confirmed = updated.is_some_and(|updated| {
                 !(!disable && updated.available == Some(false)) && updated.enabled == Some(!disable)
             });
@@ -643,7 +663,7 @@ impl CompletionService {
             let id = usage_id(selected.kind.as_str(), &selected.id);
             self.inner.usage.record(&project.id, &id).await;
         }
-        let mut item = selected.item();
+        let mut item = selected.item.clone();
         item.document_id = Some(selected.id.clone());
         item.version = Some(selected.version.clone());
         Ok(CompletionSelectResult { item })
@@ -1376,7 +1396,7 @@ fn items(
         else {
             continue;
         };
-        let mut item = document.item();
+        let mut item = document.item.clone();
         if item.kind != document.kind {
             return Err(ServiceError::internal("Invalid completion provider kind"));
         }
@@ -1402,10 +1422,8 @@ fn items(
         item.sort_score = Some(found.lexical_score + document.state_boost);
         item.score_factors = Some(CompletionItemScoreFactors {
             lexical: found.lexical_score,
-            context: 0.0,
             usage: 0.0,
             state: document.state_boost,
-            prior: None,
         });
         items.push(item);
     }

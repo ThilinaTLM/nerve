@@ -10,7 +10,7 @@ use nerve_protocol::ports::{OperationRegistry, Register, RegisterError};
 use serde_json::json;
 
 use super::{failed, shaped};
-use crate::files::search::{PathIndexes, search_content};
+use crate::files::search::{PathIndexes, search_content, search_entries};
 use crate::files::{browser, listing::ProjectListings, mutations, project_directory};
 use crate::ports::Projects;
 
@@ -89,6 +89,12 @@ impl FileHandlers {
         on!(FilesystemProjectContentSearch, |s, ctx, p| {
             let directory = s.directory(&p.project_id)?;
             search_content(directory, p, &ctx.cancel)
+                .await
+                .map_err(failed)?
+        });
+        on!(FilesystemProjectEntriesSearch, |s, ctx, p| {
+            let directory = s.directory(&p.project_id)?;
+            search_entries(directory, p, &ctx.cancel)
                 .await
                 .map_err(failed)?
         });

@@ -1,4 +1,4 @@
-//! Fuzzy path search over a per-project index, and content search.
+//! Fuzzy path search over a per-project index, and the searches in contents and names.
 
 use nerve_compat::path::RealPath as _;
 use std::collections::HashMap;
@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 
 use nerve_contracts::{
     FilesystemProjectContentSearchParams, FilesystemProjectContentSearchResult,
-    FilesystemProjectPathsSearchParams, FilesystemProjectPathsSearchResult,
+    FilesystemProjectEntriesSearchResult, FilesystemProjectPathsSearchParams,
+    FilesystemProjectPathsSearchResult,
 };
 use nerve_files::files::{ContentOptions, PathIndex, PathKind, SearchError};
 use serde_json::{Value, json};
@@ -175,28 +176,6 @@ impl PathIndexes {
         })
         .await
     }
-
-    /// Every indexed entry and whether it is a directory, for `@` completions.
-    pub async fn entries(
-        &self,
-        project_id: String,
-        directory: PathBuf,
-    ) -> Result<Vec<(String, PathKind)>, ServiceError> {
-        let handle = tokio::runtime::Handle::current();
-        let indexes = self.clone();
-        blocking(move || {
-            let _runtime = handle.enter();
-            let found = indexes
-                .get(&project_id, &directory)?
-                .search("", MAX_ENTRIES, None);
-            Ok(found
-                .matches
-                .into_iter()
-                .map(|found| (found.path, found.kind))
-                .collect())
-        })
-        .await
-    }
 }
 
 fn search_error(error: SearchError) -> ServiceError {
@@ -220,13 +199,8 @@ fn search_error(error: SearchError) -> ServiceError {
     }
 }
 
-pub async fn search_content(
-    directory: PathBuf,
-    request: FilesystemProjectContentSearchParams,
-    cancel: &CancellationToken,
-) -> Result<FilesystemProjectContentSearchResult, ServiceError> {
-    let root = blocking(move || real_root(&directory)).await?;
-    let options = ContentOptions {
+fn options(request: FilesystemProjectContentSearchParams) -> ContentOptions {
+    ContentOptions {
         query: request.query,
         regex: request.regex.unwrap_or_default(),
         case_sensitive: request.case_sensitive.unwrap_or_default(),
@@ -237,8 +211,40 @@ pub async fn search_content(
         max_results: Some(usize::try_from(request.max_results.unwrap_or(2_000)).unwrap_or(2_000)),
         max_preview_chars: Some(240),
         timeout: Some(Duration::from_secs(10)),
-    };
-    let found = nerve_files::files::search_content(root, options, cancel)
+    }
+}
+
+/// Files and folders by name, binary files included.
+pub async fn search_entries(
+    directory: PathBuf,
+    request: FilesystemProjectContentSearchParams,
+    cancel: &CancellationToken,
+) -> Result<FilesystemProjectEntriesSearchResult, ServiceError> {
+    let root = blocking(move || real_root(&directory)).await?;
+    let found = nerve_files::files::search_entries(root, options(request), cancel)
+        .await
+        .map_err(search_error)?;
+    let entries: Vec<Value> = found
+        .entries
+        .into_iter()
+        .map(|entry| {
+            json!({ "path": entry.path, "kind": entry.kind.as_str(), "ranges": entry.ranges })
+        })
+        .collect();
+    shaped(json!({
+        "entries": entries,
+        "truncated": found.truncated,
+        "searchedEntries": found.searched_entries,
+    }))
+}
+
+pub async fn search_content(
+    directory: PathBuf,
+    request: FilesystemProjectContentSearchParams,
+    cancel: &CancellationToken,
+) -> Result<FilesystemProjectContentSearchResult, ServiceError> {
+    let root = blocking(move || real_root(&directory)).await?;
+    let found = nerve_files::files::search_content(root, options(request), cancel)
         .await
         .map_err(search_error)?;
     let files: Vec<Value> = found

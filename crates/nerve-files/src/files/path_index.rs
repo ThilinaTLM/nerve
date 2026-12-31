@@ -243,7 +243,7 @@ fn utf16_positions(path: &str, char_indices: &[u32]) -> Vec<u32> {
     result
 }
 
-fn classify(path: &Path, file_type: Option<fs::FileType>) -> Option<PathKind> {
+pub(super) fn classify(path: &Path, file_type: Option<fs::FileType>) -> Option<PathKind> {
     let file_type = file_type?;
     if file_type.is_symlink() {
         let info = fs::metadata(path).ok()?;

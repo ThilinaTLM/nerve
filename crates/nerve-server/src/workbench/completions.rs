@@ -10,20 +10,18 @@ use nerve_config::trust::{TrustStore, to_trusted_digest};
 use nerve_contracts::operations::{CompletionSearch, CompletionSelect};
 use nerve_contracts::{
     AvailableSkill, CompletionScope, GithubIssue, GithubPr, LaunchDefinitionCatalog, LaunchRecord,
-    Project, TrustedResourceKind,
+    TrustedResourceKind,
 };
-use nerve_core::store::{conversations, events};
+use nerve_core::store::conversations;
 use nerve_git::lanes::GitCtx;
 use nerve_protocol::ports::{OperationRegistry, Register};
 use nerve_storage::db::Db;
 use nerve_workspace::ServiceError;
 use nerve_workspace::completions::{
     AgentServiceConfiguration, CapabilityTrust, ChildConversation, CompletionConfiguration,
-    CompletionDependencies, CompletionService, CompletionSources, ConversationHistory,
-    ConversationMeta, FileEntry, ProfileEntry, RemoteRepo, RepoDiscovery, ScopeSettings,
-    create_providers,
+    CompletionDependencies, CompletionService, CompletionSources, ConversationProjects,
+    ProfileEntry, RemoteRepo, RepoDiscovery, ScopeSettings, create_providers,
 };
-use nerve_workspace::files::search::PathIndexes;
 use nerve_workspace::git::GitService;
 use nerve_workspace::git::issue_sync::IssueSync;
 use nerve_workspace::git::pr_sync::PrSyncService;
@@ -36,13 +34,10 @@ use crate::adapters::facts::Facts;
 
 use super::{Dependencies, failed, found_project, internal, launches, read, shaped};
 
-const MAX_HISTORY: usize = 64;
-
 struct Sources {
     home: PathBuf,
     db: Db,
     projects: Arc<dyn Projects>,
-    indexes: PathIndexes,
     git: GitService,
     pr_sync: PrSyncService,
     issue_sync: IssueSync,
@@ -55,24 +50,6 @@ struct Sources {
 
 #[async_trait]
 impl CompletionSources for Sources {
-    fn project(&self, project_id: &str) -> Option<Project> {
-        self.projects.get(project_id)
-    }
-
-    async fn files(&self, project: &Project) -> Result<Vec<FileEntry>, ServiceError> {
-        let found = self
-            .indexes
-            .entries(project.id.clone(), PathBuf::from(&project.directory))
-            .await?;
-        Ok(found
-            .into_iter()
-            .map(|(relative_path, kind)| FileEntry {
-                relative_path,
-                directory: kind.as_str() == "directory",
-            })
-            .collect())
-    }
-
     async fn repositories(&self, project_id: &str) -> Result<RepoDiscovery, ServiceError> {
         let ctx = GitCtx::new(CancellationToken::new());
         let found = self.git.discover_repos(&ctx, project_id, false).await;
@@ -186,45 +163,24 @@ impl CompletionSources for Sources {
     }
 }
 
-struct History {
+struct Conversations {
     db: Db,
     projects: Arc<dyn Projects>,
 }
 
-impl ConversationHistory for History {
-    fn metadata(&self, conversation_id: &str) -> Result<ConversationMeta, ServiceError> {
+impl ConversationProjects for Conversations {
+    fn project_of(&self, conversation_id: &str) -> Result<String, ServiceError> {
         let id = conversation_id.to_owned();
         read(&self.db, move |session| {
-            let conversation = conversations::get(session.conn(), &id)
+            conversations::get(session.conn(), &id)
                 .map_err(internal)?
-                .ok_or_else(|| ServiceError::internal("Conversation not found"))?;
-            Ok(ConversationMeta {
-                project_id: conversation.project_id,
-                last_sequence: events::last_sequence(session.conn(), &id).map_err(internal)?,
-            })
+                .map(|conversation| conversation.project_id)
+                .ok_or_else(|| ServiceError::internal("Conversation not found"))
         })
     }
 
-    fn history(&self, conversation_id: &str, limit: usize) -> Result<Vec<Value>, ServiceError> {
-        let id = conversation_id.to_owned();
-        let limit = limit.clamp(1, MAX_HISTORY);
-        read(&self.db, move |session| {
-            let page = nerve_core::HistoryPage {
-                head_event_id: None,
-                before_event_id: None,
-                limit: i64::try_from(limit).ok(),
-            };
-            let events = events::history_page(session.conn(), &id, &page).map_err(internal)?;
-            events
-                .iter()
-                .map(|event| serde_json::to_value(event).map_err(internal))
-                .collect()
-        })
-    }
-
-    fn project_directory(&self, project_id: &str) -> Result<PathBuf, ServiceError> {
-        let project = found_project(self.projects.as_ref(), project_id)?;
-        Ok(PathBuf::from(project.directory))
+    fn check_project(&self, project_id: &str) -> Result<(), ServiceError> {
+        found_project(self.projects.as_ref(), project_id).map(drop)
     }
 }
 
@@ -289,7 +245,6 @@ pub(super) fn start(
         home: dependencies.home.clone(),
         db: dependencies.db.clone(),
         projects: dependencies.projects.clone(),
-        indexes: dependencies.causes.indexes.clone(),
         git: dependencies.git.clone(),
         pr_sync: dependencies.pr_sync.clone(),
         issue_sync: dependencies.issue_sync.clone(),
@@ -306,14 +261,14 @@ pub(super) fn start(
             trust: Arc::new(Trust(dependencies.trust.clone())),
         },
     };
-    let history = History {
+    let conversations = Conversations {
         db: dependencies.db.clone(),
         projects: dependencies.projects.clone(),
     };
     let service = CompletionService::new(CompletionDependencies::new(
         dependencies.home.clone(),
         create_providers(Arc::new(sources), Arc::new(configuration)),
-        Arc::new(history),
+        Arc::new(conversations),
         dependencies.notices.clone(),
     ))
     .map_err(|error| anyhow::anyhow!(error.message))?;

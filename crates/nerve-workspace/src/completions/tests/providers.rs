@@ -1,7 +1,7 @@
 use nerve_contracts::{
     AvailableSkill, CompletionSearchResult, CompletionSelectParams, CompletionSelectParamsAction,
     CompletionSourceStateStatus as Status, GithubIssue, GithubPr, LaunchDefinitionCatalog,
-    LaunchRecord, Project,
+    LaunchRecord,
 };
 
 use super::*;
@@ -15,12 +15,6 @@ struct World {
 
 #[async_trait]
 impl CompletionSources for World {
-    fn project(&self, _project_id: &str) -> Option<Project> {
-        None
-    }
-    async fn files(&self, _project: &Project) -> Result<Vec<FileEntry>, ServiceError> {
-        Ok(Vec::new())
-    }
     async fn repositories(&self, _project_id: &str) -> Result<RepoDiscovery, ServiceError> {
         let repo = |path: &str| {
             json!({"relativePath": path, "absDir": path, "name": path, "worktreeGroup": path,
@@ -30,8 +24,16 @@ impl CompletionSources for World {
                 "hasGithubRemote": true, "baseBranch": "main", "onBaseBranch": true,
                 "mergedToBase": false, "dirty": false, "changeCount": 0})
         };
+        let mut root = repo(".");
+        root["name"] = json!("shop");
+        root["hasGithubRemote"] = json!(false);
+        let mut worktree = repo("my trees/fix-login");
+        worktree["name"] = json!("shop");
+        worktree["primaryWorktree"] = json!(false);
+        worktree["hasGithubRemote"] = json!(false);
+        worktree["currentBranch"] = json!("fix/login");
         serde_json::from_value(json!({
-            "projectIsRepo": true, "repos": [repo("one"), repo("two")]
+            "projectIsRepo": true, "repos": [repo("one"), repo("two"), root, worktree]
         }))
         .map_err(|error| ServiceError::internal(error.to_string()))
     }
@@ -248,6 +250,40 @@ async fn remote_failures_keep_healthy_repositories_and_name_the_cause() {
         state.reason.as_deref(),
         Some("GitHub is unreachable — showing cached results.")
     );
+}
+
+#[tokio::test]
+async fn repositories_and_worktrees_are_mentioned_by_path() {
+    let (_world, f) = world();
+    let mut result = f.service.search(params("repo:", None)).await.unwrap();
+    for _ in 0..1000 {
+        if !result.items.is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+        result = f.service.search(params("repo:", None)).await.unwrap();
+    }
+    assert_eq!(result.items.len(), 4);
+    let shown = |label| {
+        let item = find(&result, label);
+        let applied = item.apply.as_deref().unwrap_or(&item.label);
+        (applied, item.detail.as_deref().unwrap())
+    };
+    assert_eq!(shown("one"), ("@repo:one", "main"));
+    assert_eq!(shown("shop"), ("@repo:./", "main"));
+    assert_eq!(
+        shown("fix-login"),
+        ("\"@worktree:my trees/fix-login\"", "fix/login · shop")
+    );
+    let labels = |result: CompletionSearchResult| -> Vec<_> {
+        let labels = result.items.into_iter().map(|item| item.display_label);
+        labels.map(Option::unwrap).collect()
+    };
+    // The branch finds a worktree too; the narrower scope leaves repositories out.
+    let branch = f.service.search(params("fix/lo", None)).await.unwrap();
+    assert_eq!(labels(branch), ["fix-login"]);
+    let worktrees = f.service.search(params("worktree:", None)).await.unwrap();
+    assert_eq!(labels(worktrees), ["fix-login"]);
 }
 
 #[tokio::test]

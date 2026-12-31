@@ -18,4 +18,4 @@ pub use issues::IssuesPanel;
 pub use launches::LaunchesPanel;
 pub use notes::NotesPanel;
 pub use pull_requests::PullRequestsPanel;
-pub use search::SearchPanel;
+pub use search::{SearchPanel, SearchPanelEvent};

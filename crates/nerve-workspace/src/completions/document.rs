@@ -16,13 +16,6 @@ use crate::ServiceError;
 /// Writes the enabled preference behind a document.
 pub type Toggle = Arc<dyn Fn(bool) -> BoxFuture<'static, Result<(), ServiceError>> + Send + Sync>;
 
-/// Files are not turned into items until they are candidates.
-#[derive(Clone, Debug)]
-pub enum DocumentItem {
-    Item(Box<CompletionItem>),
-    Path { path: String, directory: bool },
-}
-
 #[derive(Clone)]
 pub struct Document {
     pub id: String,
@@ -35,71 +28,19 @@ pub struct Document {
     /// `(field index, offset of that field in the label)`.
     pub display_fields: Vec<(u32, u32)>,
     pub detail_fields: Vec<(u32, u32)>,
-    pub item: DocumentItem,
+    pub item: CompletionItem,
     pub set_enabled: Option<Toggle>,
 }
 
 impl Document {
-    pub fn path(project_id: &str, path: String, directory: bool) -> Self {
-        let kind = if directory {
-            CompletionKind::Directory
-        } else {
-            CompletionKind::File
-        };
-        let id = completion_document_id(kind.as_str(), &path);
-        let text = if directory {
-            format!("{path}/")
-        } else {
-            path.clone()
-        };
-        Self {
-            version: id.clone(),
-            id,
-            kind,
-            project_id: project_id.to_owned(),
-            conversation_id: None,
-            fields: vec![SearchField {
-                key: "path".to_owned(),
-                text,
-            }],
-            state_boost: 0.0,
-            display_fields: vec![(0, 1)],
-            detail_fields: Vec::new(),
-            item: DocumentItem::Path { path, directory },
-            set_enabled: None,
-        }
-    }
-
-    pub fn item(&self) -> CompletionItem {
-        let (path, directory) = match &self.item {
-            DocumentItem::Item(item) => return (**item).clone(),
-            DocumentItem::Path { path, directory } => (path, *directory),
-        };
-        let label = format!("@{path}{}", if directory { "/" } else { "" });
-        let parent = path.rfind('/').map_or("project root", |at| &path[..at]);
-        let mut item = blank_item(self.kind, label.clone());
-        item.display_label = Some(label.clone());
-        item.apply = Some(label);
-        item.info = Some(path.clone());
-        item.detail = Some(format!(
-            "{} · {parent}",
-            if directory { "folder" } else { "file" }
-        ));
-        item
-    }
-
     /// Retained string units, the measure of the snapshot bounds.
     pub(super) fn units(&self) -> usize {
         let len = nerve_compat::utf16::len;
-        let base = len(&self.id) + self.kind.as_str().len();
-        match &self.item {
-            DocumentItem::Path { path, .. } => base + len(path) + len(&self.project_id),
-            DocumentItem::Item(item) => {
-                base + len(&self.version)
-                    + self.fields.iter().map(|f| len(&f.text)).sum::<usize>()
-                    + nerve_compat::json::stringify(item).map_or(0, |json| len(&json))
-            }
-        }
+        len(&self.id)
+            + self.kind.as_str().len()
+            + len(&self.version)
+            + self.fields.iter().map(|f| len(&f.text)).sum::<usize>()
+            + nerve_compat::json::stringify(&self.item).map_or(0, |json| len(&json))
     }
 
     pub(super) fn search_document(&self) -> SearchDocument {

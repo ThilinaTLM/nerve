@@ -1,7 +1,9 @@
+use std::sync::Arc;
+
 use gpui::TestAppContext;
 use serde_json::json;
 
-use super::results::FileHits;
+use super::results::{FileHits, NameResults, Results};
 use super::*;
 
 fn model(cx: &mut TestAppContext) -> Entity<SearchModel> {
@@ -14,12 +16,12 @@ fn model(cx: &mut TestAppContext) -> Entity<SearchModel> {
     model
 }
 
-fn found(path: &str) -> Result<Results, ClientError> {
+fn found(path: &str) -> Result<Found, ClientError> {
     let file = FileHits {
         path: path.into(),
         hits: Vec::new(),
     };
-    Ok(Results::new(vec![file], false, 1))
+    Ok(Found::Text(Arc::new(Results::new(vec![file], false, 1))))
 }
 
 /// Types without the pause, so the test decides when a search starts.
@@ -29,7 +31,10 @@ fn type_text(model: &mut SearchModel, text: &str, cx: &mut Context<SearchModel>)
 }
 
 fn shown(model: &SearchModel) -> Option<&str> {
-    model.results().map(|results| &*results.files[0].path)
+    match model.results()? {
+        Found::Text(results) => Some(&*results.files[0].path),
+        Found::Names(_) => Some("names"),
+    }
 }
 
 #[gpui::test]
@@ -66,6 +71,21 @@ fn an_answer_for_another_project_or_a_cleared_query_is_dropped(cx: &mut TestAppC
         assert!(!model.finish(found("late")));
         assert_eq!((shown(model), model.status()), (None, &Status::Idle));
         assert_eq!(model.begin(), None);
+    });
+}
+
+#[gpui::test]
+fn another_scope_searches_again_without_the_old_results(cx: &mut TestAppContext) {
+    model(cx).update(cx, |model, cx| {
+        type_text(model, "a", cx);
+        model.begin().expect("sent");
+        model.finish(found("a.rs"));
+        model.edit(|query| query.scope = Scope::Names, cx);
+        assert_eq!((shown(model), model.status()), (None, &Status::Searching));
+        assert_eq!(model.begin().expect("sent").query.scope, Scope::Names);
+        let names = Found::Names(Arc::new(NameResults::default()));
+        assert!(!model.finish(Ok(names)));
+        assert_eq!(shown(model), Some("names"));
     });
 }
 

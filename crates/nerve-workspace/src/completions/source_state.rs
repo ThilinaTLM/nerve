@@ -7,7 +7,7 @@ use nerve_contracts::{
 
 fn source_label(source: &str) -> &str {
     match source {
-        "files" => "Files",
+        "repositories" => "Repositories",
         "pull_requests" => "GitHub",
         "issues" => "Issues",
         "skills" => "Skills",
@@ -21,7 +21,7 @@ fn source_label(source: &str) -> &str {
 fn source_groups(source: &str) -> Vec<CompletionGroup> {
     use CompletionGroup as Group;
     match source {
-        "files" => vec![Group::Files],
+        "repositories" => vec![Group::Repositories],
         "pull_requests" => vec![Group::PullRequests],
         "issues" => vec![Group::Issues],
         "skills" => vec![Group::Skills],

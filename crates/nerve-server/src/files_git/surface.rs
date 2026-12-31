@@ -42,7 +42,7 @@ pub struct Surface {
 }
 
 impl Surface {
-    /// `indexes` are the ones `@` completions read, so that file search shares them.
+    /// `indexes` are the ones the monitor keeps current.
     pub fn start(
         registry: &mut dyn OperationRegistry,
         home: &Path,

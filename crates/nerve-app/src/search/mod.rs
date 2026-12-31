@@ -1,6 +1,6 @@
-//! Search in files: the query, its options and what it found, kept while the
-//! panel is hidden. The daemon does the searching
-//! (`filesystem.project.content.search`).
+//! Search in the text of files, or for files and folders by name: the query, its
+//! options and what it found, kept while the panel is hidden. The daemon does the
+//! searching (`filesystem.project.content.search` and `….entries.search`).
 //!
 //! A search can take the daemon ten seconds and cannot be cancelled, so only
 //! one runs at a time: a newer query waits for it, and then the newest one is
@@ -10,23 +10,35 @@ pub mod file_query;
 pub mod highlight;
 pub mod results;
 
-use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{AppContext as _, Context, Entity, Task};
 use nerve_client::contracts::FilesystemProjectContentSearchParams;
-use nerve_client::contracts::operations::FilesystemProjectContentSearch;
+use nerve_client::contracts::operations::{
+    FilesystemProjectContentSearch, FilesystemProjectEntriesSearch,
+};
 use nerve_client::{Client, ClientError};
 
-use self::results::{Results, parse_globs};
+use self::results::{Found, parse_globs};
 use crate::model::assign;
 use crate::project_index::ProjectIndex;
 
 const DEBOUNCE: Duration = Duration::from_millis(300);
 const MAX_RESULTS: u64 = 1_000;
 
+/// What the query is compared with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Scope {
+    /// The lines of text files.
+    #[default]
+    Text,
+    /// The names of files, also binary ones, and folders.
+    Names,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Query {
+    pub scope: Scope,
     pub text: String,
     pub case_sensitive: bool,
     pub whole_word: bool,
@@ -106,7 +118,7 @@ pub struct SearchModel {
     project: Option<String>,
     query: Query,
     status: Status,
-    results: Option<Rc<Results>>,
+    results: Option<Found>,
     /// What the daemon is searching for.
     running: Option<Request>,
     /// Search again once the daemon has answered.
@@ -151,7 +163,7 @@ impl SearchModel {
         &self.status
     }
 
-    pub fn results(&self) -> Option<&Rc<Results>> {
+    pub fn results(&self) -> Option<&Found> {
         self.results.as_ref()
     }
 
@@ -159,6 +171,9 @@ impl SearchModel {
     pub fn edit(&mut self, change: impl FnOnce(&mut Query), cx: &mut Context<Self>) {
         let mut query = self.query.clone();
         change(&mut query);
+        if query.scope != self.query.scope {
+            self.results = None;
+        }
         if !assign(&mut self.query, query) {
             return;
         }
@@ -231,10 +246,16 @@ impl SearchModel {
             let params = request.params();
             let outcome = cx
                 .background_spawn(async move {
-                    client
-                        .request::<FilesystemProjectContentSearch>(&params)
-                        .await
-                        .map(Results::from)
+                    match request.query.scope {
+                        Scope::Text => client
+                            .request::<FilesystemProjectContentSearch>(&params)
+                            .await
+                            .map(Found::from),
+                        Scope::Names => client
+                            .request::<FilesystemProjectEntriesSearch>(&params)
+                            .await
+                            .map(Found::from),
+                    }
                 })
                 .await;
             this.update(cx, |this, cx| {
@@ -262,7 +283,7 @@ impl SearchModel {
 
     /// Takes the answer to the running search; true when a newer query waited
     /// for it.
-    fn finish(&mut self, outcome: Result<Results, ClientError>) -> bool {
+    fn finish(&mut self, outcome: Result<Found, ClientError>) -> bool {
         let answered = self.running.take();
         let waited = std::mem::take(&mut self.waiting);
         if answered.is_none() || answered != self.current() {
@@ -270,7 +291,7 @@ impl SearchModel {
         }
         self.debounce = None;
         (self.results, self.status) = match outcome {
-            Ok(results) => (Some(Rc::new(results)), Status::Idle),
+            Ok(results) => (Some(results), Status::Idle),
             Err(error) => (None, failure(&error)),
         };
         false
