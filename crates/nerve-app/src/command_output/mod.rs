@@ -298,8 +298,10 @@ impl CommandOutputPane {
             .child(status::status_glyph(bash.status))
             .child(div().child(status::duration_label(bash, Utc::now())))
             .children(status::exit_label(bash).map(|label| div().child(label)));
+        let navigation = self.view.update(cx, |view, cx| view.navigation(cx));
         let mut toolbar = FloatingToolbar::new("command-controls", "Command controls")
-            .group(FloatingToolbarGroup::new().child(facts));
+            .group(FloatingToolbarGroup::new().child(facts))
+            .reveals(navigation);
         if bash.status == AsyncBashStatus::Running {
             toolbar = toolbar.group(
                 FloatingToolbarGroup::new().child(
@@ -322,8 +324,9 @@ impl Render for CommandOutputPane {
         let view = self.view.clone();
         let mut layer = FloatingLayer::new();
         if let Some(controls) = self.controls(cx) {
-            layer = layer.top_end(div().pr_2().child(controls));
+            layer = layer.bottom_end(controls);
         }
+        layer = view.update(cx, |view, cx| view.notices(layer, cx));
         if let Some(error) = self.error.clone() {
             let this = cx.entity().downgrade();
             layer = layer.top_start(

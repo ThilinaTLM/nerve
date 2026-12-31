@@ -69,3 +69,30 @@ fn the_selected_run_wins_over_the_newest() {
     );
     assert!(shown_run(&runs, "launch_7", None).is_none());
 }
+
+#[test]
+fn only_an_earlier_run_stays_selected() {
+    let first = run("launch_1", "2026-01-01T00:00:00Z");
+    let mut second = run("launch_2", "2026-01-01T00:01:00Z");
+    second.restart_root_launch_id = Some("launch_1".into());
+    let unrelated = run("launch_3", "2026-01-01T00:02:00Z");
+    let mut runs = vec![first.clone(), second.clone(), unrelated];
+    let latest = selection(&runs, &second);
+    let earlier = selection(&runs, &first);
+    assert_eq!(latest, None);
+    assert_eq!(earlier.as_deref(), Some("launch_1"));
+
+    // A restart moves the tab on the newest run, not the one on an earlier.
+    let mut third = run("launch_4", "2026-01-01T00:03:00Z");
+    third.restart_root_launch_id = Some("launch_1".into());
+    runs.push(third.clone());
+    let shown = |selected: Option<String>| {
+        let run = shown_run(&runs, "launch_1", selected.as_deref());
+        run.unwrap().id.clone()
+    };
+    assert_eq!(shown(latest), "launch_4");
+    assert_eq!(shown(earlier), "launch_1");
+
+    // A run read before the model lists it.
+    assert_eq!(selection(&[first], &third), None);
+}

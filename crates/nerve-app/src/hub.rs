@@ -1676,21 +1676,28 @@ impl Hub {
             self.switch_project(&project_id, cx);
         }
         let entry = crate::launch_output::entry::entry_id(run);
-        self.update_tabs(cx, |tabs| {
-            tabs.open_launch_output(&entry, Some(run.id.clone()))
-        });
+        let selected =
+            crate::launch_output::entry::selection(self.launches.read(cx).launches(), run);
+        self.update_tabs(cx, |tabs| tabs.open_launch_output(&entry, selected));
         self.launches
             .update(cx, |m, cx| m.set_active_launch(Some(run.id.clone()), cx));
         self.mark_active_seen(cx);
         self.persist_tabs(cx);
     }
 
-    /// Makes a launch tab show another run of its entry.
-    pub fn show_launch_run(&mut self, entry: &str, run_id: &str, cx: &mut Context<Self>) {
-        self.update_tabs(cx, |tabs| tabs.show_launch_run(entry, run_id));
-        self.launches.update(cx, |m, cx| {
-            m.set_active_launch(Some(run_id.to_string()), cx)
-        });
+    /// Makes the launch tab of `run`'s entry show that run. The newest run
+    /// is followed: the tab moves on when the launch starts again.
+    pub fn show_launch_run(
+        &mut self,
+        run: &crate::launches::types::LaunchRecord,
+        cx: &mut Context<Self>,
+    ) {
+        let entry = crate::launch_output::entry::entry_id(run);
+        let selected =
+            crate::launch_output::entry::selection(self.launches.read(cx).launches(), run);
+        self.update_tabs(cx, |tabs| tabs.show_launch_run(&entry, selected.as_deref()));
+        self.launches
+            .update(cx, |m, cx| m.set_active_launch(Some(run.id.clone()), cx));
     }
 
     /// Moves a tab to `to` (an index in the current order).

@@ -13,14 +13,15 @@ use web_time::Instant;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, ClickEvent, ElementId, InteractiveElement, IntoElement, ParentElement, Rems,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, px, rems,
+    AnyElement, App, ClickEvent, ElementId, InteractiveElement, IntoElement, ParentElement, Pixels,
+    Rems, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
+    rems,
 };
 
 use crate::components::{ButtonLike, ButtonStyle, IconButton};
 use crate::icon::{Icon, IconName, Spinner};
 use crate::label::TextColor;
-use crate::motion::{EASE_IN, ENTER, MotionProfile};
+use crate::motion::{CUBIC_OUT, EASE_IN, ENTER, MotionProfile, TOOLBAR_REVEAL, Tween};
 use crate::phone::touch_sizes;
 use crate::style::{
     ControlSize, Elevation, FONT_SANS, IconSize, StyledExt, TextRole, h_flex, radius, v_flex,
@@ -32,6 +33,13 @@ type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 /// Gap between a floating layer's items and the pane edge. Content that
 /// lines up with the bars (a media picture) insets itself by the same amount.
 pub const FLOATING_INSET: Rems = rems(0.75);
+
+/// The height of a horizontal [`FloatingToolbar`]: its buttons, padding and
+/// border. Content that scrolls clear of a bar leaves this and
+/// [`FLOATING_INSET`] free.
+pub fn floating_toolbar_height(rem_size: Pixels) -> Pixels {
+    (ControlSize::Small.height() + rems(0.25)).to_pixels(rem_size) + px(2.)
+}
 
 /// The shared surface of bars, panels and notices. Chrome is always in the
 /// UI font, whatever the content under it uses (the code editor is mono).
@@ -267,6 +275,7 @@ pub struct FloatingToolbar {
     reveal_group: Option<SharedString>,
     fill: bool,
     groups: Vec<FloatingToolbarGroup>,
+    reveals: Option<FloatingToolbarReveals>,
 }
 
 impl FloatingToolbar {
@@ -279,6 +288,7 @@ impl FloatingToolbar {
             reveal_group: None,
             fill: false,
             groups: Vec::new(),
+            reveals: None,
         }
     }
 
@@ -303,6 +313,12 @@ impl FloatingToolbar {
         if !group.children.is_empty() {
             self.groups.push(group);
         }
+        self
+    }
+
+    /// Buttons at the end of a horizontal bar that come and go.
+    pub fn reveals(mut self, reveals: FloatingToolbarReveals) -> Self {
+        self.reveals = Some(reveals);
         self
     }
 }
@@ -356,7 +372,95 @@ impl RenderOnce for FloatingToolbar {
                     .children(group.children),
             );
         }
-        bar
+        bar.children(self.reveals)
+    }
+}
+
+/// The last group of a [`FloatingToolbar`], whose buttons show only while
+/// they are of use. Each grows in from no width and collapses out, and the
+/// divider before them with the first and last. Pass every button always,
+/// with whether it shows.
+#[derive(IntoElement)]
+pub struct FloatingToolbarReveals {
+    id: ElementId,
+    label: SharedString,
+    buttons: Vec<(bool, FloatingToolbarButton)>,
+}
+
+impl FloatingToolbarReveals {
+    /// `label` is the group's accessible name ("Output navigation").
+    pub fn new(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            buttons: Vec::new(),
+        }
+    }
+
+    /// An icon button, in a fixed order.
+    pub fn button(mut self, shown: bool, button: FloatingToolbarButton) -> Self {
+        self.buttons.push((shown, button));
+        self
+    }
+}
+
+impl RenderOnce for FloatingToolbarReveals {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let any = self.buttons.iter().any(|(shown, _)| *shown);
+        let targets: Vec<f32> = std::iter::once(any)
+            .chain(self.buttons.iter().map(|(shown, _)| *shown))
+            .map(|shown| if shown { 1. } else { 0. })
+            .collect();
+        let start = targets.clone();
+        let state = window.use_keyed_state(self.id.clone(), cx, |_, _| {
+            start.into_iter().map(Tween::at).collect::<Vec<_>>()
+        });
+        let (now, still) = (cx.background_executor().now(), cx.reduce_motion());
+        let grown: Vec<f32> = state.update(cx, |tweens, _| {
+            tweens.resize_with(targets.len(), Tween::default);
+            let frames = tweens.iter_mut().zip(&targets);
+            frames
+                .map(|(tween, target)| {
+                    let frame = tween.frame(now, *target, TOOLBAR_REVEAL, CUBIC_OUT, still);
+                    if frame.animating {
+                        window.request_animation_frame();
+                    }
+                    frame.value
+                })
+                .collect()
+        });
+        // Each part holds the gap before it, so nothing is left when it is gone.
+        let gap = rems(0.125);
+        let part = |grown: f32, width: Rems, child: AnyElement| {
+            (grown > 0.).then(|| {
+                h_flex()
+                    .flex_none()
+                    .justify_end()
+                    .when(grown < 1., |el| {
+                        el.w(rems(width.0 * grown)).overflow_hidden().opacity(grown)
+                    })
+                    .when(grown >= 1., |el| el.w(width))
+                    .child(child)
+            })
+        };
+        let rule = div().flex_none().w(px(1.)).h(rems(1.)).mr(gap).bg(cx
+            .theme()
+            .colors
+            .border
+            .default);
+        let mut row = h_flex()
+            .id(self.id)
+            .role(Role::Group)
+            .aria_label(self.label)
+            .flex_none()
+            // Takes back the bar's own gap.
+            .ml(-gap)
+            .children(part(grown[0], rems(0.4375), rule.into_any_element()));
+        for ((_, button), grown) in self.buttons.into_iter().zip(&grown[1..]) {
+            let width = ControlSize::Small.height() + gap;
+            row = row.children(part(*grown, width, button.into_any_element()));
+        }
+        row
     }
 }
 

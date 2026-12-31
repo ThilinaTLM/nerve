@@ -54,6 +54,15 @@ pub fn shown_run<'a>(
         .copied()
 }
 
+/// What a tab opened on `run` keeps selected: nothing for the entry's newest
+/// run, so the tab moves on with a restart, else that run.
+pub fn selection(runs: &[LaunchRecord], run: &LaunchRecord) -> Option<String> {
+    entry_runs(runs, &entry_id(run))
+        .iter()
+        .any(|other| other.id != run.id && other.started_at > run.started_at)
+        .then(|| run.id.clone())
+}
+
 #[cfg(test)]
 #[path = "tests/entry.rs"]
 mod tests;
