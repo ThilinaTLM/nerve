@@ -1,6 +1,6 @@
 {
   "name": "@nervekit/compat-bundle",
-  "version": "0.47.2",
+  "version": "0.47.3",
   "private": true,
   "type": "module",
   "description": "The libraries bundled into crates/nerve-tools/assets/compat.bundle.js by crates/nerve-tools/compat/build.mjs.",
