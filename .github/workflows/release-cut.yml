@@ -110,7 +110,8 @@ jobs:
             triple: darwin-arm64
             target: aarch64-apple-darwin
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    # The Intel Mac took 61 minutes before `codegen-units = 1`, which builds slower.
+    timeout-minutes: 150
     steps:
       - name: Check out release commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

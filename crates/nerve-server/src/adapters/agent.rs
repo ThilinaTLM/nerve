@@ -56,8 +56,6 @@ pub async fn agent_configuration(
 ) -> anyhow::Result<AgentConfiguration> {
     let agent_browser = Arc::new(CliSkillCatalog::system(CliSkillSource::AgentBrowser));
     let browser_valet = Arc::new(CliSkillCatalog::system(CliSkillSource::BrowserValet));
-    // Before recovery: a resumed run must see them. Each CLI call gives up by itself.
-    tokio::join!(agent_browser.start(), browser_valet.start());
     let nerve = load_builtin_skills(skills).unwrap_or_else(|error| {
         tracing::warn!(%error, "the built-in skills cannot be read");
         Vec::new()
@@ -74,6 +72,10 @@ pub async fn agent_configuration(
         browser_valet,
     };
     let _ = tools.skills.set(sources.clone());
+    // Not awaited: the CLIs can take seconds, above all on Windows. What reads their skills
+    // awaits `ready`, also a run that recovery resumes. Each CLI call gives up by itself.
+    let loading = sources.clone();
+    tokio::spawn(async move { loading.ready().await });
     let builder = TurnBuilder {
         home: home.to_owned(),
         agents: agents.clone(),

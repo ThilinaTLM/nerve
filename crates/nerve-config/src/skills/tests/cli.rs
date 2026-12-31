@@ -93,3 +93,49 @@ async fn a_missing_cli_leaves_the_catalog_empty() {
     catalog.start().await;
     assert!(catalog.skills().is_empty());
 }
+
+/// Answers once `gate` opens, and counts how often it was listed.
+struct Slow {
+    gate: tokio::sync::Semaphore,
+    lists: std::sync::atomic::AtomicUsize,
+}
+
+#[async_trait]
+impl CliRunner for Slow {
+    async fn run(&self, args: &[&str]) -> Result<String, CliError> {
+        if args == ["skills", "list"] {
+            self.lists.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        let _open = self.gate.acquire().await.unwrap();
+        Fake(true).run(args).await
+    }
+}
+
+#[tokio::test]
+async fn a_reader_waits_for_the_load_that_already_runs() {
+    let runner = Arc::new(Slow {
+        gate: tokio::sync::Semaphore::new(0),
+        lists: Default::default(),
+    });
+    let catalog = Arc::new(CliSkillCatalog::new(
+        CliSkillSource::BrowserValet,
+        runner.clone(),
+    ));
+    let background = tokio::spawn({
+        let catalog = catalog.clone();
+        async move { catalog.start().await }
+    });
+    let reader = tokio::spawn({
+        let catalog = catalog.clone();
+        async move {
+            catalog.start().await;
+            catalog.skills().len()
+        }
+    });
+    tokio::task::yield_now().await;
+    assert!(!reader.is_finished());
+    runner.gate.add_permits(8);
+    assert_eq!(reader.await.unwrap(), 2);
+    background.await.unwrap();
+    assert_eq!(runner.lists.load(std::sync::atomic::Ordering::SeqCst), 1);
+}

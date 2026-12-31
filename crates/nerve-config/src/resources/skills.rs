@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use futures::future::BoxFuture;
 use nerve_contracts::TrustState;
 use serde_json::{Value, json};
 
@@ -19,7 +20,7 @@ pub struct SkillResources {
     pub home: std::path::PathBuf,
     pub user_home: std::path::PathBuf,
     /// Skills that ship with Nerve or a browser CLI.
-    pub builtin: Arc<dyn Fn() -> Vec<Skill> + Send + Sync>,
+    pub builtin: Arc<dyn Fn() -> BoxFuture<'static, Vec<Skill>> + Send + Sync>,
     pub trust: TrustStore,
 }
 
@@ -161,7 +162,7 @@ impl ResourceProvider for SkillResources {
     async fn list(&self, context: &ResourceContext) -> Result<Vec<Value>> {
         let (home, user_home) = (self.home.clone(), self.user_home.clone());
         let trust = self.trust.clone();
-        let (builtin, context) = ((self.builtin)(), context.clone());
+        let (builtin, context) = ((self.builtin)().await, context.clone());
         tokio::task::spawn_blocking(move || scan(&home, &user_home, &trust, &builtin, &context))
             .await
             .map_err(|error| ConfigError::msg(error.to_string()))?

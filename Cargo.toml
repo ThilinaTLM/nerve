@@ -183,6 +183,10 @@ process-wrap = "11"
 [profile.dev.package.rquickjs-sys]
 opt-level = 3
 
+# Makes the server 16% smaller, for a slower build. Startup speed is the same.
+[profile.release]
+codegen-units = 1
+
 # `cargo xtask web`: an unoptimised wasm module is too slow and large to use.
 [profile.web-dev]
 inherits = "release"

@@ -605,6 +605,7 @@ impl AgentService {
     }
 
     async fn snapshot_once(&self, project_id: Option<&str>, child: bool) -> Result<Snapshot> {
+        self.inner.resources.ready().await;
         let mut fence = Fence::new();
         fence.watch(&self.inner.resource_epoch);
         fence.watch(self.inner.files.trust.generation());
