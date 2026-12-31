@@ -1,5 +1,5 @@
 name: "Website: Deploy"
-run-name: Deploy website from ${{ inputs.ref }}
+run-name: Deploy website from ${{ inputs.ref || github.ref_name }}
 
 # Builds the website from a ref and deploys GitHub Pages. Release: Promote
 # calls it with the promoted tag, so the docs describe what `@latest` installs.
@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: Tag, branch or commit to build (normally the latest stable tag, vX.Y.Z)
+        description: Tag (vX.Y.Z), branch or commit to build. Empty builds the branch or tag selected above.
         type: string
-        required: true
+        required: false
   workflow_call:
     inputs:
       ref:
@@ -25,10 +25,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Check out ${{ inputs.ref }}
+      - name: Check out ${{ inputs.ref || github.ref_name }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ inputs.ref || github.ref }}
       - name: Set up pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
