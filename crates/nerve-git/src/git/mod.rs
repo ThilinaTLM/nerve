@@ -9,7 +9,7 @@ mod read_context;
 mod repository;
 
 pub use crate::error::ErrorDetail;
-pub use ancestry::{check as check_ancestry, resolve_revision, validate_branch_name};
+pub use ancestry::{check as check_ancestry, is_merged, resolve_revision, validate_branch_name};
 pub use error::{ErrorKind, GitReadError};
 pub use file_diff::read as read_file_diff;
 pub use model::*;

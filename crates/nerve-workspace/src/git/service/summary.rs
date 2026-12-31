@@ -86,8 +86,10 @@ impl GitService {
             && !on_base_branch
             && branch.head.is_some()
             && self
-                .merged_to_base_ref(ctx, repo_dir, &stable.comparison_base_ref)
-                .await;
+                .reads()
+                .is_merged(ctx, repo_dir, &stable.comparison_base_ref)
+                .await
+                .unwrap_or(false);
         let tracked = |count: Option<u32>| {
             branch
                 .upstream
@@ -139,22 +141,6 @@ impl GitService {
                 }
             }
         }
-    }
-
-    /// A branch still at the base tip has no work of its own yet, so it is not
-    /// "merged".
-    async fn merged_to_base_ref(&self, ctx: &GitCtx, repo_dir: &Path, base: &str) -> bool {
-        let reads = self.reads();
-        if !reads
-            .is_ancestor(ctx, repo_dir, "HEAD", base)
-            .await
-            .unwrap_or(false)
-        {
-            return false;
-        }
-        let head = reads.resolve_revision(ctx, repo_dir, "HEAD").await;
-        let base = reads.resolve_revision(ctx, repo_dir, base).await;
-        matches!((head, base), (Ok(head), Ok(base)) if head != base)
     }
 
     pub(super) async fn read_summary(

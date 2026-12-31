@@ -386,6 +386,19 @@ impl GitReads {
         .await
     }
 
+    /// Whether the current branch had commits of its own and they are in `base`.
+    pub async fn is_merged(
+        &self,
+        ctx: &GitCtx,
+        repo_dir: &Path,
+        base: &str,
+    ) -> Result<bool, ErrorDetail> {
+        self.owned(ctx, "is-merged", Some(repo_dir), async |_| {
+            read::is_merged(&utf8(repo_dir)?, base).await
+        })
+        .await
+    }
+
     pub async fn resolve_revision(
         &self,
         ctx: &GitCtx,

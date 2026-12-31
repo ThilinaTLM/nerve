@@ -154,6 +154,12 @@ pub async fn ancestry(
     blocking(move || super::check_ancestry(&path, &ancestor, &descendant)).await
 }
 
+/// Whether the current branch had commits of its own and they are in `base`.
+pub async fn is_merged(path: &str, base: &str) -> Result<bool, ErrorDetail> {
+    let [path, base] = [path, base].map(str::to_string);
+    blocking(move || super::is_merged(&path, &base)).await
+}
+
 pub async fn resolve_revision(path: &str, revision: &str) -> Result<String, ErrorDetail> {
     let [path, revision] = [path, revision].map(str::to_string);
     blocking(move || super::resolve_revision(&path, &revision)).await
