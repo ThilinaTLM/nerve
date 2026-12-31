@@ -70,13 +70,13 @@ fn replace_once(path: &Path, from: &str, to: &str) -> Result<(), String> {
     fs::write(path, text.replacen(from, to, 1)).map_err(|e| e.to_string())
 }
 
-fn git(args: &[&str]) -> Result<String, String> {
+pub(super) fn git(args: &[&str]) -> Result<String, String> {
     let mut git = command("git");
     git.args(args);
     output(git)
 }
 
-fn output(mut command: Command) -> Result<String, String> {
+pub(super) fn output(mut command: Command) -> Result<String, String> {
     let done = command.output().map_err(|e| e.to_string())?;
     if !done.status.success() {
         return Err(format!(
@@ -87,7 +87,7 @@ fn output(mut command: Command) -> Result<String, String> {
     String::from_utf8(done.stdout).map_err(|e| e.to_string())
 }
 
-fn check_tag_is_free(tag: &str) -> Result<(), String> {
+pub(super) fn check_tag_is_free(tag: &str) -> Result<(), String> {
     let name = format!("refs/tags/{tag}");
     if git(&["rev-parse", "--verify", "--quiet", &name]).is_ok() {
         return Err(format!("tag {tag} already exists locally"));

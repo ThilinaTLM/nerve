@@ -37,7 +37,15 @@ Version numbers are plain SemVer (`0.45.0`) with no pre-release suffix; a stagin
 
 ## Release: Cut
 
-**Actions → Release: Cut → Run workflow** from `main`, with `version` (`X.Y.Z`, no `v`) and `dry_run`. With GitHub CLI:
+**Actions → Release: Cut → Run workflow** from `main`, with `version` (`X.Y.Z`, no `v`) and `dry_run`. From a terminal, with GitHub CLI:
+
+```sh
+cargo xtask release cut patch    # 0.47.3 -> 0.47.4; `minor`: 0.47.3 -> 0.48.0
+```
+
+This takes the version from `main` on GitHub, starts the workflow and follows it to the end. It prints each job that starts, passes or fails, and every five minutes a summary with the time left, estimated from the last successful cut. It runs failed jobs again when no runner was available or an artifact did not download, and stops at any other failure. After the cut it saves the screenshots in `local/scratch/release-X.Y.Z/` and prints the publish command; `--publish` publishes to staging right away, without a look at the screenshots. `--dry-run` only prints the version. `cargo xtask release watch <run-id>` follows a run that was already started.
+
+To start the workflow without following it:
 
 ```sh
 gh workflow run release-cut.yml --ref main -f version=X.Y.Z            # real cut

@@ -7,13 +7,20 @@
 //! publish under; `prepare <version> [--dry-run]` bumps the version in the
 //! working tree; `commit <branch> <base> <message>` commits those changes to a
 //! new branch through GitHub.
+//!
+//! On a maintainer's machine, `cut patch|minor` starts Release: Cut for the
+//! version after the one on `main` and follows it; `watch <run-id>` follows a
+//! run that was already started.
 
+mod cut;
 mod packages;
 mod prepare;
+mod progress;
 
 const USAGE: &str = "usage: xtask release list <version> | checksums <dir> <version> | \
     verify <dir> <version> | dist-tag <version> <tag> <current> | \
-    prepare <version> [--dry-run] | commit <branch> <base-sha> <message>";
+    prepare <version> [--dry-run] | commit <branch> <base-sha> <message> | \
+    cut patch|minor [--publish|--dry-run] | watch <run-id> [--publish]";
 
 pub fn run_release(args: &[String]) -> Result<(), String> {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -33,6 +40,11 @@ pub fn run_release(args: &[String]) -> Result<(), String> {
         ["prepare", version] => prepare::prepare(version, false),
         ["prepare", version, "--dry-run"] => prepare::prepare(version, true),
         ["commit", branch, base, message] => prepare::commit(branch, base, message),
+        ["cut", part] => cut::cut(part, false, false),
+        ["cut", part, "--publish"] => cut::cut(part, true, false),
+        ["cut", part, "--dry-run"] => cut::cut(part, false, true),
+        ["watch", id] => cut::watch(id, false),
+        ["watch", id, "--publish"] => cut::watch(id, true),
         _ => Err(USAGE.to_owned()),
     }
 }

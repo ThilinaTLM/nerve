@@ -45,7 +45,7 @@ const USAGE: &str = "usage: xtask <command>
   web-build [--release] [--serve|--npm [--out DIR]]
   storage copy|rehearse|validate-history|migrator-check [args]
   storage copy-secrets --slot N [--source HOME] [--access-tokens]
-  release list|checksums|verify|dist-tag|prepare|commit [args]
+  release list|checksums|verify|dist-tag|prepare|commit|cut|watch [args]
   test [--full | --base REV | <package>...]
   gen-ts [--check]
   qa serve|ask|rpc [args]
