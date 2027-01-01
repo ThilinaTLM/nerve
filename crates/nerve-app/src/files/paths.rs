@@ -136,6 +136,18 @@ pub fn describe_operation_error(error: &str) -> String {
         })
 }
 
+/// Whether `path` starts at a drive's root: `C:\` or `C:/`.
+pub fn is_windows_drive_root(path: &str) -> bool {
+    matches!(path.as_bytes(), [drive, b':', b'/' | b'\\', ..] if drive.is_ascii_alphabetic())
+}
+
+/// Whether `path` is absolute on the system it comes from, which may be
+/// another one than this client's (a browser, a remote daemon): `Path` only
+/// knows the paths of the system it was built for.
+pub fn is_absolute(path: &str) -> bool {
+    path.starts_with('/') || path.starts_with(r"\\") || is_windows_drive_root(path)
+}
+
 /// `path` with one kind of separator. Project paths are joined with `/`,
 /// which the Windows shell does not take when it shows a file in its folder.
 /// The path's own shape decides, as it may be another machine's: only a drive

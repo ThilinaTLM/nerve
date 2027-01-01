@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use gpui::{App, AppContext as _, Global};
 
+use super::paths::is_windows_drive_root;
 use crate::capabilities::capabilities;
 
 type Opener = Rc<dyn Fn(&str, Option<u32>, &mut App)>;
@@ -57,7 +58,7 @@ pub fn open_copy(
     path: String,
     cx: &mut App,
 ) {
-    let name = path.rsplit('/').next().unwrap_or(&path).to_string();
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(&path).to_string();
     cx.spawn(async move |cx| {
         let bytes = cx
             .background_spawn(async move { download(&target, &project_id, &path).await })
@@ -109,7 +110,7 @@ async fn download(
 
 /// The name the daemon expects for `path` in a project at `directory`:
 /// project-relative when it is inside, unchanged otherwise (absolute outside
-/// paths are read-only tabs).
+/// paths are read-only tabs). Windows paths differ in case without meaning it.
 pub fn project_path(directory: &str, path: &str) -> String {
     let norm = |s: &str| s.replace('\\', "/");
     let (dir, path) = (norm(directory), norm(path));
@@ -117,7 +118,11 @@ pub fn project_path(directory: &str, path: &str) -> String {
     if dir.is_empty() {
         return path;
     }
-    match path.strip_prefix(dir) {
+    let windows = is_windows_drive_root(&format!("{dir}/")) || dir.starts_with("//");
+    let inside = path
+        .get(..dir.len())
+        .is_some_and(|start| start == dir || windows && start.to_lowercase() == dir.to_lowercase());
+    match inside.then(|| &path[dir.len()..]) {
         Some("") => String::new(),
         Some(rest) if rest.starts_with('/') => rest.trim_start_matches('/').to_string(),
         _ => path,

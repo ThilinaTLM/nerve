@@ -63,3 +63,13 @@ fn absolute_paths_follow_the_root_that_they_are_on() {
     // A backslash can be part of a Unix name.
     assert_eq!(native(r"/work/a\b/c"), r"/work/a\b/c");
 }
+
+#[test]
+fn absolute_paths_are_known_from_any_system() {
+    for path in ["/a", "C:/a", r"c:\a", r"\\nas\team"] {
+        assert!(is_absolute(path), "{path}");
+    }
+    for path in ["", "src/a.rs", "C:a", "é:/a", r"src\a.rs"] {
+        assert!(!is_absolute(path), "{path}");
+    }
+}

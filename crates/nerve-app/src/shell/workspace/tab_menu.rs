@@ -3,8 +3,6 @@
 //! pure model below is unit-tested; [`entries`] turns it into menu entries
 //! wired to the workspace, hub and panes.
 
-use std::path::Path;
-
 use gpui::{
     AnyElement, App, AppContext as _, ClipboardItem, Context, Edges, Entity, InteractiveElement,
     IntoElement, ParentElement, Pixels, Point, Subscription, Window, anchored, deferred, div, px,
@@ -15,7 +13,7 @@ use nerve_ui::{Elevation, IconName, StyledExt as _};
 
 use super::Workspace;
 use crate::conversation_list::plain_title;
-use crate::files::paths::{join_native, native};
+use crate::files::paths::{is_absolute, join_native, native};
 use crate::panels::FilesPanel;
 use crate::panels::conversation_dialogs::{RenameEvent, RenameForm};
 use crate::tabs::{Tab, TabKey};
@@ -353,7 +351,7 @@ pub(super) fn entries(
                 )
             }
             Tab::File(file) => {
-                let relative = !Path::new(&file.path).is_absolute();
+                let relative = !is_absolute(&file.path);
                 let absolute = if relative {
                     s.project(&file.project_id, cx)
                         .map(|project| join_native(&project.directory, &file.path))

@@ -262,7 +262,7 @@ pub(super) fn resources(
         let Some(path) = path.as_ref().and_then(Value::as_str) else {
             continue;
         };
-        let owner = if path.starts_with(user_directory) {
+        let owner = if Path::new(path).starts_with(user_directory) {
             "user"
         } else {
             "project"
@@ -272,10 +272,11 @@ pub(super) fn resources(
         }
         let at = found.iter().position(|entry| entry["path"] == path);
         let at = at.unwrap_or_else(|| {
-            let name = path.rsplit('/').next().unwrap_or(path);
+            let name = Path::new(path).file_name().unwrap_or_default();
+            let name = name.to_string_lossy();
             found.push(json!({
                 "kind": "prompt-suggestion",
-                "id": name.strip_suffix(".md").unwrap_or(name),
+                "id": name.strip_suffix(".md").unwrap_or(&name),
                 "scope": owner,
                 "path": path,
                 "state": "invalid",

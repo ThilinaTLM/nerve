@@ -99,6 +99,20 @@ fn the_preview_adds_up_edits_per_file() {
 }
 
 #[test]
+fn an_edited_file_on_windows_is_named_without_its_folders() {
+    let edit = call(
+        "e1",
+        "edit",
+        json!({ "path": r"C:\work\src\a.rs", "edits": [] }),
+        Value::Null,
+        0,
+        1,
+    );
+    let (_, preview) = summarize(&[edit], r"C:\work");
+    assert_eq!(preview.edited[0].name, "a.rs");
+}
+
+#[test]
 fn the_chip_names_the_tool_and_the_end_of_its_argument() {
     let read = call(
         "c1",

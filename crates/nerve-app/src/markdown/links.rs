@@ -3,6 +3,8 @@
 
 use gpui::App;
 
+use crate::files::paths::{is_absolute, is_windows_drive_root};
+
 /// Port of `parseLocalFileHref` (`ui-kit/src/lib/display/path-links.ts`):
 /// the local path a link points at, or `None` for anchors and any other URL.
 pub fn parse_local_file_href(href: &str) -> Option<String> {
@@ -60,7 +62,7 @@ pub fn open(href: &str, cx: &mut App) {
     tracing::debug!("opening link {href}");
     if let Some(local) = parse_local_file_href(href) {
         let (path, line) = split_path_line_suffix(&local);
-        if path.starts_with('/') || is_windows_drive_root(path) {
+        if is_absolute(path) {
             crate::files::open::open_path(path, line, cx);
         }
         return;
@@ -90,7 +92,7 @@ pub fn open_image(src: &str, cx: &mut App) {
 /// The project path of an image written with a relative one.
 fn relative_image(src: &str) -> Option<String> {
     let path = parse_local_file_href(src)?;
-    if path.is_empty() || path.starts_with('/') || is_windows_drive_root(&path) {
+    if path.is_empty() || is_absolute(&path) {
         return None;
     }
     // A path that leaves the project stays as written; its tab says why it
@@ -111,11 +113,6 @@ fn has_scheme(value: &str) -> bool {
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c))
         })
-}
-
-fn is_windows_drive_root(value: &str) -> bool {
-    let b = value.as_bytes();
-    b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'/' || b[2] == b'\\')
 }
 
 /// `/C:/x` → `C:/x`.

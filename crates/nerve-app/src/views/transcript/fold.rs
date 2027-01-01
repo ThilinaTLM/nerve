@@ -35,6 +35,7 @@ use super::messages::{self, MessageState};
 use super::rows::RowContext;
 use super::select::slots;
 use super::tools::presentation::chips::{format_duration, format_elapsed};
+use super::tools::presentation::paths::basename;
 use super::tools::presentation::{self, PresentCtx, ToolPresentation};
 use super::tools::{self, TOGGLE_GROUP, ToolContext, ToolExpansion, expand_badge};
 use crate::transcript::rows::{Row, RowKey, RowKind, ToolRow};
@@ -158,12 +159,7 @@ pub fn summarize(members: &[Rc<Row>], cwd: &str) -> (FoldFacts, FoldPreview) {
                 let ix = match edited.iter().position(|f| f.path == path) {
                     Some(ix) => ix,
                     None => {
-                        let name = path
-                            .rsplit('/')
-                            .next()
-                            .filter(|n| !n.is_empty())
-                            .unwrap_or(&path)
-                            .to_string();
+                        let name = basename(&path).to_string();
                         edited.push(EditedFile {
                             path: path.clone(),
                             name,
