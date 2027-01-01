@@ -94,6 +94,8 @@ The website describes what `@latest` installs, so it is deployed by Promote, not
 gh workflow run website-deploy.yml --ref main -f ref=vX.Y.Z
 ```
 
+`ref` can be a tag, branch or commit. Without it, the workflow builds the branch or tag it runs from, so `--ref main` alone deploys `main`, including docs for unreleased changes, until the next Promote. Tags up to v0.47.3 have an older workflow that requires `ref`: deploy them with the command above.
+
 ## Fixes while staging is ahead
 
 Fix an urgent bug on `main`, cut a new staging version and promote it (or publish it with `channel: stable`). If `main` holds work that is not ready, finish or revert it first.
