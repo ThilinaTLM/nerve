@@ -152,6 +152,7 @@ fn chips(text: &str) -> Vec<Atom> {
             icon,
             icon_color: TextColor::Accent,
             title: None,
+            live: None,
         })
     };
     let mut all: Vec<Atom> = find(CURSOR, "Cursor", IconName::TextCursorInput)

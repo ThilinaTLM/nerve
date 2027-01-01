@@ -5,6 +5,7 @@ use gpui::{Entity, Focusable as _, Modifiers, MouseButton, TestAppContext, Visua
 use super::*;
 use crate::icon::IconName;
 use crate::label::TextColor;
+use crate::text_atoms::LiveLabel;
 
 /// `@word.ext` tokens, named after what follows the last slash.
 fn mentions(text: &str) -> Vec<Atom> {
@@ -18,6 +19,7 @@ fn mentions(text: &str) -> Vec<Atom> {
                 icon: IconName::File,
                 icon_color: TextColor::Muted,
                 title: Some(word[1..].to_string().into()),
+                live: None,
             });
         }
         at += word.len() + 1;
@@ -118,4 +120,32 @@ fn losing_the_focus_ends_the_edit(cx: &mut TestAppContext) {
     cx.update(|window, cx| window.focus(&other, cx));
     cx.run_until_parked();
     assert_eq!(chips(&area, cx), vec![4..9]);
+}
+
+#[gpui::test]
+fn a_live_chip_keeps_its_width_while_its_label_changes(cx: &mut TestAppContext) {
+    let (_, cx) = field(cx, "");
+    let chip = |label: &'static str, detail: &'static str| Atom {
+        range: 0..0,
+        label: label.into(),
+        icon: IconName::Mic,
+        icon_color: TextColor::Muted,
+        title: None,
+        live: Some(LiveLabel {
+            detail: detail.into(),
+            widest: ("Listening".into(), "0:00".into()),
+        }),
+    };
+    let states = [
+        chip("Starting", ""),
+        chip("Listening", "0:01"),
+        chip("Transcribing", ""),
+    ];
+    let widths = cx.update(|window, _| {
+        labels(&states, &window.text_style(), None, window)
+            .iter()
+            .map(|label| label.width)
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(widths, vec![widths[0]; 3]);
 }

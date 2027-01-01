@@ -1,5 +1,5 @@
 //! Dictation: record, transcribe on the daemon, insert where the inline chip
-//! ("Listening 0:15", "Transcribing") marks it. One recording app-wide
+//! ("Starting", "Listening 0:15", "Transcribing") marks it. One recording app-wide
 //! ([`VoiceLock`]); Escape cancels, Alt+V toggles in the focused editor.
 
 use std::time::Duration;
@@ -8,19 +8,27 @@ use gpui::{
     AnyElement, App, Context, InteractiveElement, IntoElement, KeyBinding, ParentElement,
     SharedString, Styled, Task, div, prelude::FluentBuilder, px,
 };
-use nerve_ui::Atom;
 use nerve_ui::platform::Platform;
 use nerve_ui::prelude::*;
+use nerve_ui::{Atom, LiveLabel};
+use web_time::Instant;
 
 use super::readiness::{MicStart, mic_start, setup_title};
 use super::{PromptEditor, PromptEditorEvent, ToggleDictation};
 use crate::settings_target::SettingsTarget;
 use crate::voice::{VoiceLease, VoiceLock, VoiceRecorder};
 
+/// The chip says "Starting" only when the microphone takes longer than this to
+/// open; a shorter wait would just flash it.
+const SLOW_START: Duration = Duration::from_millis(400);
+
 pub(super) enum Voice {
     Idle,
     Recording {
         recorder: VoiceRecorder,
+        started: Instant,
+        /// The chip was put at the caret; before that it is not missed.
+        chip_placed: bool,
         /// Re-renders the level meter and the chip's clock.
         _tick: Task<()>,
         /// Submit once the transcript is in.
@@ -49,6 +57,24 @@ impl ToolbarState {
     /// The input level while recording.
     pub fn level(&self) -> Option<f32> {
         self.recording
+    }
+}
+
+/// The inline chip. It keeps one width in every state, or the text after it
+/// and its icon would move with each change, also with each second.
+fn dictation_chip(label: &'static str, time: &str, icon_color: TextColor) -> Atom {
+    Atom {
+        // The text area places it.
+        range: 0..0,
+        label: label.into(),
+        icon: IconName::Mic,
+        icon_color,
+        title: None,
+        live: Some(LiveLabel {
+            detail: time.to_string().into(),
+            // Every time up to the 8 minute limit is this long.
+            widest: ("Listening".into(), "0:00".into()),
+        }),
     }
 }
 
@@ -228,23 +254,12 @@ impl PromptEditor {
                 });
                 self.voice = Voice::Recording {
                     recorder,
+                    started: Instant::now(),
+                    chip_placed: false,
                     _tick: tick,
                     send_after: false,
                     lease,
                 };
-                // The chip marks where the transcript will go.
-                self.input.update(cx, |input, cx| {
-                    let at = input.cursor_offset();
-                    let chip = Atom {
-                        range: at..at,
-                        label: "Listening".into(),
-                        icon: IconName::Mic,
-                        icon_color: TextColor::Status(Tone::Destructive),
-                        title: None,
-                    };
-                    input.set_inline_chip(at, chip, cx);
-                });
-                self.sync_dictation_chip(cx);
                 cx.emit(PromptEditorEvent::Recording);
             }
             Err(e) => {
@@ -340,13 +355,7 @@ impl PromptEditor {
             let at = input
                 .inline_chip_offset()
                 .unwrap_or_else(|| input.cursor_offset());
-            let chip = Atom {
-                range: at..at,
-                label: "Nothing heard".into(),
-                icon: IconName::Mic,
-                icon_color: TextColor::Muted,
-                title: None,
-            };
+            let chip = dictation_chip("Nothing heard", "", TextColor::Muted);
             input.set_inline_chip(at, chip, cx);
         });
         cx.spawn(async move |this, cx| {
@@ -380,18 +389,35 @@ impl PromptEditor {
     }
 
     /// Mirrors the voice state onto the editor's inline dictation chip
-    /// ("Listening 0:15", "Transcribing"), anchored where dictation started,
-    /// as in the web composer.
+    /// ("Starting", "Listening 0:15", "Transcribing"), anchored
+    /// where dictation started.
     fn sync_dictation_chip(&mut self, cx: &mut Context<Self>) {
-        let (label, color) = match &self.voice {
-            Voice::Recording { recorder, .. } => {
-                let secs = recorder.elapsed().as_secs();
-                (
-                    format!("Listening {}:{:02}", secs / 60, secs % 60),
-                    TextColor::Status(Tone::Destructive),
-                )
+        let mut place = false;
+        let (label, time, color) = match &mut self.voice {
+            Voice::Recording {
+                recorder,
+                started,
+                chip_placed,
+                ..
+            } => {
+                let elapsed = recorder.elapsed();
+                if elapsed.is_zero() && started.elapsed() < SLOW_START {
+                    return;
+                }
+                place = !std::mem::replace(chip_placed, true);
+                if elapsed.is_zero() {
+                    // Words said now would be lost.
+                    ("Starting", String::new(), TextColor::Muted)
+                } else {
+                    let secs = elapsed.as_secs();
+                    (
+                        "Listening",
+                        format!("{}:{:02}", secs / 60, secs % 60),
+                        TextColor::Status(Tone::Destructive),
+                    )
+                }
             }
-            Voice::Transcribing { .. } => ("Transcribing".to_string(), TextColor::Muted),
+            Voice::Transcribing { .. } => ("Transcribing", String::new(), TextColor::Muted),
             Voice::Idle => {
                 self.input.update(cx, |input, cx| {
                     input.remove_inline_chip(cx);
@@ -400,16 +426,12 @@ impl PromptEditor {
             }
         };
         self.input.update(cx, |input, cx| {
-            let Some(offset) = input.inline_chip_offset() else {
+            // The chip marks where the transcript will go.
+            let caret = place.then(|| input.cursor_offset());
+            let Some(offset) = caret.or_else(|| input.inline_chip_offset()) else {
                 return;
             };
-            let chip = Atom {
-                range: offset..offset,
-                label: label.into(),
-                icon: IconName::Mic,
-                icon_color: color,
-                title: None,
-            };
+            let chip = dictation_chip(label, &time, color);
             input.set_inline_chip(offset, chip, cx);
         });
     }

@@ -69,8 +69,14 @@ that no longer matches what you see.
 - **Clicking a suggestion chip sends its prompt**; use
   `click 'button=Create a PR' --button 3`, which only drafts it into the
   editor. (confirmed 2026-12-17)
-- **The mic fails under Xvfb** (no ALSA device): "Could not start the
-  microphone" is expected; dictation needs a real desktop. The attach
+- **The mic needs a virtual microphone**: without one, "could not start the
+  microphone" is expected. In the session's `XDG_RUNTIME_DIR`, `HOME` and bus,
+  run `pipewire` with a `support.null-audio-sink` adapter of class
+  `Audio/Source/Virtual`, and `wireplumber` with `hardware.audio`,
+  `hardware.bluetooth` and `hardware.video-capture` disabled, so it opens no
+  real device. Speak with `pw-play --target 0 x.wav` and `pw-link` to its
+  input. Dictation itself needs `transcription.enabled` and the pack
+  `parakeet-tdt-110m-en`. (confirmed 2027-01-01) The attach
   button opens a portal file dialog, which Xvfb lacks. (confirmed 2026-12-17)
 - **The header row (suggestions, activity island) has a daemon-free
   preview:** export `NERVE_GPUI_ISLAND_PREVIEW=1` and start with `--home`

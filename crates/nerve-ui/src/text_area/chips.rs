@@ -5,10 +5,12 @@
 //! itself and painted over no-break spaces that keep its room in the line.
 
 use std::ops::Range;
+use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, Bounds, Context, Hsla, MouseDownEvent, PaintQuad, Pixels, Point, ShapedLine,
-    SharedString, TextRun, TextStyle, Window, div, point, prelude::*, px, quad, rems, size,
+    AnyElement, App, Bounds, Context, Font, FontFeatures, Hsla, MouseDownEvent, PaintQuad, Pixels,
+    Point, ShapedLine, SharedString, TextRun, TextStyle, Window, div, point, prelude::*, px, quad,
+    rems, size,
 };
 
 use super::{Layout, SELECTING, TextArea, TextAreaEvent, ToggleChip};
@@ -31,6 +33,10 @@ const MIN_LABEL: usize = 4;
 /// A chip's label in its own size, and the spaces that keep room for the chip.
 pub(super) struct ChipLabel {
     line: ShapedLine,
+    /// Right-aligned in `width`.
+    detail: Option<ShapedLine>,
+    /// Of the label and the detail together.
+    width: Pixels,
     pub spaces: usize,
 }
 
@@ -58,16 +64,23 @@ pub(super) fn labels(
         return Vec::new();
     }
     let rem = window.rem_size();
-    let shape = |text: SharedString, size: Pixels| {
+    let shape_in = |font: Font, text: SharedString, size: Pixels| {
         let run = TextRun {
             len: text.len(),
-            font: style.font(),
+            font,
             color: style.color,
             background_color: None,
             underline: None,
             strikethrough: None,
         };
         window.text_system().shape_line(text, size, &[run], None)
+    };
+    let shape = |text, size| shape_in(style.font(), text, size);
+    // Digits of one width, so that a running time does not jitter.
+    let shape_live = |text: SharedString, size| {
+        let mut font = style.font();
+        font.features = FontFeatures(Arc::new(vec![("tnum".into(), 1)]));
+        shape_in(font, text, size)
     };
     let small = TextRole::Ui.size().to_pixels(rem);
     let space = shape(NBSP.to_string().into(), style.font_size.to_pixels(rem))
@@ -77,7 +90,7 @@ pub(super) fn labels(
     let max = rems(MAX_WIDTH).to_pixels(rem);
     // Rounding up to whole spaces must not make the chip wrap.
     let room = width.map_or(max, |w| w.min(max)) - around - space;
-    let label = |atom: &Atom| {
+    let label = |atom: &Atom, room: Pixels| {
         // A line break would end the shaped line.
         let text = atom.label.replace(char::is_whitespace, " ");
         let whole = shape(text.clone().into(), small);
@@ -98,9 +111,30 @@ pub(super) fn labels(
     atoms
         .iter()
         .map(|atom| {
-            let line = label(atom);
-            let spaces = ((line.width() + around) / space).ceil() as usize;
-            ChipLabel { line, spaces }
+            let (mut detail, mut taken, mut least) = (None, Pixels::ZERO, Pixels::ZERO);
+            if let Some(live) = &atom.live {
+                let (label, detail_text) = &live.widest;
+                // Made of the same parts as what is drawn, so that it holds
+                // for every font and UI size.
+                least = (shape(label.clone(), small).width()
+                    + GAP
+                    + shape_live(detail_text.clone(), small).width())
+                .min(room);
+                if !live.detail.is_empty() {
+                    let line = shape_live(live.detail.clone(), small);
+                    taken = GAP + line.width();
+                    detail = Some(line);
+                }
+            }
+            let line = label(atom, room - taken);
+            let width = (line.width() + taken).max(least);
+            let spaces = ((width + around) / space).ceil() as usize;
+            ChipLabel {
+                line,
+                detail,
+                width,
+                spaces,
+            }
         })
         .collect()
 }
@@ -117,7 +151,12 @@ pub(super) fn paint_chips(
     let origin = layout.bounds.origin;
     let mut painted = Painted::default();
     for (mapped, label) in layout.map.atoms.iter().zip(labels) {
-        let label = label.line;
+        let ChipLabel {
+            line: label,
+            detail,
+            width: label_width,
+            ..
+        } = label;
         let Some(atom) = atoms.get(mapped.ix) else {
             continue;
         };
@@ -137,7 +176,7 @@ pub(super) fn paint_chips(
         let small = label.font_size;
         let height = small + px(6.);
         let icon_size = small * 0.9;
-        let content = LEFT + small + GAP + label.width() + RIGHT;
+        let content = LEFT + small + GAP + label_width + RIGHT;
         let width = (end.x - start.x - MARGIN * 2.).max(content);
         let x = start.x + MARGIN;
         // Lowercase letters sit low in the line, so the box does too.
@@ -163,9 +202,16 @@ pub(super) fn paint_chips(
             SharedString::from(atom.icon.path()),
             atom.icon_color.hsla(cx),
         ));
+        let label_x = icon_x + small + GAP;
         painted
             .labels
-            .push((origin + point(icon_x + small + GAP, start.y + drop), label));
+            .push((origin + point(label_x, start.y + drop), label));
+        if let Some(detail) = detail {
+            let x = label_x + label_width - detail.width();
+            painted
+                .labels
+                .push((origin + point(x, start.y + drop), detail));
+        }
         // The dictation chip stands for no text.
         if !atom.range.is_empty() {
             painted.bounds.push((

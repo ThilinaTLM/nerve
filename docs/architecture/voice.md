@@ -26,7 +26,7 @@ The app turns Markdown into speakable text, because it has the parser, the selec
 
 ## Dictation
 
-The app records 16 kHz mono WAV, trims silence and stops at 8 minutes. The daemon transcribes it with ChatGPT's endpoint or a local Parakeet model.
+The app records 16 kHz mono WAV, trims silence and stops at 8 minutes. Opening a microphone can take seconds, so that happens off the UI thread and the composer shows "Starting" when that takes noticeably long and "Listening" once sound arrives. A moment of lost sound (an overrun) does not end a recording. The daemon transcribes it with ChatGPT's endpoint or a local Parakeet model.
 
 - **`transcription.enabled` means the user wants it**, not that it works. The server reports whether dictation is ready and why not, and every client gates on that.
 - **Automatic** (`model: null`) is resolved on every request: ChatGPT when connected, otherwise the best installed local model. An explicit model is never replaced.

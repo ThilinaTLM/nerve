@@ -2,12 +2,15 @@
 //!
 //! Records the default input device on a dedicated thread (cpal streams are
 //! not `Send`) and downmixes to mono; `wav.rs` makes the file. A browser has its
-//! own recorder (`browser.rs`). Executor-agnostic: call
-//! [`VoiceRecorder::stop`] from any thread, then `nerve_client::transcribe`
-//! on a background executor.
+//! own recorder (`browser.rs`).
+//!
+//! Opening a microphone can take seconds (Windows, Bluetooth headsets), so
+//! [`VoiceRecorder::start`] returns before it is open, as in a browser:
+//! [`VoiceRecorder::elapsed`] stays zero until sound arrives, and a failure
+//! ends the recording by itself ([`VoiceRecorder::has_ended`]).
 //!
 //! ```ignore
-//! let recorder = VoiceRecorder::start()?;      // mic is live
+//! let recorder = VoiceRecorder::start()?;      // the mic is opening
 //! let level = recorder.level();                // 0.0..=1.0, poll for a pulse
 //! let rec = recorder.stop()?;                  // Recording { wav, duration }
 //! let text = nerve_client::transcribe(&target, rec.wav, rec.duration)?;
@@ -15,67 +18,89 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
-use std::thread::JoinHandle;
 use std::time::Duration;
 
 use super::Recording;
 use super::wav::{self, MAX_DURATION};
 use anyhow::{Context, Result, anyhow, bail};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{FromSample, Sample, SampleFormat};
+use cpal::{ErrorKind, FromSample, Sample, SampleFormat};
 
+#[derive(Default)]
 struct Shared {
     /// Mono samples at the device rate.
     samples: Mutex<Vec<f32>>,
+    /// The device rate; 0 until the microphone is open.
+    sample_rate: AtomicU32,
     /// Latest peak level as `f32` bits.
     level: AtomicU32,
     /// Set when the 8 minute cap is hit.
     capped: AtomicBool,
-    /// Set when the stream reported a fatal error.
+    /// How often the system lost a moment of sound.
+    dropouts: AtomicU32,
+    /// Why the microphone did not open or stopped working.
     failed: Mutex<Option<String>>,
+}
+
+impl Shared {
+    fn fail(&self, error: String) {
+        tracing::warn!("{error}");
+        if let Ok(mut failed) = self.failed.lock() {
+            failed.get_or_insert(error);
+        }
+    }
+
+    /// Takes an error of the running stream. Runs on the audio thread.
+    fn stream_error(&self, error: &cpal::Error) {
+        match error.kind() {
+            // The stream goes on after these. A gap of some milliseconds is
+            // no reason to lose what the user said.
+            ErrorKind::Xrun => {
+                self.dropouts.fetch_add(1, Ordering::Relaxed);
+            }
+            ErrorKind::DeviceChanged | ErrorKind::RealtimeDenied => {
+                tracing::debug!("microphone: {error}");
+            }
+            _ => self.fail(format!("microphone error: {error}")),
+        }
+    }
 }
 
 pub struct VoiceRecorder {
     shared: Arc<Shared>,
-    sample_rate: u32,
-    stop_tx: mpsc::Sender<()>,
-    thread: Option<JoinHandle<()>>,
+    /// Dropping it makes the audio thread close the microphone. Nothing waits
+    /// for that, because the thread may still be opening it.
+    _open: mpsc::Sender<()>,
 }
 
 impl VoiceRecorder {
-    /// Opens the default input device and starts capturing.
+    /// Starts opening the default input device, which then captures.
     pub fn start() -> Result<Self> {
-        let shared = Arc::new(Shared {
-            samples: Mutex::new(Vec::new()),
-            level: AtomicU32::new(0),
-            capped: AtomicBool::new(false),
-            failed: Mutex::new(None),
-        });
-        let (stop_tx, stop_rx) = mpsc::channel::<()>();
-        let (ready_tx, ready_rx) = mpsc::channel::<Result<u32>>();
+        let shared = Arc::new(Shared::default());
+        let (open, closed) = mpsc::channel::<()>();
         let thread_shared = shared.clone();
-        let thread = std::thread::Builder::new()
+        std::thread::Builder::new()
             .name("nerve-voice".into())
-            .spawn(move || match open_stream(thread_shared) {
-                Ok((stream, rate)) => {
-                    let _ = ready_tx.send(Ok(rate));
-                    // Dropping `stream` ends capture.
-                    let _ = stop_rx.recv();
-                    drop(stream);
-                }
-                Err(error) => {
-                    let _ = ready_tx.send(Err(error));
+            .spawn(move || {
+                let stream = match open_stream(&thread_shared) {
+                    Ok(stream) => stream,
+                    Err(error) => {
+                        thread_shared.fail(format!("could not start the microphone: {error:#}"));
+                        return;
+                    }
+                };
+                // Returns once the recorder is dropped.
+                let _ = closed.recv();
+                drop(stream);
+                let dropouts = thread_shared.dropouts.load(Ordering::Relaxed);
+                if dropouts > 0 {
+                    tracing::warn!(dropouts, "the system lost some of the microphone's sound");
                 }
             })
             .context("starting the audio thread")?;
-        let sample_rate = ready_rx
-            .recv()
-            .map_err(|_| anyhow!("the audio thread exited unexpectedly"))??;
         Ok(Self {
             shared,
-            sample_rate,
-            stop_tx,
-            thread: Some(thread),
+            _open: open,
         })
     }
 
@@ -84,10 +109,14 @@ impl VoiceRecorder {
         f32::from_bits(self.shared.level.load(Ordering::Relaxed))
     }
 
-    /// Time recorded so far.
+    /// Time recorded so far; zero while the microphone is opening.
     pub fn elapsed(&self) -> Duration {
+        let rate = self.shared.sample_rate.load(Ordering::Relaxed);
+        if rate == 0 {
+            return Duration::ZERO;
+        }
         let n = self.shared.samples.lock().map_or(0, |s| s.len());
-        Duration::from_secs_f64(n as f64 / f64::from(self.sample_rate))
+        Duration::from_secs_f64(n as f64 / f64::from(rate))
     }
 
     /// Capture ended by itself, at the 8 minute cap or with an error; call
@@ -99,10 +128,9 @@ impl VoiceRecorder {
 
     /// Ends capture and encodes the WAV; `None` without speech in it. Errors
     /// if the device failed.
-    pub fn stop(mut self) -> Result<Option<Recording>> {
-        self.shutdown();
+    pub fn stop(self) -> Result<Option<Recording>> {
         if let Some(error) = self.shared.failed.lock().ok().and_then(|f| f.clone()) {
-            bail!("microphone error: {error}");
+            bail!("{error}");
         }
         let samples = std::mem::take(
             &mut *self
@@ -111,29 +139,18 @@ impl VoiceRecorder {
                 .lock()
                 .map_err(|_| anyhow!("poisoned"))?,
         );
-        Ok(wav::finish(&samples, self.sample_rate))
+        if samples.is_empty() {
+            return Ok(None);
+        }
+        let rate = self.shared.sample_rate.load(Ordering::Relaxed);
+        Ok(wav::finish(&samples, rate))
     }
 
     /// Discards the recording.
-    pub fn cancel(mut self) {
-        self.shutdown();
-    }
-
-    fn shutdown(&mut self) {
-        let _ = self.stop_tx.send(());
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
-    }
+    pub fn cancel(self) {}
 }
 
-impl Drop for VoiceRecorder {
-    fn drop(&mut self) {
-        self.shutdown();
-    }
-}
-
-fn open_stream(shared: Arc<Shared>) -> Result<(cpal::Stream, u32)> {
+fn open_stream(shared: &Arc<Shared>) -> Result<cpal::Stream> {
     let device = cpal::default_host()
         .default_input_device()
         .context("no microphone found")?;
@@ -145,6 +162,7 @@ fn open_stream(shared: Arc<Shared>) -> Result<(cpal::Stream, u32)> {
     let cap = MAX_DURATION.as_secs() as usize * rate as usize;
     let format = config.sample_format();
     let stream_config: cpal::StreamConfig = config.into();
+    shared.sample_rate.store(rate, Ordering::Relaxed);
 
     macro_rules! build {
         ($t:ty) => {{
@@ -153,12 +171,7 @@ fn open_stream(shared: Arc<Shared>) -> Result<(cpal::Stream, u32)> {
             device.build_input_stream(
                 stream_config,
                 move |data: &[$t], _: &_| push_frames(&data_shared, data, channels, cap),
-                move |error| {
-                    tracing::warn!("microphone stream error: {error}");
-                    if let Ok(mut failed) = error_shared.failed.lock() {
-                        failed.get_or_insert_with(|| error.to_string());
-                    }
-                },
+                move |error| error_shared.stream_error(&error),
                 None,
             )
         }};
@@ -175,7 +188,7 @@ fn open_stream(shared: Arc<Shared>) -> Result<(cpal::Stream, u32)> {
     }
     .context("opening the microphone (check the system's microphone permission)")?;
     stream.play().context("starting the microphone")?;
-    Ok((stream, rate))
+    Ok(stream)
 }
 
 fn push_frames<T>(shared: &Shared, data: &[T], channels: usize, cap: usize)
@@ -200,3 +213,7 @@ where
         .level
         .store(peak.min(1.0).to_bits(), Ordering::Relaxed);
 }
+
+#[cfg(test)]
+#[path = "tests/recorder.rs"]
+mod tests;
