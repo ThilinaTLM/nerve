@@ -47,13 +47,39 @@ pub fn command_at(text: &str, cursor: usize) -> Option<Token> {
     })
 }
 
+/// Where the quoted mention at `start` (`"@a path"`, as [`path_reference`]
+/// writes it) ends, its closing quote included. `None` when there is none or
+/// its line has no closing quote.
+pub fn quoted_mention_end(text: &str, start: usize) -> Option<usize> {
+    let body = text[start..].strip_prefix("\"@")?;
+    let mut previous = '@';
+    for (i, c) in body.char_indices() {
+        match c {
+            '\n' => return None,
+            '"' if previous != '\\' => return Some(start + 2 + i + 1),
+            _ => previous = c,
+        }
+    }
+    None
+}
+
 /// Ranges to highlight: `@tokens` that start a word, without the sentence
-/// punctuation after them.
+/// punctuation after them, and quoted ones whole.
 pub fn highlight_ranges(text: &str) -> Vec<Range<usize>> {
     let mut ranges = Vec::new();
     let mut word_start = None;
     let mut previous_space = true;
+    let mut quoted_end = 0;
     for (i, c) in text.char_indices() {
+        if i < quoted_end {
+            continue;
+        }
+        if previous_space && let Some(end) = quoted_mention_end(text, i) {
+            ranges.push(i..end);
+            quoted_end = end;
+            previous_space = false;
+            continue;
+        }
         if c.is_whitespace() {
             if let Some(start) = word_start.take()
                 && i > start + 1

@@ -1,10 +1,7 @@
 //! Path and text helpers of the tool presentation, ported from
 //! `ui-kit/src/lib/display/path-links.ts` and `text-preview.ts`.
 
-fn is_windows_drive_root(path: &str) -> bool {
-    let b = path.as_bytes();
-    b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'/' || b[2] == b'\\')
-}
+use crate::files::paths::{is_absolute, is_windows_drive_root};
 
 fn is_windows_drive_prefix(path: &str) -> bool {
     let b = path.as_bytes();
@@ -55,8 +52,7 @@ fn trim_trailing_separators(path: &str) -> &str {
 }
 
 pub fn is_absolute_local_path(path: &str) -> bool {
-    let value = path.trim();
-    value.starts_with('/') || is_windows_drive_root(value) || value.starts_with("\\\\")
+    is_absolute(path.trim())
 }
 
 pub fn normalize_path_for_compare(path: &str) -> String {

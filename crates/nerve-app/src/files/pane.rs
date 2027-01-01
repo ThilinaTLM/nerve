@@ -508,7 +508,8 @@ impl FilePane {
         }
         let parent = super::paths::parent_path(&self.tab.path);
         let mine = notice.full_refresh_required
-            || (!self.tab.path.starts_with('/') && notice.directories.iter().any(|d| d == parent));
+            || (!super::paths::is_absolute(&self.tab.path)
+                && notice.directories.iter().any(|d| d == parent));
         if !mine {
             return;
         }

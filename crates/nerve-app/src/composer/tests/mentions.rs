@@ -73,3 +73,50 @@ fn nested_repository_paths_keep_their_prefix() {
     );
     assert_eq!(project_relative("apps/web", ""), "apps/web");
 }
+
+#[test]
+fn recognises_windows_paths() {
+    // What pasting an image and attaching a file insert on Windows.
+    let pasted = r"C:\Users\me\.nerve\images\attachment-20270101T101112Z.png";
+    let text = format!("see @{pasted}, ok");
+    let found = recognize_mentions(&text);
+    assert_eq!(found.len(), 1);
+    assert_eq!(&text[found[0].range.clone()], format!("@{pasted}"));
+    assert_eq!(found[0].title, pasted);
+    assert_eq!(found[0].label, "attachment-20270101T101112Z.png");
+    assert_eq!(found[0].kind, MentionKind::Image);
+    assert_eq!(
+        kinds(
+            r"@d:/work/main.rs @E:\work\ @\\nas\team$\plan(1).md @src\main.rs @C:\Users\JOS~1\a&b.txt"
+        ),
+        vec![
+            (MentionKind::File, "main.rs".into()),
+            (MentionKind::Directory, "work".into()),
+            (MentionKind::File, "plan(1).md".into()),
+            (MentionKind::File, "main.rs".into()),
+            (MentionKind::File, "a&b.txt".into()),
+        ]
+    );
+    assert!(recognize_mentions(r"@C: @C:main @x:\a:b @C:\a\\b").is_empty());
+}
+
+#[test]
+fn recognises_what_path_reference_writes() {
+    use crate::composer::completion::path_reference;
+    for (path, label) in [
+        (r"C:\Users\John Smith\.nerve\images\shot.png", "shot.png"),
+        ("/home/me/My Files/shot 1.png", "shot 1.png"),
+        ("/home/me/a \"b\" c.png", "a \"b\" c.png"),
+        ("/home/josé/é.png", "é.png"),
+    ] {
+        let token = path_reference(path);
+        let text = format!("see {token}. Then");
+        let found = recognize_mentions(&text);
+        assert_eq!(found.len(), 1, "{path}");
+        assert_eq!(&text[found[0].range.clone()], token);
+        assert_eq!(found[0].title, path);
+        assert_eq!(found[0].label, label);
+        assert_eq!(found[0].kind, MentionKind::Image);
+    }
+    assert!(recognize_mentions("\"@alice said hi\" \"@a b/c").is_empty());
+}

@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 use fancy_regex::Regex;
 
 use super::prose::{replace, rule};
+use crate::files::paths::is_windows_drive_root;
 
 /// A single code token longer than this is "the code shown".
 const INLINE_CODE_MAX_CHARS: usize = 40;
@@ -143,6 +144,7 @@ fn is_path(token: &str) -> bool {
     }
     let rest = match token.strip_prefix('~') {
         Some(rest) if rest.starts_with(['/', '\\']) => rest,
+        _ if is_windows_drive_root(token) => &token[2..],
         _ => token,
     };
     let mut segments = rest.split(['/', '\\']).filter(|s| !s.is_empty()).peekable();

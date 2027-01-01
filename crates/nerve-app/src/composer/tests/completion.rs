@@ -28,7 +28,7 @@ fn highlights_tokens() {
     let text = "see @a.rs and \"@b c\" or me@x @";
     let ranges = highlight_ranges(text);
     let words: Vec<&str> = ranges.iter().map(|r| &text[r.clone()]).collect();
-    assert_eq!(words, ["@a.rs", "\"@b"]);
+    assert_eq!(words, ["@a.rs", "\"@b c\""]);
     // As the chip, which leaves the punctuation outside.
     assert_eq!(highlight_ranges("in @a.rs, or"), vec![3..8]);
 }

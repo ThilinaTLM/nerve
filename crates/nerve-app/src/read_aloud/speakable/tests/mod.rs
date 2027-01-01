@@ -84,6 +84,7 @@ fn inline_code_is_read_as_words() {
             "Edit `packages/contracts/src/settings.ts`.",
             "Edit settings dot ts.",
         ),
+        (r"Edit `C:\Users\me\settings.ts`.", "Edit settings dot ts."),
         (
             "Open `./voice-settings.svelte.ts`",
             "Open voice settings dot svelte dot ts.",

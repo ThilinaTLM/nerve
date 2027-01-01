@@ -16,6 +16,7 @@ use nerve_ui::motion::{AnimatedSize, Crossfade};
 use nerve_ui::prelude::*;
 use nerve_ui::style::{FONT_MONO, FONT_SANS, radius};
 
+use super::presentation::paths::basename;
 use super::skeleton::bar;
 
 /// A named glyph that replaces the tone's circled icon (`CardGlyph`).
@@ -503,13 +504,7 @@ impl ToolCard {
         };
         // A collapsed header names the file, not its whole path.
         let arg_text: SharedString = match (&arg.open, single_line) {
-            (Some(OpenTarget::Path { .. }), true) => arg
-                .text
-                .rsplit('/')
-                .next()
-                .unwrap_or(&arg.text)
-                .to_string()
-                .into(),
+            (Some(OpenTarget::Path { .. }), true) => basename(&arg.text).to_string().into(),
             _ => arg.text.clone(),
         };
         // The glyph sits over the indent, so a long argument wraps flush to
