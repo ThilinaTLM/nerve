@@ -1,5 +1,5 @@
 //! Dictation: record, transcribe on the daemon, insert where the inline chip
-//! ("Listening 0:15", "Transcribing") marks it. One recording app-wide
+//! ("Starting microphone", "Listening 0:15", "Transcribing") marks it. One recording app-wide
 //! ([`VoiceLock`]); Escape cancels, Alt+V toggles in the focused editor.
 
 use std::time::Duration;
@@ -237,9 +237,9 @@ impl PromptEditor {
                     let at = input.cursor_offset();
                     let chip = Atom {
                         range: at..at,
-                        label: "Listening".into(),
+                        label: "Starting microphone".into(),
                         icon: IconName::Mic,
-                        icon_color: TextColor::Status(Tone::Destructive),
+                        icon_color: TextColor::Muted,
                         title: None,
                     };
                     input.set_inline_chip(at, chip, cx);
@@ -380,16 +380,22 @@ impl PromptEditor {
     }
 
     /// Mirrors the voice state onto the editor's inline dictation chip
-    /// ("Listening 0:15", "Transcribing"), anchored where dictation started,
-    /// as in the web composer.
+    /// ("Starting microphone", "Listening 0:15", "Transcribing"), anchored
+    /// where dictation started.
     fn sync_dictation_chip(&mut self, cx: &mut Context<Self>) {
         let (label, color) = match &self.voice {
             Voice::Recording { recorder, .. } => {
-                let secs = recorder.elapsed().as_secs();
-                (
-                    format!("Listening {}:{:02}", secs / 60, secs % 60),
-                    TextColor::Status(Tone::Destructive),
-                )
+                let elapsed = recorder.elapsed();
+                if elapsed.is_zero() {
+                    // Words said now would be lost.
+                    ("Starting microphone".to_string(), TextColor::Muted)
+                } else {
+                    let secs = elapsed.as_secs();
+                    (
+                        format!("Listening {}:{:02}", secs / 60, secs % 60),
+                        TextColor::Status(Tone::Destructive),
+                    )
+                }
             }
             Voice::Transcribing { .. } => ("Transcribing".to_string(), TextColor::Muted),
             Voice::Idle => {

@@ -69,7 +69,7 @@ that no longer matches what you see.
 - **Clicking a suggestion chip sends its prompt**; use
   `click 'button=Create a PR' --button 3`, which only drafts it into the
   editor. (confirmed 2026-12-17)
-- **The mic fails under Xvfb** (no ALSA device): "Could not start the
+- **The mic fails under Xvfb** (no ALSA device): "could not start the
   microphone" is expected; dictation needs a real desktop. The attach
   button opens a portal file dialog, which Xvfb lacks. (confirmed 2026-12-17)
 - **The header row (suggestions, activity island) has a daemon-free

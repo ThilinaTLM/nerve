@@ -109,6 +109,11 @@ rodio = { version = "=0.23.0", default-features = false, features = [
 # Random relay paths.
 getrandom = "0.3"
 
+# Without it, Windows captures on a thread of normal priority and loses sound
+# while the computer is busy.
+[target.'cfg(target_os = "windows")'.dependencies]
+cpal = { version = "0.18.2", features = ["realtime"] }
+
 # GPUI's single-threaded web platform.
 [target.'cfg(target_family = "wasm")'.dependencies]
 nerve-log.workspace = true
