@@ -7427,7 +7427,7 @@ dependencies = [
 
 [[package]]
 name = "nerve-android"
-version = "0.47.3"
+version = "0.47.4"
 dependencies = [
  "android-activity",
  "android_logger",
@@ -7444,7 +7444,7 @@ dependencies = [
 
 [[package]]
 name = "nerve-app"
-version = "0.47.3"
+version = "0.47.4"
 dependencies = [
  "anyhow",
  "chrono",
@@ -7504,7 +7504,7 @@ dependencies = [
 
 [[package]]
 name = "nerve-client"
-version = "0.47.3"
+version = "0.47.4"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -7540,7 +7540,7 @@ dependencies = [
 
 [[package]]
 name = "nerve-compat"
-version = "0.47.3"
+version = "0.47.4"
 dependencies = [
  "icu_collator",
  "icu_normalizer",
@@ -7555,7 +7555,7 @@ dependencies = [
 
 [[package]]
 name = "nerve-config"
-version = "0.47.3"
+version = "0.47.4"
 dependencies = [
  "async-trait",
  "futures",
@@ -7581,7 +7581,7 @@ dependencies = [
 
 [[package]]
 name = "nerve-contracts"
-version = "0.47.3"
+version = "0.47.4"
 dependencies = [
  "indexmap",
  "nerve-compat",
@@ -7593,7 +7593,7 @@ dependencies = [
 
 [[package]]
 name = "nerve-contracts-derive"
-version = "0.47.3"
+version = "0.47.4"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -7602,7 +7602,7 @@ dependencies = [
 
 [[package]]
 name = "nerve-core"
-version = "0.47.3"
+version = "0.47.4"
 dependencies = [
  "async-trait",
  "futures",
@@ -7625,7 +7625,7 @@ dependencies = [
 
 [[package]]
 name = "nerve-desktop"
-version = "0.47.3"
+version = "0.47.4"
 dependencies = [
  "anyhow",
  "dirs 7.0.0",
@@ -7646,7 +7646,7 @@ dependencies = [
 
 [[package]]
 name = "nerve-extensions"
-version = "0.47.3"
+version = "0.47.4"
 dependencies = [
  "async-trait",
  "aws-lc-rs",
@@ -7685,7 +7685,7 @@ dependencies = [
 
 [[package]]
 name = "nerve-files"
-version = "0.47.3"
+version = "0.47.4"
 dependencies = [
  "gix-index",
  "globset",
@@ -7703,7 +7703,7 @@ dependencies = [
 
 [[package]]
 name = "nerve-git"
-version = "0.47.3"
+version = "0.47.4"
 dependencies = [
  "gix",
  "libc",
@@ -7720,7 +7720,7 @@ dependencies = [
 
 [[package]]
 name = "nerve-iroh"
-version = "0.47.3"
+version = "0.47.4"
 dependencies = [
  "iroh",
  "thiserror 2.0.21",
@@ -7730,7 +7730,7 @@ dependencies = [
 
 [[package]]
 name = "nerve-lab"
-version = "0.47.3"
+version = "0.47.4"
 dependencies = [
  "anyhow",
  "gpui",
@@ -7745,7 +7745,7 @@ dependencies = [
 
 [[package]]
 name = "nerve-log"
-version = "0.47.3"
+version = "0.47.4"
 dependencies = [
  "chrono",
  "log",
@@ -7759,7 +7759,7 @@ dependencies = [
 
 [[package]]
 name = "nerve-media"
-version = "0.47.3"
+version = "0.47.4"
 dependencies = [
  "flate2",
  "image",
@@ -7774,7 +7774,7 @@ dependencies = [
 
 [[package]]
 name = "nerve-net"
-version = "0.47.3"
+version = "0.47.4"
 dependencies = [
  "reqwest",
  "serde_json",
@@ -7786,7 +7786,7 @@ dependencies = [
 
 [[package]]
 name = "nerve-pi"
-version = "0.47.3"
+version = "0.47.4"
 dependencies = [
  "aws-lc-rs",
  "flate2",
@@ -7812,7 +7812,7 @@ dependencies = [
 
 [[package]]
 name = "nerve-process"
-version = "0.47.3"
+version = "0.47.4"
 dependencies = [
  "libc",
  "nerve-compat",
@@ -7826,7 +7826,7 @@ dependencies = [
 
 [[package]]
 name = "nerve-protocol"
-version = "0.47.3"
+version = "0.47.4"
 dependencies = [
  "async-trait",
  "futures",
@@ -7844,7 +7844,7 @@ dependencies = [
 
 [[package]]
 name = "nerve-sandbox"
-version = "0.47.3"
+version = "0.47.4"
 dependencies = [
  "async-trait",
  "nerve-compat",
@@ -7859,7 +7859,7 @@ dependencies = [
 
 [[package]]
 name = "nerve-server"
-version = "0.47.3"
+version = "0.47.4"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -7916,7 +7916,7 @@ dependencies = [
 
 [[package]]
 name = "nerve-storage"
-version = "0.47.3"
+version = "0.47.4"
 dependencies = [
  "aes-gcm",
  "getrandom 0.4.4",
@@ -7937,7 +7937,7 @@ dependencies = [
 
 [[package]]
 name = "nerve-tools"
-version = "0.47.3"
+version = "0.47.4"
 dependencies = [
  "async-trait",
  "nerve-compat",
@@ -7962,7 +7962,7 @@ dependencies = [
 
 [[package]]
 name = "nerve-ui"
-version = "0.47.3"
+version = "0.47.4"
 dependencies = [
  "anyhow",
  "gpui",
@@ -7977,7 +7977,7 @@ dependencies = [
 
 [[package]]
 name = "nerve-web"
-version = "0.47.3"
+version = "0.47.4"
 dependencies = [
  "nerve-app",
  "wasm-bindgen",
@@ -7985,7 +7985,7 @@ dependencies = [
 
 [[package]]
 name = "nerve-web-serve"
-version = "0.47.3"
+version = "0.47.4"
 dependencies = [
  "anyhow",
  "bytes",
@@ -7997,7 +7997,7 @@ dependencies = [
 
 [[package]]
 name = "nerve-workspace"
-version = "0.47.3"
+version = "0.47.4"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -15054,7 +15054,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.47.3"
+version = "0.47.4"
 dependencies = [
  "axum",
  "base64 0.23.1",
