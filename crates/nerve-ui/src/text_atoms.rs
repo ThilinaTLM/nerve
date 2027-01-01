@@ -23,6 +23,17 @@ pub struct Atom {
     pub icon_color: TextColor,
     /// Shown on hover: the full path or link.
     pub title: Option<SharedString>,
+    /// For a chip whose label changes while it shows.
+    pub live: Option<LiveLabel>,
+}
+
+/// Keeps a chip still while its label changes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LiveLabel {
+    /// At the chip's right end, such as a running time; may be empty.
+    pub detail: SharedString,
+    /// The chip is always at least as wide as with this label and detail.
+    pub widest: (SharedString, SharedString),
 }
 
 /// Finds atoms in a piece of text; ranges are relative to that text.

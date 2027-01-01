@@ -7,6 +7,7 @@ fn atom(range: Range<usize>, label: &str) -> Atom {
         icon: IconName::File,
         icon_color: TextColor::Muted,
         title: None,
+        live: None,
     }
 }
 
@@ -113,6 +114,7 @@ fn empty_atom_is_a_chip_between_characters() {
         icon: IconName::Mic,
         icon_color: TextColor::Default,
         title: None,
+        live: None,
     };
     let (display, map) = DisplayMap::build("abcd", &[chip], &[6]);
     let width = display.len() - 4;

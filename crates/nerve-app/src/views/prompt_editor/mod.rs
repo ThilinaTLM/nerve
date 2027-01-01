@@ -538,6 +538,7 @@ fn mention_atoms(text: &str, launches: &HashMap<String, LaunchChip>) -> Vec<Atom
                 icon,
                 icon_color: color,
                 title: Some(title.into()),
+                live: None,
             }
         })
         .collect()

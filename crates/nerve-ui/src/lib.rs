@@ -48,7 +48,7 @@ pub use label::{Label, TextColor};
 pub use provider_icon::provider_icon;
 pub use style::{ControlSize, Elevation, IconSize, StyledExt, TextRole, h_flex, v_flex};
 pub use text_area::{NavKey, TextArea, TextAreaEvent};
-pub use text_atoms::{Atom, AtomRecognizer};
+pub use text_atoms::{Atom, AtomRecognizer, LiveLabel};
 pub use theme::{ActiveTheme, Theme, ThemeId, Tone, set_theme};
 pub use touch::MenuGesture;
 
