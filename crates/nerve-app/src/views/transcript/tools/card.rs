@@ -217,6 +217,7 @@ type ActionHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 /// A footer pill action, such as "View details".
 #[derive(Clone)]
 pub struct CardAction {
+    pub icon: Option<IconName>,
     pub label: SharedString,
     pub aria_label: SharedString,
     pub on_click: ActionHandler,
@@ -229,10 +230,16 @@ impl CardAction {
         on_click: impl Fn(&mut Window, &mut App) + 'static,
     ) -> Self {
         Self {
+            icon: None,
             label: label.into(),
             aria_label: aria_label.into(),
             on_click: Rc::new(on_click),
         }
+    }
+
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
     }
 }
 
@@ -283,6 +290,11 @@ fn render_action(id: ElementId, action: CardAction) -> AnyElement {
         .size(CHIP_HEIGHT)
         .muted()
         .on_click(move |_: &ClickEvent, window, cx| handler(window, cx))
+        .children(action.icon.map(|icon| {
+            Icon::new(icon)
+                .size(IconSize::Small)
+                .color(TextColor::Muted)
+        }))
         .child(
             div()
                 .text_role(TextRole::Caption)

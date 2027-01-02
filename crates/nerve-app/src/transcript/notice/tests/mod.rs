@@ -432,6 +432,11 @@ fn a_pending_compaction_can_be_cancelled_and_the_rest_end_clearly() {
         queued.summary.as_deref(),
         Some("Runs after the current step.")
     );
+    assert_eq!(queued.badge, "compaction");
+    assert_eq!(
+        queued.chips,
+        vec![NoticeChip::toned("scheduled", NoticeTone::Info)]
+    );
     // Cancelled before it wrote anything, it leaves no card behind.
     assert_eq!(
         compaction_operation(&operation("cancelled", "", None), true),

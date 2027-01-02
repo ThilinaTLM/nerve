@@ -174,11 +174,13 @@ pub fn compaction_operation(operation: &CompactionOperation, on_path: bool) -> O
                 NoticeTone::Neutral,
                 NoticeGlyph::Compaction,
                 false,
-                "compact_scheduled",
+                "compaction",
                 reason,
                 "Compaction scheduled",
             );
             out.summary = Some("Runs after the current step.".to_string());
+            out.chips
+                .push(NoticeChip::toned("scheduled", NoticeTone::Info));
             out.action = Some(NoticeAction {
                 kind: NoticeActionKind::CancelCompaction,
                 label: "Cancel".to_string(),
