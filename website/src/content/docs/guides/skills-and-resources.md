@@ -21,16 +21,31 @@ A skill is a Markdown file with a name and a description, which the agent reads 
 2. Add a `SKILL.md` file with a `description`. The folder name, in lowercase with hyphens, is the skill's name.
 3. Open **Settings → Skills** to confirm Nerve found it.
 
-To get started quickly, switch to the **Forge** profile and ask the agent to create a skill for you. Enable the built-in **engineering-docs** skill to have the agent write, maintain, or audit your project's architecture docs and proposals, and **prompt-engineering** to have it write, review, or debug prompts, tool descriptions, skills, and `AGENTS.md` files for your own agents. The same profile [builds extensions](/guides/build-extensions/).
+To get started quickly, switch to the **Forge** profile and ask the agent to create a skill for you. It uses the built-in **skillsmith** skill, which also improves, reviews, and generalizes skills you have. If you want, a skill can collect notes while agents use it; ask for a retro to fold them into the skill as one change you review. The same profile [builds extensions](/guides/build-extensions/).
+
+Enable the built-in **prompt-engineering** skill to have the agent write, review, or debug prompts, tool descriptions, and `AGENTS.md` files for your own agents.
 
 If two skills share a name, the project's wins over your own. The [resource reference](/reference/resources/) lists the exact order and discovery rules.
+
+## Make a project ready for agents
+
+Turn on the built-in **agentify** skill in **Settings → Skills** and ask the agent to agentify your project. It inspects the project, shows you one plan, and after you confirm converts what you have into this structure:
+
+| Place            | Holds                                                                                              |
+| ---------------- | -------------------------------------------------------------------------------------------------- |
+| `docs/`          | How the system is built and why, business rules, and runbooks, kept short                          |
+| `local/`         | Proposals, test evidence, and scratch work, ignored by Git                                         |
+| `AGENTS.md`      | Commands and rules, and where to find the rest                                                     |
+| `.nerve/skills/` | Optional skills for jobs in this project, such as `qa`, `debug`, `db-use`, or `production-release` |
+
+If your project is a folder with several repositories, `docs/` and `local/` go in that folder and each repository gets its own `AGENTS.md`. Ask again later to update the docs, write or retire a proposal, or audit the setup.
 
 ## Turn skills on or off
 
 Open **Settings → Skills** to see each skill's source and switch it on or off without deleting its file.
 
 - Skills you write are on by default, but a skill isn't offered to the agent until you approve it. A new or changed user or project skill shows **Needs review** in **Settings → Skills**, where you see every file in its folder with scripts marked. Built-in skills need no approval, and a skill you save in Settings stays approved.
-- Built-in Nerve skills and Agent Browser or Browser Valet guidance are off by default; the **Forge** profile turns on **configure-nerve** and **prompt-engineering**. Enabled ones add their name and description to the agent's instructions.
+- Built-in Nerve skills and Agent Browser or Browser Valet guidance are off by default; the **Forge** profile turns on **configure-nerve**, **skillsmith**, and **prompt-engineering**. Enabled ones add their name and description to the agent's instructions.
 
 Use **User** scope to set defaults for all projects and **Project** scope to share overrides with your team. Source labels explain why a value is on or off, and **Reset** removes an override so the value is inherited again. A profile can also turn skills on or off for conversations that use it.
 

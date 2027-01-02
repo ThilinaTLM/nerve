@@ -50,7 +50,7 @@ Text that comes from outside (a fetched page, a file, a tool result, a user's up
 
 ## Size
 
-Every line is paid for on every request and competes for attention with every other line. Move detail that only some tasks need into on-demand material (`reference/skills.md`) and leave a one-line pointer that says when to read it.
+Every line is paid for on every request and competes for attention with every other line. Move detail that only some tasks need into on-demand material (`../skillsmith/reference/writing.md`) and leave a one-line pointer that says when to read it.
 
 ## Check
 

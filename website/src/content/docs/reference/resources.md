@@ -27,7 +27,7 @@ Effective skill discovery is first-name-wins in this order:
 
 Within each skills root, Nerve recursively discovers `SKILL.md`, accepts direct root `.md` files, and honors `.gitignore`, `.ignore`, and `.fdignore`. Skills require a description; directory-based names must match their parent directory and use lowercase letters, digits, and single hyphens. Invalid files are omitted with diagnostics. `disable-model-invocation: true` keeps a skill out of model-visible discovery while preserving explicit application use.
 
-Built-in Nerve, Agent Browser and Browser Valet skills are disabled by default. The built-in **Forge** profile requires `configure-nerve`. A disabled skill contributes neither metadata nor instructions to the agent system prompt. Settings toggles do not delete source files, and changes apply to subsequent agent runs.
+Built-in Nerve, Agent Browser and Browser Valet skills are disabled by default. The built-in **Forge** profile requires `configure-nerve`, `skillsmith` and `prompt-engineering`. A disabled skill contributes neither metadata nor instructions to the agent system prompt. Settings toggles do not delete source files, and changes apply to subsequent agent runs.
 
 Project definitions therefore take precedence over global, built-in, and browser CLI definitions with the same name. Built-in Nerve skills take precedence over same-named Agent Browser guidance. Inspect the Settings Skills view to see discovered scope and effective state.
 
@@ -55,7 +55,7 @@ A project `config/agent.json` stores only its own choices:
     "skills": {
       "defaults": { "file": true, "nerve": false },
       "file": { "release": false },
-      "nerve": { "engineering-docs": true },
+      "nerve": { "agentify": true },
       "agentBrowser": { "core": true }
     }
   }

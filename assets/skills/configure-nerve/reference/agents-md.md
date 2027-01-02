@@ -20,7 +20,7 @@
 | Use                                                  | When                                                                                                                                                                                      |
 | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `AGENTS.md`                                          | The rule applies to all work in the project and fits in a few lines: commands to run, conventions, where things live. Every agent pays for every line on every request, so keep it small. |
-| A skill (`reference/skills.md`)                      | The guidance is long, or applies to one kind of task. The agent sees only its description until the task matches.                                                                         |
+| A skill (`../skillsmith/SKILL.md`)                      | The guidance is long, or applies to one kind of task. The agent sees only its description until the task matches.                                                                         |
 | Profile instructions (`reference/agent-profiles.md`) | The guidance belongs to one way of working or one teammate, not to the project.                                                                                                           |
 
 Move a section out of `AGENTS.md` into a skill when it grows past what every task needs.

@@ -33,19 +33,6 @@ fn built_in_descriptions_and_paths_keep_their_shape() {
     for skill in &skills {
         assert!(skill.description.starts_with("Use when "), "{}", skill.name);
     }
-    let docs = skills
-        .iter()
-        .find(|s| s.name == "engineering-docs")
-        .unwrap();
-    assert!(docs.description.len() < 200);
-    for file in [
-        "reference/agent-files.md",
-        "reference/architecture.md",
-        "reference/proposals.md",
-        "scripts/doccheck.mjs",
-    ] {
-        assert!(root.join("engineering-docs").join(file).exists(), "{file}");
-    }
     for name in [
         "unknown",
         "planning",

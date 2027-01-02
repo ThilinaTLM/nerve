@@ -36,7 +36,7 @@ Keep the inputs and the criteria beside the text, so the next editor can run the
 | Picks the wrong tool, or wavers between two         | Tools overlap; descriptions do not say when to use each                   | Merge the tools or state the split in both descriptions (`reference/tools.md`)         |
 | Malformed tool calls                                | The schema permits them; ambiguous parameter names                        | Enums, clearer names, a flatter structure                                              |
 | Repeats a call or pages through output              | Results hide their state, or are long without a way to narrow             | Clear result states; short by default with a pointer to the rest                       |
-| Skill never loads, or loads for the wrong tasks     | The description names the contents, not the trigger                       | Rewrite the description as "Use when …" and name the neighbour (`reference/skills.md`) |
+| Skill never loads, or loads for the wrong tasks     | The description names the contents, not the trigger                       | Rewrite the description as "Use when …" and name the neighbour (`../skillsmith/reference/writing.md`) |
 | Reads many files to answer one question             | Detail is split by topic, not by task; pointers lack a "when"             | Regroup by task; say when to read each file                                            |
 | Works alone, fails in production                    | Another text in the context conflicts, or real values differ from samples | Test with the full context and real values; say which text wins                        |
 

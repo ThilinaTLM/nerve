@@ -27,7 +27,7 @@
 
 **Plans**
 
-- Designs, staged work and follow-up lists go in `plans/`; read `plans/README.md` before you write or change one. It replaces the `engineering-docs` skill in this repository: do not use that skill here, because its `docs/proposals/` layout and headers differ.
+- Designs, staged work and follow-up lists go in `plans/`; read `plans/README.md` before you write or change one. It replaces `local/proposals/` of the built-in `agentify` skill in this repository: keep the format and the tracked folder described there.
 - When your change does a task of a plan, tick it in the same pull request, and delete the plan when nothing is left.
 
 **Agent-facing content**

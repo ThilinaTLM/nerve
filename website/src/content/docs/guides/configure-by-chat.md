@@ -13,7 +13,7 @@ You don't have to learn Nerve's configuration files. Start a conversation with t
 
 Start a new conversation and select the **Forge** profile in the composer.
 
-Forge is a built-in lead profile. It requires the built-in **configure-nerve** skill, so the skill is on for that conversation without any change to your skill settings. In another profile, the agent only uses it when you turn it on in **Settings → Skills** and ask to configure or extend Nerve. Forge also turns on **prompt-engineering**, which guides how the agent words the skills, instructions, and tool descriptions it writes for you. See [Agent profiles](/reference/agent-profiles/).
+Forge is a built-in lead profile. It requires the built-in **configure-nerve** skill, so the skill is on for that conversation without any change to your skill settings. In another profile, the agent only uses it when you turn it on in **Settings → Skills** and ask to configure or extend Nerve. Forge also turns on **skillsmith**, which creates and improves skills, and **prompt-engineering**, which guides how the agent words the instructions and tool descriptions it writes for you. See [Agent profiles](/reference/agent-profiles/).
 
 ## What you can ask for
 

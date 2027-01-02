@@ -18,7 +18,7 @@ Tool, parameter and field names explain themselves: `user_id` rather than `user`
 - **Say when to use it,** and when another tool is the better choice.
 - **Keep units, defaults, limits and one format example.** Leave out what the schema already states and details the model cannot act on.
 - **Keep restrictions in the description.** A rule such as "only on the user's explicit request" must stay with the tool, because the description is the only text guaranteed to be present when the tool is called. Shortening a description must not weaken its safety boundary.
-- **Move long workflows out** into instructions loaded on demand (`reference/skills.md`), and keep enough in the description to call the tool correctly and safely.
+- **Move long workflows out** into instructions loaded on demand (`../skillsmith/reference/writing.md`), and keep enough in the description to call the tool correctly and safely.
 
 ## Schemas
 
