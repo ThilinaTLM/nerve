@@ -127,6 +127,8 @@ pub struct MenuContext {
     pub rewind_locked: bool,
     /// Rewind, Fork and Edit are offered (not for a read-only conversation).
     pub branching: bool,
+    /// A sub-agent takes prompts only from its lead: no Edit.
+    pub sub_agent: bool,
     pub read_aloud: ReadAloud,
     /// The source byte of the message's text at the pointer.
     pub at: Option<usize>,
@@ -242,6 +244,7 @@ pub fn menu_model(target: &Target, ctx: MenuContext) -> Vec<MenuLine> {
         user: true,
     } = target
         && ctx.branching
+        && !ctx.sub_agent
     {
         actions.push(MenuItem {
             disabled: ctx.rewind_locked,
@@ -716,6 +719,7 @@ impl TranscriptView {
         let ctx = MenuContext {
             rewind_locked: host.is_some_and(|h| h.hub.read(cx).rewind_locked(&conversation_id, cx)),
             branching: host.is_some(),
+            sub_agent: host.is_some_and(|h| h.hub.read(cx).is_sub_agent(&conversation_id, cx)),
             read_aloud: if self.reading.is_reading(&row.key) {
                 ReadAloud::Stop
             } else if self.reading.available() {

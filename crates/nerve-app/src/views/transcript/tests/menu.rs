@@ -105,6 +105,17 @@ fn omits_rewind_and_edit_for_a_read_only_conversation() {
 }
 
 #[test]
+fn a_sub_agents_prompts_cannot_be_edited() {
+    let ctx = MenuContext {
+        sub_agent: true,
+        ..idle()
+    };
+    let lines = menu_model(&user_target(), ctx);
+    assert!(find(&lines, "Edit message").is_none());
+    assert!(find(&lines, "Fork from here").is_some());
+}
+
+#[test]
 fn a_streaming_reply_has_nothing_stored_to_act_on() {
     let lines = menu_model(
         &Target::Message {
