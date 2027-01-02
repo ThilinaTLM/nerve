@@ -71,26 +71,30 @@ fn a_launch_setting_beats_a_recommendation_but_not_a_requirement() {
 }
 
 #[test]
-fn rows_put_unavailable_models_and_the_default_first() {
+fn rows_are_sorted_by_provider_then_name() {
     let setup = setup(
-        on("default"),
+        on("z-default"),
         &[
-            entry("a", "subagent", json!({ "recommendations": on("used") })),
-            entry("b", "subagent", json!({ "recommendations": on("gone") })),
+            entry("a", "subagent", json!({ "recommendations": on("gone") })),
             entry(
-                "c",
+                "b",
                 "subagent",
                 json!({ "recommendations": on("unlisted") }),
             ),
         ],
-        &["spare", "used", "default"],
+        &["z-default", "spare", "other"],
     );
-    let available = |m: &ModelRef| m.model_id != "gone";
-    let unlisted = setup.unlisted(available);
+    let unlisted = setup.unlisted(|m| m.model_id != "gone");
     assert_eq!(unlisted, [model("unlisted")]);
+    // By the shown names, whatever their case, and not by use.
+    let names = |m: &ModelRef| match m.model_id.as_str() {
+        "other" => ("alpha".into(), "Zeta".into()),
+        "spare" => ("Beta".into(), "apple".into()),
+        id => ("Beta".into(), id.to_uppercase()),
+    };
     assert_eq!(
-        setup.rows(available, &unlisted),
-        ["gone", "default", "used", "spare"].map(model)
+        setup.rows(names, &unlisted),
+        ["other", "spare", "gone", "z-default"].map(model)
     );
 }
 
@@ -98,7 +102,10 @@ fn rows_put_unavailable_models_and_the_default_first() {
 fn an_empty_list_misses_nothing_and_shows_what_is_used() {
     let setup = setup(on("a"), &[], &[]);
     assert!(setup.unlisted(|_| true).is_empty());
-    assert_eq!(setup.rows(|_| true, &[]), [model("a")]);
+    assert_eq!(
+        setup.rows(|m| (m.provider.clone(), m.model_id.clone()), &[]),
+        [model("a")]
+    );
 }
 
 #[test]

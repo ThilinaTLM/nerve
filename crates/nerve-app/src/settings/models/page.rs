@@ -789,7 +789,10 @@ impl SettingsPage for ModelsPage {
             blocks.push(("", self.connect_notice(cx)));
         }
         let hidden = self.unlisted();
-        let rows = self.setup.rows(|m| self.info(m).is_some(), &hidden);
+        let rows = self.setup.rows(
+            |m| (provider_display_name(&m.provider), self.name(m)),
+            &hidden,
+        );
         if !rows.is_empty() {
             blocks.push(("list", self.list(&rows, cx)));
         } else if !self.offered().is_empty() {

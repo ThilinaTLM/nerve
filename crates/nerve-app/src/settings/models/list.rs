@@ -87,13 +87,19 @@ impl ModelsPage {
         }
         let item = PageItem::new(format!("model-{id}"), name.clone())
             .leading(Icon::new(provider_icon(provider, model_id)))
+            .badge(
+                Label::new(provider_display_name(provider))
+                    .role(TextRole::Caption)
+                    .color(TextColor::Muted)
+                    .truncate(),
+            )
             .no_chevron()
             .when(!chips.is_empty(), |item| {
                 item.below(h_flex().flex_wrap().gap_1().children(chips))
             });
         let item = match problem {
             Some(problem) => item.problem(problem),
-            None => item.summary(provider_display_name(provider)),
+            None => item,
         };
         let model = model.clone();
         if users.is_empty() {
@@ -120,11 +126,24 @@ impl ModelsPage {
     }
 
     pub(super) fn list(&self, rows: &[ModelRef], cx: &mut Context<Self>) -> AnyElement {
-        let rows: Vec<PageItem> = rows.iter().map(|model| self.row(model, cx)).collect();
+        // The rows are sorted by provider, so each provider gets one card.
+        let groups: Vec<PageList> = rows
+            .chunk_by(|a, b| {
+                provider_display_name(&a.provider) == provider_display_name(&b.provider)
+            })
+            .map(|group| {
+                let provider = &group[0].provider;
+                PageList::new(
+                    SharedString::from(format!("models-list-{provider}")),
+                    format!("{} models", provider_display_name(provider)),
+                )
+                .rows(group.iter().map(|model| self.row(model, cx)))
+            })
+            .collect();
         v_flex()
             .w_full()
-            .gap_2()
-            .child(PageList::new("models-list", "Models").rows(rows))
+            .gap_3()
+            .children(groups)
             .when(self.setup.listed.is_empty(), |el| {
                 el.child(
                     Label::new("The composer offers every model. Add models to offer only those.")
