@@ -274,17 +274,27 @@ enum CompactButton {
     ScheduleAfterPrompts,
     CancelScheduled,
     Compacting,
+    /// All of the history is recent enough to keep.
+    Nothing,
 }
 
 impl CompactButton {
-    fn of(compaction: Option<CompactionOperationStatus>, busy: bool, prompts: bool) -> Self {
+    /// `compactable`: the server's answer for the idle conversation, if it is known.
+    fn of(
+        compaction: Option<CompactionOperationStatus>,
+        busy: bool,
+        prompts: bool,
+        compactable: Option<bool>,
+    ) -> Self {
         match compaction {
             Some(CompactionOperationStatus::Queued) => Self::CancelScheduled,
             Some(CompactionOperationStatus::Running | CompactionOperationStatus::Stopping) => {
                 Self::Compacting
             }
             _ if busy && prompts => Self::ScheduleAfterPrompts,
+            // By the time it runs there may be something.
             _ if busy => Self::Schedule,
+            _ if compactable == Some(false) => Self::Nothing,
             _ => Self::Now,
         }
     }
@@ -296,6 +306,7 @@ impl CompactButton {
             Self::ScheduleAfterPrompts => "Compact after queued prompts",
             Self::CancelScheduled => "Cancel scheduled compaction",
             Self::Compacting => "Compacting…",
+            Self::Nothing => "Nothing to compact yet",
         }
     }
 }
@@ -366,7 +377,12 @@ impl Composer {
                 let queue = &c.read(cx).queue;
                 queue.iter().any(|input| input.source == InputSource::User)
             });
-        let compact = CompactButton::of(self.compaction(cx), hub.is_busy(cx), prompts_queued);
+        let compact = CompactButton::of(
+            self.compaction(cx),
+            hub.is_busy(cx),
+            prompts_queued,
+            usage.as_ref().and_then(|u| u.compactable),
+        );
         let project_id = self.project_id(cx);
         let project = project_id.as_deref().and_then(|pid| hub.project(pid, cx));
         let status = hub
@@ -492,7 +508,8 @@ impl Composer {
                 .into_any_element(),
             ],
         };
-        let compact_disabled = compact == CompactButton::Compacting || id.is_none();
+        let compact_disabled =
+            matches!(compact, CompactButton::Compacting | CompactButton::Nothing) || id.is_none();
 
         // Header actions: copy the session details, open the system prompt,
         // open the tool definitions (the web's `ConversationContextActions`
@@ -678,7 +695,7 @@ impl Composer {
                                 CompactButton::CancelScheduled => {
                                     this.hub.update(cx, |hub, cx| hub.cancel_compaction(id, cx))
                                 }
-                                CompactButton::Compacting => {}
+                                CompactButton::Compacting | CompactButton::Nothing => {}
                             }
                         })),
                 ),

@@ -387,6 +387,12 @@ impl Composer {
         // A finished turn can change what is worth suggesting (git state).
         if self.was_busy && !busy {
             self.state.update(cx, |s, cx| s.invalidate_suggestions(cx));
+            // The open panel shows the tokens, and whether there is something to compact.
+            if self.panel == Some(Panel::Context)
+                && let Some(id) = self.conversation_id().map(str::to_string)
+            {
+                self.state.update(cx, |s, cx| s.load_usage(&id, cx));
+            }
         }
         self.was_busy = busy;
         self.load_target(cx);

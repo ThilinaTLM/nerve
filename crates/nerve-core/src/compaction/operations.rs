@@ -318,6 +318,36 @@ impl Engine {
         status: Status,
         text: Option<&str>,
     ) {
+        self.end_compaction(conversation_id, operation_id, |operation| {
+            operation.status = status;
+            if status == Status::Completed {
+                operation.event_id = Some(operation.id.clone());
+                operation.summary_preview = tail(text.unwrap_or_default());
+            } else if status == Status::Failed {
+                operation.error_message = text.map(str::to_owned);
+            }
+        });
+    }
+
+    pub(crate) fn settle_nothing_to_compact(
+        &self,
+        conversation_id: &str,
+        operation_id: &str,
+        message: &str,
+    ) {
+        self.end_compaction(conversation_id, operation_id, |operation| {
+            operation.status = Status::Failed;
+            operation.error_message = Some(message.to_owned());
+            operation.nothing_to_compact = Some(true);
+        });
+    }
+
+    fn end_compaction(
+        &self,
+        conversation_id: &str,
+        operation_id: &str,
+        change: impl FnOnce(&mut CompactionOperation),
+    ) {
         let now = self.now();
         {
             let mut live = self.live();
@@ -326,14 +356,8 @@ impl Engine {
                 return;
             }
             live.compactions.update(conversation_id, |operation| {
-                operation.status = status;
                 operation.ended_at = Some(now);
-                if status == Status::Completed {
-                    operation.event_id = Some(operation.id.clone());
-                    operation.summary_preview = tail(text.unwrap_or_default());
-                } else if status == Status::Failed {
-                    operation.error_message = text.map(str::to_owned);
-                }
+                change(operation);
             });
         }
         self.publish_compaction(conversation_id);

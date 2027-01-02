@@ -144,6 +144,8 @@ pub(super) struct MessageState {
     pub(super) retry: Option<RetryClock>,
     /// (created at, input id) of every stored user message.
     user_inputs: Vec<(String, Option<String>)>,
+    /// When the user sent the newest stored prompt.
+    last_sent: Option<String>,
     /// Input ids whose stored message exists.
     delivered: HashSet<String>,
     /// Every event id on the head path.
@@ -185,7 +187,14 @@ impl Transcript {
         }
         // Anything but an execution state means the run went on.
         self.msg.retry = None;
-        if let ConversationEvent::UserMessage { input_id, .. } = event {
+        if let ConversationEvent::UserMessage {
+            input_id, payload, ..
+        } = event
+        {
+            let sent = payload.accepted_at.as_ref().unwrap_or(&created_at);
+            if self.msg.last_sent.as_ref().is_none_or(|last| last < sent) {
+                self.msg.last_sent = Some(sent.clone());
+            }
             self.msg.user_inputs.push((created_at, input_id.clone()));
             if let Some(input_id) = input_id {
                 self.msg.delivered.insert(input_id.clone());
@@ -477,6 +486,12 @@ impl Transcript {
     /// `answers_first`: prompts ahead of a scheduled one get a step before it.
     fn compaction_tail(&self, answers_first: bool) -> Option<NewRow> {
         let operation = self.msg.ctx.compaction.as_ref()?;
+        // "Nothing to compact" has been read once the user goes on.
+        if operation.nothing_to_compact == Some(true)
+            && self.msg.last_sent.as_ref() > operation.ended_at.as_ref()
+        {
+            return None;
+        }
         let key = event_key(&operation.id, 0);
         // The stored checkpoint replaces its operation.
         if self.is_stored(&key) {

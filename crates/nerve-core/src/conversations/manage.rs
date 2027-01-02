@@ -268,8 +268,15 @@ impl Engine {
     }
 
     pub async fn usage(&self, id: &str) -> Result<ConversationGetUsageResult> {
-        let id = id.to_owned();
-        self.read_db(move |db| store::events::usage(db, &id)).await
+        let key = id.to_owned();
+        let mut usage = self
+            .read_db(move |db| store::events::usage(db, &key))
+            .await?;
+        // A run changes the answer with every step.
+        if !self.is_executing(id) {
+            usage.compactable = self.compactable(id).await;
+        }
+        Ok(usage)
     }
 
     /// A page of the selected path for a client, newest first.

@@ -68,10 +68,18 @@ fn the_compact_button_schedules_during_a_run_and_cancels_until_it_starts() {
         (Some(Status::Running), true, CompactButton::Compacting),
         (Some(Status::Stopping), true, CompactButton::Compacting),
     ] {
-        assert_eq!(CompactButton::of(compaction, busy, false), expected);
+        assert_eq!(CompactButton::of(compaction, busy, false, None), expected);
     }
     assert_eq!(
-        CompactButton::of(None, true, true),
+        CompactButton::of(None, true, true, None),
         CompactButton::ScheduleAfterPrompts
+    );
+    // Only an idle conversation with nothing to summarize has no use for it.
+    let idle = |compactable| CompactButton::of(None, false, false, compactable);
+    assert_eq!(idle(Some(false)), CompactButton::Nothing);
+    assert_eq!(idle(Some(true)), CompactButton::Now);
+    assert_eq!(
+        CompactButton::of(None, true, false, Some(false)),
+        CompactButton::Schedule
     );
 }

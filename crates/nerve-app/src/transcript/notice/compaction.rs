@@ -236,6 +236,25 @@ pub fn compaction_operation(operation: &CompactionOperation, on_path: bool) -> O
                 Some("Compaction stopped early. Conversation history is unchanged.".to_string());
             out
         }
+        // Not a failure for the user. An automatic one is: its run cannot go on.
+        Status::Failed
+            if operation.nothing_to_compact == Some(true) && operation.reason == Reason::Manual =>
+        {
+            if !on_path {
+                return None;
+            }
+            let mut out = header(
+                NoticeTone::Neutral,
+                NoticeGlyph::Compaction,
+                false,
+                "compaction",
+                reason,
+                "Nothing to compact",
+            );
+            out.summary = operation.error_message.clone();
+            out.chips.push(NoticeChip::new("skipped"));
+            out
+        }
         Status::Failed => {
             if !on_path {
                 return None;

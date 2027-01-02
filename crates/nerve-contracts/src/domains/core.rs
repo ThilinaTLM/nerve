@@ -780,6 +780,13 @@ pub struct CompactionOperation {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub error_message: ::std::option::Option<::std::string::String>,
+    /// Failed only because everything since the last checkpoint is recent enough to keep.
+    #[serde(
+        rename = "nothingToCompact",
+        default,
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub nothing_to_compact: ::std::option::Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
@@ -1815,6 +1822,13 @@ pub struct ConversationGetUsageResult {
     #[contract(int, range(min = 0))]
     #[serde(rename = "subagentCount")]
     pub subagent_count: u64,
+    /// Whether a compaction now would summarize anything; absent when unknown.
+    #[serde(
+        rename = "compactable",
+        default,
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub compactable: ::std::option::Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]

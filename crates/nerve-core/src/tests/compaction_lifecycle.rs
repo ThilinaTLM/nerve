@@ -636,3 +636,19 @@ async fn a_prompt_left_by_a_failed_run_goes_before_the_compaction_behind_it() {
     f.idle().await;
     assert_eq!(f.status(), Some(Status::Completed));
 }
+
+#[tokio::test]
+async fn a_short_history_has_nothing_to_compact_and_says_so() {
+    let f = fixture(10).await;
+    let compactable = async |f: &Fixture| f.h.engine.usage(&f.id).await.unwrap().compactable;
+    assert_eq!(compactable(&f).await, Some(false));
+    f.compact().await;
+    eventually!(f.status() == Some(Status::Failed));
+    let ended = f.operation().unwrap();
+    assert_eq!(ended.nothing_to_compact, Some(true));
+    assert!(ended.error_message.unwrap().contains("Nothing to compact"));
+    assert_eq!(f.requests(), 0);
+    f.idle().await;
+    history(&f.h, &f.id, 3_000).await;
+    assert_eq!(compactable(&f).await, Some(true));
+}

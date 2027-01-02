@@ -966,3 +966,32 @@ fn a_running_call_above_a_finished_one_keeps_the_row_quiet() {
     assert_eq!(view.label.as_deref(), Some("Reading results…"));
     assert!(!view.retry_eligible);
 }
+
+#[test]
+fn nothing_to_compact_shows_until_the_user_goes_on() {
+    let mut nothing = compaction("failed", 5);
+    nothing.nothing_to_compact = Some(true);
+    nothing.ended_at = Some(at(6));
+    nothing.error_message = Some("Nothing to compact yet.".into());
+    let shown = |sent: i64| {
+        let mut transcript = history(
+            vec![user("evt_1", None, None, "go", sent)],
+            Some("evt_1".into()),
+        );
+        transcript.sync(
+            RunContext {
+                compaction: Some(nothing.clone()),
+                ..RunContext::default()
+            },
+            T0 + 20_000,
+        );
+        transcript.rows().iter().find_map(|row| match &row.kind {
+            RowKind::Compaction(notice) => Some(notice.clone()),
+            _ => None,
+        })
+    };
+    let notice = shown(0).expect("shown");
+    assert_eq!(notice.error, None);
+    assert_eq!(notice.summary.as_deref(), Some("Nothing to compact yet."));
+    assert!(shown(8).is_none());
+}

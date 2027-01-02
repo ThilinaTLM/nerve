@@ -9,7 +9,7 @@ use crate::engine::Engine;
 use crate::error::{Error, Result};
 use crate::event::Event;
 use crate::live::Cancel;
-use crate::ports::{ModelRequest, ResolvedModel, StreamEvent};
+use crate::ports::{CompactionCapture, ModelRequest, ResolvedModel, StreamEvent};
 use crate::store::{self, events::NewEvent};
 use nerve_compat::text;
 use nerve_contracts::{
@@ -18,8 +18,19 @@ use nerve_contracts::{
 };
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 const CANCELLED: &str = "Summarization aborted";
+const NOTHING: &str = "Nothing to compact yet. Recent messages are kept as they are, and there is nothing older to summarize.";
+
+/// What a compaction would do now.
+struct Plan {
+    capture: CompactionCapture,
+    resolved: ResolvedModel,
+    policy: policy::Policy,
+    /// `None`: nothing is older than what stays verbatim.
+    preparation: Option<plan::Preparation>,
+}
 
 async fn abortable<T>(cancel: &Cancel, work: impl Future<Output = T>) -> Result<T> {
     tokio::select! {
@@ -145,12 +156,13 @@ impl Engine {
         };
         let result = self.compact_into(conversation_id, cancel, &operation).await;
         match &result {
-            Ok((_, summary)) => self.settle_compaction(
+            Ok(Some((_, summary))) => self.settle_compaction(
                 conversation_id,
                 &operation.id,
                 Status::Completed,
                 Some(summary),
             ),
+            Ok(None) => self.settle_nothing_to_compact(conversation_id, &operation.id, NOTHING),
             Err(_) if cancel.is_cancelled() => {
                 self.stopping_compaction(conversation_id, &operation.id);
                 self.settle_compaction(conversation_id, &operation.id, Status::Cancelled, None);
@@ -162,41 +174,72 @@ impl Engine {
                 Some(&error.message),
             ),
         }
-        result.map(|(model, _)| model)
+        match result? {
+            Some((model, _)) => Ok(model),
+            None => Err(Error::conflict(NOTHING)),
+        }
     }
 
-    async fn compact_into(
-        &self,
-        conversation_id: &str,
-        cancel: &Cancel,
-        operation: &CompactionOperation,
-    ) -> Result<(ModelSelection, String)> {
-        if cancel.is_cancelled() {
-            return Err(Error::conflict(CANCELLED));
-        }
+    async fn plan_compaction(&self, conversation_id: &str) -> Result<Plan> {
         let ports = self.ports();
-        let (capture, resolved, path, mut options) = loop {
-            let capture = abortable(
-                cancel,
-                ports.configuration.capture_compaction(conversation_id),
-            )
-            .await??;
-            let resolved = abortable(cancel, ports.models.resolve(&capture.model)).await??;
+        loop {
+            let capture = ports
+                .configuration
+                .capture_compaction(conversation_id)
+                .await?;
+            let resolved = ports.models.resolve(&capture.model).await?;
             let key = conversation_id.to_owned();
             let path = self
                 .read_db(move |db| store::events::path(db, &key))
                 .await?;
             let mut options = ProjectionOptions::default();
             self.load_projection(&path, &mut options).await?;
-            if (capture.is_current)() {
-                break (capture, resolved, path, options);
+            if !(capture.is_current)() {
+                continue;
             }
+            options.clearing = clearing_policy(capture.tool_output_clearing);
+            let window = resolved.model["contextWindow"].as_f64().unwrap_or(0.0);
+            let policy = policy::derive(window, &capture.settings);
+            let preparation = plan::prepare(&path, policy.keep_recent_tokens, &options)?;
+            return Ok(Plan {
+                capture,
+                resolved,
+                policy,
+                preparation,
+            });
+        }
+    }
+
+    /// Whether a compaction would summarize anything now; `None` when that is unknown or
+    /// takes long to find out.
+    pub(crate) async fn compactable(&self, conversation_id: &str) -> Option<bool> {
+        let engine = self.clone();
+        let id = conversation_id.to_owned();
+        // A task of its own: giving up on it must not cut off a renewal of credentials.
+        let plan = tokio::spawn(async move { engine.plan_compaction(&id).await });
+        let plan = tokio::time::timeout(Duration::from_secs(1), plan).await;
+        Some(plan.ok()?.ok()?.ok()?.preparation.is_some())
+    }
+
+    /// `None` when there is nothing to summarize.
+    async fn compact_into(
+        &self,
+        conversation_id: &str,
+        cancel: &Cancel,
+        operation: &CompactionOperation,
+    ) -> Result<Option<(ModelSelection, String)>> {
+        if cancel.is_cancelled() {
+            return Err(Error::conflict(CANCELLED));
+        }
+        let Plan {
+            capture,
+            resolved,
+            policy,
+            preparation,
+        } = abortable(cancel, self.plan_compaction(conversation_id)).await??;
+        let Some(preparation) = preparation else {
+            return Ok(None);
         };
-        options.clearing = clearing_policy(capture.tool_output_clearing);
-        let window = resolved.model["contextWindow"].as_f64().unwrap_or(0.0);
-        let policy = policy::derive(window, &capture.settings);
-        let preparation = plan::prepare(&path, policy.keep_recent_tokens, &options)?
-            .ok_or_else(|| Error::conflict("No safe advancing compaction boundary"))?;
         let budget = summary::budget(
             policy.summary_reserve_tokens,
             resolved.model["maxTokens"].as_f64(),
@@ -255,7 +298,7 @@ impl Engine {
         }
         self.append_checkpoint(conversation_id, &operation.id, cancel, payload)
             .await?;
-        Ok((capture.model, text))
+        Ok(Some((capture.model, text)))
     }
 
     async fn append_checkpoint(
