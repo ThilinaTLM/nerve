@@ -1,12 +1,15 @@
 package dev.nerve.android;
 
 import android.Manifest;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.util.Log;
 import com.google.zxing.client.android.Intents;
 import dev.gpui.mobile.GpuiActivity;
 
@@ -71,6 +74,17 @@ public class NerveActivity extends GpuiActivity {
         boolean noCamera = data != null
                 && data.getBooleanExtra(Intents.Scan.MISSING_CAMERA_PERMISSION, false);
         nativeScanned(code == null ? "" : code, noCamera);
+    }
+
+    void openUrl(String url) {
+        Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+        runOnUiThread(() -> {
+            try {
+                startActivity(view);
+            } catch (ActivityNotFoundException e) {
+                Log.w("nerve", "no app opens " + url);
+            }
+        });
     }
 
     /** Ends the process and starts the app again, for another server. */

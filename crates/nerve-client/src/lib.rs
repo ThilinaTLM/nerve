@@ -18,6 +18,8 @@ mod login_path;
 #[cfg(not(target_family = "wasm"))]
 mod proxy;
 #[cfg(not(target_family = "wasm"))]
+pub mod releases;
+#[cfg(not(target_family = "wasm"))]
 mod remote;
 #[cfg_attr(target_family = "wasm", allow(dead_code))] // decoded only by `synthesize`
 mod speech;
@@ -59,7 +61,7 @@ pub use speech::synthesize;
 pub use speech::{SPEECH_TEXT_MAX_CHARS, SpeechChunk};
 #[cfg(not(target_family = "wasm"))]
 pub use supervisor::Supervisor;
-pub use version::{VERSION, accepts_version};
+pub use version::{VERSION, WrongVersion, accepts_version};
 
 /// Generates a prefixed id like the web app's `createId` (`conv_…`, `input_…`).
 pub fn create_id(prefix: &str) -> String {

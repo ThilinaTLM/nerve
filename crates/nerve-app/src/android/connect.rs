@@ -2,17 +2,24 @@
 //! to a known one.
 
 use gpui::{Context, Entity, FontWeight, SharedString, Subscription, Window, prelude::*, rems};
-use nerve_client::connect_remote;
+use nerve_client::releases::{is_newer, latest_release, release_apk, release_page};
+use nerve_client::{VERSION, WrongVersion, connect_remote};
 use nerve_ui::phone;
 use nerve_ui::prelude::*;
 use nerve_ui::style::FONT_SANS;
 
-use super::{Host, Scan, show_workspace};
+use super::{Host, Scan, remember, show_workspace};
 use crate::pairing_link;
 use crate::views::phone::nav_card;
 
+enum Problem {
+    Failed(SharedString),
+    /// The server accepted this phone, but is of this other version.
+    WrongVersion(String),
+}
+
 enum State {
-    Asking { error: Option<SharedString> },
+    Asking { problem: Option<Problem> },
     Connecting { origin: SharedString },
 }
 
@@ -20,6 +27,8 @@ pub struct ConnectPage {
     address: Entity<TextArea>,
     code: Entity<TextArea>,
     state: State,
+    /// The latest stable release, once GitHub told.
+    latest: Option<String>,
     _subscriptions: [Subscription; 2],
 }
 
@@ -54,15 +63,45 @@ impl ConnectPage {
         let mut this = Self {
             address,
             code,
-            state: State::Asking { error: None },
+            state: State::Asking { problem: None },
+            latest: None,
             _subscriptions: subscriptions,
         };
         if let Some(origin) = origin {
             this.address
                 .update(cx, |input, cx| input.set_text(origin.clone(), cx));
             this.connect(origin, None, window, cx);
+        } else {
+            this.look_for_update(cx);
         }
         this
+    }
+
+    /// Asks again, and tells what went wrong.
+    fn fail(&mut self, problem: Problem, cx: &mut Context<Self>) {
+        self.state = State::Asking {
+            problem: Some(problem),
+        };
+        self.look_for_update(cx);
+        cx.notify();
+    }
+
+    /// Without an answer, such as offline, the page offers no update.
+    fn look_for_update(&self, cx: &mut Context<Self>) {
+        if self.latest.is_some() {
+            return;
+        }
+        let latest = cx.background_spawn(async { latest_release() });
+        cx.spawn(async move |this, cx| match latest.await {
+            Ok(version) => {
+                let _ = this.update(cx, |this, cx| {
+                    this.latest = Some(version);
+                    cx.notify();
+                });
+            }
+            Err(e) => tracing::info!("looking for an update: {e:#}"),
+        })
+        .detach();
     }
 
     fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -70,10 +109,8 @@ impl ConnectPage {
             return;
         }
         let Some((origin, linked)) = pairing_link::parse(self.address.read(cx).text()) else {
-            self.state = State::Asking {
-                error: Some("Enter the address of a Nerve server.".into()),
-            };
-            return cx.notify();
+            let error = "Enter the address of a Nerve server.";
+            return self.fail(Problem::Failed(error.into()), cx);
         };
         let typed = self.code.read(cx).text().trim().to_string();
         let code = Some(typed).filter(|code| !code.is_empty()).or(linked);
@@ -95,10 +132,7 @@ impl ConnectPage {
                     Scan::NoCamera => "Allow the camera for Nerve in Android's settings to scan.",
                     Scan::Cancelled => return,
                 };
-                this.state = State::Asking {
-                    error: Some(error.into()),
-                };
-                cx.notify();
+                this.fail(Problem::Failed(error.into()), cx);
             });
         })
         .detach();
@@ -132,19 +166,97 @@ impl ConnectPage {
                 }),
                 Err(e) => {
                     tracing::warn!("connecting to {origin}: {e:#}");
-                    let error = match unpaired {
-                        true => "This phone is not paired with the server. Use a code from \
-                                 Settings \u{2192} Remote access."
-                            .into(),
-                        false => format!("{e:#}").into(),
+                    let problem = match e.downcast::<WrongVersion>() {
+                        Ok(wrong) => {
+                            // The updated app then connects by itself.
+                            remember(&origin, cx);
+                            Problem::WrongVersion(wrong.server)
+                        }
+                        Err(_) if unpaired => Problem::Failed(
+                            "This phone is not paired with the server. Use a code from \
+                             Settings \u{2192} Remote access."
+                                .into(),
+                        ),
+                        Err(e) => Problem::Failed(format!("{e:#}").into()),
                     };
-                    this.state = State::Asking { error: Some(error) };
-                    cx.notify();
+                    this.fail(problem, cx);
                 }
             });
         })
         .detach();
     }
+
+    /// What went wrong. For a newer server, also its version of this app.
+    fn notice(problem: &Problem, latest: Option<&str>) -> impl IntoElement {
+        let (text, download) = match problem {
+            Problem::Failed(text) => (text.clone(), None),
+            Problem::WrongVersion(server) if is_newer(server, VERSION) => {
+                let prerelease = latest.is_some_and(|latest| is_newer(server, latest));
+                let kind = if prerelease { ", a pre-release" } else { "" };
+                let text = format!(
+                    "The server runs Nerve {server}{kind}, but this app is {VERSION}. Install \
+                     the same version to connect."
+                );
+                let download = link(
+                    "connect-matching",
+                    format!("Download Nerve {server}"),
+                    IconName::Download,
+                    release_apk(server),
+                );
+                (text.into(), Some(download))
+            }
+            // Android does not install an older app over a newer one.
+            Problem::WrongVersion(server) => {
+                let text = format!(
+                    "The server runs Nerve {server}, but this app is {VERSION}. Update Nerve on \
+                     the server to connect."
+                );
+                (text.into(), None)
+            }
+        };
+        v_flex()
+            .gap_2()
+            .child(Label::new(text).color(Tone::Destructive))
+            .children(download)
+    }
+
+    /// Offers the latest stable release. Not next to a wrong version, where
+    /// only the server's own helps.
+    fn update(&self, problem: Option<&Problem>) -> Option<impl IntoElement> {
+        if matches!(problem, Some(Problem::WrongVersion(_))) {
+            return None;
+        }
+        let latest = self.latest.as_deref().filter(|v| is_newer(v, VERSION))?;
+        let text = format!("Nerve {latest} is available. This app is {VERSION}.");
+        let page = release_page(latest);
+        Some(
+            v_flex()
+                .gap_2()
+                .child(Label::new(text).color(TextColor::Muted))
+                .child(link(
+                    "connect-update",
+                    "View release",
+                    IconName::ExternalLink,
+                    page,
+                )),
+        )
+    }
+}
+
+/// A button that opens a web page.
+fn link(
+    id: &'static str,
+    label: impl Into<SharedString>,
+    icon: IconName,
+    url: String,
+) -> impl IntoElement {
+    h_flex().child(
+        Button::new(id, label)
+            .icon(icon)
+            .style(ButtonStyle::Outlined)
+            .size(ControlSize::Large)
+            .on_click(move |_, _, cx| (cx.global::<Host>().open_url)(&url)),
+    )
 }
 
 impl Render for ConnectPage {
@@ -153,8 +265,8 @@ impl Render for ConnectPage {
         let c = cx.theme().colors.clone();
         let visible = phone::visible(window);
         let size = window.viewport_size();
-        let (connecting, error) = match &self.state {
-            State::Asking { error } => (None, error.clone()),
+        let (connecting, problem) = match &self.state {
+            State::Asking { problem } => (None, problem.as_ref()),
             State::Connecting { origin } => (Some(origin.clone()), None),
         };
         // Someone who only looked at this page returns to their server here.
@@ -200,7 +312,7 @@ impl Render for ConnectPage {
                         .on_click(cx.listener(|this, _, window, cx| this.scan(window, cx))),
                     ),
                 )
-                .children(error.map(|error| Label::new(error).color(Tone::Destructive)))
+                .children(problem.map(|problem| Self::notice(problem, self.latest.as_deref())))
                 .child(Label::new("Or enter it yourself").color(TextColor::Muted))
                 .child(TextInput::new(&self.address).label("Server address"))
                 .child(TextInput::new(&self.code).label("Pairing code"))
@@ -213,6 +325,7 @@ impl Render for ConnectPage {
                     ),
                 )
                 .children(known)
+                .children(self.update(problem))
                 .into_any_element(),
         };
         v_flex()

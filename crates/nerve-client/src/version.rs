@@ -10,7 +10,15 @@ pub fn accepts_version(version: &str) -> bool {
     version == VERSION || std::env::var_os("NERVE_GPUI_ANY_VERSION").is_some()
 }
 
-/// Why the client does not connect to a daemon of `version`.
+/// Why the client does not connect to a daemon of another version.
+#[derive(Debug, thiserror::Error)]
+#[error("the daemon is Nerve {server}, this client is {VERSION}")]
+pub struct WrongVersion {
+    pub server: String,
+}
+
+/// The text of [`WrongVersion`].
 pub(crate) fn refusal(version: &str) -> String {
-    format!("the daemon is Nerve {version}, this client is {VERSION}")
+    let server = version.to_string();
+    WrongVersion { server }.to_string()
 }

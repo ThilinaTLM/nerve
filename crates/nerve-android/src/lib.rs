@@ -82,5 +82,6 @@ fn android_main(app: AndroidApp) {
         leave: Box::new(activity::leave),
         dark: Box::new(activity::set_dark),
         restart: Box::new(activity::restart),
+        open_url: Box::new(activity::open_url),
     });
 }
