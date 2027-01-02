@@ -1,5 +1,6 @@
 //! Every branch of a conversation, from `conversation.getTree`: the stored
-//! events folded into cards, one per message of yours and one per reply.
+//! events folded into cards, one per message of yours, per reply and per
+//! compaction.
 //! Pure data, unit-tested; [`crate::views::history`] draws it.
 
 use std::collections::HashMap;
@@ -10,17 +11,27 @@ use nerve_client::contracts::{EventTreeNode, EventTreeNodeType};
 /// More of a message than a card shows.
 const BRIEF_CHARS: usize = 1200;
 
-/// A message of yours, or the reply to it. A reply is everything the agent did
-/// up to your next message, tool calls and notices included.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CardKind {
+    /// A message of yours.
+    Message,
+    /// Everything the agent did up to your next message or a compaction, tool
+    /// calls and notices included.
+    Reply,
+    /// Where the context above was replaced by a summary.
+    Compaction,
+}
+
+/// A box of the graph.
 #[derive(Clone, Debug)]
 pub struct Card {
-    /// Yours, not the agent's.
-    pub yours: bool,
+    pub kind: CardKind,
     /// The first event of the card.
     event: usize,
     /// The event `text` is from.
     written: usize,
-    /// Your message as you wrote it, or the last text of the reply.
+    /// Your message as you wrote it, the last text of the reply, or the
+    /// summary of a compaction.
     pub text: String,
     /// The start of the text, ready to draw.
     pub brief: SharedString,
@@ -30,7 +41,8 @@ pub struct Card {
     pub parent: Option<usize>,
     /// The cards that follow this one, oldest first.
     pub children: Vec<usize>,
-    /// The last event of a reply: where "Continue from here" lands.
+    /// The last event of a reply or a compaction: where "Continue from here"
+    /// lands.
     end: Option<usize>,
     /// Cards from here down, this one included.
     pub size: usize,
@@ -76,12 +88,12 @@ impl Branches {
             let mut card = previous.and_then(|p| this.card_of[p]);
             match node.type_ {
                 EventTreeNodeType::UserMessage => {
-                    card = Some(this.add(card, true, ix, node.text, node.created_at));
+                    card = Some(this.add(card, CardKind::Message, ix, node.text, node.created_at));
                 }
                 EventTreeNodeType::AssistantMessage => {
                     if let Some(at) = card {
-                        let reply = if this.cards[at].yours {
-                            this.add(card, false, ix, node.text, node.created_at)
+                        let reply = if this.cards[at].kind != CardKind::Reply {
+                            this.add(card, CardKind::Reply, ix, node.text, node.created_at)
                         } else {
                             let reply = &mut this.cards[at];
                             if !node.text.trim().is_empty() {
@@ -102,7 +114,15 @@ impl Branches {
                         this.cards[card].end = Some(ix);
                     }
                 }
-                EventTreeNodeType::SystemEvent | EventTreeNodeType::Compaction => {}
+                EventTreeNodeType::Compaction => {
+                    if card.is_some() {
+                        let new =
+                            this.add(card, CardKind::Compaction, ix, node.text, node.created_at);
+                        this.cards[new].end = Some(ix);
+                        card = Some(new);
+                    }
+                }
+                EventTreeNodeType::SystemEvent => {}
             }
             if let Some(card) = card {
                 this.cards[card].latest = ix;
@@ -131,7 +151,7 @@ impl Branches {
     fn add(
         &mut self,
         parent: Option<usize>,
-        yours: bool,
+        kind: CardKind,
         event: usize,
         text: String,
         created_at: String,
@@ -142,7 +162,7 @@ impl Branches {
             None => self.roots.push(new),
         }
         self.cards.push(Card {
-            yours,
+            kind,
             event,
             written: event,
             brief: brief(&text),
@@ -194,7 +214,9 @@ impl Branches {
     pub fn text_event(&self, card: usize) -> &str {
         let at = &self.cards[card];
         match at.parent {
-            Some(parent) if !at.yours && at.brief.is_empty() => self.message_event(parent),
+            Some(parent) if at.kind == CardKind::Reply && at.brief.is_empty() => {
+                self.message_event(parent)
+            }
             _ => &self.ids[at.written],
         }
     }
@@ -202,7 +224,7 @@ impl Branches {
     /// Your message before the card's own.
     fn message_above(&self, card: usize) -> Option<usize> {
         let mut above = self.cards[card].parent;
-        while let Some(card) = above.filter(|card| !self.cards[*card].yours) {
+        while let Some(card) = above.filter(|card| self.cards[*card].kind != CardKind::Message) {
             above = self.cards[card].parent;
         }
         above
@@ -213,7 +235,7 @@ impl Branches {
         self.previous[self.cards[card].event].map(|ix| self.ids[ix].as_str())
     }
 
-    /// The last message or tool result of a reply.
+    /// The last message or tool result of a reply, or the compaction.
     pub fn end(&self, card: usize) -> Option<&str> {
         self.cards[card].end.map(|ix| self.ids[ix].as_str())
     }
@@ -244,7 +266,27 @@ impl Branches {
     /// How many other branches start where this message does.
     pub fn others(&self, message_event: &str) -> usize {
         self.card_at(message_event)
-            .map_or(0, |card| self.siblings(card).len() - 1)
+            .map_or(0, |card| self.versions(card) - 1)
+    }
+
+    /// The messages and replies that continue the same one as `card`, itself
+    /// included; a compaction between them does not count as either.
+    fn versions(&self, card: usize) -> usize {
+        let compaction = |card: usize| self.cards[card].kind == CardKind::Compaction;
+        let mut start = card;
+        while let Some(parent) = self.cards[start].parent.filter(|p| compaction(*p)) {
+            start = parent;
+        }
+        let mut waiting = self.siblings(start).to_vec();
+        let mut count = 0;
+        while let Some(card) = waiting.pop() {
+            if compaction(card) {
+                waiting.extend(&self.cards[card].children);
+            } else {
+                count += 1;
+            }
+        }
+        count
     }
 
     /// How many branches there are; an unbranched conversation is one.
@@ -270,7 +312,7 @@ impl Branches {
         let last = last?;
         after[head] = false;
         let messages: Vec<usize> = (0..self.cards.len())
-            .filter(|c| self.cards[*c].yours && after[self.cards[*c].event])
+            .filter(|c| self.cards[*c].kind == CardKind::Message && after[self.cards[*c].event])
             .collect();
         let first: Vec<usize> = (messages.iter().copied())
             .filter(|c| {

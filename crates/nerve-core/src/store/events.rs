@@ -433,6 +433,7 @@ SELECT id, previous_event_id, event_type, created_at,
     WHEN 'assistant_message' THEN (
       SELECT group_concat(value ->> '$.text', char(10) || char(10))
       FROM json_each(payload, '$.content') WHERE value ->> '$.type' = 'text')
+    WHEN 'compaction' THEN payload ->> '$.summary'
   END AS text,
   CASE event_type WHEN 'assistant_message' THEN (
     SELECT count(*) FROM json_each(payload, '$.content')

@@ -1,5 +1,5 @@
 //! History: a conversation's branches as a graph of cards in a centre tab.
-//! One card is a message of yours or a reply; a click opens the card with
+//! One card is a message of yours, a reply or a compaction; a click opens the card with
 //! its actions, a right-click offers the same as a menu. The state
 //! and what the actions do are here, the moving view in `camera`, the drawing
 //! in `graph` and where the cards go in `layout`.
@@ -25,8 +25,12 @@ use self::layout::{Item, Shown};
 use crate::branches::Branches;
 use crate::conversation::Conversation;
 use crate::hub::Hub;
+use crate::local_storage::LocalStorage;
 use crate::model::assign;
 use crate::views::composer::{Composer, EditTarget};
+
+/// Whether the wheel zooms without Ctrl, in every graph.
+const WHEEL_ZOOM_KEY: &str = "history.wheelZoom";
 
 /// How often a tree that lags behind a running conversation is loaded again.
 const REFRESH_EVERY: Duration = Duration::from_secs(1);
@@ -64,7 +68,6 @@ pub struct HistoryPane {
     placed: bool,
     drag: Option<Point<Pixels>>,
     dragged: f32,
-    wheel_zoom: bool,
     zoomed: Option<Instant>,
     zoom_hovered: bool,
 
@@ -119,7 +122,6 @@ impl HistoryPane {
             placed: false,
             drag: None,
             dragged: 0.,
-            wheel_zoom: false,
             zoomed: None,
             zoom_hovered: false,
             focus: cx.focus_handle().tab_stop(true),
@@ -188,6 +190,16 @@ impl HistoryPane {
             })
             .ok();
         }));
+    }
+
+    fn wheel_zoom(cx: &App) -> bool {
+        LocalStorage::get(cx, WHEEL_ZOOM_KEY).unwrap_or(false)
+    }
+
+    fn toggle_wheel_zoom(&mut self, cx: &mut Context<Self>) {
+        let on = !Self::wheel_zoom(cx);
+        LocalStorage::set(cx, WHEEL_ZOOM_KEY, &on);
+        cx.notify();
     }
 
     fn retry(&mut self, cx: &mut Context<Self>) {
