@@ -144,7 +144,7 @@ fn stage(out: &Path) -> Result<(), String> {
 /// version, the schemas of the configuration files and the extension API.
 fn build_skills(root: &Path, out: &Path) -> Result<(), String> {
     copy_tree(&root.join("assets/skills"), out)?;
-    let skill = out.join("configure-nerve");
+    let skill = out.join("nervesmith");
     // The extension scripts install the SDK that matches this Nerve.
     let version = skill.join("reference/extensions/scripts/nerve-version.json");
     fs::write(&version, format!("{}\n", json!({ "version": VERSION })))

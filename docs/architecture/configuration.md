@@ -12,7 +12,7 @@ Configuration exists at three scopes: user files under `NERVE_HOME`, project fil
 | MCP servers          | `config/mcp.json`, user and project                         | An approved project entry replaces a user entry of the same name              |
 | Launch definitions   | `.nerve/launches/definitions.json`                          | Project only ([launch catalog](launch-definitions.md))                        |
 
-The `configure-nerve` skill carries a JSON schema for each file; a test (`crates/nerve-contracts/tests/skill_schemas.rs`) keeps them equal to the types.
+The `nervesmith` skill carries a JSON schema for each file; a test (`crates/nerve-contracts/tests/skill_schemas.rs`) keeps them equal to the types.
 
 ## Saving and applying
 

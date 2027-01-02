@@ -213,7 +213,7 @@ fn not_found(name: &str, view: &CatalogView) -> SdkError {
             .collect();
         if problems.is_empty() {
             format!(
-                "No MCP servers are configured. Add them to {} (see the configure-nerve skill).",
+                "No MCP servers are configured. Add them to {} (see the nervesmith skill).",
                 view.user.path.display()
             )
         } else {

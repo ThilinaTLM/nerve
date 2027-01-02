@@ -26,7 +26,7 @@ pub fn explain(code: &str, detail: Option<&str>) -> String {
     let meaning = match code {
         "malformed-json" => "Not valid JSON, so the whole file is ignored. Fix the syntax.",
         "invalid-value" => {
-            "Invalid value. Correct it against the file's JSON Schema in the configure-nerve skill."
+            "Invalid value. Correct it against the file's JSON Schema in the nervesmith skill."
         }
         "unknown-field" => {
             "Unknown field; unknown keys are rejected. Remove it or correct its name."

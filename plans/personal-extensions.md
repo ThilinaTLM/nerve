@@ -159,6 +159,6 @@ No database change: approvals use the existing `trusted_resource` rows, and `ner
 - [ ] Second-version components.
 - [ ] A composer action, used by the rephraser to rewrite the draft in place.
 - [ ] `nerve.on`, `nerve.command` and `nerve.every`.
-- [x] Rewrite the extension part of the `configure-nerve` skill, with the API types beside it. It covers panels; each task that adds to the API extends it. Done when: a live model builds the rephraser from one sentence.
+- [x] Rewrite the extension part of the `nervesmith` skill, with the API types beside it. It covers panels; each task that adds to the API extends it. Done when: a live model builds the rephraser from one sentence.
 - [ ] `log`, and `aws-ecs` rewritten as proof.
 - [ ] Move the built-in extensions to this API, with no compatibility layer for old installed extensions (they are listed as needing a rewrite), then delete `packages/extension-api`, `packages/extension-sdk`, the manifest and the old loader. Update `docs/architecture/extension-platform.md` and the website.

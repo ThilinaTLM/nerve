@@ -5,7 +5,7 @@ sidebar:
   order: 15
 ---
 
-An extension gives the agent new tools for a service: a Quick script namespace, optional direct tools, and accounts for its credentials. You describe what you want and the agent builds it with the built-in **configure-nerve** skill. It is part of the wider [configure by chat](/guides/configure-by-chat/) workflow.
+An extension gives the agent new tools for a service: a Quick script namespace, optional direct tools, and accounts for its credentials. You describe what you want and the agent builds it with the built-in **nervesmith** skill. It is part of the wider [configure by chat](/guides/configure-by-chat/) workflow.
 
 Extensions cannot add screens to Nerve. File previews, page tabs, side panels and color themes from extensions are no longer shown.
 
@@ -14,7 +14,7 @@ Extensions cannot add screens to Nerve. File previews, page tabs, side panels an
 ## Before you start
 
 - **Node.js 24 or newer**, with npm or pnpm, on the computer running Nerve. If one is missing, the agent tells you how to install it.
-- Select the **Forge** profile in the composer; it turns on the **configure-nerve** skill. You can also enable the skill in **Settings → Skills**. See [Skills and project resources](/guides/skills-and-resources/).
+- Select the **Forge** profile in the composer; it turns on the **nervesmith** skill. You can also enable the skill in **Settings → Skills**. See [Skills and project resources](/guides/skills-and-resources/).
 
 ## Ask the agent
 

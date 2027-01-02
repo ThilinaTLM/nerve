@@ -1,6 +1,6 @@
 # MCP servers
 
-`mcp.*` reaches the MCP servers the user configured, in their `mcp.json` or the project's (the configure-nerve skill covers the file). Nerve starts or connects to a server on its first call and keeps it running for later scripts.
+`mcp.*` reaches the MCP servers the user configured, in their `mcp.json` or the project's (the nervesmith skill covers the file). Nerve starts or connects to a server on its first call and keeps it running for later scripts.
 
 Start with `tools.search(query)`: it ranks the tools of every server and returns short matches. Read the full schema with `tools.get` only when the `arguments` line is not enough, then call:
 

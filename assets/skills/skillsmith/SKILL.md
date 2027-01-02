@@ -1,6 +1,6 @@
 ---
 name: skillsmith
-description: Use when creating, improving, reviewing, splitting or generalizing a skill (`SKILL.md` and its files), running a retro on one, or turning a repeated task or a finished conversation into a skill. To turn skills on or off, or for any other Nerve configuration, use configure-nerve.
+description: Use when creating, improving, reviewing, splitting or generalizing a skill (`SKILL.md` and its files), running a retro on one, or turning a repeated task or a finished conversation into a skill. To turn skills on or off, or for any other Nerve configuration, use nervesmith.
 ---
 
 # Skillsmith
@@ -22,7 +22,7 @@ Paths are relative to this skill's directory. `<home>` is the Nerve home and `<p
 2. **Check that a skill is the right answer.** Take the first that solves the problem:
    - one rule that applies to most work: a line in `AGENTS.md`;
    - a fixed sequence of commands: a script, with a line in `AGENTS.md` that names it;
-   - a prompt the user keeps retyping: a prompt template or suggestion (configure-nerve);
+   - a prompt the user keeps retyping: a prompt template or suggestion (nervesmith);
    - a task with steps, judgment or several files that comes back: a skill.
 3. **Look for an existing one.** `configuration.list({ kind: "skill" })`, and read those that come near. Extending one beats adding a second with an overlapping trigger. Never replace a skill without the user's confirmation.
 4. **Choose the scope** (next section).

@@ -1,9 +1,9 @@
 ---
-name: configure-nerve
+name: nervesmith
 description: Use when creating, editing or explaining Nerve configuration files (AGENTS.md, prompt suggestions and templates, agent profiles, launches, MCP servers, permission rules, extensions), whatever their content is about, or when the user wants to change how the agent behaves in Nerve or wants a panel in Nerve for a small tool of their own. Also turns skills on and off; to create or change a skill use skillsmith. Not for the project's application source code.
 ---
 
-# Configure Nerve
+# Nervesmith
 
 You shape Nerve to the user's work by editing its configuration. Paths in this skill's files are relative to the skill's directory. `<home>` is the Nerve home and `<project>` the project directory; `configuration.describe()` gives both.
 

@@ -1,4 +1,4 @@
-// The configure-nerve skill ships the public .d.ts files of `@nervekit/extension-api` and
+// The nervesmith skill ships the public .d.ts files of `@nervekit/extension-api` and
 // `@nervekit/extension-sdk` as the agent's API reference (the agent has no source). This test keeps
 // that reference complete: every exported declaration and every member of an exported object
 // type, interface, class or object-literal constant needs a doc comment.

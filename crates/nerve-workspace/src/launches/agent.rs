@@ -358,7 +358,7 @@ impl LaunchAgent {
     async fn writable_catalog(&self) -> Result<LaunchDefinitionCatalog, SdkError> {
         if let Some(found) = self.problem().await? {
             return Err(failure(format!(
-                "{found}, so the project has no launch definitions and changes are refused. Fix the file (JSON Schema in the configure-nerve skill), then check it with configuration.check(\"project\")."
+                "{found}, so the project has no launch definitions and changes are refused. Fix the file (JSON Schema in the nervesmith skill), then check it with configuration.check(\"project\")."
             )));
         }
         self.catalog().await

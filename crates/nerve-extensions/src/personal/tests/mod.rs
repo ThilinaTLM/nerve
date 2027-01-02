@@ -414,7 +414,7 @@ async fn mistakes_name_their_place() {
     }
 }
 
-/// The declarations the `configure-nerve` skill gives the model.
+/// The declarations the `nervesmith` skill gives the model.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_skill_declares_every_component() {
     let source = r#"export default (nerve) => {
@@ -424,7 +424,7 @@ async fn the_skill_declares_every_component() {
     f.approve().await;
     let shown = tree(&f.get().await)["text"].clone();
     let skill = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../assets/skills/configure-nerve/reference/extensions/panel-api.d.ts");
+        .join("../../assets/skills/nervesmith/reference/extensions/panel-api.d.ts");
     let declared = std::fs::read_to_string(skill).unwrap();
     let ui = declared.split("export interface Ui {").nth(1).unwrap();
     for name in shown.as_str().unwrap().split(' ') {
@@ -436,7 +436,7 @@ async fn the_skill_declares_every_component() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_example_of_the_skill_runs() {
     let skill = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../assets/skills/configure-nerve/reference/extensions/panels.md");
+        .join("../../assets/skills/nervesmith/reference/extensions/panels.md");
     let guide = std::fs::read_to_string(skill).unwrap();
     let example = guide.split("## Example").nth(1).unwrap();
     let example = example.split("```ts\n").nth(1).unwrap();

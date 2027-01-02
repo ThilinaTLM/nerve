@@ -14,9 +14,9 @@ fn shipped_catalog_is_valid_and_resolves_placeholders() {
 
     let text = resolve_skill_placeholders(
         &root,
-        "read {{skill:configure-nerve}}, {{skill:unknown}} and {{skill:../x}}",
+        "read {{skill:nervesmith}}, {{skill:unknown}} and {{skill:../x}}",
     );
-    let path = root.join("configure-nerve").join("SKILL.md");
+    let path = root.join("nervesmith").join("SKILL.md");
     assert_eq!(
         text,
         format!(
@@ -37,8 +37,8 @@ fn built_in_descriptions_and_paths_keep_their_shape() {
         "unknown",
         "planning",
         "team-lead",
-        "../configure-nerve",
-        "/tmp/configure-nerve",
+        "../nervesmith",
+        "/tmp/nervesmith",
         "jira",
         "confluence",
     ] {
@@ -49,7 +49,7 @@ fn built_in_descriptions_and_paths_keep_their_shape() {
 
 #[test]
 fn the_extension_reference_states_the_limits_and_runtime_api() {
-    let dir = assets().join("configure-nerve/reference/extensions");
+    let dir = assets().join("nervesmith/reference/extensions");
     let manifest = std::fs::read_to_string(dir.join("manifest.md")).unwrap();
     // `agentTextLimits` of the extension contracts.
     for limit in ["200", "300", "160", "24,000", "800", "600"] {
