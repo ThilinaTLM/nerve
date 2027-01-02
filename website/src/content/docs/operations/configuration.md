@@ -47,7 +47,7 @@ Accounts are stored in the Nerve home's database, not in a configuration file, a
 
 ## Edit configuration by chat
 
-The built-in **configure-nerve** skill, turned on by the **Forge** profile, lets the agent edit these files, agent profiles, permission rule sets (`<NERVE_HOME>/config/rule-sets/<id>.json`), launch definitions and skills for you, then reload them and report problems. Files it writes, in your home or the project, still need your trust as described below.
+The built-in **nervesmith** skill, turned on by the **Forge** profile, lets the agent edit these files, agent profiles, permission rule sets (`<NERVE_HOME>/config/rule-sets/<id>.json`), launch definitions and skills for you, then reload them and report problems. Files it writes, in your home or the project, still need your trust as described below.
 
 ## Trust
 

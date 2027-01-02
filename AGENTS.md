@@ -27,12 +27,12 @@
 
 **Plans**
 
-- Designs, staged work and follow-up lists go in `plans/`; read `plans/README.md` before you write or change one. It replaces the `engineering-docs` skill in this repository: do not use that skill here, because its `docs/proposals/` layout and headers differ.
+- Designs, staged work and follow-up lists go in `plans/`; read `plans/README.md` before you write or change one. It replaces `local/proposals/` of the built-in `agentify` skill in this repository: keep the format and the tracked folder described there.
 - When your change does a task of a plan, tick it in the same pull request, and delete the plan when nothing is left.
 
 **Agent-facing content**
 
-- When editing anything a model reads (prompts, tool descriptions/results/errors, skills, `AGENTS.md`, agent docs, prompt suggestions), follow `assets/skills/prompt-engineering/SKILL.md` (read it from this repository; an installed copy may be older) and Nerve's additions in `docs/architecture/system-prompt.md`.
+- When editing anything a model reads (prompts, tool descriptions/results/errors, skills, `AGENTS.md`, agent docs, prompt suggestions), follow `assets/skills/promptsmith/SKILL.md` (read it from this repository; an installed copy may be older) and Nerve's additions in `docs/architecture/system-prompt.md`.
 - A new or restructured prompt, tool or skill also needs a real run (`cargo xtask qa serve --live`, `nerve-qa` skill) or a review of conversation traces (`nerve-debug` skill); a wording fix needs only the diff review.
 
 **UI**

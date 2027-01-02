@@ -6,7 +6,7 @@
 
 1. Read the existing `AGENTS.md` files on the path from the project root to where the convention applies.
 2. Decide the folder: the project root for a rule of the whole repository, a subfolder for a rule of that part only.
-3. Add the rule where a reader would look for it; keep the file short. State what to do and, when it is not obvious, why. What earns a line and how to word it: `../prompt-engineering/reference/instruction-files.md`.
+3. Add the rule where a reader would look for it; keep the file short. State what to do and, when it is not obvious, why. What earns a line and how to word it: `../promptsmith/reference/instruction-files.md`.
 4. Tell the user what you added. It applies from the next agent run; no check or reload is needed.
 
 ## What is read
@@ -20,7 +20,7 @@
 | Use                                                  | When                                                                                                                                                                                      |
 | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `AGENTS.md`                                          | The rule applies to all work in the project and fits in a few lines: commands to run, conventions, where things live. Every agent pays for every line on every request, so keep it small. |
-| A skill (`reference/skills.md`)                      | The guidance is long, or applies to one kind of task. The agent sees only its description until the task matches.                                                                         |
+| A skill (`../skillsmith/SKILL.md`)                      | The guidance is long, or applies to one kind of task. The agent sees only its description until the task matches.                                                                         |
 | Profile instructions (`reference/agent-profiles.md`) | The guidance belongs to one way of working or one teammate, not to the project.                                                                                                           |
 
 Move a section out of `AGENTS.md` into a skill when it grows past what every task needs.

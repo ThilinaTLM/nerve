@@ -12,7 +12,7 @@ use nerve_ui::prelude::*;
 
 use super::{Composer, Panel};
 use crate::actions::{CycleModel, CyclePermissions, CycleProfile};
-use crate::composer::settings::{ModelRef, ThinkingLevel, escape, skill_kind};
+use crate::composer::settings::{ModelRef, ThinkingLevel, escape, skill_group_names, skill_kind};
 use crate::composer::state::{AgentView, ComposerState, Target};
 use crate::views::model_picker::{
     model_name, model_of, model_sections, reasoning_footer, short_model_name,
@@ -244,14 +244,14 @@ fn profile_group(source: &str) -> &'static str {
     }
 }
 
-/// Skill groups in the web's order (`sortBySkillSource`), with their icons.
+/// Skill groups in the order of the Skills page, with their icons.
 fn skill_group(source: &str) -> (usize, &'static str, IconName) {
     match source {
         "project" => (0, "Project", IconName::Folder),
         "user" => (1, "User", IconName::User),
-        "agentBrowser" => (2, "Agent Browser", IconName::SkillAgentBrowser),
-        "browserValet" => (3, "Browser Valet", IconName::SkillBrowserValet),
-        "nerve" | "builtin" => (4, "Nerve", IconName::SkillNerve),
+        "nerve" => (2, "Nerve", IconName::SkillNerve),
+        "agentBrowser" => (3, "Agent Browser", IconName::SkillAgentBrowser),
+        "browserValet" => (4, "Browser Valet", IconName::SkillBrowserValet),
         _ => (5, "Other", IconName::Folder),
     }
 }
@@ -457,6 +457,7 @@ impl Composer {
                     let pointer = format!("/skills/{}/{}", escape(kind), escape(&skill.name));
                     let item = PickerItem::new(skill.name.clone(), skill.name.clone())
                         .keyword(skill.description.clone())
+                        .tooltip(format!("{}\n{}", skill.name, skill.description.trim()))
                         .checked(view.resolution.skill_enabled(kind, &skill.name))
                         .disabled(
                             view.resolution
@@ -470,7 +471,11 @@ impl Composer {
                         Some(group) if group.title.as_deref() == Some(title) => {
                             group.items.push(item)
                         }
-                        _ => groups.push(PickerSection::new(Some(title), vec![item]).icon(icon)),
+                        _ => groups.push(
+                            PickerSection::new(Some(title), vec![item])
+                                .icon(icon)
+                                .group_names(skill_group_names(&source)),
+                        ),
                     }
                 }
                 groups

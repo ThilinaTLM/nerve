@@ -1,4 +1,4 @@
-//! The JSON Schemas the `configure-nerve` skill gives the model, against the
+//! The JSON Schemas the `nervesmith` skill gives the model, against the
 //! types that read those files. A schema is edited by hand; this fails when it
 //! and its type differ.
 //!
@@ -25,14 +25,14 @@ fn skill_schemas_match_their_types() {
     check::<LaunchDefinitionFile>("launch-definitions", &mut errors);
     assert!(
         errors.is_empty(),
-        "edit assets/skills/configure-nerve/reference/schemas to match the types:\n{}",
+        "edit assets/skills/nervesmith/reference/schemas to match the types:\n{}",
         errors.join("\n")
     );
 }
 
 fn check<T: Contract>(name: &str, errors: &mut Vec<String>) {
     let path = format!(
-        "{}/../../assets/skills/configure-nerve/reference/schemas/{name}.schema.json",
+        "{}/../../assets/skills/nervesmith/reference/schemas/{name}.schema.json",
         env!("CARGO_MANIFEST_DIR")
     );
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));

@@ -58,4 +58,4 @@ Test helpers come from `@nervekit/extension-sdk/testing`:
 | Definition decisions, icons, agent-facing text limits, states                  | `reference/extensions/manifest.md`         |
 | What the user reviews before allowing it, least privilege                      | `reference/extensions/security.md`         |
 | User or project scope, sharing, updates                                        | `reference/extensions/sharing.md`          |
-| Writing namespace summaries, method doc comments, tool descriptions and errors | `../prompt-engineering/reference/tools.md` |
+| Writing namespace summaries, method doc comments, tool descriptions and errors | `../promptsmith/reference/tools.md` |

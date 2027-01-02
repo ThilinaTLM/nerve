@@ -125,6 +125,18 @@ pub fn skill_kind(source: &str) -> &str {
     }
 }
 
+/// What people type to find all skills of a source.
+pub fn skill_group_names(source: &str) -> &'static [&'static str] {
+    match source {
+        "project" => &["project"],
+        "user" => &["user", "personal"],
+        "nerve" => &["nerve", "builtins", "built-ins"],
+        "agentBrowser" => &["agent browser", "agent-browser"],
+        "browserValet" => &["browser valet", "browser-valet", "bvl"],
+        _ => &[],
+    }
+}
+
 /// A provider id as people read it (`providerDisplayName` in the web app):
 /// known brands, else title-cased tokens.
 pub fn provider_display_name(provider: &str) -> String {

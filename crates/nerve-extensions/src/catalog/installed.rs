@@ -352,7 +352,7 @@ fn validate(result: &mut Installed, nerve_version: &str) -> Result<(), Vec<Diagn
         if error.kind() == std::io::ErrorKind::NotFound {
             fail(
                 "not-built",
-                "This folder has no dist/manifest.json, so it is not built. Ask the agent in the Forge profile to build it (the configure-nerve skill covers it). Nerve never builds or installs an extension itself.".into(),
+                "This folder has no dist/manifest.json, so it is not built. Ask the agent in the Forge profile to build it (the nervesmith skill covers it). Nerve never builds or installs an extension itself.".into(),
             )
         } else {
             fail(

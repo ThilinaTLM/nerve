@@ -1,4 +1,4 @@
-// The `configure-nerve` skill points agents at declarations as `Symbol`
+// The `nervesmith` skill points agents at declarations as `Symbol`
 // (`reference/extensions/api/extension-api/<file>.d.ts`). Each pointer must name
 // an export of the source that file is built from.
 import assert from "node:assert/strict";
@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const references = join(
   root,
-  "../../assets/skills/configure-nerve/reference/extensions",
+  "../../assets/skills/nervesmith/reference/extensions",
 );
 const pointer =
   /`(\w+)` \(`reference\/extensions\/api\/extension-(api|sdk)\/([\w/-]+)\.d\.ts`\)/g;

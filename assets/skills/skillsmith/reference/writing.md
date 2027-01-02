@@ -1,8 +1,8 @@
-# Skills
+# Writing a skill
 
-A skill is a set of instructions an agent loads on demand. The agent always sees the skill's name and description, reads the main file when a task matches, and reads supporting files when the main file sends it there. The same design applies to any instructions loaded on demand, such as doc topics of a tool. The general rules are in `SKILL.md`; this file adds what is specific to on-demand instructions.
+A skill is a set of instructions an agent loads on demand. The agent always sees the skill's name and description, reads the main file when a task matches, and reads supporting files when the main file sends it there. The same design applies to any instructions loaded on demand, such as doc topics of a tool. Rules for wording any text a model reads are in `../promptsmith/SKILL.md` ("Rules of thumb"); read them first. This file adds what is specific to on-demand instructions.
 
-Each product defines its own file format and locations; follow its documentation for those.
+For a skill in Nerve, the file format and locations are in `reference/nerve-format.md`. Other products define their own; follow their documentation.
 
 ## The description decides everything
 
@@ -49,4 +49,4 @@ Leave out background the agent does not need in order to act. Give the reason fo
 - From the description alone, would the agent load the skill at the right time and leave it alone otherwise?
 - From the main file alone, could the agent act without guessing?
 - Does each supporting file answer its question in one read?
-- Then run a real task with the skill (`reference/testing.md`) and watch which files the agent opens and in what order.
+- Then run a real task with the skill (`../promptsmith/reference/testing.md`) and watch which files the agent opens and in what order.

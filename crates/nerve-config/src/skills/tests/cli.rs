@@ -44,8 +44,10 @@ impl CliRunner for Hosted {
         let names = [
             "core",
             "agentcore",
+            "poppy",
             "protected-vercel-deployments",
             "slack",
+            "vercel",
             "vercel-sandbox",
             "dogfood",
         ];
@@ -73,7 +75,7 @@ impl CliRunner for Absent {
 }
 
 #[tokio::test]
-async fn skills_of_one_hosted_environment_are_hidden() {
+async fn skills_of_one_service_are_hidden() {
     let catalog = CliSkillCatalog::new(CliSkillSource::AgentBrowser, Arc::new(Hosted));
     catalog.start().await;
     let names: Vec<String> = catalog.skills().into_iter().map(|s| s.name).collect();

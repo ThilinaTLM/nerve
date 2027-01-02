@@ -101,3 +101,19 @@ fn only_a_waiting_skill_has_a_problem_line() {
     assert_eq!(parse_item(&s.item()), Some((Layer::Project, "a")));
     assert!(s.matches("REPORTS a") && !s.matches("reports zzz"));
 }
+
+#[test]
+fn a_search_finds_skills_by_their_group() {
+    for (source, queries) in [
+        ("project", ["project", "proj"]),
+        ("user", ["user", "Personal"]),
+        ("nerve", ["Nerve", "builtin"]),
+        ("agentBrowser", ["agent browser", "browser"]),
+        ("browserValet", ["valet", "browser"]),
+    ] {
+        for query in queries {
+            assert!(skill("a", source).matches(query), "{source}: {query}");
+        }
+        assert!(!skill("a", source).matches("rowser"));
+    }
+}

@@ -40,7 +40,7 @@ When guidance is long or applies to one kind of task, move it to a doc or a skil
 - A file in a subfolder adds to or overrides the root file and repeats nothing from it. Mark an override: "Overrides root: …".
 - Put a rule in the file of the narrowest folder it applies to, so tasks elsewhere do not pay for it.
 - When the tool also reads user-level or profile instructions, say which layer wins where they can conflict.
-- Where files go in a repository with several components, or in a workspace of several repositories, is covered by the built-in `engineering-docs` skill: `../engineering-docs/reference/agent-files.md`.
+- Where files go in a repository with several components, or in a workspace of several repositories, is covered by the built-in `agentify` skill: `../agentify/reference/agent-files.md`.
 
 ## Changing an existing file
 

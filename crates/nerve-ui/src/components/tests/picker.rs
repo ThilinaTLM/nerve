@@ -142,3 +142,17 @@ fn prefiltered_rows_stay_whatever_is_typed(cx: &mut gpui::TestAppContext) {
         assert_eq!(p.highlighted_id().map(|id| &**id), Some("src/app.rs"));
     });
 }
+
+#[test]
+fn a_group_name_shows_its_whole_section() {
+    let mut s = sections();
+    s[0].group_names = &["agent browser"];
+    let count = |query: &str| filter_entries(&s, false, query).len();
+    // The header and both rows, from the start of any word of the name.
+    assert_eq!(
+        (count("agent b"), count("brow"), count("browser ")),
+        (3, 3, 3)
+    );
+    // Not from inside a word, and rows still match by themselves.
+    assert_eq!((count("rowser"), count("haiku")), (0, 2));
+}

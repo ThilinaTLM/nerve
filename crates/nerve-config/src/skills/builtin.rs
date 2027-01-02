@@ -5,8 +5,7 @@ use std::path::{Path, PathBuf};
 use super::loader::{Skill, load_skills};
 use crate::error::{ConfigError, Result};
 
-pub const BUILTIN_SKILL_NAMES: [&str; 3] =
-    ["configure-nerve", "engineering-docs", "prompt-engineering"];
+pub const BUILTIN_SKILL_NAMES: [&str; 4] = ["agentify", "nervesmith", "promptsmith", "skillsmith"];
 
 /// Loads the catalog under `root`; any problem is a packaging error that stops startup.
 pub fn load_builtin_skills(root: &Path) -> Result<Vec<Skill>> {

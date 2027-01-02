@@ -128,12 +128,18 @@ impl CliSkillSource {
         }
     }
 
-    /// Guidance tied to one hosted environment is left out.
+    /// Guidance tied to one service or hosted environment is left out; `agent-browser skills
+    /// get <name>` still prints it.
     fn hidden(self, name: &str) -> bool {
         self == Self::AgentBrowser
             && matches!(
                 name,
-                "agentcore" | "protected-vercel-deployments" | "slack" | "vercel-sandbox"
+                "agentcore"
+                    | "poppy"
+                    | "protected-vercel-deployments"
+                    | "slack"
+                    | "vercel"
+                    | "vercel-sandbox"
             )
     }
 
