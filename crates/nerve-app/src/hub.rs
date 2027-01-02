@@ -483,12 +483,22 @@ impl Hub {
         self.index.read(cx).conversations(project_id, cx)
     }
 
+    /// The conversation's summary. The project lists hold only leads; a
+    /// sub-agent's is with the open conversation that started it.
     pub fn summary<'a>(
         &self,
         conversation_id: &str,
         cx: &'a gpui::App,
     ) -> Option<&'a ConversationSummary> {
-        self.index.read(cx).summary(conversation_id, cx)
+        self.index
+            .read(cx)
+            .summary(conversation_id, cx)
+            .or_else(|| {
+                self.conversations
+                    .iter()
+                    .flat_map(|c| &c.read(cx).children)
+                    .find(|child| child.id == conversation_id)
+            })
     }
 
     /// The project's conversation list, created when missing.
@@ -613,6 +623,7 @@ impl Hub {
                 };
                 if let Some(parent) = notice.summary.parent_conversation_id.clone() {
                     // A sub-agent: keep its parent's agent list current.
+                    let id = notice.summary.id.clone();
                     self.change_conversation(&parent, cx, |c| {
                         let child = notice.summary;
                         match c.children.iter_mut().find(|c| c.id == child.id) {
@@ -623,6 +634,7 @@ impl Hub {
                             }
                         }
                     });
+                    self.sync_run(&id, cx);
                     return;
                 }
                 let id = notice.summary.id.clone();
@@ -1386,18 +1398,15 @@ impl Hub {
         self.open.update(cx, |open, cx| open.show_lead(lead, cx))
     }
 
-    /// The conversation `id` was spawned by, from its summary or the one
-    /// that lists it as a child.
+    /// The conversation `id` was spawned by.
     fn parent_of(&self, id: &str, cx: &gpui::App) -> Option<String> {
-        self.summary(id, cx)
-            .and_then(|s| s.parent_conversation_id.clone())
-            .or_else(|| {
-                self.conversations
-                    .iter()
-                    .map(|t| t.read(cx))
-                    .find(|t| t.children.iter().any(|c| c.id == id))
-                    .map(|t| t.id.clone())
-            })
+        self.summary(id, cx)?.parent_conversation_id.clone()
+    }
+
+    /// Whether the conversation is a sub-agent, which takes prompts only
+    /// from its lead.
+    pub fn is_sub_agent(&self, id: &str, cx: &gpui::App) -> bool {
+        self.parent_of(id, cx).is_some()
     }
 
     /// Opens a sub-agent in the tab of its lead (the web's `viewAgent`),
@@ -1775,10 +1784,25 @@ impl Hub {
                     hub.commands
                         .update(cx, |c, cx| c.replace(&id, &async_bash, cx));
                     hub.subscribe(cx);
+                    hub.sync_children(&conversation, cx);
                 }
             });
         })
         .detach();
+    }
+
+    /// Brings open sub-agents up to date with the summaries their lead's
+    /// load brought: a sub-agent can finish loading first.
+    fn sync_children(&self, lead: &Entity<Conversation>, cx: &mut Context<Self>) {
+        let children: Vec<String> = lead
+            .read(cx)
+            .children
+            .iter()
+            .map(|child| child.id.clone())
+            .collect();
+        for id in children {
+            self.sync_run(&id, cx);
+        }
     }
 
     /// The server's subscription model is a full set: every open conversation.
