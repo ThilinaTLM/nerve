@@ -182,7 +182,6 @@ def history(client: Client) -> None:
 @scene("desktop/git")
 def git(client: Client) -> None:
     client.click(RATE_LIMITING)
-    client.click("button=Changes")
     client.wait("tree item=bookings.ts")
 
 
@@ -204,7 +203,7 @@ def files(client: Client) -> None:
     client.wait("page tab=rate-limit.ts")
     # The worktree with a pull request; the rows of the tree have no names.
     client.click("2400,464")
-    client.click("button=Changes")
+    client.wait("tree item=rate-limiting.md")
 
 
 @scene("desktop/launches")
@@ -263,7 +262,7 @@ def phone_conversation(client: Client) -> None:
 def phone_composer(client: Client) -> None:
     client.click("button:Add rate limiting")
     # The toolbar appears with the focus.
-    client.click("entry:Ask the local")
+    client.click("entry:Ask Nerve")
     client.click("button=Conversation settings")
     client.wait("menu=Conversation settings")
 
