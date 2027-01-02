@@ -6,7 +6,7 @@ There is no list of plans here, because it would go stale. `grep -rE "^status: "
 
 ## Format
 
-A plan is `plans/<name>.md`. When it needs a second document, it becomes a folder `plans/<name>/`, whose `README.md` holds the header, summary, decisions and tasks and links the other files. Large or binary evidence stays out of Git, in `local/qa/`; the plan records what it showed.
+A plan is `plans/<name>.md`. When it needs a second document, it becomes a folder `plans/<name>/`, whose `README.md` holds the header, summary, decisions and tasks and links the other files. Large or binary evidence stays out of Git, in the main checkout's `local/qa/`; the plan records what it showed.
 
 ```markdown
 ---

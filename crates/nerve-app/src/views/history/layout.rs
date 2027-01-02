@@ -4,16 +4,19 @@
 
 use std::collections::HashSet;
 
-use crate::branches::Branches;
+use crate::branches::{Branches, CardKind};
 
 /// Sizes at 100%, in logical pixels.
 pub const WIDTH: f32 = 248.;
 /// The height of a message of yours, and of a reply.
 pub const HEIGHT: f32 = 56.;
 pub const REPLY_HEIGHT: f32 = 90.;
+/// The height of a compaction: one line.
+pub const COMPACTION_HEIGHT: f32 = 36.;
 pub const GAP_X: f32 = 24.;
 pub const GAP_Y: f32 = 44.;
-/// A reply stays close to the message it answers.
+/// A reply stays close to the message it answers, a compaction to what it
+/// summarised.
 pub const REPLY_GAP: f32 = 18.;
 /// The height of a folded run of messages.
 pub const FOLD_HEIGHT: f32 = 26.;
@@ -72,13 +75,25 @@ pub fn layout(tree: &Branches, shown: &Shown) -> Vec<Item> {
     while let Some(line) = waiting.pop() {
         let cards = longest(tree, line.start);
         let rows = fold(tree, &cards, shown);
-        let yours = |card: usize| tree.cards()[card].yours;
-        let height = |card: usize, folded: usize| match (folded, yours(card)) {
+        let kind = |card: usize| tree.cards()[card].kind;
+        let height = |card: usize, folded: usize| match (folded, kind(card)) {
             (1.., _) => FOLD_HEIGHT,
-            (0, true) => HEIGHT,
-            (0, false) => REPLY_HEIGHT,
+            (0, CardKind::Message) => HEIGHT,
+            (0, CardKind::Reply) => REPLY_HEIGHT,
+            (0, CardKind::Compaction) => COMPACTION_HEIGHT,
         };
-        let gap = |card: usize| if yours(card) { GAP_Y } else { REPLY_GAP };
+        let gap = |card: usize| match kind(card) {
+            CardKind::Message => GAP_Y,
+            // Level with the branches beside it, so no line to them runs
+            // behind it.
+            CardKind::Compaction
+                if (tree.cards()[card].parent)
+                    .is_some_and(|parent| tree.cards()[parent].children.len() > 1) =>
+            {
+                GAP_Y
+            }
+            CardKind::Reply | CardKind::Compaction => REPLY_GAP,
+        };
         // `line.top` is the end of the box above; the first gap counts too.
         let bottom = line.top
             + (rows.iter())
@@ -156,17 +171,21 @@ fn longest(tree: &Branches, start: usize) -> Vec<usize> {
 }
 
 /// The boxes of a line. Of a stretch without forks only the ends stay, each
-/// message together with its reply.
+/// message together with its reply. Compactions always show.
 fn fold(tree: &Branches, line: &[usize], shown: &Shown) -> Vec<(usize, usize)> {
     let plain = |ix: usize| {
         (line.get(ix)).is_some_and(|card| {
-            tree.cards()[*card].children.len() == 1 && Some(*card) != shown.here
+            let at = &tree.cards()[*card];
+            at.children.len() == 1 && at.kind != CardKind::Compaction && Some(*card) != shown.here
         })
     };
     let inner = |ix: usize| ix > 0 && plain(ix - 1) && plain(ix) && plain(ix + 1);
     let mut rows = Vec::new();
     let mut ix = 0;
-    let reply = |ix: usize| line.get(ix).is_some_and(|c| !tree.cards()[*c].yours);
+    let reply = |ix: usize| {
+        line.get(ix)
+            .is_some_and(|c| tree.cards()[*c].kind == CardKind::Reply)
+    };
     while ix < line.len() {
         let mut run = match reply(ix) {
             true => 0,

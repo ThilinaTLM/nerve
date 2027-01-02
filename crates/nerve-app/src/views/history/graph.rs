@@ -5,10 +5,10 @@ use std::collections::HashSet;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, ClickEvent, ClipboardItem, Context, FontWeight, Hsla, InteractiveElement,
-    IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement, PathBuilder, Pixels,
-    Point, Role, ScrollEvent, SharedString, StatefulInteractiveElement, Styled, Window, anchored,
-    canvas, deferred, div, point, px,
+    AnyElement, ClickEvent, ClipboardItem, Context, CursorStyle, FontWeight, Hsla,
+    InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement,
+    PathBuilder, Pixels, Point, Role, ScrollEvent, SharedString, StatefulInteractiveElement,
+    Styled, Window, anchored, canvas, deferred, div, point, px,
 };
 use nerve_ui::components::{ContextMenu, MenuEntry};
 use nerve_ui::phone::menu_margin;
@@ -19,7 +19,7 @@ use super::HistoryPane;
 use super::camera::{LEVEL, MAX_ZOOM, MIN_ZOOM, Placed};
 use super::layout::WIDTH;
 use crate::actions::Dismiss;
-use crate::branches::Card;
+use crate::branches::{Card, CardKind};
 use crate::relative_time::{RelativeStyle, now_ms, relative_time_label};
 
 const LOCKED: &str = "You can switch or fork when Nerve has finished.";
@@ -88,11 +88,12 @@ impl HistoryPane {
             .size_full()
             .overflow_hidden()
             .bg(colors.surface.editor)
+            .when(self.drag.is_some(), |el| el.cursor(CursorStyle::ClosedHand))
             .on_key_down(cx.listener(Self::key))
             .on_scroll(cx.listener(|this, event: &ScrollEvent, _, cx| {
                 let delta = event.delta.pixel_delta(px(40.));
                 let (dx, dy): (f32, f32) = (delta.x.into(), delta.y.into());
-                if this.wheel_zoom || event.modifiers.control || event.modifiers.platform {
+                if Self::wheel_zoom(cx) || event.modifiers.control || event.modifiers.platform {
                     let at = event.position - this.view.origin;
                     let at = point(at.x.into(), at.y.into());
                     this.zoom_to(this.zoom * (dy / 400.).exp(), at, false, cx);
@@ -108,12 +109,13 @@ impl HistoryPane {
                     window.focus(&this.focus, cx);
                     this.drag = Some(event.position);
                     this.dragged = 0.;
+                    cx.notify();
                 }),
             )
             .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
                 let Some(from) = this.drag else { return };
                 if event.pressed_button != Some(MouseButton::Left) {
-                    this.drag = None;
+                    this.end_drag(cx);
                     return;
                 }
                 let by = event.position - from;
@@ -122,9 +124,11 @@ impl HistoryPane {
                 this.drag = Some(event.position);
                 this.pan_by(dx, dy, cx);
             }))
-            .on_mouse_up(
+            // Before the cards, whose clicks stop the event.
+            .capture_any_mouse_up(cx.listener(|this, _, _, cx| this.end_drag(cx)))
+            .on_mouse_up_out(
                 MouseButton::Left,
-                cx.listener(|this, _, _, _| this.drag = None),
+                cx.listener(|this, _, _, cx| this.end_drag(cx)),
             )
             .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
                 // Space and Enter belong to the selected card.
@@ -149,6 +153,21 @@ impl HistoryPane {
                 )
             })
             .into_any_element()
+    }
+
+    fn end_drag(&mut self, cx: &mut Context<Self>) {
+        if self.drag.take().is_some() {
+            cx.notify();
+        }
+    }
+
+    /// Over a box: a button, until a press on it turns into a drag.
+    fn box_cursor(&self) -> CursorStyle {
+        if self.drag.is_some() && self.dragged >= CLICK_SLOP {
+            CursorStyle::ClosedHand
+        } else {
+            CursorStyle::PointingHand
+        }
     }
 
     /// The top left of a box and its height, in the view.
@@ -238,7 +257,7 @@ impl HistoryPane {
             .h(px(height))
             .flex()
             .justify_center()
-            .cursor_pointer()
+            .cursor(self.box_cursor())
             .text_size(font)
             .line_height(line)
             .on_click(cx.listener(move |this, _, _, cx| {
@@ -295,7 +314,7 @@ impl HistoryPane {
             .top(px(y))
             .w(px(shown))
             .h(px(height))
-            .cursor_pointer()
+            .cursor(self.box_cursor())
             .overflow_hidden()
             .rounded(radius::LG)
             .border_1()
@@ -356,16 +375,18 @@ impl HistoryPane {
             fit.saturating_sub(usize::from(working)).max(1)
         };
         // Your messages stand out, as they do in the conversation.
-        let (color, weight) = match (card.yours, on) {
-            (true, true) => (c.text.default, FontWeight::MEDIUM),
-            (true, false) => (c.text.muted, FontWeight::MEDIUM),
-            (false, _) => (c.text.muted, FontWeight::NORMAL),
+        let (color, weight) = match (card.kind, on) {
+            (CardKind::Message, true) => (c.text.default, FontWeight::MEDIUM),
+            (CardKind::Message, false) => (c.text.muted, FontWeight::MEDIUM),
+            _ => (c.text.muted, FontWeight::NORMAL),
         };
-        let icon = if card.yours {
-            IconName::User
-        } else {
-            IconName::NerveMark
+        let icon = match card.kind {
+            CardKind::Message => IconName::User,
+            CardKind::Reply => IconName::NerveMark,
+            CardKind::Compaction => IconName::Layers,
         };
+        let compaction = card.kind == CardKind::Compaction;
+        let summary = (compaction && open && !card.brief.is_empty()).then(|| card.brief.clone());
         v_flex()
             .absolute()
             .top_0()
@@ -382,13 +403,17 @@ impl HistoryPane {
                     .w_full()
                     .items_start()
                     .gap(px(6. * scale))
-                    .child(
-                        h_flex().flex_none().h(line).child(
+                    .child(h_flex().flex_none().h(line).map(|el| {
+                        // A closed compaction has no second line to say so.
+                        if working && compaction {
+                            return el.child(Spinner::new());
+                        }
+                        el.child(
                             Icon::new(icon)
                                 .size(IconSize::XSmall)
                                 .color(TextColor::Muted),
-                        ),
-                    )
+                        )
+                    }))
                     .child(
                         div()
                             .flex_1()
@@ -400,7 +425,15 @@ impl HistoryPane {
                             .child(said(card)),
                     ),
             )
-            .when(working, |el| {
+            .children(summary.map(|summary| {
+                div()
+                    .w_full()
+                    .text_color(color)
+                    .text_ellipsis()
+                    .line_clamp(lines)
+                    .child(summary)
+            }))
+            .when(working && !compaction, |el| {
                 el.child(
                     h_flex()
                         .gap_1p5()
@@ -432,7 +465,7 @@ impl HistoryPane {
             .w_full()
             .gap_1()
             .child(
-                Button::new(("history-go", ix), go_label(on))
+                Button::new(("history-go", ix), go_label(card.kind, on))
                     .size(ControlSize::Small)
                     .style(ButtonStyle::Solid)
                     .disabled(frame.locked && !on)
@@ -450,7 +483,7 @@ impl HistoryPane {
                     Self::continue_from,
                 ))
             })
-            .when(card.yours, |el| {
+            .when(card.kind == CardKind::Message, |el| {
                 el.child(action(
                     "history-edit",
                     IconName::Pencil,
@@ -533,16 +566,23 @@ impl HistoryPane {
         if locked {
             entries.push(MenuEntry::Header(LOCKED.into()));
         }
+        let kind = self.tree.cards()[card].kind;
+        let copy = match kind {
+            CardKind::Compaction => "Copy summary",
+            CardKind::Message | CardKind::Reply => "Copy message",
+        };
         let go = if on {
             IconName::MessageSquare
         } else {
             IconName::GitBranch
         };
         entries.extend([
-            item(go_label(on), go, |this, card, _, cx| this.go(card, cx))
-                .shortcut("Enter")
-                .disabled(locked && !on),
-            if self.tree.cards()[card].yours {
+            item(go_label(kind, on), go, |this, card, _, cx| {
+                this.go(card, cx)
+            })
+            .shortcut("Enter")
+            .disabled(locked && !on),
+            if kind == CardKind::Message {
                 item("Edit and resend", IconName::Pencil, Self::edit).disabled(locked)
             } else {
                 item("Continue from here", IconName::Undo2, Self::continue_from)
@@ -564,7 +604,7 @@ impl HistoryPane {
                 }),
             }
             .shortcut("Space"),
-            item("Copy message", IconName::Clipboard, |this, card, _, cx| {
+            item(copy, IconName::Clipboard, |this, card, _, cx| {
                 let text = this.tree.cards()[card].text.clone();
                 cx.write_to_clipboard(ClipboardItem::new_string(text))
             }),
@@ -695,30 +735,29 @@ impl HistoryPane {
                             "Mouse wheel zoom (Ctrl+wheel always zooms)",
                         )
                         .icon(IconName::Mouse)
-                        .pressed(self.wheel_zoom)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.wheel_zoom = !this.wheel_zoom;
-                            cx.notify();
-                        })),
+                        .pressed(Self::wheel_zoom(cx))
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle_wheel_zoom(cx))),
                     ),
             )
     }
 }
 
-fn go_label(on: bool) -> &'static str {
-    if on {
-        "Go to message"
-    } else {
-        "Switch to this branch"
+fn go_label(kind: CardKind, on: bool) -> &'static str {
+    match (on, kind) {
+        (false, _) => "Switch to this branch",
+        (true, CardKind::Compaction) => "Go to compaction",
+        (true, _) => "Go to message",
     }
 }
 
-/// What a card says. A reply can be tool calls alone.
+/// What a closed card says. A reply can be tool calls alone.
 fn said(card: &Card) -> SharedString {
-    match card.tools {
-        _ if card.yours || !card.brief.is_empty() => card.brief.clone(),
-        0 => "No text".into(),
-        tools => tool_calls(tools).into(),
+    match (card.kind, card.tools) {
+        (CardKind::Compaction, _) => "Context compacted".into(),
+        (CardKind::Message, _) => card.brief.clone(),
+        (CardKind::Reply, _) if !card.brief.is_empty() => card.brief.clone(),
+        (CardKind::Reply, 0) => "No text".into(),
+        (CardKind::Reply, tools) => tool_calls(tools).into(),
     }
 }
 
@@ -731,8 +770,12 @@ fn tool_calls(count: usize) -> String {
 
 /// Who wrote it and enough to name a card.
 fn name(card: &Card) -> SharedString {
-    let who = if card.yours { "You" } else { "Nerve" };
     let said = said(card);
+    let who = match card.kind {
+        CardKind::Message => "You",
+        CardKind::Reply => "Nerve",
+        CardKind::Compaction => return said,
+    };
     format!("{who}: {}", said.lines().next().unwrap_or_default()).into()
 }
 

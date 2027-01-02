@@ -48,8 +48,12 @@ fn a_message_and_its_run_are_two_cards_and_forks_look_past_system_events() {
         texts,
         ["Ask", "Answer", "One", "First", "Two", "Second", "More"]
     );
-    let yours: Vec<_> = t.cards().iter().map(|c| c.yours).collect();
-    assert_eq!(yours, [true, false, true, false, true, false, true]);
+    let kinds: Vec<_> = t.cards().iter().map(|c| c.kind).collect();
+    use CardKind::{Message, Reply};
+    assert_eq!(
+        kinds,
+        [Message, Reply, Message, Reply, Message, Reply, Message]
+    );
     assert_eq!((t.cards()[0].tools, t.cards()[1].tools), (0, 1));
     assert_eq!(t.cards()[0].children, [1]);
     assert_eq!(t.cards()[1].children, [2, 4]);
@@ -85,6 +89,38 @@ fn a_reply_without_text_shows_at_its_message_and_a_second_try_is_a_branch() {
     assert_eq!(t.count(), 2);
     assert_eq!((t.text_event(1), t.end(1)), ("ask", Some("r")));
     assert_eq!(t.text_event(2), "b");
+}
+
+#[test]
+fn a_compaction_is_a_card_that_splits_a_reply() {
+    let t = tree(&[
+        ("ask", "", UserMessage, "Ask"),
+        ("a1", "ask", AssistantMessage, "One"),
+        ("c1", "a1", Compaction, "Summary"),
+        ("a2", "c1", AssistantMessage, "Two"),
+        ("c2", "a2", Compaction, "Again"),
+        ("next", "c2", UserMessage, "Next"),
+        // Sent after going back to before the second compaction.
+        ("other", "a2", UserMessage, "Other"),
+    ]);
+    let texts: Vec<_> = t.cards().iter().map(|c| c.text.as_str()).collect();
+    assert_eq!(
+        texts,
+        ["Ask", "One", "Summary", "Two", "Again", "Next", "Other"]
+    );
+    assert_eq!(t.cards()[2].kind, CardKind::Compaction);
+    assert_eq!(t.path(5), [0, 1, 2, 3, 4, 5]);
+    assert_eq!((t.end(1), t.end(2)), (Some("a1"), Some("c1")));
+    assert_eq!(t.text_event(2), "c1");
+    // Both messages still follow the same reply.
+    assert_eq!((t.others("next"), t.others("other")), (1, 1));
+    // A compaction alone is nothing to go back to.
+    let end = tree(&[
+        ("ask", "", UserMessage, "Ask"),
+        ("a", "ask", AssistantMessage, "One"),
+        ("c", "a", Compaction, "Summary"),
+    ]);
+    assert_eq!(end.set_aside("a"), None);
 }
 
 #[test]

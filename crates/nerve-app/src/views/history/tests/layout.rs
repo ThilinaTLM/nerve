@@ -122,6 +122,60 @@ fn a_fold_keeps_each_message_with_its_reply() {
 }
 
 #[test]
+fn a_compaction_shows_between_folds() {
+    let node = |ix: usize, type_| EventTreeNode {
+        id: ix.to_string(),
+        previous_event_id: ix.checked_sub(1).map(|p| p.to_string()),
+        type_,
+        text: ix.to_string(),
+        tool_calls: 0,
+        created_at: "2026-10-10T00:00:00Z".into(),
+    };
+    // Eight turns, a compaction, eight turns.
+    let t = Branches::new(
+        (0..33)
+            .map(|ix| match ix {
+                16 => node(ix, EventTreeNodeType::Compaction),
+                _ if (ix < 16) == (ix % 2 == 0) => node(ix, EventTreeNodeType::UserMessage),
+                _ => node(ix, EventTreeNodeType::AssistantMessage),
+            })
+            .collect(),
+    );
+    let items = place(&t, 32, &[], None);
+    let boxes: Vec<_> = items.iter().map(|i| (i.card, i.folded)).collect();
+    assert_eq!(
+        boxes,
+        [
+            (0, 0),
+            (1, 0),
+            (2, 12),
+            (14, 0),
+            (15, 0),
+            (16, 0),
+            (17, 0),
+            (18, 0),
+            (19, 12),
+            (31, 0),
+            (32, 0)
+        ]
+    );
+    assert_eq!(at(&items, 16).height, COMPACTION_HEIGHT);
+    assert_eq!(items[5].y - items[4].y - items[4].height, REPLY_GAP);
+
+    // Beside another branch it starts level with it.
+    let mut other = node(3, EventTreeNodeType::UserMessage);
+    other.previous_event_id = Some("1".into());
+    let t = Branches::new(vec![
+        node(0, EventTreeNodeType::UserMessage),
+        node(1, EventTreeNodeType::AssistantMessage),
+        node(2, EventTreeNodeType::Compaction),
+        other,
+    ]);
+    let items = place(&t, 2, &[], None);
+    assert_eq!(at(&items, 2).y, at(&items, 3).y);
+}
+
+#[test]
 fn a_reply_is_closer_to_its_message_than_the_next_message() {
     let items = place(&talk(2), 3, &[], None);
     let gap = |ix: usize| items[ix + 1].y - items[ix].y - items[ix].height;

@@ -260,6 +260,8 @@ async fn the_tree_lists_every_branch_without_cache_refreshes() {
         add("next", Some("warm"), Kind::UserMessage, on)?;
         let branch = json!({ "originalText": "Other" });
         add("other", Some("reply"), Kind::UserMessage, branch)?;
+        let summary = json!({ "summary": "So far", "tokensBefore": 9 });
+        add("compacted", Some("other"), Kind::Compaction, summary)?;
         let elsewhere = json!({ "originalText": "No" });
         raw(
             unit,
@@ -292,6 +294,7 @@ async fn the_tree_lists_every_branch_without_cache_refreshes() {
             ),
             node("next", "reply".into(), "user_message", "On", 0),
             node("other", "reply".into(), "user_message", "Other", 0),
+            node("compacted", "other".into(), "compaction", "So far", 0),
         ])
     );
 }
