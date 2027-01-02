@@ -3,10 +3,11 @@
 //! each layer, what a layer's file stores, and the entries no skill uses.
 
 use nerve_client::contracts::TrustState;
+use nerve_ui::components::names_group;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-use crate::composer::settings::{escape, skill_kind};
+use crate::composer::settings::{escape, skill_group_names, skill_kind};
 use crate::settings::layered::{Layer, Layered};
 
 /// Search appears on lists at least this long (`SETTINGS_SEARCH_MIN`).
@@ -15,25 +16,25 @@ pub const SEARCH_MIN: usize = 20;
 /// The buckets of skill overrides (`skillOverrideKinds`).
 pub const KINDS: [&str; 4] = ["file", "nerve", "agentBrowser", "browserValet"];
 
-/// Declaration order is the list's order: Project, User, other sources,
-/// Nerve's own.
+/// Declaration order is the list's order: Project, User, Nerve's own, then
+/// the browser CLIs.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "camelCase")]
 pub enum Source {
     Project,
     User,
+    Nerve,
     AgentBrowser,
     BrowserValet,
-    Nerve,
 }
 
 impl Source {
     pub const ALL: [Source; 5] = [
         Source::Project,
         Source::User,
+        Source::Nerve,
         Source::AgentBrowser,
         Source::BrowserValet,
-        Source::Nerve,
     ];
 
     pub fn kind(self) -> &'static str {
@@ -43,6 +44,14 @@ impl Source {
             Source::BrowserValet => "browserValet",
             Source::Nerve => "nerve",
         }
+    }
+
+    fn group_names(self) -> &'static [&'static str] {
+        skill_group_names(match self {
+            Source::Project => "project",
+            Source::User => "user",
+            _ => self.kind(),
+        })
     }
 }
 
@@ -92,8 +101,12 @@ impl Skill {
         format!("{scope}:{}", self.name)
     }
 
-    /// Every word of the query is in the name or the description.
+    /// The query names the skill's group, or every word of it is in the name
+    /// or the description.
     pub fn matches(&self, query: &str) -> bool {
+        if names_group(self.source.group_names(), query) {
+            return true;
+        }
         let text = format!("{} {}", self.name, self.description).to_lowercase();
         query
             .to_lowercase()

@@ -36,7 +36,7 @@ The built-in list is in `crates/nerve-extensions/src/host/builtins.rs`. Permissi
 
 ## Content extensions
 
-Skills and `AGENTS.md`/`APPEND_SYSTEM.md` resources extend instructions without code changes. Official built-in Nerve skills live in `assets/skills/` ( all off by default; the `forge` profile requires `nervesmith`, `skillsmith` and `prompt-engineering`); skill loading and prompt formatting are in `nerve-config`, and executable capabilities in `nerve-tools`. Prompt suggestions add contextual reusable prompts and optional explicitly trusted predicates. These content sources require clear precedence and trust documentation.
+Skills and `AGENTS.md`/`APPEND_SYSTEM.md` resources extend instructions without code changes. Official built-in Nerve skills live in `assets/skills/` ( all off by default; the `forge` profile requires `nervesmith`, `skillsmith` and `promptsmith`); skill loading and prompt formatting are in `nerve-config`, and executable capabilities in `nerve-tools`. Prompt suggestions add contextual reusable prompts and optional explicitly trusted predicates. These content sources require clear precedence and trust documentation.
 
 ## Package boundaries
 

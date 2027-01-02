@@ -106,6 +106,8 @@ pub struct PickerItem {
     pub glyph: Option<PickerGlyph>,
     /// Extra searched text (not shown), e.g. a path.
     pub keywords: Vec<SharedString>,
+    /// Shown while the mouse rests on the row; the first line is its title.
+    pub tooltip: Option<SharedString>,
     /// The description's colour (default muted).
     pub description_color: Option<TextColor>,
     /// Render the description in the monospace face (paths).
@@ -237,6 +239,12 @@ impl PickerItem {
         self
     }
 
+    /// Text for the mouse only, so nothing the row needs to be understood.
+    pub fn tooltip(mut self, text: impl Into<SharedString>) -> Self {
+        self.tooltip = Some(text.into());
+        self
+    }
+
     pub fn description_color(mut self, color: impl Into<TextColor>) -> Self {
         self.description_color = Some(color.into());
         self
@@ -290,6 +298,8 @@ pub struct PickerSection {
     pub title: Option<SharedString>,
     pub icon: Option<IconName>,
     pub items: Vec<PickerItem>,
+    /// A search for one of these shows the whole section ([`names_group`]).
+    pub group_names: &'static [&'static str],
 }
 
 impl PickerSection {
@@ -298,7 +308,14 @@ impl PickerSection {
             title: title.map(Into::into),
             icon: None,
             items,
+            group_names: &[],
         }
+    }
+
+    /// Lower-case names a search finds the whole section by.
+    pub fn group_names(mut self, names: &'static [&'static str]) -> Self {
+        self.group_names = names;
+        self
     }
 
     /// An icon before the section title.
@@ -351,6 +368,18 @@ enum Entry {
     Item { section: usize, item: usize },
 }
 
+/// Whether `query` is the start of a name, or of a later word of one: "brow"
+/// names "agent browser". A match inside a word would show whole groups for
+/// almost any letter.
+pub fn names_group(names: &[&str], query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    !query.is_empty()
+        && names.iter().any(|name| {
+            name.match_indices(query.as_str())
+                .any(|(at, _)| at == 0 || name[..at].ends_with(' '))
+        })
+}
+
 /// The visible entries for `query` (lower-cased): the switch row (only while
 /// not searching), then each section with matches under its header. The query
 /// is `""` for rows that are already filtered.
@@ -361,8 +390,9 @@ fn filter_entries(sections: &[PickerSection], has_switch: bool, query: &str) -> 
     }
     for (s, section) in sections.iter().enumerate() {
         let mut header = section.title.is_some();
+        let whole = names_group(section.group_names, query);
         for (i, item) in section.items.iter().enumerate() {
-            if item.matches(query) {
+            if whole || item.matches(query) {
                 if header {
                     entries.push(Entry::Header(s));
                     header = false;
@@ -1182,6 +1212,7 @@ impl Picker {
         .highlighted(outline)
         .when(!action, |b| b.toggled(row.checked))
         .disabled(row.disabled)
+        .when_some(row.tooltip.clone(), |b, text| b.tooltip(text, None))
         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.confirm(ix, cx)))
         .child(content);
         div()

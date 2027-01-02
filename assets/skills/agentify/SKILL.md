@@ -35,11 +35,11 @@ Paths are relative to this skill's directory.
 
 | Before you                                     | Read                                                                      |
 | ---------------------------------------------- | ------------------------------------------------------------------------- |
-| Write or change any file below                 | "Rules of thumb" in `../prompt-engineering/SKILL.md`                      |
+| Write or change any file below                 | "Rules of thumb" in `../promptsmith/SKILL.md`                      |
 | Write or change `docs/`                        | `reference/docs.md`                                                       |
 | Create or move anything in `local/`            | `reference/local.md`                                                      |
 | Write or retire a proposal                     | `reference/proposals.md`                                                  |
-| Write or change an `AGENTS.md`                 | `reference/agent-files.md`, then `../prompt-engineering/reference/instruction-files.md` |
+| Write or change an `AGENTS.md`                 | `reference/agent-files.md`, then `../promptsmith/reference/instruction-files.md` |
 | Suggest project skills                         | `reference/project-skills.md`                                             |
 | Create or change a skill the user picked       | `../skillsmith/SKILL.md`                                                  |
 

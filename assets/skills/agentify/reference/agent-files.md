@@ -1,6 +1,6 @@
 # `AGENTS.md` files
 
-Agents load these files on every task, so each line costs tokens every time. What earns a line and how to word it: `../prompt-engineering/reference/instruction-files.md`. This file says which files exist and what goes where.
+Agents load these files on every task, so each line costs tokens every time. What earns a line and how to word it: `../promptsmith/reference/instruction-files.md`. This file says which files exist and what goes where.
 
 ## Which files
 

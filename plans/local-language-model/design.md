@@ -51,7 +51,7 @@ Kind `text-model` with a `text` block: engine (`onnx-decoder`), file roles (mode
 
 ## Prompts are agent-facing
 
-The title instruction is read by a model, so it follows the [`prompt-engineering` skill](../../assets/skills/prompt-engineering/SKILL.md). The cleanup model's prompt is fixed by its training and ships in the pack; changing it means retraining. Dictated text is often itself an instruction to an agent ("write a function that…"), so resistance to prompt injection is an acceptance bar, not a nice-to-have.
+The title instruction is read by a model, so it follows the [`promptsmith` skill](../../assets/skills/promptsmith/SKILL.md). The cleanup model's prompt is fixed by its training and ships in the pack; changing it means retraining. Dictated text is often itself an instruction to an agent ("write a function that…"), so resistance to prompt injection is an acceptance bar, not a nice-to-have.
 
 ## Benchmark and acceptance
 

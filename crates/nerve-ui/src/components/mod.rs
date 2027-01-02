@@ -86,7 +86,7 @@ pub use panel_sections::{PanelSections, Section};
 pub use panel_sections_sizing::SectionsLayout;
 pub use picker::{
     Picker, PickerEvent, PickerGlyph, PickerItem, PickerMark, PickerMode, PickerSection,
-    PickerSwitch, PickerTrigger,
+    PickerSwitch, PickerTrigger, names_group,
 };
 pub use popover::{Popover, PopoverPlacement};
 pub use progress_ring::ProgressRing;

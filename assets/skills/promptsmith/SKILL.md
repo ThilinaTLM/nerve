@@ -1,9 +1,9 @@
 ---
-name: prompt-engineering
+name: promptsmith
 description: Use when you are about to create or change any file or text an LLM or agent will read, including prompts and tool definitions inside source code, AGENTS.md files and briefs for sub-agents. Gives the rules that make models follow such text reliably. To create or improve a skill (SKILL.md), start with skillsmith if it is available.
 ---
 
-# Prompt engineering
+# Promptsmith
 
 Text that a model reads decides how quickly and reliably it finishes its task. That covers prompts, briefs, skills, instruction files, tool descriptions, tool results and errors. Treat this text as product surface and review it like code.
 

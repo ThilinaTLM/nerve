@@ -14,7 +14,7 @@ Paths are relative to this skill's directory. `<home>` is the Nerve home and `<p
 | Write or restructure any skill text                           | `reference/writing.md`       |
 | Create the files: location, frontmatter, approval             | `reference/nerve-format.md`  |
 | Add retro notes to a skill, or run a retro                    | `reference/retros.md`        |
-| Word a hard passage, or test a skill that misbehaves          | `../prompt-engineering/SKILL.md` |
+| Word a hard passage, or test a skill that misbehaves          | `../promptsmith/SKILL.md` |
 
 ## Create
 

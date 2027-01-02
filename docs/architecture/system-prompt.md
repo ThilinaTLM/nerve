@@ -20,7 +20,7 @@ A `{{skill:<name>}}` reference in instructions resolves to the built-in skill's 
 
 ## Writing text a model reads
 
-The system prompt, tool names, descriptions, schemas, results and errors, skills, `AGENTS.md` files and prompt suggestions follow the built-in [`prompt-engineering` skill](../../assets/skills/prompt-engineering/SKILL.md), with [its tool rules](../../assets/skills/prompt-engineering/reference/tools.md). It ships with Nerve, so change general rules there. Nerve adds:
+The system prompt, tool names, descriptions, schemas, results and errors, skills, `AGENTS.md` files and prompt suggestions follow the built-in [`promptsmith` skill](../../assets/skills/promptsmith/SKILL.md), with [its tool rules](../../assets/skills/promptsmith/reference/tools.md). It ships with Nerve, so change general rules there. Nerve adds:
 
 - Lead a tool description with what the tool does and anything not obvious, such as background work or data leaving the machine. Keep units, defaults and format examples.
 - Keep a mutating tool's restrictions in its description. A skill may not be loaded.
@@ -31,6 +31,6 @@ Built-in tools and their descriptions are in `crates/nerve-tools/src/catalog`.
 
 ## Built-in skills
 
-- They ship as sibling folders in `assets/skills` and link to each other by relative path (`../prompt-engineering/reference/tools.md`). `crates/nerve-config/src/skills/tests/builtin.rs` checks the paths.
+- They ship as sibling folders in `assets/skills` and link to each other by relative path (`../promptsmith/reference/tools.md`). `crates/nerve-config/src/skills/tests/builtin.rs` checks the paths.
 - A shipped skill or package doc describes what a user has installed, never this repository's source.
 - Validate a new or restructured prompt, tool or skill with a real run (`cargo xtask qa serve --live`, `nerve-qa` skill) or a review of conversation traces (`nerve-debug` skill).

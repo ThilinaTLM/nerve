@@ -58,7 +58,7 @@ Choose project scope for what the team should share, and name in your hand-over 
 
 To create, change or review a skill, follow the built-in `skillsmith` skill in the folder beside this one: `../skillsmith/SKILL.md`. Here you only decide that a skill is the right mechanism, and turn skills on or off (`reference/agent-preferences.md`).
 
-For other text an agent will read (`AGENTS.md`, profile instructions, prompt suggestions and templates, an extension's summaries, doc comments, tool descriptions and errors), follow the built-in `prompt-engineering` skill in the folder beside this one, starting at `../prompt-engineering/SKILL.md`.
+For other text an agent will read (`AGENTS.md`, profile instructions, prompt suggestions and templates, an extension's summaries, doc comments, tool descriptions and errors), follow the built-in `promptsmith` skill in the folder beside this one, starting at `../promptsmith/SKILL.md`.
 
 Model providers, accounts and credentials, extension settings, conversation defaults and appearance are the user's in Settings. Point them to the page instead of editing those files. A conversation's own files under `<home>/data/conversations/` are managed by Nerve; do not edit them.
 

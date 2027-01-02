@@ -38,7 +38,7 @@ fn small(id: impl Into<ElementId>, label: &'static str) -> Button {
 }
 
 /// The order skills are offered in (`skillSourceOrder`).
-const SKILL_SOURCES: [&str; 5] = ["project", "user", "agentBrowser", "browserValet", "nerve"];
+const SKILL_SOURCES: [&str; 5] = ["project", "user", "nerve", "agentBrowser", "browserValet"];
 
 impl ProfilesPage {
     pub(super) fn detail(
