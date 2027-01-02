@@ -451,12 +451,16 @@ impl Transcript {
 
     // --- the tail: compaction, queued prompts, activity -----------------------
 
-    /// Rows after the stored ones: the live drafts, then the compaction in
-    /// flight, the queued prompts and the activity row.
+    /// Rows after the stored ones: the live drafts, then the queued prompts
+    /// with the compaction in flight, and the activity row.
     pub(super) fn tail_rows(&self) -> Vec<NewRow> {
         let mut out = self.draft_rows();
+        // In delivery order: a scheduled compaction waits behind the prompts
+        // queued before it.
+        let (ahead, behind) = self.queued_tail();
+        out.extend(ahead);
         out.extend(self.compaction_tail());
-        out.extend(self.queued_tail());
+        out.extend(behind);
         if let Some(view) = self.msg.tracker.view()
             && view.mounted
         {
@@ -489,11 +493,25 @@ impl Transcript {
     /// Prompts waiting for their turn, oldest first. Queue membership is
     /// delivery state, not necessarily waiting behind work: a prompt that is
     /// about to start shows the normal skin (`promptPresentations`).
-    fn queued_tail(&self) -> Vec<NewRow> {
+    /// Split at a scheduled compaction; the second part follows any other.
+    fn queued_tail(&self) -> (Vec<NewRow>, Vec<NewRow>) {
+        let compaction = self.msg.ctx.compaction.as_ref();
+        let scheduled_at = compaction
+            .filter(|op| op.status == CompactionOperationStatus::Queued)
+            .map(|op| op.started_at.as_str());
+        let compacting = compaction.is_some_and(|op| {
+            matches!(
+                op.status,
+                CompactionOperationStatus::Running | CompactionOperationStatus::Stopping
+            )
+        });
+        let ahead = |input: &QueuedInput| {
+            scheduled_at.is_some_and(|scheduled| input.accepted_at.as_str() <= scheduled)
+        };
         let mut inputs: Vec<&QueuedInput> = self.msg.ctx.queue.iter().collect();
         inputs.sort_by_key(|input| input.acceptance_sequence);
         let blocked = self.tools.values().any(|data| data.state.is_some());
-        inputs
+        let (first, rest): (Vec<_>, Vec<_>) = inputs
             .into_iter()
             .enumerate()
             .filter(|(_, input)| input.source.to_string() == "user")
@@ -513,21 +531,33 @@ impl Transcript {
                     other.as_deref() != Some(input.input_id.as_str())
                         && at.as_str() >= input.accepted_at.as_str()
                 });
+                let ahead = ahead(input);
+                let waiting = index > 0
+                    || executing
+                    || blocked
+                    || delivered_ahead
+                    || compacting
+                    || (scheduled_at.is_some() && !ahead);
                 Some((
-                    RowKey::Queued {
-                        input_id: input.input_id.clone(),
-                    },
-                    RowKind::User {
-                        text: text.clone(),
-                        queued: Some(QueuedState {
+                    ahead,
+                    (
+                        RowKey::Queued {
                             input_id: input.input_id.clone(),
-                            waiting: index > 0 || executing || blocked || delivered_ahead,
-                        }),
-                        event_id: None,
-                    },
+                        },
+                        RowKind::User {
+                            text: text.clone(),
+                            queued: Some(QueuedState {
+                                input_id: input.input_id.clone(),
+                                waiting,
+                            }),
+                            event_id: None,
+                        },
+                    ),
                 ))
             })
-            .collect()
+            .partition(|(ahead, _)| *ahead);
+        let rows = |part: Vec<(bool, NewRow)>| part.into_iter().map(|(_, row)| row).collect();
+        (rows(first), rows(rest))
     }
 
     /// How the last row the user can see stands, for the activity label.
@@ -537,15 +567,21 @@ impl Transcript {
         if let Some(phase) = self.open_tools_phase() {
             return (phase, "open-tools".to_string());
         }
+        // A compaction without its checkpoint stays below the run's output.
+        let compaction = self.msg.ctx.compaction.as_ref();
+        let compaction = compaction
+            .map(|op| event_key(&op.id, 0))
+            .filter(|key| !self.is_stored(key));
         let last = self.rows.iter().rev().find(|row| {
-            !matches!(
-                &row.kind,
-                RowKind::Activity(_)
-                    | RowKind::User {
-                        queued: Some(_),
-                        ..
-                    }
-            )
+            compaction.as_ref() != Some(&row.key)
+                && !matches!(
+                    &row.kind,
+                    RowKind::Activity(_)
+                        | RowKind::User {
+                            queued: Some(_),
+                            ..
+                        }
+                )
         });
         let Some(row) = last else {
             return (TailPhase::Thinking, String::new());

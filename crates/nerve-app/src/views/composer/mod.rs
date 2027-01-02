@@ -28,6 +28,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Subscription, Task, WeakEntity, Window, div,
     prelude::FluentBuilder, px, rems,
 };
+use nerve_client::contracts::CompactionOperationStatus;
 use nerve_ui::prelude::*;
 use nerve_ui::style::CONTENT_INSET;
 
@@ -459,16 +460,12 @@ impl Composer {
     fn placeholder(&self, cx: &App) -> &'static str {
         let hub = self.hub.read(cx);
         let summary = self.conversation_id().and_then(|id| hub.summary(id, cx));
-        let compacting = self.compacting(cx);
         if let Some(pending) = summary.and_then(|s| s.pending_input.as_ref()) {
             return match pending.kind.to_string().as_str() {
                 "approval" => "Approval required before the agent can continue",
                 "plan_review" => "Review the plan in the transcript before the agent can continue",
                 _ => "Reply in the transcript before the agent can continue",
             };
-        }
-        if compacting {
-            return "Compacting context…";
         }
         // One line, beside the buttons.
         if is_phone_layout() {
@@ -478,25 +475,26 @@ impl Composer {
                 "Ask Nerve"
             };
         }
+        if matches!(
+            self.compaction(cx),
+            Some(CompactionOperationStatus::Running | CompactionOperationStatus::Stopping)
+        ) {
+            return "Queue a prompt to send after compaction";
+        }
         if hub.is_busy(cx) {
             return "Queue a prompt for the next agent turn";
         }
         "Ask the local Nerve agent"
     }
 
-    fn compacting(&self, cx: &App) -> bool {
-        let Some(id) = self.conversation_id() else {
-            return false;
-        };
-        let hub = self.hub.read(cx);
-        hub.conversation(id, cx).is_some_and(|t| {
-            t.read(cx).compaction.as_ref().is_some_and(|c| {
-                matches!(
-                    c.status.to_string().as_str(),
-                    "queued" | "running" | "stopping"
-                )
-            })
-        })
+    /// How the conversation's latest compaction stands.
+    fn compaction(&self, cx: &App) -> Option<CompactionOperationStatus> {
+        let conversation = self
+            .hub
+            .read(cx)
+            .conversation(self.conversation_id()?, cx)?;
+        let compaction = conversation.read(cx).compaction.as_ref()?;
+        Some(compaction.status)
     }
 
     fn blocked_for_review(&self, cx: &App) -> bool {
@@ -512,7 +510,6 @@ impl Composer {
             && self.target.is_some()
             && self.project_id(cx).is_some()
             && !self.blocked_for_review(cx)
-            && !self.compacting(cx)
     }
 
     /// What the composer allows on the conversation on screen.
@@ -853,8 +850,11 @@ impl Composer {
         let uploading = self.editor.read(cx).uploading(cx);
         // As on the web, Send stays solid while the editor is empty; an
         // empty prompt is simply not sent.
-        let can_send =
-            controls.send && !hub.send_state.read(cx).sending() && !transcribing && !uploading;
+        let can_send = controls.send
+            && !hub.send_state.read(cx).sending()
+            && !transcribing
+            && !uploading
+            && !self.edit_held(cx);
         let send_label = if self.edit.is_some() {
             "Send edited message"
         } else if recording {

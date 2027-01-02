@@ -428,6 +428,15 @@ fn a_pending_compaction_can_be_cancelled_and_the_rest_end_clearly() {
         queued.action.map(|a| a.kind),
         Some(NoticeActionKind::CancelCompaction)
     );
+    assert_eq!(
+        queued.summary.as_deref(),
+        Some("Runs after the current step.")
+    );
+    // Cancelled before it wrote anything, it leaves no card behind.
+    assert_eq!(
+        compaction_operation(&operation("cancelled", "", None), true),
+        None
+    );
     let failed = compaction_operation(&operation("failed", "", None), true).expect("shown");
     assert_eq!(
         failed.error.as_deref(),

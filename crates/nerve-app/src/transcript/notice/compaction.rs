@@ -174,11 +174,11 @@ pub fn compaction_operation(operation: &CompactionOperation, on_path: bool) -> O
                 NoticeTone::Neutral,
                 NoticeGlyph::Compaction,
                 false,
-                "compact_pending",
+                "compact_scheduled",
                 reason,
-                "Compaction pending",
+                "Compaction scheduled",
             );
-            out.summary = Some("Compaction pending. It runs at the next safe point.".to_string());
+            out.summary = Some("Runs after the current step.".to_string());
             out.action = Some(NoticeAction {
                 kind: NoticeActionKind::CancelCompaction,
                 label: "Cancel".to_string(),
@@ -218,7 +218,8 @@ pub fn compaction_operation(operation: &CompactionOperation, on_path: bool) -> O
             out
         }
         Status::Cancelled => {
-            if !on_path {
+            // Nothing was written: often a scheduled one that never started.
+            if !on_path || draft.is_empty() {
                 return None;
             }
             let mut out = header(

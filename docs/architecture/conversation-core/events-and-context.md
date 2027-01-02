@@ -50,6 +50,8 @@ Compaction appends a summary and a retained-history boundary. Original events st
 
 The next request holds the current system prompt, a summary of the events before the boundary, the retained events and anything appended since. The latest compaction on the selected path controls this. Planning keeps assistant tool calls and their responses together, moving the cut backward when completion order crosses it, so a retained response never loses its request.
 
+Compaction runs between steps (a model response with its tool calls), never inside one. An automatic compaction starts before a model request when the context is over the threshold, or after the provider rejected the request as too long; the run then goes on. A manual request during a run waits for the current step to end, and can be cancelled until then. It takes its place among the queued prompts: those accepted before it are delivered first and may be summarized, later ones follow the checkpoint. If the run ends with that step, or nothing was running, the compaction runs alone. The request lives in memory, so a restart forgets it.
+
 ## Branching
 
 Each append links to the selected head, the event currently ending the active branch. Walking predecessor links defines the transcript; event sequence order defines replay across all branches. Selecting a head changes future context while leaving configuration and performed effects intact, because browsing old facts must not execute them again.

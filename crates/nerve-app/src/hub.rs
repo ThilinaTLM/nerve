@@ -2134,7 +2134,8 @@ impl Hub {
         Some(text)
     }
 
-    /// Summarises the conversation to free context.
+    /// Summarises the conversation to free context: at once, or while the
+    /// agent runs, after its current step.
     pub fn compact(&mut self, conversation_id: String, cx: &mut Context<Self>) {
         let client = self.client.clone();
         let id = conversation_id.clone();
@@ -2191,7 +2192,7 @@ impl Hub {
         );
     }
 
-    /// Cancels a running compaction.
+    /// Cancels a scheduled compaction; one that runs goes on.
     pub fn cancel_compaction(&mut self, conversation_id: String, cx: &mut Context<Self>) {
         let client = self.client.clone();
         let id = conversation_id.clone();
