@@ -18,8 +18,6 @@ const PREVIEW_UNITS: usize = 65_536;
 #[derive(Default)]
 pub(crate) struct Operations {
     operations: BTreeMap<String, CompactionOperation>,
-    /// Acceptance sequence of a queued manual request: earlier inputs are delivered first.
-    positions: BTreeMap<String, u64>,
     /// Kept after deletion: the same conversation id may be created again.
     revisions: BTreeMap<String, u64>,
     /// Conversations with a progress notice scheduled.
@@ -108,11 +106,11 @@ impl Engine {
         serde_json::from_value(value).ok()
     }
 
-    /// Queues a manual compaction behind the inputs accepted so far.
+    /// Queues a manual compaction behind the inputs accepted before `input_sequence`.
     pub(crate) fn queue_compaction(
         &self,
         conversation_id: &str,
-        after_input_sequence: u64,
+        input_sequence: u64,
         head_event_id: Option<String>,
     ) {
         let id = self.new_id("evt");
@@ -123,7 +121,7 @@ impl Engine {
                 return;
             }
             let revision = live.compactions.next_revision(conversation_id);
-            let Some(operation) = self.operation(
+            let Some(mut operation) = self.operation(
                 id,
                 revision,
                 Reason::Manual,
@@ -133,27 +131,24 @@ impl Engine {
             ) else {
                 return;
             };
+            operation.input_sequence = Some(input_sequence);
             live.compactions
                 .operations
                 .insert(conversation_id.to_owned(), operation);
-            live.compactions
-                .positions
-                .insert(conversation_id.to_owned(), after_input_sequence);
         }
         self.publish_compaction(conversation_id);
     }
 
-    /// The queued operation and the input sequence it waits behind.
-    pub(crate) fn pending_compaction(
-        &self,
-        conversation_id: &str,
-    ) -> Option<(CompactionOperation, u64)> {
-        let live = self.live();
-        let operation = live.compactions.operations.get(conversation_id)?;
-        (operation.status == Status::Queued).then(|| {
-            let position = live.compactions.positions.get(conversation_id).copied();
-            (operation.clone(), position.unwrap_or_default())
-        })
+    pub(crate) fn pending_compaction(&self, conversation_id: &str) -> Option<CompactionOperation> {
+        self.compaction(conversation_id)
+            .filter(|operation| operation.status == Status::Queued)
+    }
+
+    /// The place of a queued operation among the inputs: those with a lower acceptance
+    /// sequence go first.
+    pub(crate) fn compaction_place(&self, conversation_id: &str) -> Option<u64> {
+        self.pending_compaction(conversation_id)
+            .map(|operation| operation.input_sequence.unwrap_or_default())
     }
 
     pub(crate) fn begin_compaction(
@@ -176,8 +171,8 @@ impl Engine {
             if !queued {
                 return None;
             }
-            live.compactions.positions.remove(conversation_id);
             live.compactions.update(conversation_id, |operation| {
+                operation.input_sequence = None;
                 if execution_id.is_some() {
                     operation.execution_id = execution_id;
                 }
@@ -197,8 +192,8 @@ impl Engine {
         let now = self.now();
         {
             let mut live = self.live();
-            live.compactions.positions.remove(conversation_id);
             live.compactions.update(conversation_id, |operation| {
+                operation.input_sequence = None;
                 operation.status = Status::Cancelled;
                 operation.ended_at = Some(now);
             });
@@ -235,7 +230,6 @@ impl Engine {
                     execution_id,
                 )
                 .ok_or_else(|| Error::internal("Could not record the compaction"))?;
-            live.compactions.positions.remove(conversation_id);
             live.compactions
                 .operations
                 .insert(conversation_id.to_owned(), operation.clone());
@@ -331,7 +325,6 @@ impl Engine {
             if !busy(current) || current.is_none_or(|current| current.id != operation_id) {
                 return;
             }
-            live.compactions.positions.remove(conversation_id);
             live.compactions.update(conversation_id, |operation| {
                 operation.status = status;
                 operation.ended_at = Some(now);
@@ -350,6 +343,5 @@ impl Engine {
         let mut live = self.live();
         live.compactions.scheduled.remove(conversation_id);
         live.compactions.operations.remove(conversation_id);
-        live.compactions.positions.remove(conversation_id);
     }
 }

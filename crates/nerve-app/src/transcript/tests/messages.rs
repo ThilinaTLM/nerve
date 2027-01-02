@@ -114,11 +114,15 @@ fn queued(input_id: &str, text: &str, sequence: u64, accepted: i64) -> QueuedInp
 }
 
 fn compaction(status: &str, started: i64) -> CompactionOperation {
-    serde_json::from_value(json!({
+    let mut value = json!({
         "id": "evt_9", "attempt": 1, "headEventId": null, "reason": "manual", "revision": 1,
         "startedAt": at(started), "status": status, "summaryPreview": "",
-    }))
-    .expect("valid operation")
+    });
+    if status == "queued" {
+        // Behind the first prompt.
+        value["inputSequence"] = json!(2);
+    }
+    serde_json::from_value(value).expect("valid operation")
 }
 
 fn running() -> RunContext {

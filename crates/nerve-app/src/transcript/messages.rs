@@ -501,18 +501,14 @@ impl Transcript {
     /// Split at a scheduled compaction; the second part follows any other.
     fn queued_tail(&self) -> (Vec<NewRow>, Vec<NewRow>) {
         let compaction = self.msg.ctx.compaction.as_ref();
-        let scheduled_at = compaction
-            .filter(|op| op.status == CompactionOperationStatus::Queued)
-            .map(|op| op.started_at.as_str());
+        // Set only while it is queued.
+        let place = compaction.and_then(|op| op.input_sequence);
         let compacting = compaction.is_some_and(|op| {
             matches!(
                 op.status,
                 CompactionOperationStatus::Running | CompactionOperationStatus::Stopping
             )
         });
-        let ahead = |input: &QueuedInput| {
-            scheduled_at.is_some_and(|scheduled| input.accepted_at.as_str() <= scheduled)
-        };
         let mut inputs: Vec<&QueuedInput> = self.msg.ctx.queue.iter().collect();
         inputs.sort_by_key(|input| input.acceptance_sequence);
         let blocked = self.tools.values().any(|data| data.state.is_some());
@@ -536,13 +532,13 @@ impl Transcript {
                     other.as_deref() != Some(input.input_id.as_str())
                         && at.as_str() >= input.accepted_at.as_str()
                 });
-                let ahead = ahead(input);
+                let ahead = place.is_some_and(|place| input.acceptance_sequence < place);
                 let waiting = index > 0
                     || executing
                     || blocked
                     || delivered_ahead
                     || compacting
-                    || (scheduled_at.is_some() && !ahead);
+                    || (place.is_some() && !ahead);
                 Some((
                     ahead,
                     (

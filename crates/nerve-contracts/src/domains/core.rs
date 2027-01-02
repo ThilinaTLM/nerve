@@ -754,6 +754,14 @@ pub struct CompactionOperation {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub execution_id: ::std::option::Option<::std::string::String>,
+    /// Only while queued: inputs with a lower `acceptanceSequence` go first.
+    #[contract(int, range(min = 0))]
+    #[serde(
+        rename = "inputSequence",
+        default,
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub input_sequence: ::std::option::Option<u64>,
     #[serde(rename = "headEventId")]
     pub head_event_id: ::std::option::Option<::std::string::String>,
     pub attempt: CompactionOperationAttempt,
