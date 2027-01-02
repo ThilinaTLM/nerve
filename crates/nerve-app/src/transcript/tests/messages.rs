@@ -113,6 +113,18 @@ fn queued(input_id: &str, text: &str, sequence: u64, accepted: i64) -> QueuedInp
     .expect("valid queued input")
 }
 
+fn compaction(status: &str, started: i64) -> CompactionOperation {
+    let mut value = json!({
+        "id": "evt_9", "attempt": 1, "headEventId": null, "reason": "manual", "revision": 1,
+        "startedAt": at(started), "status": status, "summaryPreview": "",
+    });
+    if status == "queued" {
+        // Behind the first prompt.
+        value["inputSequence"] = json!(2);
+    }
+    serde_json::from_value(value).expect("valid operation")
+}
+
 fn running() -> RunContext {
     RunContext {
         running: true,
@@ -263,6 +275,108 @@ fn only_a_prompt_behind_other_work_wears_the_queued_skin() {
         T0,
     );
     assert_eq!(waiting(&ahead), [true]);
+    // A compaction outside a run holds it back.
+    for (status, held) in [
+        ("running", true),
+        ("stopping", true),
+        ("failed", false),
+        ("completed", false),
+    ] {
+        transcript.sync(
+            RunContext {
+                queue: vec![queued("in_1", "a", 1, 10)],
+                compaction: Some(compaction(status, 9)),
+                ..RunContext::default()
+            },
+            T0,
+        );
+        assert_eq!(waiting(&transcript), [held], "{status}");
+    }
+}
+
+#[test]
+fn a_scheduled_compaction_stands_among_the_queued_prompts_in_delivery_order() {
+    let mut transcript = history(
+        vec![
+            user("evt_1", None, None, "go", 0),
+            started("evt_2", "evt_1", 1),
+        ],
+        Some("evt_2".into()),
+    );
+    let queue = || vec![queued("in_1", "a", 1, 10), queued("in_2", "b", 2, 12)];
+    let mut tail = |status: &str| -> Vec<String> {
+        transcript.sync(
+            RunContext {
+                queue: queue(),
+                compaction: Some(compaction(status, 11)),
+                ..running()
+            },
+            T0 + 20_000,
+        );
+        transcript
+            .rows()
+            .iter()
+            .filter_map(|row| match &row.kind {
+                RowKind::User { text, .. } => Some(text.clone()),
+                RowKind::Compaction(_) => Some("compaction".to_string()),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(tail("queued"), ["go", "a", "compaction", "b"]);
+    assert_eq!(tail("running"), ["go", "compaction", "a", "b"]);
+    assert_eq!(tail("cancelled"), ["go", "a", "b"]);
+    // The card says what it waits for.
+    let mut waits_for = |queue: Vec<QueuedInput>| {
+        transcript.sync(
+            RunContext {
+                queue,
+                compaction: Some(compaction("queued", 11)),
+                ..running()
+            },
+            T0 + 21_000,
+        );
+        transcript.rows().iter().find_map(|row| match &row.kind {
+            RowKind::Compaction(notice) => notice.summary.clone(),
+            _ => None,
+        })
+    };
+    assert_eq!(
+        waits_for(queue()).as_deref(),
+        Some("Runs after the agent responds to the prompts above.")
+    );
+    assert_eq!(
+        waits_for(vec![queued("in_2", "b", 2, 12)]).as_deref(),
+        Some("Runs after the current step.")
+    );
+}
+
+#[test]
+fn a_scheduled_compaction_leaves_the_activity_row_alone() {
+    let label = |compaction: Option<CompactionOperation>| {
+        let mut transcript = history(
+            vec![
+                user("evt_1", None, None, "go", 0),
+                started("evt_2", "evt_1", 1),
+            ],
+            Some("evt_2".into()),
+        );
+        transcript.sync(running(), T0 + 2_000);
+        transcript.sync(
+            RunContext {
+                compaction,
+                ..running()
+            },
+            T0 + 3_000,
+        );
+        transcript.tick(T0 + 9_000);
+        let signature = transcript.activity_source().signature;
+        (
+            signature,
+            activity(&transcript).and_then(|row| row.label.clone()),
+        )
+    };
+    assert_eq!(label(Some(compaction("queued", 3))), label(None));
 }
 
 #[test]
@@ -851,4 +965,33 @@ fn a_running_call_above_a_finished_one_keeps_the_row_quiet() {
     let view = activity(&transcript).expect("a row");
     assert_eq!(view.label.as_deref(), Some("Reading results…"));
     assert!(!view.retry_eligible);
+}
+
+#[test]
+fn nothing_to_compact_shows_until_the_user_goes_on() {
+    let mut nothing = compaction("failed", 5);
+    nothing.nothing_to_compact = Some(true);
+    nothing.ended_at = Some(at(6));
+    nothing.error_message = Some("Nothing to compact yet.".into());
+    let shown = |sent: i64| {
+        let mut transcript = history(
+            vec![user("evt_1", None, None, "go", sent)],
+            Some("evt_1".into()),
+        );
+        transcript.sync(
+            RunContext {
+                compaction: Some(nothing.clone()),
+                ..RunContext::default()
+            },
+            T0 + 20_000,
+        );
+        transcript.rows().iter().find_map(|row| match &row.kind {
+            RowKind::Compaction(notice) => Some(notice.clone()),
+            _ => None,
+        })
+    };
+    let notice = shown(0).expect("shown");
+    assert_eq!(notice.error, None);
+    assert_eq!(notice.summary.as_deref(), Some("Nothing to compact yet."));
+    assert!(shown(8).is_none());
 }

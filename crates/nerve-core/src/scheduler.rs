@@ -56,7 +56,7 @@ impl Unit<'_> {
             return Ok(());
         }
         let mut existing = self.open_execution_id(id)?;
-        let pending = self.engine.pending_compaction(id).is_some();
+        let pending = self.compaction_leads(id, conversation.paused)?;
         // Restored calls have no live runner. Complete the execution only after all sibling
         // tools settle; later wakes must not leave one open that the user ended.
         if !pending

@@ -174,11 +174,13 @@ pub fn compaction_operation(operation: &CompactionOperation, on_path: bool) -> O
                 NoticeTone::Neutral,
                 NoticeGlyph::Compaction,
                 false,
-                "compact_pending",
+                "compaction",
                 reason,
-                "Compaction pending",
+                "Compaction scheduled",
             );
-            out.summary = Some("Compaction pending. It runs at the next safe point.".to_string());
+            out.summary = Some("Runs after the current step.".to_string());
+            out.chips
+                .push(NoticeChip::toned("scheduled", NoticeTone::Info));
             out.action = Some(NoticeAction {
                 kind: NoticeActionKind::CancelCompaction,
                 label: "Cancel".to_string(),
@@ -218,7 +220,8 @@ pub fn compaction_operation(operation: &CompactionOperation, on_path: bool) -> O
             out
         }
         Status::Cancelled => {
-            if !on_path {
+            // Nothing was written: often a scheduled one that never started.
+            if !on_path || draft.is_empty() {
                 return None;
             }
             let mut out = header(
@@ -231,6 +234,25 @@ pub fn compaction_operation(operation: &CompactionOperation, on_path: bool) -> O
             );
             out.summary =
                 Some("Compaction stopped early. Conversation history is unchanged.".to_string());
+            out
+        }
+        // Not a failure for the user. An automatic one is: its run cannot go on.
+        Status::Failed
+            if operation.nothing_to_compact == Some(true) && operation.reason == Reason::Manual =>
+        {
+            if !on_path {
+                return None;
+            }
+            let mut out = header(
+                NoticeTone::Neutral,
+                NoticeGlyph::Compaction,
+                false,
+                "compaction",
+                reason,
+                "Nothing to compact",
+            );
+            out.summary = operation.error_message.clone();
+            out.chips.push(NoticeChip::new("skipped"));
             out
         }
         Status::Failed => {

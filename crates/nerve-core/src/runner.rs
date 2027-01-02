@@ -5,7 +5,7 @@ use crate::context::{ProjectionOptions, clearing_policy, estimate_path_usage};
 use crate::engine::Engine;
 use crate::error::{Error, Result};
 use crate::event::Event;
-use crate::inputs::Boundary;
+use crate::inputs::{Boundary, Next};
 use crate::live::{Cancel, Reason};
 use crate::ports::PortError;
 use crate::scheduler::ended_by_user;
@@ -85,37 +85,29 @@ impl Engine {
         if cancel.is_cancelled() {
             return Ok(());
         }
-        // Whether the input that starts the execution still has to be delivered.
-        let mut undelivered = false;
-        let execution = match existing {
-            Some(execution) => execution,
+        let (execution, start) = match existing {
+            Some(execution) => (execution, None),
             None => {
                 let key = id.to_owned();
                 // Like the reference, one step: no reader sees a started execution
                 // without its input, unless a queued compaction comes between.
                 let start = move |unit: &mut Unit<'_>| {
                     let execution = unit.start_execution(&key)?;
-                    if unit.engine.pending_compaction(&key).is_some() {
-                        return Ok((execution, true));
-                    }
                     let boundary = Boundary::ExecutionStart {
                         execution_id: execution.clone(),
                     };
-                    unit.deliver(&key, &boundary, None)?;
+                    let next = unit.take_next(&key, &boundary, false)?;
                     unit.refresh(&key, true);
-                    Ok((execution, false))
+                    Ok((execution, Some(next)))
                 };
                 match self.guarded(cancel, start).await {
-                    Ok((execution, pending)) => {
-                        undelivered = pending;
-                        execution
-                    }
+                    Ok(started) => started,
                     Err(Halt::Cancelled) => return Ok(()),
                     Err(Halt::Failed(message)) => return Err(Error::internal(message)),
                 }
             }
         };
-        let ended = self.run_loop(id, cancel, &execution, undelivered).await;
+        let ended = self.run_loop(id, cancel, &execution, start).await;
         let shutdown = || matches!(cancel.reason(), Some(Reason::Shutdown | Reason::Discard));
         let (transition, failure) = match ended {
             Ok(Ended::Waiting) => return Ok(()),
@@ -146,21 +138,23 @@ impl Engine {
         id: &str,
         cancel: &Cancel,
         execution: &str,
-        undelivered: bool,
+        start: Option<Next>,
     ) -> Result<Ended, Halt> {
         let ports = self.ports();
-        let mut boundary_model = None;
+        let mut compacted = None;
+        // A started execution owes a step to what it was started with.
+        let mut step_due = start.is_some();
         let key = id.to_owned();
         let child = self
             .read_db(move |db| store::conversations::parent_id(db, &key))
             .await?
             .is_some();
-        if undelivered {
+        if start == Some(Next::Compact) {
             let boundary = Boundary::ExecutionStart {
                 execution_id: execution.to_owned(),
             };
-            boundary_model = self
-                .deliver_at_boundary(id, cancel, boundary, execution)
+            compacted = self
+                .deliver_at_boundary(id, cancel, boundary, execution, false)
                 .await?;
         }
         loop {
@@ -192,18 +186,13 @@ impl Engine {
             let boundary = Boundary::Turn {
                 execution_id: Some(execution.to_owned()),
             };
-            let compacted = self
-                .deliver_at_boundary(id, cancel, boundary, execution)
+            let due = std::mem::take(&mut step_due);
+            let model = self
+                .deliver_at_boundary(id, cancel, boundary, execution, due)
                 .await?;
             let turn_id = self.new_id("turn");
             let (message, advertised, capture_id) = self
-                .request_turn(
-                    id,
-                    cancel,
-                    execution,
-                    &turn_id,
-                    compacted.or(boundary_model.take()),
-                )
+                .request_turn(id, cancel, execution, &turn_id, model.or(compacted.take()))
                 .await?;
             let stored = self
                 .store_turn(
@@ -484,42 +473,41 @@ impl Engine {
         Ok(Some((message, advertised)))
     }
 
+    /// Runs what the queue holds up to the next step, and delivers that step's inputs.
+    /// Returns the model of a compaction that ran.
     async fn deliver_at_boundary(
         &self,
         id: &str,
         cancel: &Cancel,
         boundary: Boundary,
         execution: &str,
+        step_due: bool,
     ) -> Result<Option<ModelSelection>, Halt> {
         let mut model = None;
-        if let Some((_, after)) = self.pending_compaction(id) {
-            // A queued compaction splits delivery at its place in the queue.
+        loop {
             let key = id.to_owned();
-            let split = boundary.clone();
-            self.guarded(cancel, move |unit| {
-                unit.deliver(&key, &split, Some(after))?;
-                unit.refresh(&key, true);
-                Ok(())
-            })
-            .await?;
+            let at = boundary.clone();
+            let next = self
+                .guarded(cancel, move |unit| {
+                    let next = unit.take_next(&key, &at, step_due)?;
+                    unit.refresh(&key, true);
+                    Ok(next)
+                })
+                .await?;
+            if next != Next::Compact {
+                return Ok(model);
+            }
             match self
                 .compact_pending(id, cancel, Some(execution.to_owned()))
                 .await
             {
-                Ok(compacted) => model = compacted,
-                // A failed manual compaction ends the operation, not the run.
-                Err(_) if !cancel.is_cancelled() => {}
+                Ok(compacted) => model = compacted.or(model),
+                // A failed manual compaction ends the operation, not the run. One that is
+                // still queued never began, and would come up again for ever.
+                Err(_) if !cancel.is_cancelled() && self.pending_compaction(id).is_none() => {}
                 Err(error) => return Err(error),
             }
         }
-        let key = id.to_owned();
-        self.guarded(cancel, move |unit| {
-            unit.deliver(&key, &boundary, None)?;
-            unit.refresh(&key, true);
-            Ok(())
-        })
-        .await?;
-        Ok(model)
     }
 
     async fn compact_pending(
@@ -528,7 +516,7 @@ impl Engine {
         cancel: &Cancel,
         execution: Option<String>,
     ) -> Result<Option<ModelSelection>, Halt> {
-        let Some((pending, _)) = self.pending_compaction(id) else {
+        let Some(pending) = self.pending_compaction(id) else {
             return Ok(None);
         };
         let key = id.to_owned();

@@ -20,6 +20,27 @@ pub enum Boundary {
     ExecutionStart { execution_id: String },
 }
 
+/// What comes next at a boundary.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Next {
+    /// Deliver the inputs accepted before `before`, or all, then ask the model.
+    Step { before: Option<u64> },
+    /// Run the queued compaction, then decide again.
+    Compact,
+}
+
+/// The one place that orders inputs and a queued compaction. `compaction` is its place in
+/// the queue, `inputs` are the rows the boundary may take. `step_due`: inputs were delivered
+/// that no step has answered yet, so nothing may come between.
+pub(crate) fn next(compaction: Option<u64>, inputs: &[QueuedInput], step_due: bool) -> Next {
+    match compaction {
+        Some(place) if !step_due && !inputs.iter().any(|row| row.acceptance_sequence < place) => {
+            Next::Compact
+        }
+        before => Next::Step { before },
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Submitted {
     Queued(Box<QueuedInput>),
@@ -225,6 +246,43 @@ impl Unit<'_> {
             .collect())
     }
 
+    /// Decides what comes next at `boundary`, and delivers the inputs of a step.
+    pub(crate) fn take_next(
+        &mut self,
+        conversation_id: &str,
+        boundary: &Boundary,
+        step_due: bool,
+    ) -> Result<Next> {
+        let inputs = self.eligible(conversation_id, boundary, None)?;
+        let next = next(
+            self.engine.compaction_place(conversation_id),
+            &inputs,
+            step_due,
+        );
+        if let Next::Step { before } = next {
+            self.deliver(conversation_id, boundary, before)?;
+        }
+        Ok(next)
+    }
+
+    /// Whether a queued compaction comes before any input that would start a run. A paused
+    /// conversation takes no input, and held inputs start nothing.
+    pub(crate) fn compaction_leads(&mut self, conversation_id: &str, paused: bool) -> Result<bool> {
+        let place = self.engine.compaction_place(conversation_id);
+        if place.is_none() {
+            return Ok(false);
+        }
+        let mut inputs = Vec::new();
+        if !paused {
+            let start = Boundary::ExecutionStart {
+                execution_id: String::new(),
+            };
+            inputs = self.eligible(conversation_id, &start, None)?;
+            inputs.retain(|row| row.wake_when_idle);
+        }
+        Ok(next(place, &inputs, false) == Next::Compact)
+    }
+
     /// Moves eligible rows into history. Never splits a tool exchange.
     pub fn deliver(
         &mut self,
@@ -328,3 +386,7 @@ impl Engine {
         self.unit(move |unit| unit.cancel_input(&input_id)).await
     }
 }
+
+#[cfg(test)]
+#[path = "tests/inputs.rs"]
+mod tests;

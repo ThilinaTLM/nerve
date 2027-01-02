@@ -5,9 +5,8 @@
 //! maps it onto `ToolCard`.
 
 use gpui::{
-    AnyElement, App, AppContext, Context, ElementId, FocusHandle, Focusable, InteractiveElement,
-    IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window,
-    div,
+    AnyElement, App, AppContext, Context, ElementId, FocusHandle, Focusable, IntoElement,
+    ParentElement, Render, SharedString, Styled, Window, div,
 };
 use nerve_ui::prelude::*;
 use nerve_ui::style::radius;
@@ -132,47 +131,30 @@ pub fn notice(id: &str, notice: &Notice, cx: &mut App) -> AnyElement {
     if let Some(error) = &notice.error {
         card = card.section(sheet_error(error.clone(), cx));
     }
-    match notice.action.as_ref().map(|a| (&a.kind, a)) {
-        None => {}
-        // A transient control, not a footer link (`CompactionNoticeCard`).
-        Some((NoticeActionKind::CancelCompaction, action)) => {
-            card = card.extra_actions(
-                div()
-                    .id(ElementId::Name(format!("notice:{id}:cancel-tip").into()))
-                    .tooltip(Tooltip::text(action.aria_label.clone()))
-                    .child(
-                        IconButton::new(
-                            ElementId::Name(format!("notice:{id}:cancel").into()),
-                            IconName::X,
-                            "Cancel compaction",
-                        )
-                        .on_click(|_, window, cx| {
-                            send(MessageIntent::CancelCompaction, window, cx)
-                        }),
-                    ),
-            );
+    if let Some(action) = &notice.action {
+        let kind = action.kind.clone();
+        let mut pill = CardAction::new(
+            action.label.clone(),
+            action.aria_label.clone(),
+            move |window, cx| match &kind {
+                NoticeActionKind::OpenConversation(id) => {
+                    send(MessageIntent::OpenConversation(id.clone()), window, cx)
+                }
+                // The path comes from the text of a sub-agent's result: the
+                // file is shown, never handed to the system to run.
+                NoticeActionKind::OpenFile(path) => crate::files::open::open_path(path, None, cx),
+                NoticeActionKind::OpenTask(id) => {
+                    send(MessageIntent::OpenTask(id.clone()), window, cx)
+                }
+                NoticeActionKind::CancelCompaction => {
+                    send(MessageIntent::CancelCompaction, window, cx)
+                }
+            },
+        );
+        if action.kind == NoticeActionKind::CancelCompaction {
+            pill = pill.icon(IconName::X);
         }
-        Some((kind, action)) => {
-            let kind = kind.clone();
-            card = card.action(CardAction::new(
-                action.label.clone(),
-                action.aria_label.clone(),
-                move |window, cx| match &kind {
-                    NoticeActionKind::OpenConversation(id) => {
-                        send(MessageIntent::OpenConversation(id.clone()), window, cx)
-                    }
-                    // The path comes from the text of a sub-agent's result: the
-                    // file is shown, never handed to the system to run.
-                    NoticeActionKind::OpenFile(path) => {
-                        crate::files::open::open_path(path, None, cx)
-                    }
-                    NoticeActionKind::OpenTask(id) => {
-                        send(MessageIntent::OpenTask(id.clone()), window, cx)
-                    }
-                    NoticeActionKind::CancelCompaction => {}
-                },
-            ));
-        }
+        card = card.action(pill);
     }
     if let Some(details) = notice.details.clone() {
         card = card.action(CardAction::new(

@@ -11,8 +11,8 @@ use gpui::{
     IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window,
     div, px, rems,
 };
-use nerve_client::contracts::Project;
 use nerve_client::contracts::operations::ConversationPreviewSystemPrompt;
+use nerve_client::contracts::{CompactionOperationStatus, InputSource, Project};
 use nerve_ui::prelude::*;
 use serde_json::json;
 
@@ -262,6 +262,55 @@ impl Render for SessionTooltip {
     }
 }
 
+/// What the Compact button does now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CompactButton {
+    /// Compacts at once, after a confirmation.
+    Now,
+    /// Compacts at the run's next step boundary. No confirmation: it can be
+    /// cancelled until then.
+    Schedule,
+    /// The same, after the step that answers the prompts queued by now.
+    ScheduleAfterPrompts,
+    CancelScheduled,
+    Compacting,
+    /// All of the history is recent enough to keep.
+    Nothing,
+}
+
+impl CompactButton {
+    /// `compactable`: the server's answer for the idle conversation, if it is known.
+    fn of(
+        compaction: Option<CompactionOperationStatus>,
+        busy: bool,
+        prompts: bool,
+        compactable: Option<bool>,
+    ) -> Self {
+        match compaction {
+            Some(CompactionOperationStatus::Queued) => Self::CancelScheduled,
+            Some(CompactionOperationStatus::Running | CompactionOperationStatus::Stopping) => {
+                Self::Compacting
+            }
+            _ if busy && prompts => Self::ScheduleAfterPrompts,
+            // By the time it runs there may be something.
+            _ if busy => Self::Schedule,
+            _ if compactable == Some(false) => Self::Nothing,
+            _ => Self::Now,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Now => "Compact context",
+            Self::Schedule => "Compact after this step",
+            Self::ScheduleAfterPrompts => "Compact after queued prompts",
+            Self::CancelScheduled => "Cancel scheduled compaction",
+            Self::Compacting => "Compacting…",
+            Self::Nothing => "Nothing to compact yet",
+        }
+    }
+}
+
 impl Composer {
     /// Compaction rewrites what the model sees, so it asks first.
     fn confirm_compaction(&self, id: String, window: &mut Window, cx: &mut Context<Self>) {
@@ -321,8 +370,19 @@ impl Composer {
             window_size.and_then(|w| auto_compaction_threshold(&v.resolution.settings, w))
         });
         let usage = id.as_deref().and_then(|id| state.usage(id)).cloned();
-        let compacting = self.compacting(cx);
-        let busy = self.hub.read(cx).is_busy(cx);
+        let prompts_queued = id
+            .as_deref()
+            .and_then(|id| hub.conversation(id, cx))
+            .is_some_and(|c| {
+                let queue = &c.read(cx).queue;
+                queue.iter().any(|input| input.source == InputSource::User)
+            });
+        let compact = CompactButton::of(
+            self.compaction(cx),
+            hub.is_busy(cx),
+            prompts_queued,
+            usage.as_ref().and_then(|u| u.compactable),
+        );
         let project_id = self.project_id(cx);
         let project = project_id.as_deref().and_then(|pid| hub.project(pid, cx));
         let status = hub
@@ -448,7 +508,8 @@ impl Composer {
                 .into_any_element(),
             ],
         };
-        let compact_disabled = compacting || busy || id.is_none();
+        let compact_disabled =
+            matches!(compact, CompactButton::Compacting | CompactButton::Nothing) || id.is_none();
 
         // Header actions: copy the session details, open the system prompt,
         // open the tool definitions (the web's `ConversationContextActions`
@@ -612,24 +673,31 @@ impl Composer {
             .child(divider())
             .child(
                 h_flex().w_full().p_1().child(
-                    Button::new(
-                        "context-compact",
-                        if compacting {
-                            "Compacting…"
+                    Button::new("context-compact", compact.label())
+                        .full_width()
+                        .icon(if compact == CompactButton::CancelScheduled {
+                            IconName::X
                         } else {
-                            "Compact context"
-                        },
-                    )
-                    .full_width()
-                    .icon(IconName::FoldVertical)
-                    .disabled(compact_disabled)
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        let id = this.conversation_id().map(str::to_string);
-                        this.close_panel(window, cx);
-                        if let Some(id) = id {
-                            this.confirm_compaction(id, window, cx);
-                        }
-                    })),
+                            IconName::FoldVertical
+                        })
+                        .disabled(compact_disabled)
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            let id = this.conversation_id().map(str::to_string);
+                            this.close_panel(window, cx);
+                            let Some(id) = id else {
+                                return;
+                            };
+                            match compact {
+                                CompactButton::Now => this.confirm_compaction(id, window, cx),
+                                CompactButton::Schedule | CompactButton::ScheduleAfterPrompts => {
+                                    this.hub.update(cx, |hub, cx| hub.compact(id, cx))
+                                }
+                                CompactButton::CancelScheduled => {
+                                    this.hub.update(cx, |hub, cx| hub.cancel_compaction(id, cx))
+                                }
+                                CompactButton::Compacting | CompactButton::Nothing => {}
+                            }
+                        })),
                 ),
             );
         // As the web's context tab: a usage ring and the percentage; a

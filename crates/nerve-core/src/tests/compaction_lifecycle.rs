@@ -501,7 +501,14 @@ async fn a_turn_boundary_compaction_sits_between_the_inputs_around_it() {
         f.compact().await;
         f.h.prompt(&f.id, "B", "After").await;
         f.h.fakes.finish_executions();
+        // A gets a step of its own; the compaction and B wait for it.
         f.requested(2).await;
+        assert_eq!(f.status(), Some(Status::Queued));
+        let snapshot = f.h.engine.snapshot(&f.id).await.unwrap();
+        let waiting: Vec<_> = snapshot.queue.iter().map(|q| q.input_id.as_str()).collect();
+        assert_eq!(waiting, ["B"]);
+        f.h.respond(text("Answer to A"));
+        f.requested(3).await;
         let value = serde_json::to_value(f.operation().unwrap()).unwrap();
         assert!(value["executionId"].is_string());
         f.h.respond(if fail {
@@ -509,7 +516,7 @@ async fn a_turn_boundary_compaction_sits_between_the_inputs_around_it() {
         } else {
             text(&checkpoint())
         });
-        f.requested(3).await;
+        f.requested(4).await;
         f.h.respond(text("Done"));
         f.idle().await;
         let expected = if fail {
@@ -530,8 +537,8 @@ async fn a_turn_boundary_compaction_sits_between_the_inputs_around_it() {
             assert!(a < at && at < b);
         }
         let answers = f.h.payloads(&f.id, "assistant_message").await;
-        assert_eq!(answers.len(), 2);
-        assert_eq!(f.requests(), 3);
+        assert_eq!(answers.len(), 3);
+        assert_eq!(f.requests(), 4);
     }
 }
 
@@ -577,4 +584,71 @@ async fn a_pending_compaction_passes_pause_without_resuming_a_waiting_execution(
     assert_eq!(value.get("executionId"), None);
     assert_eq!(f.transitions().await, ["started", "waiting"]);
     assert_eq!(f.requests(), 1);
+}
+
+#[tokio::test]
+async fn a_prompt_that_starts_a_run_is_answered_before_a_compaction_queued_after_it() {
+    let f = fixture(3_000).await;
+    let id = f.id.clone();
+    // One job, so that the run cannot start between the two requests.
+    f.h.engine
+        .unit(move |unit| {
+            let input = serde_json::from_value(json!({
+                "conversationId": id, "inputId": "first", "text": "First", "source": "user",
+            }))?;
+            unit.submit_input(input)?;
+            let next = crate::store::conversations::require(unit.db, &id)?.next_input_sequence;
+            unit.engine.queue_compaction(&id, next, None);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    f.requested(1).await;
+    assert_eq!(f.status(), Some(Status::Queued));
+    f.h.respond(text("Answer"));
+    f.requested(2).await;
+    assert_eq!(f.status(), Some(Status::Running));
+    f.h.respond(text(&checkpoint()));
+    f.idle().await;
+    let answer = f.position(|e| e.kind == Kind::AssistantMessage).await;
+    let compacted = f.position(|e| e.kind == Kind::Compaction).await;
+    assert!(answer.is_some() && compacted > answer);
+    assert_eq!(f.requests(), 2);
+}
+
+#[tokio::test]
+async fn a_prompt_left_by_a_failed_run_goes_before_the_compaction_behind_it() {
+    let f = fixture(3_000).await;
+    f.h.engine.continue_run(&f.id).await.unwrap();
+    f.requested(1).await;
+    f.h.prompt(&f.id, "A", "Before").await;
+    f.compact().await;
+    let mut failure = response(json!([]));
+    failure["stopReason"] = "error".into();
+    failure["errorMessage"] = "bad request".into();
+    f.h.respond(failure);
+    f.requested(2).await;
+    assert_eq!(f.status(), Some(Status::Queued));
+    f.h.respond(text("Answer"));
+    f.requested(3).await;
+    assert_eq!(f.status(), Some(Status::Running));
+    f.h.respond(text(&checkpoint()));
+    f.idle().await;
+    assert_eq!(f.status(), Some(Status::Completed));
+}
+
+#[tokio::test]
+async fn a_short_history_has_nothing_to_compact_and_says_so() {
+    let f = fixture(10).await;
+    let compactable = async |f: &Fixture| f.h.engine.usage(&f.id).await.unwrap().compactable;
+    assert_eq!(compactable(&f).await, Some(false));
+    f.compact().await;
+    eventually!(f.status() == Some(Status::Failed));
+    let ended = f.operation().unwrap();
+    assert_eq!(ended.nothing_to_compact, Some(true));
+    assert!(ended.error_message.unwrap().contains("Nothing to compact"));
+    assert_eq!(f.requests(), 0);
+    f.idle().await;
+    history(&f.h, &f.id, 3_000).await;
+    assert_eq!(compactable(&f).await, Some(true));
 }

@@ -55,3 +55,31 @@ fn token_counts_follow_the_web_format() {
     assert_eq!(format_tokens(2_500_000_000_000), "2.5T");
     assert_eq!(format_tokens(12_000_000_000_000), "12T");
 }
+
+#[test]
+fn the_compact_button_schedules_during_a_run_and_cancels_until_it_starts() {
+    use CompactionOperationStatus as Status;
+    for (compaction, busy, expected) in [
+        (None, false, CompactButton::Now),
+        (Some(Status::Completed), false, CompactButton::Now),
+        (None, true, CompactButton::Schedule),
+        (Some(Status::Failed), true, CompactButton::Schedule),
+        (Some(Status::Queued), true, CompactButton::CancelScheduled),
+        (Some(Status::Running), true, CompactButton::Compacting),
+        (Some(Status::Stopping), true, CompactButton::Compacting),
+    ] {
+        assert_eq!(CompactButton::of(compaction, busy, false, None), expected);
+    }
+    assert_eq!(
+        CompactButton::of(None, true, true, None),
+        CompactButton::ScheduleAfterPrompts
+    );
+    // Only an idle conversation with nothing to summarize has no use for it.
+    let idle = |compactable| CompactButton::of(None, false, false, compactable);
+    assert_eq!(idle(Some(false)), CompactButton::Nothing);
+    assert_eq!(idle(Some(true)), CompactButton::Now);
+    assert_eq!(
+        CompactButton::of(None, true, false, Some(false)),
+        CompactButton::Schedule
+    );
+}

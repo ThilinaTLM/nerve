@@ -6,7 +6,7 @@
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, Context, Focusable, InteractiveElement, IntoElement, ParentElement,
+    AnyElement, App, Context, Focusable, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, Window, div,
 };
 use nerve_ui::prelude::*;
@@ -66,7 +66,8 @@ impl Composer {
             return false;
         };
         let text = self.editor.read(cx).text(cx).trim().to_string();
-        if text.is_empty() || !self.controls(cx).send {
+        // The server would refuse, and the text would be lost.
+        if text.is_empty() || !self.controls(cx).send || self.edit_held(cx) {
             return true;
         }
         let sent = self.hub.update(cx, |hub, cx| {
@@ -85,6 +86,13 @@ impl Composer {
         true
     }
 
+    /// An edit rewinds the conversation, so it waits for the work there to end.
+    pub(super) fn edit_held(&self, cx: &App) -> bool {
+        self.edit
+            .as_ref()
+            .is_some_and(|edit| self.hub.read(cx).rewind_locked(&edit.conversation_id, cx))
+    }
+
     /// Puts the saved draft of the current target back in the editor.
     pub(super) fn restore_draft(&mut self, cx: &mut Context<Self>) {
         let text = self
@@ -100,6 +108,11 @@ impl Composer {
     /// being edited, what sending does, and Cancel (also Escape).
     pub(super) fn render_edit_band(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         self.edit.as_ref()?;
+        let hint = if self.edit_held(cx) {
+            "You can send it when the current work ends"
+        } else {
+            "Sending starts a new branch at that message"
+        };
         let c = cx.theme().colors.clone();
         Some(
             h_flex()
@@ -127,7 +140,7 @@ impl Composer {
                 )
                 .child(
                     div().flex_1().min_w_0().truncate().child(
-                        Label::new("Sending starts a new branch at that message")
+                        Label::new(hint)
                             .role(TextRole::Caption)
                             .color(TextColor::Muted),
                     ),

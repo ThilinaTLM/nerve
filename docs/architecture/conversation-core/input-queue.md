@@ -18,6 +18,8 @@ flowchart LR
 
 Acceptance order determines delivery order among eligible inputs, so source does not grant priority. Execution targeting selects eligible rows. Safe boundaries occur between model turns or at execution start, after unfinished calls have settled, so new inputs cannot bypass an unresolved approval or question.
 
+A manual compaction requested during a run is not an input, but it takes a place in this order. One function, `next`, decides at every boundary whether inputs or the compaction come first; [Events and context](events-and-context.md#compaction) gives the resulting order.
+
 Delivery appends prompt or notice events, advances the head, updates prompt activity and deletes queue rows in one transaction. This ensures a crash cannot leave a delivered event with an undelivered copy of the same input.
 
 ## Pause and waking

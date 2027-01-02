@@ -130,18 +130,19 @@ async fn requests_coalesce_and_beginning_keeps_the_identity() {
     let h = Harness::new().await;
     let e = &h.engine;
     e.queue_compaction(ID, 4, Some("old-head".into()));
-    let (pending, after) = e.pending_compaction(ID).unwrap();
-    assert_eq!(after, 4);
+    let pending = e.pending_compaction(ID).unwrap();
+    assert_eq!(pending.input_sequence, Some(4));
     assert_eq!(pending.status, Status::Queued);
     e.assert_compaction_idle(ID).unwrap();
     e.queue_compaction(ID, 9, Some("ignored".into()));
-    assert_eq!(e.pending_compaction(ID), Some((pending.clone(), 4)));
+    assert_eq!(e.pending_compaction(ID), Some(pending.clone()));
     tokio::time::sleep(Duration::from_millis(5)).await;
     let execution = Some("execution".to_owned());
     let running = e
         .begin_compaction(ID, &pending.id, execution, Some("new-head".into()))
         .unwrap();
     assert_eq!(running.id, pending.id);
+    assert_eq!(running.input_sequence, None);
     assert_ne!(running.started_at, pending.started_at);
     let value = serde_json::to_value(&running).unwrap();
     assert_eq!(value["headEventId"], "new-head");
@@ -185,5 +186,5 @@ async fn cancellation_and_takeover_clear_the_queue_position() {
     e.delete_compaction(ID);
     assert!(e.pending_compaction(ID).is_none());
     e.queue_compaction(ID, 16, None);
-    assert_eq!(e.pending_compaction(ID).unwrap().1, 16);
+    assert_eq!(e.compaction_place(ID), Some(16));
 }

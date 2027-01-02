@@ -144,6 +144,8 @@ pub(super) struct MessageState {
     pub(super) retry: Option<RetryClock>,
     /// (created at, input id) of every stored user message.
     user_inputs: Vec<(String, Option<String>)>,
+    /// When the user sent the newest stored prompt.
+    last_sent: Option<String>,
     /// Input ids whose stored message exists.
     delivered: HashSet<String>,
     /// Every event id on the head path.
@@ -185,7 +187,14 @@ impl Transcript {
         }
         // Anything but an execution state means the run went on.
         self.msg.retry = None;
-        if let ConversationEvent::UserMessage { input_id, .. } = event {
+        if let ConversationEvent::UserMessage {
+            input_id, payload, ..
+        } = event
+        {
+            let sent = payload.accepted_at.as_ref().unwrap_or(&created_at);
+            if self.msg.last_sent.as_ref().is_none_or(|last| last < sent) {
+                self.msg.last_sent = Some(sent.clone());
+            }
             self.msg.user_inputs.push((created_at, input_id.clone()));
             if let Some(input_id) = input_id {
                 self.msg.delivered.insert(input_id.clone());
@@ -451,12 +460,17 @@ impl Transcript {
 
     // --- the tail: compaction, queued prompts, activity -----------------------
 
-    /// Rows after the stored ones: the live drafts, then the compaction in
-    /// flight, the queued prompts and the activity row.
+    /// Rows after the stored ones: the live drafts, then the queued prompts
+    /// with the compaction in flight, and the activity row.
     pub(super) fn tail_rows(&self) -> Vec<NewRow> {
         let mut out = self.draft_rows();
-        out.extend(self.compaction_tail());
-        out.extend(self.queued_tail());
+        // In delivery order: a scheduled compaction waits behind the prompts
+        // queued before it.
+        let (ahead, behind) = self.queued_tail();
+        let answers_first = !ahead.is_empty();
+        out.extend(ahead);
+        out.extend(self.compaction_tail(answers_first));
+        out.extend(behind);
         if let Some(view) = self.msg.tracker.view()
             && view.mounted
         {
@@ -469,8 +483,15 @@ impl Transcript {
         self.index.get(key).is_some_and(|ix| *ix < self.stored_len)
     }
 
-    fn compaction_tail(&self) -> Option<NewRow> {
+    /// `answers_first`: prompts ahead of a scheduled one get a step before it.
+    fn compaction_tail(&self, answers_first: bool) -> Option<NewRow> {
         let operation = self.msg.ctx.compaction.as_ref()?;
+        // "Nothing to compact" has been read once the user goes on.
+        if operation.nothing_to_compact == Some(true)
+            && self.msg.last_sent.as_ref() > operation.ended_at.as_ref()
+        {
+            return None;
+        }
         let key = event_key(&operation.id, 0);
         // The stored checkpoint replaces its operation.
         if self.is_stored(&key) {
@@ -482,18 +503,31 @@ impl Transcript {
                 .head_event_id
                 .as_ref()
                 .is_none_or(|id| self.msg.path.contains(id));
-        let notice = compaction_operation(operation, on_path)?;
+        let mut notice = compaction_operation(operation, on_path)?;
+        if answers_first {
+            notice.summary = Some("Runs after the agent responds to the prompts above.".into());
+        }
         Some((key, RowKind::Compaction(notice)))
     }
 
     /// Prompts waiting for their turn, oldest first. Queue membership is
     /// delivery state, not necessarily waiting behind work: a prompt that is
     /// about to start shows the normal skin (`promptPresentations`).
-    fn queued_tail(&self) -> Vec<NewRow> {
+    /// Split at a scheduled compaction; the second part follows any other.
+    fn queued_tail(&self) -> (Vec<NewRow>, Vec<NewRow>) {
+        let compaction = self.msg.ctx.compaction.as_ref();
+        // Set only while it is queued.
+        let place = compaction.and_then(|op| op.input_sequence);
+        let compacting = compaction.is_some_and(|op| {
+            matches!(
+                op.status,
+                CompactionOperationStatus::Running | CompactionOperationStatus::Stopping
+            )
+        });
         let mut inputs: Vec<&QueuedInput> = self.msg.ctx.queue.iter().collect();
         inputs.sort_by_key(|input| input.acceptance_sequence);
         let blocked = self.tools.values().any(|data| data.state.is_some());
-        inputs
+        let (first, rest): (Vec<_>, Vec<_>) = inputs
             .into_iter()
             .enumerate()
             .filter(|(_, input)| input.source.to_string() == "user")
@@ -513,21 +547,33 @@ impl Transcript {
                     other.as_deref() != Some(input.input_id.as_str())
                         && at.as_str() >= input.accepted_at.as_str()
                 });
+                let ahead = place.is_some_and(|place| input.acceptance_sequence < place);
+                let waiting = index > 0
+                    || executing
+                    || blocked
+                    || delivered_ahead
+                    || compacting
+                    || (place.is_some() && !ahead);
                 Some((
-                    RowKey::Queued {
-                        input_id: input.input_id.clone(),
-                    },
-                    RowKind::User {
-                        text: text.clone(),
-                        queued: Some(QueuedState {
+                    ahead,
+                    (
+                        RowKey::Queued {
                             input_id: input.input_id.clone(),
-                            waiting: index > 0 || executing || blocked || delivered_ahead,
-                        }),
-                        event_id: None,
-                    },
+                        },
+                        RowKind::User {
+                            text: text.clone(),
+                            queued: Some(QueuedState {
+                                input_id: input.input_id.clone(),
+                                waiting,
+                            }),
+                            event_id: None,
+                        },
+                    ),
                 ))
             })
-            .collect()
+            .partition(|(ahead, _)| *ahead);
+        let rows = |part: Vec<(bool, NewRow)>| part.into_iter().map(|(_, row)| row).collect();
+        (rows(first), rows(rest))
     }
 
     /// How the last row the user can see stands, for the activity label.
@@ -537,15 +583,21 @@ impl Transcript {
         if let Some(phase) = self.open_tools_phase() {
             return (phase, "open-tools".to_string());
         }
+        // A compaction without its checkpoint stays below the run's output.
+        let compaction = self.msg.ctx.compaction.as_ref();
+        let compaction = compaction
+            .map(|op| event_key(&op.id, 0))
+            .filter(|key| !self.is_stored(key));
         let last = self.rows.iter().rev().find(|row| {
-            !matches!(
-                &row.kind,
-                RowKind::Activity(_)
-                    | RowKind::User {
-                        queued: Some(_),
-                        ..
-                    }
-            )
+            compaction.as_ref() != Some(&row.key)
+                && !matches!(
+                    &row.kind,
+                    RowKind::Activity(_)
+                        | RowKind::User {
+                            queued: Some(_),
+                            ..
+                        }
+                )
         });
         let Some(row) = last else {
             return (TailPhase::Thinking, String::new());
