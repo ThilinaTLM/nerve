@@ -56,7 +56,20 @@ impl Unit<'_> {
             return Ok(());
         }
         let mut existing = self.open_execution_id(id)?;
-        let pending = self.engine.pending_compaction(id).is_some();
+        // Inputs queued before the compaction that would start a run go first.
+        let pending = match self.engine.pending_compaction(id) {
+            Some((_, after)) => {
+                let start = Boundary::ExecutionStart {
+                    execution_id: String::new(),
+                };
+                conversation.paused
+                    || !self
+                        .eligible(id, &start, Some(after))?
+                        .iter()
+                        .any(|input| input.wake_when_idle)
+            }
+            None => false,
+        };
         // Restored calls have no live runner. Complete the execution only after all sibling
         // tools settle; later wakes must not leave one open that the user ended.
         if !pending

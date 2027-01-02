@@ -322,6 +322,29 @@ fn a_scheduled_compaction_stands_among_the_queued_prompts_in_delivery_order() {
     assert_eq!(tail("queued"), ["go", "a", "compaction", "b"]);
     assert_eq!(tail("running"), ["go", "compaction", "a", "b"]);
     assert_eq!(tail("cancelled"), ["go", "a", "b"]);
+    // The card says what it waits for.
+    let mut waits_for = |queue: Vec<QueuedInput>| {
+        transcript.sync(
+            RunContext {
+                queue,
+                compaction: Some(compaction("queued", 11)),
+                ..running()
+            },
+            T0 + 21_000,
+        );
+        transcript.rows().iter().find_map(|row| match &row.kind {
+            RowKind::Compaction(notice) => notice.summary.clone(),
+            _ => None,
+        })
+    };
+    assert_eq!(
+        waits_for(queue()).as_deref(),
+        Some("Runs after the agent responds to the prompts above.")
+    );
+    assert_eq!(
+        waits_for(vec![queued("in_2", "b", 2, 12)]).as_deref(),
+        Some("Runs after the current step.")
+    );
 }
 
 #[test]

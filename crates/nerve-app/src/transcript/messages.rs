@@ -458,8 +458,9 @@ impl Transcript {
         // In delivery order: a scheduled compaction waits behind the prompts
         // queued before it.
         let (ahead, behind) = self.queued_tail();
+        let answers_first = !ahead.is_empty();
         out.extend(ahead);
-        out.extend(self.compaction_tail());
+        out.extend(self.compaction_tail(answers_first));
         out.extend(behind);
         if let Some(view) = self.msg.tracker.view()
             && view.mounted
@@ -473,7 +474,8 @@ impl Transcript {
         self.index.get(key).is_some_and(|ix| *ix < self.stored_len)
     }
 
-    fn compaction_tail(&self) -> Option<NewRow> {
+    /// `answers_first`: prompts ahead of a scheduled one get a step before it.
+    fn compaction_tail(&self, answers_first: bool) -> Option<NewRow> {
         let operation = self.msg.ctx.compaction.as_ref()?;
         let key = event_key(&operation.id, 0);
         // The stored checkpoint replaces its operation.
@@ -486,7 +488,10 @@ impl Transcript {
                 .head_event_id
                 .as_ref()
                 .is_none_or(|id| self.msg.path.contains(id));
-        let notice = compaction_operation(operation, on_path)?;
+        let mut notice = compaction_operation(operation, on_path)?;
+        if answers_first {
+            notice.summary = Some("Runs after the agent responds to the prompts above.".into());
+        }
         Some((key, RowKind::Compaction(notice)))
     }
 

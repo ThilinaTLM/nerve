@@ -162,7 +162,7 @@ impl Unit<'_> {
     }
 
     /// The queued rows that this boundary may take.
-    fn eligible(
+    pub(crate) fn eligible(
         &mut self,
         conversation_id: &str,
         boundary: &Boundary,
@@ -225,15 +225,16 @@ impl Unit<'_> {
             .collect())
     }
 
-    /// Moves eligible rows into history. Never splits a tool exchange.
+    /// Moves eligible rows into history; returns whether there were any. Never splits a
+    /// tool exchange.
     pub fn deliver(
         &mut self,
         conversation_id: &str,
         boundary: &Boundary,
         before_sequence: Option<u64>,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         if store::tool_calls::count(self.db, conversation_id)? != 0 {
-            return Ok(());
+            return Ok(false);
         }
         let mut delivered: Vec<Event> = Vec::new();
         for row in self.eligible(conversation_id, boundary, before_sequence)? {
@@ -280,7 +281,7 @@ impl Unit<'_> {
         if any {
             self.queue_changed(conversation_id)?;
         }
-        Ok(())
+        Ok(any)
     }
 
     pub fn has_deliverable(&mut self, conversation_id: &str, boundary: &Boundary) -> Result<bool> {

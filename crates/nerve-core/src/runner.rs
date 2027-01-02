@@ -38,6 +38,15 @@ impl From<PortError> for Halt {
     }
 }
 
+/// What a boundary did before the model request.
+enum Delivered {
+    Inputs,
+    /// The model that summarized.
+    Compacted(ModelSelection),
+    /// Inputs ahead of a queued compaction, which waits until a step has answered them.
+    AheadOfCompaction,
+}
+
 /// How a loop that did not fail ended.
 enum Ended {
     Completed,
@@ -149,7 +158,7 @@ impl Engine {
         undelivered: bool,
     ) -> Result<Ended, Halt> {
         let ports = self.ports();
-        let mut boundary_model = None;
+        let mut start = None;
         let key = id.to_owned();
         let child = self
             .read_db(move |db| store::conversations::parent_id(db, &key))
@@ -159,9 +168,10 @@ impl Engine {
             let boundary = Boundary::ExecutionStart {
                 execution_id: execution.to_owned(),
             };
-            boundary_model = self
-                .deliver_at_boundary(id, cancel, boundary, execution)
-                .await?;
+            start = Some(
+                self.deliver_at_boundary(id, cancel, boundary, execution)
+                    .await?,
+            );
         }
         loop {
             // Held for one turn and not while the turn waits for the user. Taken before the
@@ -192,18 +202,23 @@ impl Engine {
             let boundary = Boundary::Turn {
                 execution_id: Some(execution.to_owned()),
             };
-            let compacted = self
-                .deliver_at_boundary(id, cancel, boundary, execution)
-                .await?;
+            let compacted = match start.take() {
+                // The first step answers these; another boundary now would compact first.
+                Some(Delivered::AheadOfCompaction) => None,
+                start => match (
+                    self.deliver_at_boundary(id, cancel, boundary, execution)
+                        .await?,
+                    start,
+                ) {
+                    (Delivered::Compacted(model), _) | (_, Some(Delivered::Compacted(model))) => {
+                        Some(model)
+                    }
+                    _ => None,
+                },
+            };
             let turn_id = self.new_id("turn");
             let (message, advertised, capture_id) = self
-                .request_turn(
-                    id,
-                    cancel,
-                    execution,
-                    &turn_id,
-                    compacted.or(boundary_model.take()),
-                )
+                .request_turn(id, cancel, execution, &turn_id, compacted)
                 .await?;
             let stored = self
                 .store_turn(
@@ -484,29 +499,35 @@ impl Engine {
         Ok(Some((message, advertised)))
     }
 
+    /// Delivers the queue, and runs a queued compaction at its place in it: the inputs
+    /// accepted before it get a step of their own first.
     async fn deliver_at_boundary(
         &self,
         id: &str,
         cancel: &Cancel,
         boundary: Boundary,
         execution: &str,
-    ) -> Result<Option<ModelSelection>, Halt> {
-        let mut model = None;
+    ) -> Result<Delivered, Halt> {
+        let mut delivered = Delivered::Inputs;
         if let Some((_, after)) = self.pending_compaction(id) {
-            // A queued compaction splits delivery at its place in the queue.
             let key = id.to_owned();
             let split = boundary.clone();
-            self.guarded(cancel, move |unit| {
-                unit.deliver(&key, &split, Some(after))?;
-                unit.refresh(&key, true);
-                Ok(())
-            })
-            .await?;
+            let ahead = self
+                .guarded(cancel, move |unit| {
+                    let ahead = unit.deliver(&key, &split, Some(after))?;
+                    unit.refresh(&key, true);
+                    Ok(ahead)
+                })
+                .await?;
+            if ahead {
+                return Ok(Delivered::AheadOfCompaction);
+            }
             match self
                 .compact_pending(id, cancel, Some(execution.to_owned()))
                 .await
             {
-                Ok(compacted) => model = compacted,
+                Ok(Some(model)) => delivered = Delivered::Compacted(model),
+                Ok(None) => {}
                 // A failed manual compaction ends the operation, not the run.
                 Err(_) if !cancel.is_cancelled() => {}
                 Err(error) => return Err(error),
@@ -519,7 +540,7 @@ impl Engine {
             Ok(())
         })
         .await?;
-        Ok(model)
+        Ok(delivered)
     }
 
     async fn compact_pending(

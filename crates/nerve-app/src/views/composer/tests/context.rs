@@ -68,6 +68,10 @@ fn the_compact_button_schedules_during_a_run_and_cancels_until_it_starts() {
         (Some(Status::Running), true, CompactButton::Compacting),
         (Some(Status::Stopping), true, CompactButton::Compacting),
     ] {
-        assert_eq!(CompactButton::of(compaction, busy), expected);
+        assert_eq!(CompactButton::of(compaction, busy, false), expected);
     }
+    assert_eq!(
+        CompactButton::of(None, true, true),
+        CompactButton::ScheduleAfterPrompts
+    );
 }
