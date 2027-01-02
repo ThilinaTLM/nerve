@@ -58,6 +58,8 @@ pub struct Options {
     pub dark: Box<dyn Fn(bool)>,
     /// Ends the process and starts the app again.
     pub restart: Box<dyn Fn()>,
+    /// Opens a web page in the browser. GPUI's `open_url` does nothing here.
+    pub open_url: Box<dyn Fn(&str)>,
 }
 
 /// What outlives the server in use.
@@ -71,6 +73,7 @@ struct Host {
     ask_for_microphone: MicrophonePermission,
     notifications: Box<dyn Notifications>,
     taps: Taps,
+    open_url: Box<dyn Fn(&str)>,
 }
 
 impl Global for Host {}
@@ -91,6 +94,7 @@ pub fn run(options: Options) {
         leave,
         dark,
         restart,
+        open_url,
     } = options;
     gpui::Application::with_platform(platform)
         .with_assets(Assets)
@@ -115,6 +119,7 @@ pub fn run(options: Options) {
                 ask_for_microphone,
                 notifications,
                 taps: Taps::new(),
+                open_url,
             });
             phone::set_keyboard_opener(open_keyboard);
             // GPUI gets Back as Escape. Taken before the key bindings, of which
@@ -153,11 +158,18 @@ pub fn run(options: Options) {
         });
 }
 
+/// Keeps the server at `origin`, which accepted this phone, and connects to it
+/// when the app starts again.
+fn remember(origin: &str, cx: &mut App) {
+    let host = cx.global_mut::<Host>();
+    host.servers.add(origin);
+    host.servers.set_last(Some(origin));
+}
+
 /// Shows the workspace of the server at `origin`, which accepted this phone.
 fn show_workspace(origin: String, target: DaemonTarget, window: &mut Window, cx: &mut App) {
+    remember(&origin, cx);
     let host = cx.global_mut::<Host>();
-    host.servers.add(&origin);
-    host.servers.set_last(Some(&origin));
     let name: String = origin
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })

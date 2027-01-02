@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use crate::DaemonTarget;
 use crate::http::iroh::agent_over;
 use crate::http::native::agent_for;
-use crate::version::{accepts_version, refusal as refusal_of_version};
+use crate::version::{WrongVersion, accepts_version};
 
 /// How long the pairing and credential checks wait.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
@@ -141,6 +141,8 @@ pub fn normalize_remote_url(raw: &str) -> Result<String> {
 
 /// A target for the daemon at `url`, after checking that it accepts a
 /// credential: the stored one, else the one `pair_code` is redeemed for.
+/// Fails with [`WrongVersion`] when the daemon accepted this app, whose
+/// credential is then stored, but is of another version.
 /// Blocks on the network.
 pub fn connect_remote(
     url: &str,
@@ -207,9 +209,9 @@ pub fn connect_remote(
 
 /// Client and daemon must be the same Nerve version.
 fn check_version(target: &DaemonTarget) -> Result<()> {
-    let version = crate::http::daemon_version(target, REQUEST_TIMEOUT)?;
-    if !accepts_version(&version) {
-        bail!(refusal_of_version(&version));
+    let server = crate::http::daemon_version(target, REQUEST_TIMEOUT)?;
+    if !accepts_version(&server) {
+        bail!(WrongVersion { server });
     }
     Ok(())
 }

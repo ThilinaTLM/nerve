@@ -59,6 +59,17 @@ pub fn leave() {
     }
 }
 
+/// Opens a web page in the browser.
+pub fn open_url(url: &str) {
+    if let Err(e) = call(
+        jni_str!("openUrl"),
+        jni_sig!("(Ljava/lang/String;)V"),
+        &[url],
+    ) {
+        tracing::warn!("opening {url}: {e}");
+    }
+}
+
 /// Ends the process and starts the app again.
 pub fn restart() {
     if let Err(e) = call(jni_str!("restart"), jni_sig!("()V"), &[]) {

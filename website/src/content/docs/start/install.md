@@ -41,6 +41,8 @@ Closing the window quits Nerve and stops the daemon it started. Nerve asks first
 
 Quit Nerve, then run the `@latest` command again. **Settings → About** says when a newer release exists and has the command to copy.
 
+The Android app works only with a server of the same version. Its connect page links to a newer stable release. When the server is newer than the app, the page has a button that downloads the app for the server's version, also for a pre-release. Install it over the old app; your pairings stay.
+
 ## Where Nerve keeps your data
 
 Nerve stores settings, credentials, conversations, and logs in `~/.nerve`. Your code stays in your project folders. Set `NERVE_HOME` to use a separate home, for example when testing.
