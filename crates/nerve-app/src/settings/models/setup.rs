@@ -157,11 +157,11 @@ impl Setup {
     }
 
     /// The page's rows: the list and the models in use that cannot be in it.
-    /// Without a list, the models in use. Unavailable models come first, then
-    /// the default, other used models and the rest.
+    /// Without a list, the models in use. Sorted by provider, then by model
+    /// name; `names` gives both as the page shows them.
     pub fn rows(
         &self,
-        available: impl Fn(&ModelRef) -> bool,
+        names: impl Fn(&ModelRef) -> (String, String),
         hidden: &[ModelRef],
     ) -> Vec<ModelRef> {
         let mut rows = self.listed.clone();
@@ -170,13 +170,9 @@ impl Setup {
                 rows.push(model);
             }
         }
-        rows.sort_by_key(|model| {
-            let users = self.users(model);
-            (
-                available(model) || users.is_empty(),
-                !users.iter().any(|u| u.kind == UseKind::Default),
-                users.is_empty(),
-            )
+        rows.sort_by_cached_key(|model| {
+            let (provider, name) = names(model);
+            (provider.to_lowercase(), name.to_lowercase())
         });
         rows
     }
