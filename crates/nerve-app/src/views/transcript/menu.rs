@@ -28,7 +28,7 @@ use crate::actions::Dismiss;
 use crate::hub::Hub;
 use crate::read_aloud::{Content, Start};
 use crate::transcript::Anchor;
-use crate::transcript::notice::Notice;
+use crate::transcript::notice::{Notice, NoticeActionKind};
 use crate::transcript::rows::{Row, RowKey, RowKind, ToolRow, ToolStatus};
 use crate::views::composer::{Composer, EditTarget};
 
@@ -68,6 +68,7 @@ pub enum Target {
         text: String,
         input_id: String,
     },
+    ScheduledCompaction,
     Notice {
         content: Option<String>,
         id: Option<String>,
@@ -94,6 +95,7 @@ pub enum MenuAction {
         previous_event_id: Option<String>,
         text: String,
     },
+    CancelCompaction,
     ForcePushQueued,
     EditQueued(String),
     DiscardQueued(String),
@@ -154,6 +156,17 @@ fn item(label: &'static str, icon: IconName, action: MenuAction) -> MenuItem {
 /// The menu for `target`, in the web's groups (copy, actions, metadata)
 /// with separators between the non-empty ones.
 pub fn menu_model(target: &Target, ctx: MenuContext) -> Vec<MenuLine> {
+    // It has nothing to copy yet.
+    if *target == Target::ScheduledCompaction {
+        return vec![MenuLine::Item(MenuItem {
+            destructive: true,
+            ..item(
+                "Cancel scheduled compaction",
+                IconName::X,
+                MenuAction::CancelCompaction,
+            )
+        })];
+    }
     let details = details(target);
     let content = details.content.filter(|c| !c.trim().is_empty());
 
@@ -365,7 +378,7 @@ fn details(target: &Target) -> Details {
             entry_id: anchor.clone(),
             ..Details::default()
         },
-        Target::ToolDraft => Details::default(),
+        Target::ToolDraft | Target::ScheduledCompaction => Details::default(),
         Target::Group {
             content, anchor, ..
         } => Details {
@@ -540,6 +553,13 @@ pub fn target_for(
                     open: group_open,
                 },
             }
+        }
+        RowKind::Compaction(n)
+            if n.action
+                .as_ref()
+                .is_some_and(|a| a.kind == NoticeActionKind::CancelCompaction) =>
+        {
+            Target::ScheduledCompaction
         }
         RowKind::Compaction(n) | RowKind::RunStatus(n) | RowKind::Task(n) | RowKind::System(n) => {
             Target::Notice {
@@ -867,6 +887,7 @@ fn perform(action: &MenuAction, conversation_id: &str, window: &mut Window, cx: 
         | MenuAction::ReadSelection(_)
         | MenuAction::SelectText
         | MenuAction::StopReading => {}
+        MenuAction::CancelCompaction => send(MessageIntent::CancelCompaction, window, cx),
         MenuAction::ForcePushQueued => send(MessageIntent::ForcePushQueued, window, cx),
         MenuAction::EditQueued(input_id) => send(
             MessageIntent::EditQueued {

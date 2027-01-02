@@ -383,3 +383,32 @@ fn a_stored_reply_can_be_read_aloud() {
         (false, false, false)
     );
 }
+
+#[test]
+fn a_scheduled_compaction_offers_only_its_cancellation() {
+    let row = |status: &str| {
+        let operation = serde_json::from_value(json!({
+            "id": "evt_9", "attempt": 1, "headEventId": null, "reason": "manual", "revision": 1,
+            "startedAt": "2027-01-02T10:00:00.000Z", "status": status, "summaryPreview": "",
+        }))
+        .unwrap();
+        Row {
+            key: RowKey::Queued {
+                input_id: "evt_9".into(),
+            },
+            version: 1,
+            kind: RowKind::Compaction(
+                crate::transcript::notice::compaction_operation(&operation, true).unwrap(),
+            ),
+        }
+    };
+    let menu = |status| menu_model(&target_for(&row(status), &anchors, false).unwrap(), idle());
+    let scheduled = menu("queued");
+    assert_eq!(labels(&scheduled), ["Cancel scheduled compaction"]);
+    assert_eq!(
+        find(&scheduled, "Cancel scheduled compaction").map(|i| &i.action),
+        Some(&MenuAction::CancelCompaction)
+    );
+    // The server can only cancel it until it starts.
+    assert!(find(&menu("running"), "Cancel scheduled compaction").is_none());
+}
