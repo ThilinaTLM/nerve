@@ -52,7 +52,7 @@ Get the evidence before you change code: the output of `qa serve`, then the stor
 - For a visible change: you looked at screenshots or a filmstrip at the sizes it affects, and `audit` shows no new findings.
 - For a change to agent runs, storage or the protocol: `cargo xtask scenario` passes.
 - Everything you started is stopped: `qa serve`, driver sessions (`$D stop`, also named ones), the web client.
-- The report says what you ran, what you saw, the paths of the evidence (kept in `local/qa/<date>-<topic>/`), and what you did not check. Xvfb captures show that a layout works, not that a platform does.
+- The report says what you ran and saw, the paths of the evidence (kept in the main checkout's `local/qa/<date>-<topic>/`), and what you did not check. Xvfb captures show that a layout works, not that a platform does.
 
 ## Improve this skill
 

@@ -2,7 +2,7 @@
 
 - `crates/`: Rust, the server, the desktop and browser clients, and `xtask` (every repository command is `cargo xtask <command>`; run `cargo xtask` for the list).
 - JavaScript lives beside the crate that uses it: the model sidecar (`crates/nerve-pi/sidecar`), the frozen home migrations (`crates/nerve-storage/migrator`), the built-in extensions (`crates/nerve-extensions/js`), the tools' bundle (`crates/nerve-tools/compat`). `packages/`: only what is published to npm. `tools/`: Python scripts that generate committed assets (`uv run tools/<script>.py`). `assets/`: files compiled into or packed with the programs. `website/`: the public site. `docs/`: how Nerve works now. `plans/`: what should change.
-- `local/` is gitignored and only on this machine: `slots/N/home` (dev homes), `snapshots/` (homes of released versions, read-only: copy one to a slot to use it), `qa/<date>-<topic>/` (evidence that a report names) and `scratch/` (throwaway scripts, logs and output; anyone may delete it at any time). `target/` is for build output, which `cargo clean` deletes.
+- `local/` is gitignored and only on this machine: `slots/N/home` (dev homes), `snapshots/` (homes of released versions, read-only: copy one to a slot to use it), `qa/<date>-<topic>/` (evidence that a report names; from a worktree, save it in the main checkout's `local/qa/`, the first path of `git worktree list`, because a worktree's own `local/` is deleted with it) and `scratch/` (throwaway scripts, logs and output; anyone may delete it at any time). `target/` is for build output, which `cargo clean` deletes.
 
 **Development and validation**
 
